@@ -58,7 +58,7 @@
 
   // ---- strip above the footer: Mail Day photos + Trustpilot (Dec 17 2026) ---------------------------
   // Server decides who sees it (data.strip; staff preview first). Nothing loads until the footer is near the screen.
-  // Looks like the home page's Big Chases bar: one framed bar that rolls slowly, pauses on hover/focus/Pause.
+  // Looks like the home page's Big Chases bar: one framed bar that rolls slowly, pauses on hover/focus/Pause, and swipes.
   let stripEl = null, stripWatch = null;
   const TP_LOGO = '/site/assets/trustpilot-logo-white.svg';
   function stripTp(box) {
@@ -112,8 +112,94 @@
     // Rolling: the list twice, so the roll loops without a jump (the copy is hidden from screen readers and tabbing).
     track.innerHTML = hits.map(h => hitTile(h, false)).join('') + (reduce ? '' : hits.map(h => hitTile(h, true)).join(''));
     el.classList.toggle('is-still', reduce);
-    el.style.setProperty('--cbrv-dur', Math.max(30, hits.length * 7) + 's');
     el.querySelector('.cbrv-strip-bar').hidden = false;
+    if (!reduce) stripRoll(el, Math.max(30, hits.length * 7));
+  }
+  // Swipe + slow roll (Dec 19 2026, Trevor: "I want to be able to swipe left and right on the mail day carousel").
+  // The row is a native sideways scroller, so a finger, trackpad or Shift+wheel moves it the way the phone expects; a mouse
+  // can drag it too. The roll nudges scrollLeft one set-width every `secs` seconds and loops by jumping back one set (the
+  // copy makes that invisible). It holds while a finger, mouse drag, hover, keyboard focus or Pause is on it, waits a moment
+  // after a swipe's glide ends, then carries on from wherever the swipe left it. Runs only while the bar is on screen.
+  function stripRoll(el, secs) {
+    const view = el.querySelector('.cbrv-strip-view'), bar = el.querySelector('.cbrv-strip-bar');
+    if (!view || view._cbrvRoll) return;
+    view._cbrvRoll = true;
+    let pos = 0, last = 0, raf = 0, onScreen = false, touching = false, hover = false, held = 0, mine = -1, grab = null, dragged = 0;
+    const half = () => view.scrollWidth / 2;
+    const hold = (ms) => { held = Math.max(held, performance.now() + ms); };
+    // Keep the row inside [m, m + h) so there is always room to swipe back as well as forward (m = up to a screen width).
+    const margin = () => Math.max(0, Math.min(view.clientWidth, half() - view.clientWidth));
+    const wrapNow = () => { // only while nothing is moving it, so a jump never cuts into a swipe's glide
+      const h = half(), m = margin();
+      if (h <= view.clientWidth) return;
+      let x = view.scrollLeft;
+      if (x >= h + m) x -= h; else if (x < m) x += h;
+      if (x !== view.scrollLeft) { mine = x; view.scrollLeft = x; }
+      pos = view.scrollLeft;
+    };
+    const tick = (now) => {
+      raf = 0;
+      if (!onScreen || document.hidden || !view.isConnected) { last = 0; return; }
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+      last = now;
+      const free = !touching && !grab && !hover && !el.classList.contains('is-paused') && !bar.contains(document.activeElement) && now >= held;
+      if (free) {
+        const h = half();
+        if (h > view.clientWidth) {
+          pos += (h / secs) * dt;
+          const m = margin();
+          if (pos >= h + m) pos -= h; else if (pos < m) pos += h;
+          mine = Math.round(pos);
+          view.scrollLeft = pos;
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const run = () => { if (!raf && onScreen && !document.hidden) raf = requestAnimationFrame(tick); };
+    // Any scroll the roll did not make is the visitor's: hold the roll and pick up from there.
+    let settle = 0;
+    view.addEventListener('scroll', () => {
+      if (mine >= 0 && Math.abs(view.scrollLeft - mine) <= 1.5) { mine = -1; return; }
+      mine = -1;
+      hold(2500);
+      clearTimeout(settle);
+      settle = setTimeout(() => { if (!touching && !grab) wrapNow(); }, 180);
+    }, { passive: true });
+    view.addEventListener('touchstart', () => { touching = true; hold(2500); }, { passive: true });
+    const lift = () => { touching = false; hold(2500); };
+    view.addEventListener('touchend', lift, { passive: true });
+    view.addEventListener('touchcancel', lift, { passive: true });
+    view.addEventListener('wheel', () => hold(2500), { passive: true });
+    if (matchMedia('(hover: hover)').matches) {
+      bar.addEventListener('mouseenter', () => { hover = true; });
+      bar.addEventListener('mouseleave', () => { hover = false; hold(600); });
+    }
+    // Mouse drag (desktop). A drag of more than a few pixels does not open the photo it started on.
+    view.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      grab = { x: e.clientX, left: view.scrollLeft, id: e.pointerId, moved: false };
+    });
+    view.addEventListener('pointermove', (e) => {
+      if (!grab || e.pointerId !== grab.id) return;
+      const dx = e.clientX - grab.x;
+      if (!grab.moved && Math.abs(dx) < 5) return;
+      if (!grab.moved) { grab.moved = true; view.classList.add('is-grab'); try { view.setPointerCapture(e.pointerId); } catch (_) {} }
+      view.scrollLeft = grab.left - dx;
+    });
+    const drop = (e) => {
+      if (!grab || e.pointerId !== grab.id) return;
+      if (grab.moved) dragged = performance.now();
+      grab = null; view.classList.remove('is-grab'); hold(1500);
+      wrapNow();
+    };
+    view.addEventListener('pointerup', drop);
+    view.addEventListener('pointercancel', drop);
+    view.addEventListener('click', (e) => { if (performance.now() - dragged < 300) { e.preventDefault(); e.stopPropagation(); } }, true);
+    view.addEventListener('dragstart', (e) => e.preventDefault());
+    pos = margin(); mine = Math.round(pos); view.scrollLeft = pos;
+    document.addEventListener('visibilitychange', run);
+    if ('IntersectionObserver' in window) new IntersectionObserver((es) => { onScreen = es.some((x) => x.isIntersecting); run(); }).observe(view);
+    else { onScreen = true; run(); }
   }
   function strip() {
     if (!data || !data.strip) return;

@@ -35,13 +35,13 @@ html.cb-app-immersive .cbrv-card { display:none; }
 #cardbit-store .cbrv-strip-acts a, #cardbit-store .cbrv-strip-pause { all:unset; box-sizing:border-box; display:inline-flex; align-items:center; min-height:28px; padding:0 9px; border:1px solid #2c4549; border-radius:8px; font:800 12px/1 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; color:#cfe3e6; cursor:pointer; text-decoration:none; }
 #cardbit-store .cbrv-strip-acts a { color:#45e3ec; border-color:rgba(69,227,236,.45); }
 #cardbit-store .cbrv-strip-acts a:hover, #cardbit-store .cbrv-strip-pause:hover { border-color:#3fd6e8; color:#fff; }
-#cardbit-store .cbrv-strip-view { position:relative; overflow:hidden; -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 36px),transparent); mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 36px),transparent); }
-#cardbit-store .cbrv-strip-track { display:flex; width:max-content; margin:0; padding:12px 0; list-style:none; animation:cbrv-roll var(--cbrv-dur,60s) linear infinite; will-change:transform; }
-@keyframes cbrv-roll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
-@media (hover:hover) { .cbrv-strip-bar:hover .cbrv-strip-track { animation-play-state:paused; } }
-#cardbit-store .cbrv-strip-bar:focus-within .cbrv-strip-track, #cardbit-store .cbrv-strip.is-paused .cbrv-strip-track { animation-play-state:paused; }
-#cardbit-store .cbrv-strip.is-still .cbrv-strip-track { animation:none; }
-#cardbit-store .cbrv-strip.is-still .cbrv-strip-view { overflow-x:auto; -webkit-mask-image:none; mask-image:none; }
+/* Swipe (Dec 19 2026, Trevor: "I want to be able to swipe left and right on the mail day carousel"): the row is a real
+   sideways scroller, so a finger or trackpad moves it natively; the slow roll is JS nudging scrollLeft (cardbit-site-review.js). */
+#cardbit-store .cbrv-strip-view { position:relative; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; touch-action:pan-x pan-y; -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 36px),transparent); mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 36px),transparent); }
+#cardbit-store .cbrv-strip-view::-webkit-scrollbar { display:none; }
+#cardbit-store .cbrv-strip-view.is-grab { cursor:grabbing; user-select:none; }
+#cardbit-store .cbrv-strip-track { display:flex; width:max-content; margin:0; padding:12px 0; list-style:none; }
+#cardbit-store .cbrv-strip.is-still .cbrv-strip-view { -webkit-mask-image:none; mask-image:none; }
 #cardbit-store .cbrv-hit { flex:none; margin:0 10px 0 0; padding:0; }
 #cardbit-store .cbrv-hit a { display:flex; align-items:center; gap:10px; padding:7px 12px 7px 7px; border:1.5px solid rgba(69,227,236,.55); border-radius:12px; background:linear-gradient(120deg,rgba(69,227,236,.14),rgba(69,227,236,.02) 55%),#0d171a; box-shadow:0 0 10px rgba(69,227,236,.18), inset 0 0 12px rgba(69,227,236,.08); color:inherit; text-decoration:none; }
 #cardbit-store .cbrv-hit a:hover { border-color:#45e3ec; }

@@ -45,8 +45,8 @@ describe("shipped hits", () => {
     expect(html).toContain("GyaradosGuy");
     expect(html).toContain("View Profile");
     expect(html).toContain('data-tier="pro"');
-    expect(html.match(/class="cbh-who"/g)?.length).toBe(2);
-    expect(html.match(/<a class="cbh-who"/g)?.length).toBe(1);
+    expect(html.match(/class="cbsh-who"/g)?.length).toBe(2);
+    expect(html.match(/<a class="cbsh-who"/g)?.length).toBe(1);
   });
 
   it("shows the empty state when nothing loads", async () => {
