@@ -419,10 +419,10 @@
       if (!main) return;
       old?.remove();
       const box = document.createElement('section');
-      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.setAttribute('aria-label', 'Free Pack Spin');
-      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Top-Up Bonus</p><h2>Your Free Pack Spin Is Ready</h2>' +
-        '<p>Thanks for Topping Up. Spin for One Free Pack on Us: the Reel Lands on a Random Pack From the Packs on Sale. The Cards Are Real and Go Straight to Your Vault.</p></div>' +
-        '<button type="button" class="cb-primary" data-cbw-open="topup">Spin For My Free Pack</button>';
+      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.setAttribute('aria-label', 'Free Pack');
+      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Top-Up Bonus</p><h2>Your Free Pack Is Ready</h2>' +
+        '<p>Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale. The Cards Are Real and Go Straight to Your Vault.</p></div>' +
+        '<button type="button" class="cb-primary" data-cbw-open="topup">Get My Free Pack</button>';
       main.prepend(box);
       return;
     }
@@ -517,16 +517,16 @@
     d.innerHTML = '<canvas class="cbws-bg" aria-hidden="true"></canvas>' +
       '<button type="button" class="cbws-x" data-cbws="close" aria-label="Close">×</button>' +
       '<p class="cbws-kicker">' + (topup ? 'Top-Up Bonus' : 'Free Welcome Pack') + '</p>' +
-      '<h2 id="cbws-title" class="cbws-h"><span>Spin For Your</span><b>Free Pack</b></h2>' +
+      '<h2 id="cbws-title" class="cbws-h"><span>' + (topup ? 'Here&rsquo;s Your' : 'Spin For Your') + '</span><b>Free Pack</b></h2>' +
       '<div class="cbws-stage" aria-hidden="true"><div class="cbws-grid"></div><div class="cbws-rays"></div><div class="cbws-win"><div class="cbws-strip"></div></div>' +
       '<div class="cbws-frame"></div><i class="cbws-tri cbws-tri-t"></i><i class="cbws-tri cbws-tri-b"></i><canvas class="cbws-fx"></canvas></div>' +
       '<p class="cbws-name"><span data-cbws-name></span></p>' +
       '<div class="cbws-msg"><p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
       '<p class="cbws-err" role="alert" data-cbws-err></p></div>' +
       '<div class="cbws-ts" data-cbws-ts></div>' + (topup ? '' : gateHtml(s)) +
-      '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">Spin</button>' +
+      '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">' + (topup ? 'Get My Free Pack' : 'Spin') + '</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
-      (topup ? '<p class="cbws-fine">One Free Pack Spin per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
+      (topup ? '<p class="cbws-fine">One Free Pack per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup ? '' : '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>');
     (store() || document.body).append(d);
     gateMode(d, topup ? { email: false, sms: false } : needsOf(s));
@@ -745,7 +745,7 @@
     d.dataset.busy = '1'; btn.disabled = true; later.hidden = true; err.textContent = '';
     const au = d._audio; if (au) { au.wake(); au.load(); }
     const topup = d._mode === 'topup';
-    btn.textContent = !topup && window.cardbitTurnstileKey && !d._ts ? 'Checking…' : 'Spinning…';
+    btn.textContent = !topup && window.cardbitTurnstileKey && !d._ts ? 'Checking…' : topup ? 'Picking Your Pack…' : 'Spinning…';
     let tsToken = topup ? undefined : await botToken(d);
     if (tsToken === null && !d._tsVisible) {
       // No token yet: show the visible checkbox over the packs and keep waiting, so there's always something to tap.
@@ -755,7 +755,7 @@
       tsToken = await botToken(d, 45000);
     }
     if (tsToken === null) {
-      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false;
+      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = topup ? 'Get My Free Pack' : 'Spin'; later.hidden = false;
       err.textContent = d._tsErr
         ? 'The Security Check Couldn’t Finish on This Browser. Turn Off Any VPN or Content Blocker, or Try Another Browser, Then Spin Again.'
         : 'Tap the Security Check Box Over the Packs, Then Spin Again.';
@@ -764,7 +764,7 @@
       return;
     }
     err.textContent = '';
-    btn.textContent = 'Spinning…';
+    btn.textContent = topup ? 'Picking Your Pack…' : 'Spinning…';
     d.classList.remove('is-land'); d._hit = false;
     const N = d._packs.length, still = stillMotion();
     // Phase 1: spin at full speed while the server picks (it decides; the reel never does).
@@ -795,7 +795,7 @@
     }
     await ask;
     if (failure || !result?.openingId) {
-      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = 'Spin'; later.hidden = false;
+      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = topup ? 'Get My Free Pack' : 'Spin'; later.hidden = false;
       d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); botReset(d); d._audio?.stopAll();
       const code = failure?.code || failure?.data?.code;
       err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';
