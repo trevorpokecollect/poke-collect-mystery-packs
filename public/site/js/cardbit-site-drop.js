@@ -12,7 +12,8 @@
  *   Reduced motion: no fall, flip, dive or sparkles; the same text and buttons show at once.
  * - While live: the pack's tile glows with a countdown and the card peeking out, the pack page shows a panel with the
  *   odds, and a small pill follows you around the site (its X hides it for this Drop).
- * - Ending: a banner for everyone on the site: FOUND (who pulled it) or It Got Away. Each shown once per browser.
+ * - Ending: a banner for everyone on the site: FOUND (who pulled it) or It Got Away. Each shown once per browser, and only
+ *   within 10 minutes of the ending (Trevor, Dec 18 2026); later visits and returning tabs see nothing.
  * - window.CardbitDrop.preview(data) draws a sample (staff/design preview); it never calls the server.
  * Styles: public/site/css/cardbit-site-drop.css (prefix cbdr-). Loaded with the app nav (shell.server.ts).
  */
@@ -27,6 +28,8 @@
   // Trevor, Dec 11 2026: the card's Cardbits value must be shown clearly everywhere the card is.
   const val = (c, cls) => c && c.valueBits ? '<span class="' + cls + '">' + fmt(c.valueBits) + ' Cardbits</span>' : '';
   const POLL_MS = 30000;
+  const END_FRESH_MS = 10 * 60_000; // found / got-away banners only within 10 minutes of the ending
+  const fresh = d => now() - Date.parse(d.endedAt || d.endsAt) < END_FRESH_MS;
   const SEEN = 'cardbit.drop.seen'; // { intro:[ids], end:[ids], hide:[ids] }
   const store = () => { try { return JSON.parse(localStorage.getItem(SEEN)) || {}; } catch (e) { return {}; } };
   const has = (k, id) => (store()[k] || []).includes(id);
@@ -283,9 +286,11 @@
     } else if ((d.state === 'found' || d.state === 'escaped') && !shown.has('e' + d.id) && (preview || !has('end', d.id))) {
       if (opening() || document.hidden) return;
       shown.add('e' + d.id); if (!preview) mark('end', d.id);
-      // Got away: the full-screen exit for anyone who saw the escape (this visit or earlier), within 15 minutes of the end.
-      const recent = now() - Date.parse(d.endsAt) < 15 * 60_000;
-      if (d.state === 'escaped' && recent && (preview || has('intro', d.id) || shown.has('i' + d.id))) gone(d); else result(d);
+      // Trevor, Dec 18 2026: the ending is news only right after it happens. Someone who opens (or comes back to) the site
+      // more than END_FRESH_MS after it was found / got away sees no banner at all.
+      if (!preview && !fresh(d)) return;
+      // Got away: the full-screen exit for anyone who saw the escape (this visit or earlier).
+      if (d.state === 'escaped' && (preview || has('intro', d.id) || shown.has('i' + d.id))) gone(d); else result(d);
     }
   }
 

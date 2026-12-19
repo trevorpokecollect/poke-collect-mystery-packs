@@ -350,7 +350,7 @@ export type EscapeView = {
   id: string; state: "live" | "found" | "escaped";
   pack: { id: string; slug: string; title: string; art: string };
   card: { name: string; set: string; condition: string; language: string; image: string | null; valueBits: number };
-  endsAt: string; odds: { oneIn: number } | null; foundBy: string | null; next: string;
+  endsAt: string; endedAt: string | null; odds: { oneIn: number } | null; foundBy: string | null; next: string;
 };
 
 export async function grailEscapeView(db: Db, now = new Date(), env: Env = process.env): Promise<EscapeView | null> {
@@ -373,6 +373,7 @@ export async function grailEscapeView(db: Db, now = new Date(), env: Env = proce
     pack: { id: pack.id, slug, title: pack.title.replace(/ (Edition|Pack)$/, "") + " Pack", art: `/site/fast/pack-${slug}.webp` },
     card: { name: s.card.name, set: [s.card.set, s.card.number].filter(Boolean).join(" · "), condition: s.card.condition, language: s.card.language, image: s.card.image, valueBits: s.card.valueBits },
     endsAt: s.endsAt,
+    endedAt: s.status === "LIVE" ? null : s.endedAt ?? null, // when it was found / got away (the client's banner expires from this)
     odds,
     foundBy: s.status === "FOUND" && s.foundBy ? await displayName(db, s.foundBy) : null,
     next: `tomorrow at ${((startHour(env) + 11) % 12) + 1} ${startHour(env) < 12 ? "AM" : "PM"} CT`,
