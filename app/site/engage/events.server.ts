@@ -86,7 +86,7 @@ export const EVENT_KINDS = {
   pack_sale: "Pack Sale",
   slab_invasion: "Slab Invasion",
   topup_bonus: "Top-Up Bonus",
-  topup_spin: "Free Pack Spin",
+  topup_spin: "Free Pack",
   giveaway_entries: "Double Giveaway Entries",
   ev_boost: "EV Boost",
 } as const;
@@ -322,7 +322,7 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
     case "spin_sparks": return `+${n} Bonus Sparks With Every Daily Spin`;
     case "sellback_bonus": return `${n}% Sell Back on Cards Worth Up to ${(e.capBits ?? 0).toLocaleString("en-US")} Cardbits${e.packId ? " That Our Packs Need" : ""}`;
     case "pack_sale": return `${n}% Off${packTitle ? " the " + packTitle : ""}`;
-    case "topup_spin": return `Free Pack Spin With Your First $${n}+ Top-Up`;
+    case "topup_spin": return `Free Pack With Your First $${n}+ Top-Up`;
     case "topup_bonus": return `+${n}% Bonus Cardbits on Every Top-Up${e.capBits ? ` (Up to ${e.capBits.toLocaleString("en-US")})` : ""}`;
     default: return "";
   }

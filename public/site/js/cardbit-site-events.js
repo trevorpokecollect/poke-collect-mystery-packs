@@ -51,7 +51,7 @@
       // Top-Up Bonus (Trevor, Dec 15 2026): +N% Bonus Cardbits on every top-up while it runs.
       case 'topup_bonus': return '+' + n + '% Bonus Cardbits on Every Top-Up' + (e.capBits ? ' (Up to ' + Number(e.capBits).toLocaleString('en-US') + ')' : '');
       // Free Pack Spin (Trevor, Dec 16 2026): a $N+ top-up earns one free pack spin.
-      case 'topup_spin': return 'Free Pack Spin With Your First $' + n + '+ Top-Up';
+      case 'topup_spin': return 'Free Pack With Your First $' + n + '+ Top-Up'; // "Call it a free pack, not a free spin" (Trevor, Dec 19 2026)
       // Double Giveaway Entries (Dec 17 2026): shows only in its banner above the packs, never this bar.
       case 'giveaway_entries': return n + '× Daily Giveaway Entries on Cardbits You Buy';
       case 'pack_sale': return n + '% Off' + (PACKS[e.packId] ? ' the ' + PACKS[e.packId] : '');
@@ -114,8 +114,8 @@
         '<span class="cbe-time">Ends in ' + left(topup.endsAt) + '</span>' +
         '<button type="button" class="cbe-go" data-cb-buy-cardbits="">Buy<span class="cbe-x"> Cardbits</span></button></div>';
     } else if (spinEv && pick === spinEv) {
-      html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t">Free Pack Spin</strong>' +
-        '<span class="cbe-deal">Top Up $' + esc(spinEv.multiplier) + '+<span class="cbe-x">, Spin for a Free Pack</span></span>' +
+      html = '<div class="cb-wrap cbe-inner"><strong class="cbe-t">Free Pack</strong>' +
+        '<span class="cbe-deal">Top Up $' + esc(spinEv.multiplier) + '+<span class="cbe-x">, Get a Free Pack</span></span>' +
         '<span class="cbe-time">Ends in ' + left(spinEv.endsAt) + '</span>' +
         '<button type="button" class="cbe-go" data-cb-buy-cardbits="">Buy<span class="cbe-x"> Cardbits</span></button></div>';
     } else if (sale && pick === sale) {

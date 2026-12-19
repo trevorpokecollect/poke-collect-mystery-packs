@@ -887,7 +887,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         await lockKey(tx, `topup-spin:${customer.id}`);
         const pv = staffPreviewAt(customer.email); // staff preview (Dec 16 2026)
         const spin = await topupSpinToUse(tx, customer.id, pv ?? new Date(), pv ? previewFrom() : undefined);
-        if (!spin) throw new StoreError("topup_spin_none", "Top Up $20 or More During a Free Pack Spin Event to Earn a Spin.", 409);
+        if (!spin) throw new StoreError("topup_spin_none", "Top Up the Stated Amount During a Free Pack Event to Earn a Free Pack.", 409);
         const skip = new Set<string>();
         let pack: Awaited<ReturnType<typeof tx.sitePack.findFirstOrThrow>> | null = null;
         let pool: SiteCopy[] = [];
@@ -900,8 +900,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
           pack = p; pool = rows;
         }
-        if (!pack) throw new StoreError("sold_out", "Free Pack Spins are out of stock right now. Your spin will wait for you. Check back soon.");
-        const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Free Pack Spin: " + pack.title }, pool, false, async () => {});
+        if (!pack) throw new StoreError("sold_out", "Free Packs are out of stock right now. Your free pack will wait for you. Check back soon.");
+        const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Free Pack: " + pack.title }, pool, false, async () => {});
         await tx.siteOpening.update({ where: { id: one.openingId }, data: { promo: spinPromo(spin.eventId) } });
         result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, topupSpin: true } };
       } else if (a.action === "reveal") {
