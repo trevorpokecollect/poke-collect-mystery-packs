@@ -1189,8 +1189,8 @@
     const same=fp&&tp&&tmin===Number(n.freePackMin);
     const h=same?'Free Pack &amp; '+tp+'% Bonus on $'+tmin+'+':fp&&back?'Free Pack on $'+Number(n.freePackMin)+'+ &amp; '+Number(n.backPct)+'% Back':fp?'Free Pack on $'+Number(n.freePackMin)+'+ Top-Ups':Number(n.backPct)+'% Back on Every Pack';
     const parts=[];
-    if (same) parts.push('Top Up $'+tmin+' or More: Get <b>'+tp+'% Bonus Cardbits</b> + a <b>Free Pack</b> (One per Account)');
-    else if (fp) parts.push('Get a <b>Free Pack</b> With Your First $'+Number(n.freePackMin)+'+ Top-Up');
+    if (same) parts.push('Top Up $'+tmin+' or More: Get <b>'+tp+'% Bonus Cardbits</b> + a <b>Free Pack</b> (Random Pack, One per Account)');
+    else if (fp) parts.push('Get a <b>Free Pack</b> (Random Pack) With Your First $'+Number(n.freePackMin)+'+ Top-Up');
     if (back) parts.push((fp?'Plus ':'Get ')+'<b>'+Number(n.backPct)+'% Back</b> in Bonus Cardbits on Every Pack'+cap);
     // "Instead of the cardbit logo it should be an animation that changes packs" (Trevor, Dec 19 2026): the wrappers of
     // packs a free pack can land on, cross-fading in turn.
