@@ -16,12 +16,22 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 export const TOPUP_EVENT_MAX_PCT = 25;
 const pctOf = (m: number) => Math.min(TOPUP_EVENT_MAX_PCT, Math.max(1, Math.round(m)));
+/**
+ * Smallest top-up in dollars that gets the bonus (Trevor, Dec 19 2026: "Free Pack & 5% Bonus on $50+"): written in the
+ * event title as "$50+" (no schema change before that night's launch). No "$N+" in the title = every top-up.
+ */
+export const minDollarsOf = (title: string | null | undefined) => {
+  const m = /\$(\d{1,4})\+/.exec(String(title ?? ""));
+  return m ? Number(m[1]) : 0;
+};
 
 /** Bonus for a checkout started at `at` (fresh database read: money path). Null when no event or nothing to add. */
 export async function topupEventBonus(db: Db, baseBits: number, at = new Date()) {
   if (!Number.isSafeInteger(baseBits) || baseBits <= 0) return null;
   const ev = await liveEvent(db, "topup_bonus", at, { fresh: true });
   if (!ev) return null;
+  // Paid Cardbits = 100 per dollar, so a $50 minimum = 5,000 paid Cardbits.
+  if (baseBits < minDollarsOf(ev.title) * 100) return null;
   const pct = pctOf(ev.multiplier);
   let bits = Math.floor((baseBits * pct) / 100);
   if (ev.capBits != null && ev.capBits > 0) bits = Math.min(bits, ev.capBits);
@@ -32,7 +42,7 @@ export async function topupEventBonus(db: Db, baseBits: number, at = new Date())
 export async function topupEventView(db: Db, now = new Date()) {
   const ev = await liveEvent(db, "topup_bonus", now);
   if (!ev) return null;
-  return { id: ev.id, title: ev.title, pct: pctOf(ev.multiplier), capBits: ev.capBits && ev.capBits > 0 ? ev.capBits : null, endsAt: ev.endsAt.toISOString() };
+  return { id: ev.id, title: ev.title, pct: pctOf(ev.multiplier), capBits: ev.capBits && ev.capBits > 0 ? ev.capBits : null, minDollars: minDollarsOf(ev.title) || null, endsAt: ev.endsAt.toISOString() };
 }
 
 /**

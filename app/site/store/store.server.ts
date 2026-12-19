@@ -37,6 +37,18 @@ import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welco
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { nightDealsView, topupEventView } from "../promos/topup-event.server";
+import { roundPrize } from "../promos/giveaway-prizes.server";
+import { drawWindow } from "../../giveaway/rules";
+
+// Today's Daily Giveaway prize for the Double Giveaway Entries bar, shared for 60 s (one read per minute, not per page).
+let boostPrizeMemo: { at: number; day: string; v: Awaited<ReturnType<typeof roundPrize>> | null } | null = null;
+async function boostPrize(db: PrismaClient, now: Date) {
+  const day = drawWindow(now).day;
+  if (boostPrizeMemo && boostPrizeMemo.day === day && Date.now() - boostPrizeMemo.at < 60_000) return boostPrizeMemo.v;
+  const v = await roundPrize(db, day).catch(() => null);
+  boostPrizeMemo = { at: Date.now(), day, v };
+  return v;
+}
 import { milestoneBoostOffer, milestoneShipCount } from "../promos/milestones.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
@@ -377,7 +389,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Staff preview: the event as it will be at the preview time, else the live one.
   const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
   // Double Giveaway Entries bar above the packs (Dec 17 2026); staff see an upcoming one 36 h early.
-  const giveawayBoost = await boostView(db, customer?.email ?? null, now).catch(() => null);
+  const boost = await boostView(db, customer?.email ?? null, now).catch(() => null);
+  // Today's prize picture on the Double Giveaway Entries bar (Trevor, Dec 19 2026: "should have the current giveaway").
+  const prize = boost ? await boostPrize(db, now) : null;
+  const giveawayBoost = boost ? { ...boost, prize: prize?.kind === "card" && prize.image ? { image: prize.image, item: prize.item ?? "card" } : null } : null;
   // Free Pack + 5% Back banner above the packs (Dec 19 2026).
   const nightDeals = await nightDealsView(db, now).catch(() => null);
   if (!customer) {

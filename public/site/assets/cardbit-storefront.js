@@ -1161,6 +1161,7 @@
     if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
     const t=state.topupBonus, pct=Math.round(Number(t?.pct)||0);
     if (!t||!pct) return '';
+    if (Number(t.minDollars)>0&&Number(state.nightDeals?.freePackMin)===Number(t.minDollars)) return ''; // said in the Free Pack bar (Dec 19 2026)
     const ms=Math.max(0,Date.parse(t.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
@@ -1180,17 +1181,24 @@
     const n=state.nightDeals; if (!n) return '';
     const ms=Math.max(0,Date.parse(n.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
-    const fp=Number(n.freePackMin)>0, back=Number(n.backPct)>0;
+    const fp=Number(n.freePackMin)>0, back=Number(n.backPct)>0, t=state.topupBonus, tp=Math.round(Number(t?.pct)||0), tmin=Number(t?.minDollars)||0;
     if (!fp&&!back) return '';
-    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
     const cap=Number(n.backCap)>0?' (Up to '+Number(n.backCap).toLocaleString('en-US')+')':'';
-    const h=fp&&back?'Free Pack + '+Number(n.backPct)+'% Back':fp?'Free Pack With a $'+Number(n.freePackMin)+'+ Top-Up':Number(n.backPct)+'% Back on Every Pack';
+    // Trevor, Dec 19 2026 3:34 PM CT: "Should say free pack & 5% Bonus on $50+".
+    const same=fp&&tp&&tmin===Number(n.freePackMin);
+    const h=same?'Free Pack &amp; '+tp+'% Bonus on $'+tmin+'+':fp&&back?'Free Pack on $'+Number(n.freePackMin)+'+ &amp; '+Number(n.backPct)+'% Back':fp?'Free Pack on $'+Number(n.freePackMin)+'+ Top-Ups':Number(n.backPct)+'% Back on Every Pack';
     const parts=[];
-    if (fp) parts.push('Get a <b>Free Pack</b> With Your First $'+Number(n.freePackMin)+'+ Top-Up');
+    if (same) parts.push('Top Up $'+tmin+' or More: Get <b>'+tp+'% Bonus Cardbits</b> + a <b>Free Pack</b> (One per Account)');
+    else if (fp) parts.push('Get a <b>Free Pack</b> With Your First $'+Number(n.freePackMin)+'+ Top-Up');
     if (back) parts.push((fp?'Plus ':'Get ')+'<b>'+Number(n.backPct)+'% Back</b> in Bonus Cardbits on Every Pack'+cap);
-    const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">'+(fp?'FREE':'+'+Number(n.backPct)+'%')+'</span>';
-    return '<section class="cbi-bar cbi-topup" aria-label="Tonight\'s Bonuses"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
-      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Limited Event</p><h2>'+h+'</h2>'+
+    // "Instead of the cardbit logo it should be an animation that changes packs" (Trevor, Dec 19 2026): the wrappers of
+    // packs a free pack can land on, cross-fading in turn.
+    const pk=(state.packs||[]).filter(p=>p.freeSpin!==false&&!p.staffTest&&Number(p.priceBits)>0).slice(0,6);
+    const art=pk.length?'<span class="cbd-cycle" style="--n:'+pk.length+'">'+pk.map((p,i)=>'<img alt="" src="'+esc(wrapperThumb(p))+'" style="--i:'+i+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('')+'</span><span class="cbt-pct">FREE</span>'
+      :'<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">FREE</span>';
+    return '<section class="cbi-bar cbi-topup cbi-deals" aria-label="Tonight\'s Bonuses"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>'+h+'</h2>'+
       '<p class="cbi-text">'+parts.join('. ')+'.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(n.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
@@ -1207,7 +1215,10 @@
     if (!ms&&!g.live) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     const name=x===3?'Triple':'Double', ct=iso=>new Date(iso).toLocaleString('en-US',{weekday:'long',hour:'numeric',timeZone:'America/Chicago'})+' CT';
-    const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">'+x+'×</span>';
+    // Trevor, Dec 19 2026: "the giveaway entry banner should have the current giveaway not the cardbit logo".
+    const pz=safeImage(g.prize?.image);
+    const art=pz?'<span class="cbt-prize cbt-prize-'+esc(g.prize.item||'card')+'"><img alt="" src="'+esc(pz)+'" decoding="async"></span><span class="cbt-pct">'+x+'×</span>'
+      :'<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">'+x+'×</span>';
     const kicker=g.live?'Limited Event · Ends '+ct(g.endsAt):'Staff Preview · Starts '+ct(g.startsAt);
     // Compact text (Trevor, Dec 18 2026: "about half the size in order to make room for crown rush"); every bar is half size now.
     const compact=true;
