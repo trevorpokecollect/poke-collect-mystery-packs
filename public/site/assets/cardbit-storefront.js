@@ -1262,7 +1262,8 @@
   }
   /* SITE: the event bars above the packs (Trevor, Dec 18 2026 8:51 AM CT: "All of these banners should be half the size ...
      we may need to figure out a way to only show two at a time, maybe drop the giveaway entries one while this is running").
-     Every bar is half size (.cbi-half). At most two show: Double Giveaway Entries steps aside first, then the lowest of
+     Every bar is half size (.cbi-half), except Slab Invasion, which keeps its full-size bar (Trevor, Dec 19 2026 3:52 PM CT:
+     "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
     const bars=[['topup',topupBonusBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
@@ -1271,7 +1272,7 @@
     if (show.length>2) { const rank=['rush','hunt','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
-    return show.length?'<div class="cbi-bars">'+show.map(b=>b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';
+    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'?b[1]:b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';
   }
   const heroLitePhone = (() => {
     let full = false;
