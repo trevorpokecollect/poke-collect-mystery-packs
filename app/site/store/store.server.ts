@@ -36,7 +36,7 @@ import { holidayForOpening } from "../promos/holiday.server";
 import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
-import { topupEventView } from "../promos/topup-event.server";
+import { nightDealsView, topupEventView } from "../promos/topup-event.server";
 import { milestoneBoostOffer, milestoneShipCount } from "../promos/milestones.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
@@ -378,8 +378,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
   // Double Giveaway Entries bar above the packs (Dec 17 2026); staff see an upcoming one 36 h early.
   const giveawayBoost = await boostView(db, customer?.email ?? null, now).catch(() => null);
+  // Free Pack + 5% Back banner above the packs (Dec 19 2026).
+  const nightDeals = await nightDealsView(db, now).catch(() => null);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -485,6 +487,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings, { packId: goldRush.packId, startUtc: Date.parse(goldRush.startsAt), endUtc: Date.parse(goldRush.endsAt) })) } : null,
     topupBonus,
     giveawayBoost,
+    nightDeals,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
       // A staff reversal returns the copies to stock, so they no longer belong to this opening's owner.

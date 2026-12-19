@@ -34,3 +34,20 @@ export async function topupEventView(db: Db, now = new Date()) {
   if (!ev) return null;
   return { id: ev.id, title: ev.title, pct: pctOf(ev.multiplier), capBits: ev.capBits && ev.capBits > 0 ? ev.capBits : null, endsAt: ev.endsAt.toISOString() };
 }
+
+/**
+ * Free Pack (topup_spin) + Bonus Cardbits Back (bits_back, site-wide, not a 12 Days deal) live now, for one banner above
+ * the packs (Trevor, Dec 19 2026: "We should make sure there's one for the top up bonuses"). Null when neither runs.
+ */
+export async function nightDealsView(db: Db, now = new Date()) {
+  const [spin, back] = await Promise.all([liveEvent(db, "topup_spin", now), liveEvent(db, "bits_back", now)]);
+  const b = back && !back.packId && !back.series ? back : null;
+  if (!spin && !b) return null;
+  const ends = [spin?.endsAt, b?.endsAt].filter(Boolean).map((d) => (d as Date).getTime());
+  return {
+    freePackMin: spin ? Math.max(5, Math.round(spin.multiplier)) : null,
+    backPct: b ? Math.round(b.multiplier) : null,
+    backCap: b?.capBits ?? null,
+    endsAt: new Date(Math.min(...ends)).toISOString(),
+  };
+}

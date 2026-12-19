@@ -1172,6 +1172,29 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(t.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
   }
+  /* SITE: Free Pack + Bonus Cardbits Back bar above the packs (Trevor, Dec 19 2026: "We should make sure there's one for
+     the top up bonuses"). Same look as the Top-Up Bonus bar. state.nightDeals comes from the live topup_spin and
+     site-wide bits_back SiteEvents. Never shows the free pack's average value. */
+  function nightDealsBar() {
+    if (window.CardbitBarsPaused) return '';
+    const n=state.nightDeals; if (!n) return '';
+    const ms=Math.max(0,Date.parse(n.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const fp=Number(n.freePackMin)>0, back=Number(n.backPct)>0;
+    if (!fp&&!back) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const cap=Number(n.backCap)>0?' (Up to '+Number(n.backCap).toLocaleString('en-US')+')':'';
+    const h=fp&&back?'Free Pack + '+Number(n.backPct)+'% Back':fp?'Free Pack With a $'+Number(n.freePackMin)+'+ Top-Up':Number(n.backPct)+'% Back on Every Pack';
+    const parts=[];
+    if (fp) parts.push('Get a <b>Free Pack</b> With Your First $'+Number(n.freePackMin)+'+ Top-Up');
+    if (back) parts.push((fp?'Plus ':'Get ')+'<b>'+Number(n.backPct)+'% Back</b> in Bonus Cardbits on Every Pack'+cap);
+    const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">'+(fp?'FREE':'+'+Number(n.backPct)+'%')+'</span>';
+    return '<section class="cbi-bar cbi-topup" aria-label="Tonight\'s Bonuses"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Limited Event</p><h2>'+h+'</h2>'+
+      '<p class="cbi-text">'+parts.join('. ')+'.</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(n.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
+  }
   /* SITE: Double Giveaway Entries bar above the packs (Trevor, Dec 17 2026: "a promotion on bonus giveaway entries on
      Cardbits since we have better giveaways"). Same bar as the Top-Up Bonus: the Cardbits emblem with "2x", what it is,
      a countdown, Buy Cardbits and See the Prize (opens the Daily Giveaway window). state.giveawayBoost comes from the
@@ -1231,10 +1254,10 @@
      Every bar is half size (.cbi-half). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['topup',topupBonusBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    const bars=[['topup',topupBonusBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['rush','hunt','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['rush','hunt','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     return show.length?'<div class="cbi-bars">'+show.map(b=>b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';
