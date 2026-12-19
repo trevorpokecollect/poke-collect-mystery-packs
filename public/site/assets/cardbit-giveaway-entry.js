@@ -431,6 +431,8 @@
       dialog.querySelectorAll('[data-cbg-act="email"],[data-cbg-act="sms"]').forEach(b => b.setAttribute('aria-disabled', String(writing)));
     }
     if (lock || view?.whatnotDone) { eligibleForm = false; el('eligibility').hidden = true; }
+    /* Dec 18 2026 (Trevor): the Whatnot step stays done after the first tap, so keep the invite reachable for people who didn't finish signing up. No entries, no server call. */
+    el('whatnot-again').hidden = !(mode === 'live' && !lock && view?.whatnotDone);
     if (lock || (!view?.entered && activeExtra !== 'purchase')) { activeExtra = ''; el('extra').hidden = true; }
     const done = { whatnot:view?.whatnotDone, facebook:view?.claimed?.includes('facebook'),
       instagram:view?.claimed?.includes('instagram'), discord:view?.claimed?.includes('discord'), share:Boolean(view?.byKind?.share) };
@@ -586,6 +588,7 @@
     if (writing || reading) return;
     if (gate()) { notice(el('intro').textContent); focusArea(join); return; }
     if (mode === 'live' && Date.now() >= Date.parse(view.closesAt)) { await load(); notice(t.change_day); return; }
+    if (method === 'whatnot' && byMethod.whatnot.hasAttribute('data-complete') && !el('whatnot-again').hidden) { notice(t.whatnot_again); focusArea(el('whatnot-again-link')); return; }
     if (byMethod[method].hasAttribute('data-complete')) { notice(t.already); return; }
     if (method === 'whatnot') { showEligibility(); return; }
     if ((method === 'share' && !view.shareEntries) || (method === 'referral' && !view.referralEntries)) { notice(t.off); return; }
