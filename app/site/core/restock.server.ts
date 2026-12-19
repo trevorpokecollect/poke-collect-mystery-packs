@@ -1821,6 +1821,12 @@ async function lendableMythics(db: PrismaClient, min: number, max: number, exclu
     .map((c, i) => ({ c, v: vals[i] ?? 0, from: c.packId! }))
     .filter((x) => x.v >= min && x.v <= max && x.v < (floor.get(x.from) ?? Infinity) && (count.get(`${x.from}|${x.c.printingKey}|${x.c.condition}`) ?? 0) >= 2);
 }
+/** Whether a shared-pool pack's own rules let it draw this card as its Mythic (a Japanese-capped blend takes English only). */
+export function blendMythicFits(packId: string, c: { id: string; packId?: string | null; language?: string | null; setName?: string | null; era?: string | null; retailBits?: number | null }) {
+  const r = blendRules(packId);
+  if (!r.englishOnly && !r.classicOnly && r.maxJapanesePct == null) return true;
+  return applyBlendRules([c], { ...r, minBits: null, lendMaxBits: null, maxJapanesePct: r.maxJapanesePct == null ? null : 0 }).pool.length === 1;
+}
 async function mythicRefill(
   db: PrismaClient,
   states: Map<string, PoolState>,
@@ -1834,18 +1840,39 @@ async function mythicRefill(
   const planned = new Set([...plan.values()].flat().map((c) => c.id));
   for (const st of states.values()) {
     const p = st.pack;
-    if (!p.autoDrafts || isPrizePool(p) || p.targetEvPct == null || restockEnded(p) || p.topTierMin == null) continue;
+    // Shared-pool packs (Trevor, Dec 19 2026: "a lot of packs are missing mythics" = Pixel, Crown, Sapphire) have no
+    // Target EV or Auto-Fill, so they were skipped here; an on-sale one with a Mythic tier now gets its Mythic back too,
+    // checked against the whole union it draws from.
+    const blend = isBlend(p.id);
+    if (blend ? !p.active || restockEnded(p) || p.topTierMin == null : !p.autoDrafts || isPrizePool(p) || p.targetEvPct == null || restockEnded(p) || p.topTierMin == null) continue;
     if (!Array.isArray(p.tierMix) || p.tierMix.length !== MYTHIC_MIX_LEN) continue;
-    const min = p.topTierMin;
+    const min = p.topTierMin!;
     const mine = plan.get(p.id) ?? [];
     if (mine.some((c) => (valueOf.get(c.id) ?? 0) >= min)) continue;
-    const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { printingKey: true, condition: true, retailBits: true } });
-    if ((await retailOf(db, pool)).some((v) => (v ?? 0) >= min)) continue;
-    const b0 = base.get(p.id) ?? { cards: 0, retail: 0 };
-    const now = { pack: p, cards: b0.cards + mine.length, retail: b0.retail + mine.reduce((a, c) => a + (valueOf.get(c.id) ?? 0), 0), mix: st.mix };
+    const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
+    const pool = blend ? [...own, ...(await blendLent(db, p))] : own;
+    const poolVals = await retailOf(db, pool);
+    if (poolVals.some((v) => (v ?? 0) >= min)) continue;
+    const b0 = blend ? { cards: pool.length, retail: poolVals.reduce<number>((a, v) => a + (v ?? 0), 0) } : (base.get(p.id) ?? { cards: 0, retail: 0 });
+    const now = { pack: p, cards: b0.cards + mine.length, retail: b0.retail + mine.reduce((a, c) => a + (valueOf.get(c.id) ?? 0), 0), mix: blend ? undefined : st.mix };
     // The era added last time (none yet = the launch Mythic, Generations, so a vintage pack is next).
     const key = `cardbit-site:mythic-last-era:${p.id}`;
     const last = (await db.appValue.findUnique({ where: { key } }))?.value === "Vintage" ? "Vintage" : "Modern";
+    // A shared-pool pack's Mythic must be one its own rules let it draw (English-only, Japanese cap: English only).
+    const fits = (c: SiteCopy) => !blend || blendMythicFits(p.id, c);
+    if (blend) {
+      // Always through the Reshuffle-style refill, which plans on the union and takes the pack's own extra chases out.
+      const room = Math.min(mythicRoom(p, now.cards + 1), p.maxValueBits ?? Infinity);
+      const pref = last === "Vintage" ? "Modern" : "Vintage";
+      const ownW = waiting.filter((c) => !planned.has(c.id) && fits(c) && (valueOf.get(c.id) ?? 0) >= min && (valueOf.get(c.id) ?? 0) <= room).map((c) => ({ c, v: valueOf.get(c.id)!, from: null as string | null }));
+      const lent = (await lendableMythics(db, min, room, p.id)).filter((x) => fits(x.c) && !planned.has(x.c.id) && ![...roomPicks.values()].some((r) => r.c.id === x.c.id));
+      const rp = pickMythicWithRoom(now, ownW, pref) ?? pickMythicWithRoom(now, lent, pref);
+      if (rp) {
+        roomPicks.set(p.id, { c: rp.c, from: rp.from });
+        planned.add(rp.c.id);
+      }
+      continue;
+    }
     const pick = pickMythicRefill(
       now,
       // Within the pack's Mythic value share (pool-guard mythicRuleFor), so the pool safety check doesn't refuse the
@@ -2931,8 +2958,9 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
       const prev = await ensureBaseline(tx, packId, actor);
       const { plan } = await run(tx);
       if (opts.forceAdd) {
-        // Only when the plan lands inside the range the safety check allows (no refusal, no alert email).
-        const band = evBand(pack);
+        // Only when the plan lands inside the range the safety check allows (no refusal, no alert email). A shared-pool
+        // pack has no Target EV of its own: its union plans against the blend band.
+        const band = evBand(planPack);
         if (!band || plan.after == null || plan.after > band.hi + guardSlack()) throw new RestockError(`No room for the Mythic yet (${plan.after}% EV after).`);
       } else if (!plan.adds.length && !plan.removes.length) throw new RestockError(plan.inBand ? "This pack is already on target." : "No Draft card or pooled card would move this pack's EV closer to target.");
       const restock = await stagedRestock(tx, packId);
