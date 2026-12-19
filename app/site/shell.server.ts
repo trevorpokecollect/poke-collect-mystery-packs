@@ -261,9 +261,11 @@ export const fastNavOn = (env: NodeJS.ProcessEnv = process.env) => String(env.SI
 const FAST_NAV = `<script>addEventListener("pageshow",function(e){if(!e.persisted)return;var m=false;try{m=!!localStorage.getItem("cbMember")}catch(x){}if(m!==document.documentElement.classList.contains("cb-member"))location.reload()})</script>` +
   `<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":["/api/*","/checkout/*","/sign-in*","/sign-out*","/auth/*","/staff/*","/internal/*","/app/*"]}},{"not":{"selector_matches":"[download],[target=_blank],[rel~=nofollow]"}}]},"eagerness":"moderate"}]}</script>`;
 const FAST_NAV_OFF = `<script>document.documentElement.dataset.fastNav="off"</script>`;
-// A window over the page (Dec 14 2026 lag): any open dialog (sign-in, free pack spin, Buy...) or the chat covering the page on
-// phones/tablets. The home banner and snow skip drawing while this is true; CSS pauses the page's animations (polish/chat css).
-const PAGE_COVERED = `<script>window.CardbitPageCovered=function(){return!!document.querySelector("dialog[open]")||!!(window.CardbitChatCovers&&window.CardbitChatCovers())}</script>`;
+// A window over the page (Dec 14 2026 lag): an open dialog that is actually showing (sign-in, free pack spin, Buy...) or the
+// chat covering the page on phones/tablets. The home banner and snow skip drawing while this is true; CSS pauses the page's
+// animations (polish/chat css). Dec 19 2026 (Trevor: "the banner keeps freezing"): a dialog left open but not showing
+// (display:none, hidden, zero size, invisible) no longer counts, so it can't hold the banner on one frame for the visit.
+const PAGE_COVERED = `<script>window.CardbitPageCovered=function(){if(window.CardbitChatCovers&&window.CardbitChatCovers())return true;var d=document.querySelectorAll("dialog[open]");for(var i=0;i<d.length;i++){var x=d[i];if(x.matches(":modal"))return true;if(!x.offsetWidth||!x.offsetHeight)continue;var c=getComputedStyle(x);if(c.visibility!=="hidden"&&c.opacity!=="0")return true}return false}</script>`;
 export const appNavTags = () =>
   APP_EARLY + PAGE_COVERED + FETCH_SHARE + (fastNavOn() ? FAST_NAV : FAST_NAV_OFF) +
   `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>` +

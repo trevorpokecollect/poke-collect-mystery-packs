@@ -1085,7 +1085,7 @@
       // A window over the page (chat on phones/tablets, sign-in, free pack spin...) pauses the banner until it closes (Dec 14 2026 lag).
       if (window.CardbitPageCovered?.() || (!pageWarm && !first)) { last = now; raf = requestAnimationFrame(frame); return; } // lite: shared 60/30 fps pace (cardbit-site-stage.js)
       const dt = last ? Math.min(isLite() ? .067 : .05, (now - last) / 1000) : 1 / 60; last = now; T += dt;
-      const t0 = performance.now(); draw(dt); S?.frameCost?.(performance.now() - t0, now);
+      const t0 = performance.now(); draw(dt); drawnAt = performance.now(); S?.frameCost?.(drawnAt - t0, now);
       // Lighter phone banner (opts.holdAfter, storefront.js): once the scene has played to its composed moment, the last
       // frame holds and nothing more is drawn until the slide restarts.
       if (hold && T >= hold) { running = false; raf = 0; return; }
@@ -1095,7 +1095,11 @@
     function still() { if (!ready || !W) return; scene.reset(); T = 0; first = true; const step = 1 / 15; while (T < scene.stillAt) { T += step; draw(step); } }
     // The giveaway prize card can arrive after a still frame (reduced motion / paused): redraw once its picture loads.
     if (kind === 'giveaway') addEventListener('cardbit:giveaway-prize', () => { const u = window.CardbitGiveawayPrize?.url; image(u).then(() => { prizeCard(); setTimeout(() => { if (!running) still(); }, 0); }); });
-    function start() { if (running) return; if (!ready) { want = true; load(); return; } if (reduced()) { still(); return; } running = true; last = 0; raf = requestAnimationFrame(frame); }
+    // Watchdog (Dec 19 2026, Trevor: "the banner keeps freezing"): the carousel calls kick() when a running scene has drawn
+    // nothing for a while (a lost animation frame request), so the art picks up again instead of staying on one frame.
+    let drawnAt = 0;
+    function kick() { if (!running) return; if (raf) cancelAnimationFrame(raf); last = 0; drawnAt = performance.now(); raf = requestAnimationFrame(frame); }
+    function start() { if (running) return; if (!ready) { want = true; load(); return; } if (reduced()) { still(); return; } running = true; last = 0; drawnAt = performance.now(); raf = requestAnimationFrame(frame); }
     function stop() { want = false; running = false; if (raf) cancelAnimationFrame(raf); raf = 0; }
     function restart() { stop(); scene.reset(true); T = 0; first = true; start(); }
     let loading = null, want = false;
@@ -1103,13 +1107,15 @@
     function load() {
       if (loading) return loading; live = true;
       const files = pre.map(f => image(artSrc(f)).then(i => imgs[f] = i));
-      loading = Promise.all([image(asset('latch-rig-cut.webp')).then(i => art.latch = i), image(asset('brand-emblem.png')).then(i => art.emblem = i), ...files])
+      // At most 4 s for the art (Dec 19 2026): a picture request that hangs (one took ~250 s in the iPhone Simulator) must not
+      // hold the slide; anything still loading fills in on a later frame (art.img returns null until then).
+      loading = Promise.race([Promise.all([image(asset('latch-rig-cut.webp')).then(i => art.latch = i), image(asset('brand-emblem.png')).then(i => art.emblem = i), ...files]), new Promise(r => setTimeout(r, 4000))])
         .then(() => Promise.race([document.fonts?.ready || Promise.resolve(), new Promise(r => setTimeout(r, 400))])).then(() => { ready = true; /* fonts: wait at most 0.4 s (Dec 14 2026) */ size(); if (want) { want = false; scene.reset(); T = 0; first = true; start(); } /* size() fast-forwarded a still, so begin again from frame one */ });
       return loading;
     }
     new ResizeObserver(es => size(es[es.length - 1])).observe(host);
     opts.signal?.addEventListener('abort', stop);
-    return { start, stop, restart, seek: (t, adv) => { stop(); scene.reset(adv); T = 0; first = true; const step = 1 / 30; while (T < t) { T += step; draw(step); } }, duration: scene.duration, holdAt: hold, load, get ready() { return ready; }, get running() { return running; } };
+    return { start, stop, restart, seek: (t, adv) => { stop(); scene.reset(adv); T = 0; first = true; const step = 1 / 30; while (T < t) { T += step; draw(step); } }, duration: scene.duration, holdAt: hold, load, kick, get ready() { return ready; }, get running() { return running; }, get drawnAt() { return drawnAt; } };
   }
   function drawClock(el) {
     const ms = Math.max(0, nextDraw() - Date.now());

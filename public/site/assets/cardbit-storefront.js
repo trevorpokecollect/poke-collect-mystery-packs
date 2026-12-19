@@ -1377,7 +1377,9 @@
       if (go && want < ms && barAnim.playState !== 'running') barAnim.play(); else if (!go && barAnim.playState === 'running') barAnim.pause();
     }
     function on(dot, active) { if (active) dot.setAttribute('aria-current','true'); else dot.removeAttribute('aria-current'); }
-    function running() { return !userPaused && !hovering && !focused && !document.hidden && onScreen && !dragging; }
+    // A window over the page stops the banner art (cardbit-hero-scenes.js), so the slide clock waits too: the dots and the art
+    // stay in step instead of the slides moving on under a still picture (Dec 19 2026, Trevor: "the banner keeps freezing").
+    function running() { return !userPaused && !hovering && !focused && !document.hidden && onScreen && !dragging && !window.CardbitPageCovered?.(); }
     // Autoplay waits for each banner's animation to play through (scene time), then moves on.
     function tick(now) {
       raf = requestAnimationFrame(tick);
@@ -1387,6 +1389,7 @@
       if (go) elapsed += dt;
       bar(elapsed / dur, go);
       if (dur - elapsed < 2 && preloaded !== index) { preloaded = index; scenes[(index + 1) % slides.length]?.load?.(); }
+      if (sc?.kick && sc.running && onScreen && !document.hidden && !window.CardbitPageCovered?.() && now - sc.drawnAt > 1500) sc.kick();
       if (elapsed >= dur) show(index + 1);
     }
     function syncPause() {
