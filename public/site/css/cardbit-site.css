@@ -1924,3 +1924,12 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
   #cardbit-store .cbi-half .cbd-cycle,#cardbit-store .cbi-half .cbt-prize{width:46px;height:62px}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbd-cycle img{animation:none;opacity:0}#cardbit-store .cbd-cycle img:first-child{opacity:1}#cardbit-store .cbt-prize img{animation:none}}
+/* Slim Slab Invasion bar (Trevor, Dec 19 2026: "the cards are behind the text which makes it unreadable"): one slab,
+   sized to its own column, and the copy always sits above the art. */
+#cardbit-store .cbi-half.cbi-inv .cbi-copy{position:relative;z-index:2}
+#cardbit-store .cbi-half.cbi-inv .cbi-art{overflow:visible}
+#cardbit-store .cbi-half.cbi-inv .cbi-slab-1,#cardbit-store .cbi-half.cbi-inv .cbi-slab-2{display:none}
+#cardbit-store .cbi-half.cbi-inv .cbi-slab-0{left:50%;right:auto;margin-left:0;height:74px;width:52px;object-fit:contain;transform:translateX(-50%);animation:none}
+@media (max-width:760px){
+  #cardbit-store .cbi-half.cbi-inv .cbi-slab-0{height:62px;width:44px;bottom:0}
+}
