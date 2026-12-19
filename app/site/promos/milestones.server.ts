@@ -14,7 +14,8 @@
 //   then every $50 the rotation repeats: Bonus Cardbits, Top-Up Boost, Bonus Cardbits, Free Shipment
 //   Gold, Cobalt and Prism Collector Rings come with the $250, $500 and $1,000 steps.
 //
-// Rewards wait on a Claim button (Rewards page). Claims are serialized per customer.
+// Rewards wait on a Claim button (Rewards page). Claims are serialized per customer. A reached Top-Up Boost or Free
+// Shipment never claimed is claimed automatically when it's used (next top-up / next ship request that pays the fee).
 // - Bonus Cardbits: ledger BONUS, key milestone:<customer>:<cents>:<n> (n = earlier claims of that step).
 //   A refund or chargeback that drops lifetime paid below a claimed step takes those Bonus Cardbits back
 //   (milestone_claw event + REFUND/CHARGEBACK ledger row); paying past the step again makes it claimable again.
@@ -307,19 +308,46 @@ export async function clawMilestones(tx: Prisma.TransactionClient, customerId: s
   return taken;
 }
 
-/** Whether a Free Shipment milestone credit is waiting. */
-export async function milestoneShipReady(db: Db, customerId: string, env: Env = process.env) {
-  if (!milestonesOn(env)) return false;
-  const rows = await claimRows(db, customerId);
-  return (await shipCreditsLeft(db, customerId, rows.claims, rows.shipUses)).length > 0;
+/** Free Shipment steps reached at `paidCents` that were never claimed (and aren't standing claims). */
+function unclaimedShips(paidCents: number, claims: ClaimRow[], claws: number[]) {
+  const have = standing(claims, claws);
+  return milestonesThrough(paidCents).filter((m) => m.reward === "ship" && !have.has(m.cents)).map((m) => m.cents);
 }
 
-/** Use one Free Shipment credit for a shipment inside its transaction. False when none is left. */
-export async function claimMilestoneShip(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, now = new Date()) {
+/**
+ * How many Free Shipment milestone credits are waiting: claimed and unused, plus reached steps still waiting on their
+ * Claim button (Dec 18 2026: a collector with 2 reached Free Shipments was asked to pay the 600 fee because neither
+ * had been claimed on Rewards; claimMilestoneShip now claims one at ship time, like the Top-Up Boost).
+ */
+export async function milestoneShipCount(db: Db, customerId: string, env: Env = process.env) {
+  if (!milestonesOn(env)) return 0;
+  const [paid, rows] = await Promise.all([spentCents(db, customerId), claimRows(db, customerId)]);
+  return (await shipCreditsLeft(db, customerId, rows.claims, rows.shipUses)).length + unclaimedShips(paid, rows.claims, rows.claws).length;
+}
+
+/** Whether a Free Shipment milestone credit is waiting (claimed or reached-but-unclaimed). */
+export async function milestoneShipReady(db: Db, customerId: string, env: Env = process.env) {
+  return (await milestoneShipCount(db, customerId, env)) > 0;
+}
+
+/**
+ * Use one Free Shipment credit for a shipment inside its transaction. A reached step never claimed on Rewards is
+ * claimed here first. False when none is left.
+ */
+export async function claimMilestoneShip(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, now = new Date(), env: Env = process.env) {
+  if (!milestonesOn(env)) return false;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"milestones:" + customerId}, 0))`;
-  const rows = await claimRows(tx, customerId);
-  const left = await shipCreditsLeft(tx, customerId, rows.claims, rows.shipUses, shipmentId);
-  if (!left.length) return false;
+  let rows = await claimRows(tx, customerId);
+  let left = await shipCreditsLeft(tx, customerId, rows.claims, rows.shipUses, shipmentId);
+  if (!left.length) {
+    const paid = await spentCents(tx, customerId);
+    const waiting = unclaimedShips(paid, rows.claims, rows.claws);
+    if (!waiting.length) return false;
+    await tx.sitePlayEvent.create({ data: { customerId, kind: MILESTONE_EVENT, detail: { cents: waiting[0], reward: "ship", bits: 0, ring: RING_AT[waiting[0]] ?? null, paidCents: paid, auto: shipmentId }, createdAt: now } });
+    rows = await claimRows(tx, customerId);
+    left = await shipCreditsLeft(tx, customerId, rows.claims, rows.shipUses, shipmentId);
+    if (!left.length) return false;
+  }
   await tx.sitePlayEvent.create({ data: { customerId, kind: MILESTONE_SHIP_EVENT, detail: { cents: left[0], shipmentId }, createdAt: now } });
   return true;
 }

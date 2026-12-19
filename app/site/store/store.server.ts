@@ -37,7 +37,7 @@ import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welco
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { topupEventView } from "../promos/topup-event.server";
-import { milestoneBoostOffer } from "../promos/milestones.server";
+import { milestoneBoostOffer, milestoneShipCount } from "../promos/milestones.server";
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
 import { boostView } from "../promos/giveaway-boost.server";
@@ -397,7 +397,13 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     playStateFor(db, customer.id),
     passFreeShip(db, customer.id),
     passBonusView(db, customer.id),
-    firstShipFree(db, customer.id).catch(() => null), // Free First Shipment after $25 spent (Dec 6 2026)
+    // Free First Shipment after $25 spent (Dec 6 2026), else a Free Shipment won from Collector Milestones (claimed or
+    // still waiting on Claim; Dec 18 2026: the ship page asked for the 600 fee while Rewards showed 2 waiting).
+    firstShipFree(db, customer.id).catch(() => null).then(async (first) => {
+      if (first?.status === "ready") return { ...first, source: "first" as const };
+      const n = await milestoneShipCount(db, customer.id).catch(() => 0);
+      return n > 0 ? { status: "ready" as const, spentCents: first?.spentCents ?? 0, needCents: 0, source: "milestone" as const, count: n } : first;
+    }),
   ]);
   // Speed pass (Dec 8 2026): the second round (offers, locks, the openings' cards) used to be eight more queries one
   // after another; they only need round one, so they run together now.

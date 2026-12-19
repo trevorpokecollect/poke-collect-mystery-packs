@@ -12,6 +12,7 @@ import {
   milestoneAt,
   milestoneBoostOffer,
   milestoneIndex,
+  milestoneShipCount,
   milestoneShipReady,
   milestoneView,
   milestonesThrough,
@@ -163,5 +164,28 @@ describe.skipIf(!url)("Collector Milestones", () => {
     expect(await db.$transaction((tx) => claimMilestoneShip(tx, c, "other"))).toBe(false);
     await db.siteShipment.update({ where: { id: ship.id }, data: { status: "CANCELED" } });
     expect(await milestoneShipReady(db, c)).toBe(true);
+  });
+
+  it("uses reached Free Shipments that were never claimed (Dec 18 2026), one per shipment", async () => {
+    const c = await mk();
+    await topup(c, 50_100); // $501: the $150 and $350 Free Shipments reached, neither claimed
+    expect(await milestoneShipCount(db, c)).toBe(2);
+    expect(await milestoneShipReady(db, c)).toBe(true);
+    const mkShip = (k: string) => db.siteShipment.create({ data: { customerId: c, toName: "Test", toAddress: {}, cardCount: 1, feeKind: "FREE", idempotencyKey: `ms-ship2:${c}:${k}`, processBy: new Date() } });
+    const a = await mkShip("a");
+    expect(await db.$transaction((tx) => claimMilestoneShip(tx, c, a.id))).toBe(true);
+    expect(await milestoneShipCount(db, c)).toBe(1);
+    const view = await milestoneView(db, c);
+    expect(view!.ready.some((m) => m.cents === 15_000)).toBe(false); // auto-claimed, no longer on the Claim list
+    expect(view!.ready.some((m) => m.cents === 35_000)).toBe(true);
+    const b = await mkShip("b");
+    expect(await db.$transaction((tx) => claimMilestoneShip(tx, c, b.id))).toBe(true);
+    expect(await milestoneShipCount(db, c)).toBe(0);
+    expect(await db.$transaction((tx) => claimMilestoneShip(tx, c, "other2"))).toBe(false);
+    // Claiming everything later pays the Bonus Cardbits steps but no extra shipment.
+    await claimMilestones(db, c, null);
+    expect(await milestoneShipCount(db, c)).toBe(0);
+    await db.siteShipment.update({ where: { id: a.id }, data: { status: "CANCELED" } });
+    expect(await milestoneShipCount(db, c)).toBe(1);
   });
 });
