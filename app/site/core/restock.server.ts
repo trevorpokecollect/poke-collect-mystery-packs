@@ -2134,7 +2134,114 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const poolBorrow = await borrowAcrossPools(db, now, opts.force);
   const prioritySwapped = ruleOn(rule) ? await runPrioritySwaps(db, rule, now) : [];
   const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
-  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, poolBorrow, prioritySwapped, rebalanced };
+  const blendBorrowed = await blendBorrowChases(db).catch((e) => (console.error("[auto-restock] blend chase borrow failed", e), []));
+  return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, poolBorrow, prioritySwapped, rebalanced, blendBorrowed };
+}
+
+/** Most own chases one shared-pool pack borrows in one run, and how often it may borrow. */
+const BLEND_BORROW_MAX = 12;
+const BLEND_BORROW_EVERY_MIN = 60;
+/**
+ * Shared-pool packs borrow chases (Trevor, Dec 19 2026: "Why is sapphire pack stuck at the low EV?"). A blend's union is
+ * mostly its sources' cheap cards, so its own chases carry its EV; when they get pulled, its Reshuffle can only refill
+ * from unpooled cards, and there are often none in its range (English 1,000-8,000 for Sapphire). Then, under the Dec 17
+ * standing rule (any pool may pull from other pools to fill gaps), an on-sale blend below its band borrows extra copies
+ * (the lender keeps one of the printing) from single-card packs that aren't its sources, from its minimum value up to
+ * (not including) its Mythic floor, until its union EV reaches the band's middle. A lender only lends while its own EV
+ * stays inside its band (a retired lender, off the shelf, has no band to keep). At most once an hour per blend.
+ */
+async function blendBorrowChases(db: PrismaClient) {
+  const out: { packId: string; from: string; copies: number; evBefore: number; evAfter: number }[] = [];
+  const packs = await db.sitePack.findMany();
+  const busy = new Set<string>();
+  for (const r of await db.siteRestock.findMany({ where: { status: "STAGED" }, select: { id: true, packId: true } }))
+    if (await db.siteCopy.count({ where: { restockId: r.id } })) busy.add(r.packId);
+  for (const p of packs) {
+    if (!isBlend(p.id) || !p.active || restockEnded(p) || busy.has(p.id)) continue;
+    const key = `cardbit-site:blend-borrow-at:${p.id}`;
+    const last = await db.appValue.findUnique({ where: { key } });
+    if (last && Date.now() - new Date(last.value).getTime() < BLEND_BORROW_EVERY_MIN * 60_000) continue;
+    const ev0 = (await blendRebalanceEv(db, p))?.evPct;
+    const band = evBand(blendPlanPack(p));
+    if (ev0 == null || !band || ev0 >= band.lo) continue;
+    const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" } });
+    const lent = await blendLent(db, p);
+    const unionVals = await retailOf(db, [...own, ...lent]);
+    let cards = unionVals.length;
+    let retail = unionVals.reduce<number>((a, v) => a + (v ?? 0), 0);
+    const lo = Math.max(p.minValueBits ?? 0, 1);
+    const hi = p.topTierMin ?? Infinity;
+    const sources = new Set(blendSources(p.id));
+    const lenders = packs.filter(
+      (l) => l.id !== p.id && l.id !== "booster-box" && !sources.has(l.id) && !isBlend(l.id) && !isPrizePool(l) && l.cardsPerPack === 1 && !busy.has(l.id) && l.kind === "pack",
+    );
+    if (!lenders.length) continue;
+    const copies = await db.siteCopy.findMany({ where: { packId: { in: lenders.map((l) => l.id) }, status: "POOLED", restockId: null, ownerId: null, demo: false, kind: "card" } });
+    const vals = await retailOf(db, copies);
+    const count = new Map<string, number>();
+    const lstate = new Map<string, { cards: number; retail: number }>();
+    copies.forEach((c, i) => {
+      const k = `${c.packId}|${c.printingKey}|${c.condition}`;
+      count.set(k, (count.get(k) ?? 0) + 1);
+      const s = lstate.get(c.packId!) ?? { cards: 0, retail: 0 };
+      s.cards++;
+      s.retail += vals[i] ?? 0;
+      lstate.set(c.packId!, s);
+    });
+    const ownKeys = new Map<string, number>();
+    for (const c of own) ownKeys.set(c.printingKey, (ownKeys.get(c.printingKey) ?? 0) + 1);
+    const byId = new Map(lenders.map((l) => [l.id, l]));
+    const retired = (id: string) => (restockEnded(byId.get(id)!) ? 0 : 1);
+    const cands = copies
+      .map((c, i) => ({ c, v: vals[i] ?? 0 }))
+      .filter((x) => x.v >= lo && x.v < hi && (count.get(`${x.c.packId}|${x.c.printingKey}|${x.c.condition}`) ?? 0) >= 2 && blendMythicFits(p.id, x.c) && chaseAppeal(x.c) > 0 && !ruleBreak(p, x.c, x.v))
+      // A retired lender (off the shelf, its cards only ride in other packs) first, then the most desirable, then the
+      // cheapest (small steps toward the aim).
+      .sort((a, b) => retired(a.c.packId!) - retired(b.c.packId!) || chaseAppeal(b.c) - chaseAppeal(a.c) || a.v - b.v);
+    const picks = new Map<string, SiteCopy[]>();
+    let ev = ev0;
+    for (const x of cands) {
+      if (ev >= band.aim || [...picks.values()].flat().length >= BLEND_BORROW_MAX) break;
+      const lk = `${x.c.packId}|${x.c.printingKey}|${x.c.condition}`;
+      if ((count.get(lk) ?? 0) < 2 || (ownKeys.get(x.c.printingKey) ?? 0) >= 1) continue;
+      const after = evPct(retail + x.v, cards + 1, p);
+      if (after == null || after > band.hi) continue;
+      const lender = byId.get(x.c.packId!)!;
+      const ls = lstate.get(lender.id)!;
+      const lBand = restockEnded(lender) ? null : evBand(lender);
+      const lAfter = evPct(ls.retail - x.v, ls.cards - 1, lender);
+      if (lBand && (lAfter == null || lAfter < lBand.lo)) continue;
+      ls.retail -= x.v;
+      ls.cards--;
+      count.set(lk, count.get(lk)! - 1);
+      ownKeys.set(x.c.printingKey, 1);
+      retail += x.v;
+      cards++;
+      ev = after;
+      picks.set(lender.id, [...(picks.get(lender.id) ?? []), x.c]);
+    }
+    if (!picks.size) continue;
+    await db.appValue.upsert({ where: { key }, create: { key, value: new Date().toISOString() }, update: { value: new Date().toISOString() } });
+    for (const [from, cs] of picks) {
+      try {
+        await stageRestock(db, "auto-restock", from, cs.map((c) => c.id), "remove");
+        await publishRestock(db, "auto-restock", from, `Lent To ${p.title}`);
+        await stageRestock(db, "auto-restock", p.id, cs.map((c) => c.id), "add");
+        await publishRestock(db, "auto-restock", p.id, `Borrowed From ${byId.get(from)!.title}`);
+        out.push({ packId: p.id, from, copies: cs.length, evBefore: ev0, evAfter: ev });
+      } catch (e) {
+        console.error(`[auto-restock] blend borrow ${from} -> ${p.id} failed`, e);
+        // Anything that left the lender but didn't reach the blend goes back.
+        const loose = await db.siteCopy.findMany({ where: { id: { in: cs.map((c) => c.id) }, ...unpooledFree() }, select: { id: true } });
+        if (loose.length) {
+          await stageRestock(db, "auto-restock", from, loose.map((c) => c.id), "add").catch(() => null);
+          await publishRestock(db, "auto-restock", from, `Loan to ${p.title} undone`).catch(() => null);
+        }
+      }
+    }
+  }
+  if (out.length) console.info(`[auto-restock] blend chase borrow: ${JSON.stringify(out)}`);
+  return out;
 }
 
 /** Trims each pack's automatic batch to what the pool safety check allows (fitBatchToGuard), so it is never refused. */

@@ -80,6 +80,38 @@ describe.skipIf(!url)("Mythic refill for shared-pool packs (Dec 19 2026)", () =>
     expect(await db.siteCopy.count({ where: { packId: "bm-blend", status: "POOLED", name: "EnPair" } })).toBe(1);
   });
 
+  it("a blend below its band borrows extra English chase copies from another pack; the lender keeps one and stays in band", async () => {
+    // Union: 300 cheap source cards + 4 own chases = about 80% EV (band 95-98.89), nothing unpooled to refill with.
+    await put("bm-src", "SrcCard2", 300, 300);
+    await put("bm-blend", "OwnChase2", 4, 1500);
+    // The lender (a retired-looking Collector: no Target EV) holds pairs of English 1,200-2,000 cards, a Japanese pair, and singles.
+    const names: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      names.push(`EnPair${i}`);
+      await put("bm-lend", `EnPair${i}`, 2, 1200 + i * 50);
+    }
+    await put("bm-lend", "JpPair2", 2, 1300, "Japanese");
+    await put("bm-lend", "EnSolo", 1, 1250);
+    await runAutoRestock(db, { force: true });
+    const own = await db.siteCopy.findMany({ where: { packId: "bm-blend", status: "POOLED" } });
+    const borrowed = own.filter((c) => c.name?.startsWith("EnPair"));
+    expect(borrowed.length).toBeGreaterThan(0);
+    expect(own.some((c) => c.name === "JpPair2" || c.name === "EnSolo")).toBe(false);
+    // Each borrowed printing: one copy stays with the lender, one in the blend.
+    for (const n of new Set(borrowed.map((c) => c.name!))) {
+      expect(await db.siteCopy.count({ where: { packId: "bm-lend", status: "POOLED", name: n } })).toBe(1);
+      expect(own.filter((c) => c.name === n).length).toBe(1);
+    }
+    const src = await db.siteCopy.count({ where: { packId: "bm-src", status: "POOLED" } });
+    const ownVal = own.reduce((a, c) => a + (c.name === "OwnChase2" ? 1500 : 1200 + Number(c.name!.slice(6)) * 50), 0);
+    const ev = ((src * 300 + ownVal) / (src + own.length) / 400) * 100;
+    expect(ev).toBeGreaterThan(80.5);
+    expect(ev).toBeLessThanOrEqual(98.89);
+    const notes = (await db.siteRestock.findMany({ where: { status: "LIVE" } })).map((r) => `${r.packId}:${r.note}`);
+    expect(notes).toContain("bm-lend:Lent To Blend");
+    expect(notes).toContain("bm-blend:Borrowed From Lender");
+  });
+
   it("blendMythicFits: English only for English-only and Japanese-capped blends", () => {
     const prevEnv = process.env.SITE_BLEND_PACKS;
     process.env.SITE_BLEND_PACKS = "a=x|en;b=x|jp40;c=x";
