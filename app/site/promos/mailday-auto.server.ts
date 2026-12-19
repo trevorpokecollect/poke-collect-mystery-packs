@@ -7,8 +7,10 @@
  *      whether each was already rewarded) and each photo shrunk to a JPEG the AI can read. Read-only.
  *   2. The script asks Claude which shipment the photo shows and where the cards are in it (a box that leaves the
  *      packing slip out).
- *   3. op "mailday_submit": shipment + chosen photo + box -> this file checks everything again, makes the square
- *      bordered crop for /hits, pays MAILDAY_BITS once and stores the photo. The script then sends the reply.
+ *   3. op "mailday_render" (Dec 19): the square it would post, with any "redact" boxes (packing slip, label, personal
+ *      info) pixelated + blurred, so the script can have the AI confirm nothing personal is readable. Read-only.
+ *   4. op "mailday_submit": shipment + chosen photo + box (+ redact) -> this file checks everything again, makes the
+ *      square bordered crop for /hits, pays MAILDAY_BITS once and stores the photo. The script then sends the reply.
  *
  * Rules the server enforces whatever the script says:
  * - Gmail confirmed the sender owns the From address (DMARC pass), and the shipment belongs to the account with that
@@ -126,8 +128,51 @@ export async function maildayPrepare(db: PrismaClient, b: Record<string, unknown
   };
 }
 
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Up to 6 boxes (fractions of the photo) the AI marked as packing slip / label / personal info. */
+export function redactBoxes(v: unknown): Box[] {
+  if (!Array.isArray(v)) return [];
+  const f = (n: unknown) => Math.min(1, Math.max(0, Number(n) || 0));
+  return v
+    .slice(0, 6)
+    .filter((b): b is Record<string, unknown> => !!b && typeof b === "object")
+    .map((b) => ({ x: f(b.x), y: f(b.y), w: f(b.w), h: f(b.h) }))
+    .filter((b) => b.w > 0.005 && b.h > 0.005);
+}
+
+/**
+ * Auto-blur (Trevor, Dec 19 2026 card "Pay + reply, auto-blur the slip"): each redact box, padded, is pixelated
+ * to big blocks and then blurred, so names and addresses on a packing slip that touches the cards can't be read.
+ */
+export async function blurAreas(photo: Buffer, boxes: Box[]): Promise<Buffer> {
+  if (!boxes.length) return photo;
+  const meta = await sharp(photo).metadata();
+  const W = meta.width ?? 0, H = meta.height ?? 0;
+  if (!W || !H) throw new MailDayError("Photo can't be read.");
+  const pad = 0.02;
+  const layers = await Promise.all(
+    boxes.map(async (b) => {
+      const x0 = Math.max(0, b.x - pad), y0 = Math.max(0, b.y - pad);
+      const x1 = Math.min(1, b.x + b.w + pad), y1 = Math.min(1, b.y + b.h + pad);
+      const left = Math.floor(x0 * W), top = Math.floor(y0 * H);
+      const width = Math.max(1, Math.min(W - left, Math.ceil((x1 - x0) * W)));
+      const height = Math.max(1, Math.min(H - top, Math.ceil((y1 - y0) * H)));
+      const block = Math.max(12, Math.round(Math.max(W, H) / 60));
+      const tiny = await sharp(photo)
+        .extract({ left, top, width, height })
+        .resize(Math.max(1, Math.round(width / block)), Math.max(1, Math.round(height / block)), { fit: "fill" })
+        .toBuffer();
+      const input = await sharp(tiny).resize(width, height, { fit: "fill", kernel: "nearest" }).blur(block / 2).toBuffer();
+      return { input, left, top };
+    }),
+  );
+  return sharp(photo).composite(layers).jpeg({ quality: 88 }).toBuffer();
+}
+
 /** The /hits square: the card area fitted on a blurred copy of itself, inside the cyan rounded frame (1080 and 480). */
-export async function squareHit(photo: Buffer, box: { x: number; y: number; w: number; h: number }) {
+export async function squareHit(photo: Buffer, box: Box, redact: Box[] = []) {
+  photo = await blurAreas(photo, redact);
   const meta = await sharp(photo).metadata();
   const W = meta.width ?? 0, H = meta.height ?? 0;
   if (!W || !H) throw new MailDayError("Photo can't be read.");
@@ -166,6 +211,22 @@ export async function squareHit(photo: Buffer, box: { x: number; y: number; w: n
   return { img1080: full, img480: small };
 }
 
+/**
+ * op "mailday_render" (read-only): the exact square that mailday_submit would post, so the script can have the AI
+ * check it for anything personal left readable before paying. Same account + shipment checks as submit.
+ */
+export async function maildayRender(db: PrismaClient, b: Record<string, unknown>, now = new Date()) {
+  const acct = await accountOf(db, b);
+  if (!acct.ok) throw new MailDayError(`Not eligible: ${acct.reason}.`, 409);
+  const ships = await deliveredShipments(db, acct.customerId, now);
+  if (!ships.some((s) => s.id === str(b.shipmentId, 64))) throw new MailDayError("That shipment isn't a delivered shipment on this account from the last 30 days.", 409);
+  const photo = await readable(b.photo);
+  if (!photo) throw new MailDayError("Photo can't be read.");
+  const box = (b.box && typeof b.box === "object" ? b.box : {}) as Box;
+  const { img1080 } = await squareHit(photo, box, redactBoxes(b.redact));
+  return { image: (await sharp(img1080).jpeg({ quality: 85 }).toBuffer()).toString("base64") };
+}
+
 export async function maildaySubmit(db: PrismaClient, b: Record<string, unknown>, now = new Date()) {
   const acct = await accountOf(db, b);
   if (!acct.ok) throw new MailDayError(`Not eligible: ${acct.reason}.`, 409);
@@ -178,8 +239,8 @@ export async function maildaySubmit(db: PrismaClient, b: Record<string, unknown>
   if ((await rewardedShipments(db, acct.customerId, [ship])).has(shipmentId)) throw new MailDayError("This shipment already got its Mail Day Reward.", 409);
   const photo = await readable(b.photo);
   if (!photo) throw new MailDayError("Photo can't be read.");
-  const box = (b.box && typeof b.box === "object" ? b.box : {}) as { x: number; y: number; w: number; h: number };
-  const { img480, img1080 } = await squareHit(photo, box);
+  const box = (b.box && typeof b.box === "object" ? b.box : {}) as Box;
+  const { img480, img1080 } = await squareHit(photo, box, redactBoxes(b.redact));
   const cards = ship.items.map((i) => shortCardName(i.title));
   const alt = str(b.alt, 160) || `${cards.slice(0, 3).join(", ")} from a Cardbit shipment`;
   const threadId = str(b.threadId, 64) || null;

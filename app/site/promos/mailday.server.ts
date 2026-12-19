@@ -59,7 +59,7 @@ export function maildayPage(): string {
     </div>
   </section>
   <ol class="cbmd-steps">
-    <li><h2>Snap a Photo</h2><p>Take a clear photo of the cards from your shipment. Getting the packing slip in the shot helps us match it fast.</p></li>
+    <li><h2>Snap a Photo</h2><p>Take a clear photo of just the cards from your shipment. Leave your packing slip, shipping label and anything with your name, address or other personal info out of the shot.</p></li>
     <li><h2>Send It to Us</h2><p>Email it to <a href="${MAILTO}">support@cardbit.com</a> from the email on your Cardbit account. Or post it on Instagram or Facebook, tag <b>@cardbitshop</b> and message us your Cardbit username.</p></li>
     <li><h2>Get Your Cardbits</h2><p>We match the photo to your shipment, add ${n(MAILDAY_BITS)} Bonus Cardbits to your balance and post your hit on <a href="/hits">Shipped Hits</a>. Emailed photos usually take just a few minutes.</p></li>
   </ol>
@@ -67,7 +67,7 @@ export function maildayPage(): string {
   <div class="cbmd-know"><h2>Good to Know</h2><ul>
     <li>One reward per shipment, for shipments delivered in the last ${MAILDAY_DAYS} days. The photo has to show cards from that shipment.</li>
     <li>Send it from the email on the account that requested the shipment. Every photo is checked against your shipment before Cardbits are added. If we can't match it right away, a teammate checks it, usually within 2 business days.</li>
-    <li>By sending a photo, you let Cardbit share it on our website and social media with your Cardbit username. We crop it to your cards and leave out the name and address on the packing slip.</li>
+    <li>By sending a photo, you give Cardbit the right to publish it on our website (including <a href="/hits">Shipped Hits</a>), in emails and on social media with your Cardbit username, and you confirm it&rsquo;s your photo to share. Please don&rsquo;t include your packing slip, address or other personal info. If any shows up, we blur or crop it out before posting.</li>
     <li>The reward is for your photo only. It's never tied to leaving a review.</li>
     <li>Bonus Cardbits have no cash value. <a href="/policies#mail-day">Mail Day Terms</a></li>
   </ul></div>
