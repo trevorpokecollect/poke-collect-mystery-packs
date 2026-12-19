@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { CARDBIT_SHOP as shop } from "../lib/cardbit.server";
-import { activeRound, lockDesk, post } from "./entries.server";
+import { activeRound, lockDesk, post, whatnotUsernameRequired } from "./entries.server";
 import { SITE_GIVEAWAY_SHOP, discordBoostUntil, discordEntriesFor, shareEntriesFor, siteRates } from "./site-rates.server";
 import { drawWindow, rulesLink, entryRate, PRIZE } from "./rules";
 
@@ -120,6 +120,8 @@ export async function customerView(
     signedIn: !!customerId,
     subscribed,
     whatnotDone: !!person?.whatnotAt,
+    // Dec 18 2026 (Trevor): cardbit.com asks for the Whatnot username before the Whatnot step counts.
+    whatnotNameNeeded: store !== shop && whatnotUsernameRequired(),
     held: !!person?.held || !!wallet?.held,
     entered,
     refCode: person?.code ?? null,

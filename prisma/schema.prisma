@@ -702,11 +702,20 @@ model CardbitGiveawayPerson {
   code           String    @unique @default(uuid())
   referredBy     String?
   whatnotAt      DateTime?
+  /// Whatnot username typed after tapping Poke-Collect's invite (Trevor, Dec 18 2026: the username unlocks the
+  /// Whatnot step). As typed, without a leading @. Null for people who unlocked the step before Dec 19 2026.
+  whatnotUsername    String?
+  whatnotUsernameKey String? // lower case; one account per Whatnot username per shop
+  /// Daily random profile check (25 a day, staff-side): FRESH | OLD | MISSING | UNKNOWN, with a short why.
+  whatnotCheck       String?
+  whatnotCheckNote   String?
+  whatnotCheckedAt   DateTime?
   region         String
   ageConfirmedAt DateTime
   held           Boolean   @default(false)
 
   @@id([shop, customerId])
+  @@unique([shop, whatnotUsernameKey])
 }
 
 model CardbitGiveawayRound {

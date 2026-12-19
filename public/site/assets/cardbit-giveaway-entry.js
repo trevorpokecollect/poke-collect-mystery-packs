@@ -527,7 +527,17 @@
     const sample = mode === 'sample';
     el('real-eligibility').hidden = sample; el('sample-eligibility').hidden = !sample;
     visit.textContent = sample ? t.try_visit : t.visit;
+    el('wn-name').hidden = !nameNeeded();
     notice(''); render(); focusArea(sample ? visit : region);
+  }
+  /* Dec 18 2026 (Trevor): on cardbit.com a tap on the invite no longer counts; the collector types their Whatnot username. */
+  function nameNeeded() { return mode === 'live' && view?.whatnotNameNeeded === true; }
+  function unlockWithName() {
+    if (writing || reading || gate() || !eligibleForm) return;
+    if (!region.value || !el('adult').checked) { notice(t.state_needed); focusArea(region.value ? el('adult') : region); return; }
+    const input = el('wn-user'), name = input.value.trim().replace(/^@+/, '');
+    if (!/^[A-Za-z0-9._-]{3,40}$/.test(name) && !/whatnot\.com\//i.test(name)) { notice(t.wn_name_needed); focusArea(input); return; }
+    void mutate({intent:'whatnot',adult:true,region:region.value,ref:referredBy(),username:input.value.trim()},t.saved_whatnot);
   }
   function referralLink() {
     if (!uuid.test(view?.refCode || '')) return '';
@@ -623,9 +633,11 @@
       if (sample || writing || reading || gate() || !eligibleForm || !region.value || !el('adult').checked) event.preventDefault();
       if (writing || reading || gate() || !eligibleForm) return;
       if (!sample && (!region.value || !el('adult').checked)) { notice(t.state_needed); focusArea(region.value ? el('adult') : region); return; }
+      if (nameNeeded()) { el('wn-name').hidden = false; notice(t.wn_next); focusArea(el('wn-user')); return; } // the link opens Whatnot; nothing counts yet
       void mutate({intent:'whatnot',adult:el('adult').checked,region:region.value,ref:referredBy()},t.saved_whatnot);
       return;
     }
+    if (target.dataset.cbgAct === 'wn-unlock') { unlockWithName(); return; }
     if (target === extraLink && activeExtra === 'share' && mode === 'live') {
       extraButton.hidden = false; extraButton.dataset.action = 'shared'; extraButton.textContent = t.share_confirm; return;
     }
@@ -645,6 +657,9 @@
     render(); void load();
     timer = window.setInterval(tick,1000);
   }
+  el('wn-user').addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); unlockWithName(); }
+  });
   dialog.addEventListener('close', () => {
     clearInterval(timer); stage.stop(); render();
     const button = opener?.isConnected && !opener.closest('[hidden]') ? opener : document.querySelector('[data-giveaway-open]');

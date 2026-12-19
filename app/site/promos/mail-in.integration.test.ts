@@ -67,7 +67,7 @@ describe.skipIf(!url)("cardbit.com mail-in postcards", () => {
     expect((await logMailIn(db, "staff", { ...card("giveaway", "a@mailin.test"), ref: first.ref }, at)).id).toBe(first.id);
     expect((await logMailIn(db, "staff", card("giveaway", "a@mailin.test"), at)).reason).toBe("Over the limit for this period");
     // b enters online but never subscribes to email news, so only a's mail-in entries count.
-    await enterOrBonus(db, b.id, { intent: "whatnot", adult: true, region: "TX" }, shop);
+    await enterOrBonus(db, b.id, { intent: "whatnot", adult: true, region: "TX", username: "wn_" + b.id.slice(-12) }, shop);
     await enterOrBonus(db, b.id, { intent: "enter" }, shop);
     const round = await activeRound(db as never, at, shop);
     await db.cardbitGiveawayRound.update({ where: { shop_day: { shop, day: round.day } }, data: { closesAt: new Date(Date.now() - 1000) } });
@@ -79,7 +79,7 @@ describe.skipIf(!url)("cardbit.com mail-in postcards", () => {
 
   it("lets Florida enter online and be drawn (Florida reopened Dec 3 2026)", async () => {
     await setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https://cardbit.com/official-rules", freeInstructions: "Mail a postcard." });
-    await enterOrBonus(db, a.id, { intent: "whatnot", adult: true, region: "FL" }, shop);
+    await enterOrBonus(db, a.id, { intent: "whatnot", adult: true, region: "FL", username: "wn_" + a.id.slice(-12) }, shop);
     await enterOrBonus(db, a.id, { intent: "enter" }, shop);
     await joinEmail(db, a, true);
     const round = await activeRound(db as never, new Date(), shop);

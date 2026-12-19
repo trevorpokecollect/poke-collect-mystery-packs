@@ -1,3 +1,4 @@
+import { cleanUsername, usernameOk } from "../site/promos/whatnot-bonus.server";
 import {
   giveCampaignReferral,
   reverseCampaignReferrals,
@@ -8,6 +9,21 @@ import { CARDBIT_SHOP as shop } from "../lib/cardbit.server";
 import { newSeed } from "./draw";
 import { discordEntriesFor, shareEntriesFor } from "./site-rates.server";
 import { drawWindow, giveawayRegionOk, isSocial, paidEntries, SOCIAL } from "./rules";
+
+/** On unless SITE_GIVEAWAY_WHATNOT_USERNAME=off (then a tap on the invite unlocks the step again, as before Dec 19 2026). */
+export const whatnotUsernameRequired = (env: NodeJS.ProcessEnv = process.env) =>
+  env.SITE_GIVEAWAY_WHATNOT_USERNAME !== "off";
+export const WHATNOT_NAME_MESSAGE = "Visit Whatnot, then type the Whatnot username you signed up with.";
+/** Our own Whatnot names and obvious placeholders never count as the collector's account. */
+const NOT_A_COLLECTOR = new Set(["pokecollectcards", "pokecollect", "poke-collect", "cardbit", "cardbitshop", "whatnot", "username", "none", "test"]);
+/** "@Poke_Fan.22", "whatnot.com/user/Poke_Fan.22" → { name: "Poke_Fan.22", key: "poke_fan.22" }; anything else → null. */
+export function whatnotNameFor(raw: unknown) {
+  const link = String(raw ?? "").trim().match(/whatnot\.com\/(?:user\/)?@?([^/?#\s]+)/i);
+  const name = cleanUsername(link ? link[1] : raw);
+  if (!usernameOk(name) || name.length < 3 || /^[._-]|[._-]$/.test(name)) return null;
+  const key = name.toLowerCase();
+  return NOT_A_COLLECTOR.has(key) ? null : { name, key };
+}
 
 export type Tx = Prisma.TransactionClient;
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -120,6 +136,22 @@ export async function enterOrBonus(
       where: { shop_key: { shop: store, key } },
     });
     if (body.intent === "whatnot") {
+      // Username unlock (Trevor, Dec 18 2026: "prevent people from clicking the link and not signing up"). A tap alone no
+      // longer counts: the collector types the Whatnot username they just made. People who unlocked the step before keep it.
+      const named = whatnotNameFor(body.username);
+      if (!person?.whatnotAt && store !== shop && whatnotUsernameRequired()) { // cardbit.com only, not the old Shopify surface
+        if (!named) throw Error(WHATNOT_NAME_MESSAGE);
+        const taken = await tx.cardbitGiveawayPerson.findUnique({
+          where: { shop_whatnotUsernameKey: { shop: store, whatnotUsernameKey: named.key } },
+          select: { customerId: true },
+        });
+        if (taken && taken.customerId !== customerId)
+          throw Error("Visit Whatnot: that Whatnot username is already linked to another Cardbit account.");
+      }
+      const nameData =
+        named && !person?.whatnotUsernameKey
+          ? { whatnotUsername: named.name, whatnotUsernameKey: named.key }
+          : {};
       if (!person) {
         const region = String(body.region ?? "");
         if (body.adult !== true || !giveawayRegionOk(region))
@@ -139,16 +171,17 @@ export async function enterOrBonus(
             region,
             ageConfirmedAt: now,
             whatnotAt: now,
+            ...nameData,
             referredBy:
               referrer && referrer.customerId !== customerId
                 ? referrer.customerId
                 : null,
           },
         });
-      } else if (!person.whatnotAt) {
+      } else if (!person.whatnotAt || "whatnotUsername" in nameData) {
         await tx.cardbitGiveawayPerson.update({
           where: { shop_customerId: { shop: store, customerId } },
-          data: { whatnotAt: now },
+          data: { whatnotAt: person.whatnotAt ?? now, ...nameData },
         });
       }
       await post(tx, {

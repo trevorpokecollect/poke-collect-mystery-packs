@@ -273,3 +273,8 @@ a.cbg-method { text-decoration:none; }
 .cbg-again { grid-column: 1 / -1; margin: -2px 0 4px 4px; color: #b6c4c5; font-size: 13px; line-height: 1.4; }
 .cbg-again a { color: #00e6e1; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .cbg-again a:focus-visible { outline: 2px solid #00e6e1; outline-offset: 2px; border-radius: 3px; }
+/* Dec 18 2026: Whatnot username unlock under the invite link. 16px keeps iPhone Safari from zooming in on the field. */
+.cbg-wn-name { margin-top: 12px; padding-top: 10px; border-top: 1px solid #36504d; }
+.cbg-wn-name label { color: #edf7f3; font-weight: 700; }
+.cbg-extra .cbg-wn-name input { font-size: 16px; }
+.cbg-wn-name .cbg-wn-note { margin: 6px 0 0; color: #9fb3b3; font-size: 12px; line-height: 1.4; }

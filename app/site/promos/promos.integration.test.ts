@@ -110,10 +110,10 @@ describe.skipIf(!url)("site promos", () => {
   });
 
   it("runs its own drawing: requires email + Whatnot, pays the winner's site wallet", async () => {
-    await expect(enterOrBonus(db, a.id, { intent: "whatnot", adult: true, region: "TX" }, shop)).rejects.toThrow(/paused/);
+    await expect(enterOrBonus(db, a.id, { intent: "whatnot", adult: true, region: "TX", username: "wn_" + a.id.slice(-12) }, shop)).rejects.toThrow(/paused/);
     await setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https://cardbit.com/official-rules", freeInstructions: "Mail a postcard." });
     for (const c of [a, b]) {
-      await enterOrBonus(db, c.id, { intent: "whatnot", adult: true, region: "TX" }, shop);
+      await enterOrBonus(db, c.id, { intent: "whatnot", adult: true, region: "TX", username: "wn_" + c.id.slice(-12) }, shop);
       await enterOrBonus(db, c.id, { intent: "enter" }, shop);
     }
     await joinEmail(db, a, true); // b never subscribes, so only a is eligible
@@ -135,7 +135,7 @@ describe.skipIf(!url)("site promos", () => {
     try {
       await setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https://cardbit.com/official-rules", freeInstructions: "Mail a postcard." });
       for (const c of [a, b]) {
-        await enterOrBonus(db, c.id, { intent: "whatnot", adult: true, region: "TX" }, shop);
+        await enterOrBonus(db, c.id, { intent: "whatnot", adult: true, region: "TX", username: "wn_" + c.id.slice(-12) }, shop);
         await enterOrBonus(db, c.id, { intent: "enter" }, shop);
         await joinEmail(db, c, true);
       }
