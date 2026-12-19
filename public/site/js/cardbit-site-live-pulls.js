@@ -422,8 +422,10 @@
     async function readHit() {
       if (document.hidden || !section.isConnected) return;
       try {
-        const url = window.CardbitSite?.api ? window.CardbitSite.api('recent?limit=24&hit=1&hits=1&today=1') : '/api/recent?limit=24&hit=1&hits=1&today=1';
-        const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+        // Fresh every read (Dec 19 2026): no browser cache, and a 10 s time slot so no older saved copy can answer.
+        const path = 'recent?limit=24&hit=1&hits=1&today=1&t=' + Math.floor(Date.now() / 10000);
+        const url = window.CardbitSite?.api ? window.CardbitSite.api(path) : '/api/' + path;
+        const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json();
         whoAt = Date.now(); learn(data?.pulls);
@@ -448,7 +450,9 @@
     readHit();
     const poll = setInterval(() => { if (!section.isConnected) { clearInterval(poll); return; } readHit(); }, 60000);
     // a tab opened in the background skips the first read; read as soon as it's shown
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && section.isConnected && !liveHit) readHit(); });
+    // Dec 19 2026: also when coming back to the tab or app, so Biggest Hits and collector names catch up at once.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && section.isConnected) readHit(); });
+    window.addEventListener('pageshow', e => { if (e.persisted && section.isConnected) readHit(); });
   }
 
   // F9 (Trevor, Nov 30 2026): Recent Pulls on each pack page. The last real, paid pulls from that pack only, with

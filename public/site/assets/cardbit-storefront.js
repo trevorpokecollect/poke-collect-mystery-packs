@@ -856,7 +856,10 @@
       const readLive=async()=>{
         if(signal.aborted||document.hidden)return;
         try{
-          const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1'),{headers:{Accept:'application/json'},credentials:'same-origin',signal});
+          /* SITE (Trevor, Dec 19 2026: "sometimes when I refresh, the live pulls don't refresh", stuck 47m old): every read
+             skips the browser cache and names a 10 s time slot, so no saved copy (browser, app, CDN edge) older than one
+             slot can answer it; visitors in the same slot still share one cached answer. */
+          const res=await fetch(window.CardbitSite.api('recent?limit=12&hits=1&t='+Math.floor(Date.now()/10000)),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal});
           if(!res.ok)return again();
           const data=await res.json();
           const pulls=(Array.isArray(data?.pulls)?data.pulls:[]).filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&feedEligible({id:p.packId},{tier:p.tier}));
@@ -870,6 +873,10 @@
       };
       readLive();
       const livePoll=setInterval(readLive,30000);
+      /* Coming back to the tab or app (or a page Safari restores from memory) reads at once instead of waiting up to 30 s. */
+      const back=()=>{if(!document.hidden)readLive();};
+      document.addEventListener('visibilitychange',back,{signal});
+      window.addEventListener('pageshow',e=>{if(e.persisted)back();},{signal});
       signal.addEventListener('abort',()=>{clearInterval(livePoll);clearTimeout(retry);},{once:true});
     }
     toggle.addEventListener('click',()=>{paused=!paused;syncControl();},{signal});
