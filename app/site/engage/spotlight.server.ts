@@ -46,6 +46,11 @@ export type SpotlightEvent = {
   /** Box Hunt rounds (Trevor, Dec 15 2026: "You can restock sold back booster boxes"): this round starts only once the
    *  round named here was FOUND and its box is back in Drafts, unowned (sold back), before the hunt ends. */
   after?: string;
+  /** Box Hunt "live at once" (Trevor, Dec 20 2026: "only has 4-5 boxes at a time that are all different, that way we
+   *  don't have to take out as many packs but it still has variety"): at most `max` boxes of this hunt (`group` = the
+   *  hunt id) are in the pack at once, all different products; the rest wait in Drafts in list order and the next
+   *  different one goes in when a box is pulled. */
+  slots?: { group: string; max: number };
 };
 
 /** Umbreon VMAX night: Sun Dec 13 2026 6 PM CT to Mon Dec 14 6 AM CT in the Grail Pack. */
@@ -140,6 +145,7 @@ export function boxHuntEvents(env: Env = process.env): SpotlightEvent[] {
     // window"): holdValue keeps restocks running AND holds mid-value packs worth about the chase item while it's in, so
     // the box's EV stays where it was (the hourly fix only adds, so it can't make room for a ~96,000 Cardbit pack).
     const holdValue = (v as { holdValue?: boolean }).holdValue === true;
+    const liveAtOnce = Math.max(0, Math.min(20, Math.floor(Number((v as { liveAtOnce?: number }).liveAtOnce) || 0)));
     return v.copyIds.filter((c) => typeof c === "string" && c).flatMap((copyId, i) =>
       Array.from({ length: rounds }, (_, k): SpotlightEvent => ({
         id: k ? `${id}-${i + 1}-r${k + 1}` : `${id}-${i + 1}`, packId: v.packId || "booster-box", copyId, fromDraft: true, swapOut: [], hold: [],
@@ -147,6 +153,7 @@ export function boxHuntEvents(env: Env = process.env): SpotlightEvent[] {
         ...(!keep || holdValue ? { autoHold: { minBits: v.minHoldBits ?? 1_000, maxBits: v.maxHoldBits ?? 4_999, maxShare: 0.5 } } : {}),
         startsAt: v.startsAt!, endsAt: v.endsAt!, label: v.label || "Box Hunt",
         ...(keep ? { keepTargetEv: true } : {}),
+        ...(liveAtOnce ? { slots: { group: id, max: liveAtOnce } } : {}),
         ...(k ? { after: k === 1 ? `${id}-${i + 1}` : `${id}-${i + 1}-r${k}` } : {}),
       })));
   } catch { return []; }
@@ -375,6 +382,21 @@ async function absorbs(db: Db, e: SpotlightEvent) {
   return ev != null && ev <= band.hi;
 }
 
+/** A box of a "live at once" hunt may go in: fewer than `max` of the hunt's boxes are in now, and none of them is the
+ *  same product (same name). */
+export async function slotFree(db: Pick<Db, "appValue" | "siteCopy">, e: SpotlightEvent) {
+  if (!e.slots) return true;
+  const rows = await db.appValue.findMany({ where: { key: { startsWith: KEY + e.slots.group + "-" } } });
+  const live: SpotlightState[] = [];
+  for (const r of rows) {
+    try { const x = JSON.parse(r.value) as SpotlightState; if (x.status === "LIVE" && x.id !== e.id) live.push(x); } catch { /* skip */ }
+  }
+  if (live.length >= e.slots.max) return false;
+  const me = await db.siteCopy.findUnique({ where: { id: e.copyId }, select: { name: true } });
+  const name = (me?.name ?? "").trim().toLowerCase();
+  return !live.some((x) => (x.card?.name ?? "").trim().toLowerCase() === name);
+}
+
 async function tickOne(db: Db, e: SpotlightEvent, now: Date) {
   let s = await readState(db, e.id);
   const start = Date.parse(e.startsAt), end = Date.parse(e.endsAt);
@@ -387,6 +409,7 @@ async function tickOne(db: Db, e: SpotlightEvent, now: Date) {
     // Coordinator/Trevor Dec 15 2026: a sold-back box rejoins only when the pack can absorb it inside its EV band.
     if (!(await absorbs(db, e))) return null;
   }
+  if (!s && e.slots && now.getTime() >= start && now.getTime() < end - 60_000 && !(await slotFree(db, e))) return null;
   if (!s && now.getTime() >= start && now.getTime() < end - 60_000) s = await startSpotlight(db, e, now);
   if (!s || s.status !== "LIVE") return s;
   const c = await db.siteCopy.findUnique({ where: { id: s.copyId }, select: { status: true, packId: true, restockId: true } });

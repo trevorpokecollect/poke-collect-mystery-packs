@@ -1172,10 +1172,15 @@
     if (!ms) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     const cap=Number(t.capBits)>0?'Up to '+Number(t.capBits).toLocaleString('en-US')+' Bonus Cardbits Per Top-Up.':'No Cap.';
-    const art='<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>';
-    return '<section class="cbi-bar cbi-topup" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+    // Big bonus days (Trevor, Dec 20 2026: "make it stand out more than other banners ... yellow/gold border and text"):
+    // 15%+ gets the gold, full-size bar with the ChatGPT coin-burst art and a worked example.
+    const big=pct>=15&&!(Number(t.minDollars)>0);
+    const art=big?'<span class="cbt-burst"><img alt="" src="/site/img/events/topup-coins.webp" width="512" height="512" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>'
+      :'<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>';
+    const ex=big&&!(Number(t.capBits)>0)?' <span class="cbt-ex">Top Up $100 = <b>'+(10000+Math.floor(10000*pct/100)).toLocaleString('en-US')+' Cardbits</b></span>':'';
+    return '<section class="cbi-bar cbi-topup'+(big?' cbi-gold':'')+'" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Limited Event</p><h2>+'+pct+'% Top-Up Bonus</h2>'+
-      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+'</p></div>'+
+      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+ex+'</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(t.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
   }
@@ -1278,7 +1283,7 @@
     if (show.length>2) { const rank=['rush','hunt','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
-    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'?b[1]:b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';
+    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';
   }
   const heroLitePhone = (() => {
     let full = false;
