@@ -135,8 +135,15 @@ export const LOW_HOURS = 4;
 /** Openings are counted over this window to get each pack's opens per hour. */
 export const DEMAND_WINDOW_HOURS = 6;
 /** How many cards tier `t` may run over its share before it counts as full. */
+/**
+ * Fill slack (Trevor, Dec 20 2026: 111 singles, ~719k Cardbits, sat 2-22 days because every tier was within one card of
+ * its share). A tier may run FILL_SLACK_PCT of the pool over its share before it counts as full; the EV band and every
+ * Pool Rule still decide what goes in, so this only lets more fresh cards through, never past EV.
+ */
+export const FILL_SLACK_PCT = 2;
 export function tierSlack(t: number, cards: number, low = false) {
-  return low && t === 0 ? Math.max(TIER_SLACK, ((cards + 1) * LOW_COMMON_SLACK_PCT) / 100) : TIER_SLACK;
+  const base = Math.max(TIER_SLACK, ((cards + 1) * FILL_SLACK_PCT) / 100);
+  return low && t === 0 ? Math.max(base, ((cards + 1) * LOW_COMMON_SLACK_PCT) / 100) : base;
 }
 /** The tier's share of the pool once this card joins, minus the cards it already has (negative = over), and whether it's full. */
 export function tierNeed(value: number, mix: TierMix, floors: readonly number[], counts: readonly number[], cards: number, low = false) {

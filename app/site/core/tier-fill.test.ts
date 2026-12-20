@@ -66,7 +66,7 @@ describe("tier-aware routing", () => {
     for (const s of packs) {
       expect(s.cards).toBeGreaterThan(100);
       const shares = s.tiers!.map((n) => (n / s.cards) * 100);
-      [50, 25, 15, 8, 2].forEach((want, i) => expect(Math.abs(shares[i] - want)).toBeLessThanOrEqual(3.5));
+      [50, 25, 15, 8, 2].forEach((want, i) => expect(Math.abs(shares[i] - want)).toBeLessThanOrEqual(4)); // FILL_SLACK_PCT (2 points, Dec 20 2026) + rounding
       const ev = evPct(s.retail, s.cards, s.pack)!;
       expect(ev).toBeLessThanOrEqual(EV_CEILING + 0.01);
       expect(ev).toBeGreaterThan(95);
