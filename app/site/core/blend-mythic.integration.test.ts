@@ -112,6 +112,36 @@ describe.skipIf(!url)("Mythic refill for shared-pool packs (Dec 19 2026)", () =>
     expect(notes).toContain("bm-blend:Borrowed From Lender");
   });
 
+  it("a blend in band but short of Legendaries swaps an off-shelf lender's single Legendaries in for its own extra Epics (Dec 20 2026)", async () => {
+    // Blend tiers: Epic 1,000+ (4%), Legendary 2,500+ (1.8%). Union 400 cheap + 30 own Epics (2x share), no Legendary, EV in band.
+    const mix = [
+      { name: "Common", pct: 40 }, { name: "Uncommon", pct: 33, min: 150 }, { name: "Rare", pct: 21, min: 350 },
+      { name: "Epic", pct: 4, min: 1000 }, { name: "Legendary", pct: 1.8, min: 2500 }, { name: "Mythic", pct: 0.2 },
+    ];
+    const rules = [{ name: "Common", min: 0 }, { name: "Uncommon", min: 150 }, { name: "Rare", min: 350 }, { name: "Epic", min: 1000 }, { name: "Legendary", min: 2500 }, { name: "Mythic", min: 8000 }];
+    await db.sitePack.update({ where: { id: "bm-blend" }, data: { priceBits: 350, tierMix: mix as never, tierRules: rules as never, topTierMin: 8000, minValueBits: 1000 } });
+    // The lender is off the shelf (like Collector after Dec 18).
+    await db.sitePack.update({ where: { id: "bm-lend" }, data: { limitedEnds: true, limitedUntil: new Date(Date.now() - 3600_000) } });
+    await put("bm-src", "Cheap", 400, 230);
+    for (let i = 0; i < 30; i++) await put("bm-blend", `OwnEpic${i}`, 1, 1500 + i * 20);
+    for (let i = 0; i < 10; i++) await put("bm-lend", `LendLeg${i}`, 1, 2600 + i * 100);
+    for (let i = 0; i < 40; i++) await put("bm-lend", `LendFill${i}`, 1, 1200);
+    await runAutoRestock(db, { force: true });
+    const own = await db.siteCopy.findMany({ where: { packId: "bm-blend", status: "POOLED" } });
+    const legs = own.filter((c) => c.name?.startsWith("LendLeg"));
+    expect(legs.length).toBeGreaterThanOrEqual(2);
+    expect(own.some((c) => c.name?.startsWith("LendFill"))).toBe(false);
+    const epicsLeft = own.filter((c) => c.name?.startsWith("OwnEpic")).length;
+    expect(epicsLeft).toBeLessThan(30);
+    // The Epics that made room went to the Card Shop.
+    expect(await db.siteCopy.count({ where: { name: { startsWith: "OwnEpic" }, status: { not: "POOLED" } } })).toBe(30 - epicsLeft);
+    const worth = (n: string) => (n === "Cheap" ? 230 : n.startsWith("OwnEpic") ? 1500 + Number(n.slice(7)) * 20 : 2600 + Number(n.slice(7)) * 100);
+    const union = [...own, ...(await db.siteCopy.findMany({ where: { packId: "bm-src", status: "POOLED" } }))];
+    const ev = (union.reduce((a, c) => a + worth(c.name ?? ""), 0) / union.length / 350) * 100;
+    expect(ev).toBeGreaterThanOrEqual(95);
+    expect(ev).toBeLessThanOrEqual(98.89);
+  });
+
   it("blendMythicFits: English only for English-only and Japanese-capped blends", () => {
     const prevEnv = process.env.SITE_BLEND_PACKS;
     process.env.SITE_BLEND_PACKS = "a=x|en;b=x|jp40;c=x";
