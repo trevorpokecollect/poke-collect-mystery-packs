@@ -943,10 +943,32 @@
     try { if (sessionStorage.getItem(topupSeenKey())) return; } catch {}
     const busyPage = /^\/(?:welcome|sign-in|checkout|early|opening|openings|rip)(?:[/?#]|$)/.test(location.pathname) || /\/(?:reveal|rip)\b/.test(location.pathname) || document.querySelector('.cbd-stage,.cbd-root');
     if (busyPage) return;
-    if (document.querySelector('dialog[open]')) { if (topupTries++ < 60) topupTimer = setTimeout(autoTopupSpin, 1500); return; }
+    // Waits behind any open window (the Cardbits Added window stays up until it's closed, Dec 19 2026), up to 10 minutes.
+    if (document.querySelector('dialog[open]')) { if (topupTries++ < 400) topupTimer = setTimeout(autoTopupSpin, 1500); return; }
     try { sessionStorage.setItem(topupSeenKey(), '1'); } catch {}
     openSpin('topup');
   }
+  // Dec 19 2026 (customer pennychu: "I topped up and didn't see a popup for free card. Was 50"): nothing re-read the
+  // account after a top-up was credited, so the Free Pack only appeared on the next page change. Now a credited top-up
+  // drops the saved page state and re-reads the live account at once, which earns the window (above). Mid-opening or with
+  // a storefront window open, the live state is swapped in without redrawing under the collector; the next draw shows it.
+  document.addEventListener('cardbit:topup-credited', e => {
+    try { sessionStorage.removeItem('cbStoreSnap'); } catch {}
+    if (e?.detail?.opening) return; // Buy & Open: the paid pack opens now; the Free Pack waits for the next page
+    let tries = 0;
+    const go = () => {
+      const ctx = window.CardbitStoreContext;
+      if (!ctx || typeof ctx.refresh !== 'function') return;
+      if (ctx.busy?.()) { if (tries++ < 40) setTimeout(go, 500); return; }
+      const root = ctx.root?.(), d = ctx.dialog?.();
+      if (root?.querySelector('section.cbd, [data-cb-opening], .cb-opening, .cbd-stage, .cbd-root') || d?.open) {
+        Promise.resolve(window.CardbitStore?.state?.()).then(b => { if (b) ctx.setState(b); }, () => {});
+        return;
+      }
+      ctx.refresh();
+    };
+    setTimeout(go, 300);
+  });
   window.addEventListener('cardbit:storefront-rendered', () => { if (topupReady(liveState()) && !spinDlg) { topupTries = 0; clearTimeout(topupTimer); topupTimer = setTimeout(autoTopupSpin, 1200); } });
   let autoArmed = false;
   window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, /[?&]free-pack=1\b/.test(location.search) ? 400 : 3800); } });
