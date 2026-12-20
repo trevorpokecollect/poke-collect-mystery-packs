@@ -2150,8 +2150,133 @@ const BLEND_BORROW_EVERY_MIN = 60;
  * (not including) its Mythic floor, until its union EV reaches the band's middle. A lender only lends while its own EV
  * stays inside its band (a retired lender, off the shelf, has no band to keep). At most once an hour per blend.
  */
+/**
+ * Tier-aware borrowing plan for a shared-pool pack (pure; Trevor, Dec 20 2026: "too few legendaries in sapphire, pixel
+ * and mystery"). The Dec 19 borrow always took the cheapest qualifying card, which is an Epic, so blends filled up with
+ * Epics while their Legendaries got pulled and never came back. Now:
+ * - the tier furthest below its share of the union (Tier Mix pct x union cards) is filled first, Legendary before Epic;
+ *   a card whose tier is already at its share is only taken when the pack is below its band and nothing short fits;
+ * - when the Legendary tier is short by BLEND_TIER_GAP or more the pack borrows even while its EV is in band, and an add
+ *   that would push EV over the top is paired with taking out one or two of the pack's OWN cards from tiers over their
+ *   share (Epics first), so EV stays about the same;
+ * - a retired lender (off the shelf, its cards only ride in other packs) may lend its single copies; an active lender
+ *   still keeps one copy of every printing it lends.
+ */
+export type BlendBorrowCand = { id: string; v: number; lender: string; key: string; printingKey: string; retired: boolean; appeal: number };
+export type BlendBorrowOwn = { id: string; v: number; printingKey: string };
+export const BLEND_TIER_GAP = 2;
+const lexLess = (a: number[], b: number[]) => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+};
+export function planBlendBorrow(input: {
+  pack: { cardsPerPack: number; priceBits: number };
+  band: { lo: number; hi: number; aim: number };
+  rules: TierRule[];
+  mix: { name: string; pct: number }[];
+  unionVals: number[];
+  own: BlendBorrowOwn[];
+  cands: BlendBorrowCand[];
+  /** Copies of each lender key (lender|printing|condition) still in its pool. */
+  count: Map<string, number>;
+  /** May this lender give up a card worth v (its own band check)? Called before each pick; `take` commits it. */
+  lenderOk: (lender: string, v: number) => boolean;
+  take: (lender: string, v: number) => void;
+  max: number;
+}) {
+  const { pack, band, rules, mix } = input;
+  const tierOf = (v: number) => tierFor(v, rules) ?? rules[0]?.name ?? "";
+  const pctOf = new Map(mix.map((m) => [m.name, m.pct]));
+  const have = new Map<string, number>();
+  for (const v of input.unionVals) have.set(tierOf(v), (have.get(tierOf(v)) ?? 0) + 1);
+  let cards = input.unionVals.length;
+  let retail = input.unionVals.reduce((a, v) => a + v, 0);
+  const shortOf = (t: string) => Math.round((cards * (pctOf.get(t) ?? 0)) / 100) - (have.get(t) ?? 0);
+  const rank = new Map(rules.map((r, i) => [r.name, i]));
+  const ev0 = evPct(retail, cards, pack);
+  const out = { adds: [] as BlendBorrowCand[], removes: [] as BlendBorrowOwn[], evBefore: ev0, evAfter: ev0, gap: false };
+  if (ev0 == null || !cards) return out;
+  const gapMode = () => shortOf(LEGENDARY) >= BLEND_TIER_GAP;
+  out.gap = gapMode();
+  const startedLow = ev0 < band.lo;
+  if (!startedLow && !out.gap) return out;
+  const ownKeys = new Map<string, number>();
+  for (const c of input.own) ownKeys.set(c.printingKey, (ownKeys.get(c.printingKey) ?? 0) + 1);
+  const gone = new Set<string>();
+  const used = new Set<string>();
+  const shift = (v: number, sign: 1 | -1) => {
+    const t = tierOf(v);
+    have.set(t, (have.get(t) ?? 0) + sign);
+    cards += sign;
+    retail += sign * v;
+  };
+  // Own cards that may go back out to make room: tiers over their share, below Legendary (Epics first), most valuable first.
+  const roomFor = (need: number) => {
+    const picks: BlendBorrowOwn[] = [];
+    const pool = input.own
+      .filter((c) => !gone.has(c.id) && c.v > 0 && (rank.get(tierOf(c.v)) ?? 0) < (rank.get(LEGENDARY) ?? Infinity))
+      .sort((a, b) => (rank.get(tierOf(b.v)) ?? 0) - (rank.get(tierOf(a.v)) ?? 0) || b.v - a.v);
+    let got = 0;
+    for (const c of pool) {
+      if (picks.length >= 2 || got >= need) break;
+      if (shortOf(tierOf(c.v)) + picks.filter((p) => tierOf(p.v) === tierOf(c.v)).length >= 0) continue; // tier not over its share
+      picks.push(c);
+      got += c.v;
+    }
+    return got >= need ? picks : null;
+  };
+  for (let guard = 0; guard < 500; guard++) {
+    if (out.adds.length >= input.max) break;
+    // Below the band: borrow up to the aim (as before). Legendary tier short: keep going while it is short.
+    const low = startedLow && evPct(retail, cards, pack)! < band.aim;
+    if (!low && !gapMode()) break;
+    // Best candidate: a short tier first (highest short tier), then retired lender, appeal, cheapest.
+    let best: BlendBorrowCand | null = null;
+    let bestKey: number[] | null = null;
+    for (const x of input.cands) {
+      if (used.has(x.id)) continue;
+      if ((input.count.get(x.key) ?? 0) < (x.retired ? 1 : 2) || (ownKeys.get(x.printingKey) ?? 0) >= 1) continue;
+      const t = tierOf(x.v);
+      const short = shortOf(t) > 0;
+      if (!short && !low) continue;
+      const k = [short ? 0 : 1, short ? -(rank.get(t) ?? 0) : 0, x.retired ? 0 : 1, -x.appeal, x.v];
+      if (bestKey && !lexLess(k, bestKey)) continue;
+      // A card its lender can't spare is skipped.
+      if (!input.lenderOk(x.lender, x.v)) continue;
+      best = x;
+      bestKey = k;
+    }
+    if (!best) break;
+    used.add(best.id);
+    let after = evPct(retail + best.v, cards + 1, pack)!;
+    let room: BlendBorrowOwn[] = [];
+    // Over the top (or, while filling an in-band tier gap, past the aim): make room from the pack's own over-share cards.
+    const ceiling = low ? band.hi : band.aim;
+    if (after > ceiling) {
+      const target = (ceiling * (cards + 1) * pack.priceBits) / 100 / pack.cardsPerPack;
+      const r = roomFor(retail + best.v - target);
+      if (!r) continue;
+      room = r;
+      after = evPct(retail + best.v - r.reduce((a, c) => a + c.v, 0), cards + 1 - r.length, pack)!;
+      if (after > band.hi || after < band.lo) continue;
+    }
+    input.take(best.lender, best.v);
+    input.count.set(best.key, (input.count.get(best.key) ?? 0) - 1);
+    ownKeys.set(best.printingKey, 1);
+    shift(best.v, 1);
+    for (const c of room) {
+      gone.add(c.id);
+      shift(c.v, -1);
+      out.removes.push(c);
+    }
+    out.adds.push(best);
+  }
+  out.evAfter = evPct(retail, cards, pack);
+  return out;
+}
+
 async function blendBorrowChases(db: PrismaClient) {
-  const out: { packId: string; from: string; copies: number; evBefore: number; evAfter: number }[] = [];
+  const out: { packId: string; from: string; copies: number; evBefore: number; evAfter: number; returned?: number }[] = [];
   const packs = await db.sitePack.findMany();
   const busy = new Set<string>();
   for (const r of await db.siteRestock.findMany({ where: { status: "STAGED" }, select: { id: true, packId: true } }))
@@ -2161,14 +2286,12 @@ async function blendBorrowChases(db: PrismaClient) {
     const key = `cardbit-site:blend-borrow-at:${p.id}`;
     const last = await db.appValue.findUnique({ where: { key } });
     if (last && Date.now() - new Date(last.value).getTime() < BLEND_BORROW_EVERY_MIN * 60_000) continue;
-    const ev0 = (await blendRebalanceEv(db, p))?.evPct;
     const band = evBand(blendPlanPack(p));
-    if (ev0 == null || !band || ev0 >= band.lo) continue;
-    const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" } });
-    const lent = await blendLent(db, p);
-    const unionVals = await retailOf(db, [...own, ...lent]);
-    let cards = unionVals.length;
-    let retail = unionVals.reduce<number>((a, v) => a + (v ?? 0), 0);
+    if (!band) continue;
+    const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } });
+    const lent = (await blendLent(db, p)).filter((c) => !isEscapeLock(c.restockId));
+    const [ownVals, lentVals] = await Promise.all([retailOf(db, own), retailOf(db, lent)]);
+    const unionVals = [...ownVals, ...lentVals].map((v) => v ?? 0);
     const lo = Math.max(p.minValueBits ?? 0, 1);
     const hi = p.topTierMin ?? Infinity;
     const sources = new Set(blendSources(p.id));
@@ -2188,55 +2311,85 @@ async function blendBorrowChases(db: PrismaClient) {
       s.retail += vals[i] ?? 0;
       lstate.set(c.packId!, s);
     });
-    const ownKeys = new Map<string, number>();
-    for (const c of own) ownKeys.set(c.printingKey, (ownKeys.get(c.printingKey) ?? 0) + 1);
     const byId = new Map(lenders.map((l) => [l.id, l]));
-    const retired = (id: string) => (restockEnded(byId.get(id)!) ? 0 : 1);
-    const cands = copies
+    const byCopy = new Map(copies.map((c) => [c.id, c]));
+    // A lender never gives up one of its own Legendaries while its Legendary tier is at or under its share (Mystery
+    // keeps its Legendaries for Mystery), Dec 20 2026.
+    const lenderTiers = new Map<string, { rules: TierRule[]; have: Map<string, number>; pct: Map<string, number>; n: number }>();
+    copies.forEach((c, i) => {
+      const l = byId.get(c.packId!)!;
+      let t = lenderTiers.get(l.id);
+      if (!t) lenderTiers.set(l.id, (t = { rules: tierRules(l.tierRules), have: new Map(), pct: new Map(tierMix(l.tierMix).map((m) => [m.name, m.pct])), n: 0 }));
+      const name = tierFor(vals[i] ?? 0, t.rules) ?? "";
+      t.have.set(name, (t.have.get(name) ?? 0) + 1);
+      t.n++;
+    });
+    const lenderSpare = (lenderId: string, v: number) => {
+      const t = lenderTiers.get(lenderId);
+      if (!t) return true;
+      const name = tierFor(v, t.rules) ?? "";
+      if (name !== LEGENDARY) return true;
+      return (t.have.get(name) ?? 0) - 1 >= Math.round((t.n * (t.pct.get(name) ?? 0)) / 100);
+    };
+    const cands: BlendBorrowCand[] = copies
       .map((c, i) => ({ c, v: vals[i] ?? 0 }))
-      .filter((x) => x.v >= lo && x.v < hi && (count.get(`${x.c.packId}|${x.c.printingKey}|${x.c.condition}`) ?? 0) >= 2 && blendMythicFits(p.id, x.c) && chaseAppeal(x.c) > 0 && !ruleBreak(p, x.c, x.v))
-      // A retired lender (off the shelf, its cards only ride in other packs) first, then the most desirable, then the
-      // cheapest (small steps toward the aim).
-      .sort((a, b) => retired(a.c.packId!) - retired(b.c.packId!) || chaseAppeal(b.c) - chaseAppeal(a.c) || a.v - b.v);
-    const picks = new Map<string, SiteCopy[]>();
-    let ev = ev0;
-    for (const x of cands) {
-      if (ev >= band.aim || [...picks.values()].flat().length >= BLEND_BORROW_MAX) break;
-      const lk = `${x.c.packId}|${x.c.printingKey}|${x.c.condition}`;
-      if ((count.get(lk) ?? 0) < 2 || (ownKeys.get(x.c.printingKey) ?? 0) >= 1) continue;
-      const after = evPct(retail + x.v, cards + 1, p);
-      if (after == null || after > band.hi) continue;
-      const lender = byId.get(x.c.packId!)!;
-      const ls = lstate.get(lender.id)!;
-      const lBand = restockEnded(lender) ? null : evBand(lender);
-      const lAfter = evPct(ls.retail - x.v, ls.cards - 1, lender);
-      if (lBand && (lAfter == null || lAfter < lBand.lo)) continue;
-      ls.retail -= x.v;
-      ls.cards--;
-      count.set(lk, count.get(lk)! - 1);
-      ownKeys.set(x.c.printingKey, 1);
-      retail += x.v;
-      cards++;
-      ev = after;
-      picks.set(lender.id, [...(picks.get(lender.id) ?? []), x.c]);
-    }
-    if (!picks.size) continue;
+      .filter((x) => x.v >= lo && x.v < hi && blendMythicFits(p.id, x.c) && chaseAppeal(x.c) > 0 && !ruleBreak(p, x.c, x.v))
+      .map((x) => ({
+        id: x.c.id, v: x.v, lender: x.c.packId!, key: `${x.c.packId}|${x.c.printingKey}|${x.c.condition}`, printingKey: x.c.printingKey,
+        // Off the shelf (Collector, Bit after Dec 18): its cards only ride in other packs.
+        retired: packEnded(byId.get(x.c.packId!)!), appeal: chaseAppeal(x.c),
+      }));
+    const plan = planBlendBorrow({
+      pack: p, band, rules: tierRules(p.tierRules), mix: tierMix(p.tierMix), unionVals,
+      own: own.map((c, i) => ({ id: c.id, v: ownVals[i] ?? 0, printingKey: c.printingKey })).filter((c) => !mythicOnlyByRefill(p, c.v)),
+      cands, count, max: BLEND_BORROW_MAX,
+      lenderOk: (id, v) => {
+        // Every lender stays inside its own band, an off-shelf one too (Collector's pool still feeds Crown).
+        const lender = byId.get(id)!;
+        if (!lenderSpare(id, v)) return false;
+        const lBand = evBand(lender);
+        const ls = lstate.get(id)!;
+        const lAfter = evPct(ls.retail - v, ls.cards - 1, lender);
+        return !lBand || (lAfter != null && lAfter >= lBand.lo);
+      },
+      take: (id, v) => {
+        const ls = lstate.get(id)!;
+        ls.retail -= v;
+        ls.cards--;
+        const t = lenderTiers.get(id);
+        if (t) {
+          const name = tierFor(v, t.rules) ?? "";
+          t.have.set(name, (t.have.get(name) ?? 0) - 1);
+          t.n--;
+        }
+      },
+    });
+    if (!plan.adds.length) continue;
     await db.appValue.upsert({ where: { key }, create: { key, value: new Date().toISOString() }, update: { value: new Date().toISOString() } });
+    const picks = new Map<string, SiteCopy[]>();
+    for (const a of plan.adds) picks.set(a.lender, [...(picks.get(a.lender) ?? []), byCopy.get(a.id)!]);
+    let first = true;
     for (const [from, cs] of picks) {
       try {
         await stageRestock(db, "auto-restock", from, cs.map((c) => c.id), "remove");
         await publishRestock(db, "auto-restock", from, `Lent To ${p.title}`);
         await stageRestock(db, "auto-restock", p.id, cs.map((c) => c.id), "add");
-        await publishRestock(db, "auto-restock", p.id, `Borrowed From ${byId.get(from)!.title}`);
-        out.push({ packId: p.id, from, copies: cs.length, evBefore: ev0, evAfter: ev });
+        // The pack's own over-share cards made room for these (EV-neutral tier swap) go to the Card Shop with the first batch.
+        if (first && plan.removes.length) await stageRestock(db, "auto-restock", p.id, plan.removes.map((c) => c.id), "remove");
+        await publishRestock(db, "auto-restock", p.id, first && plan.removes.length ? `Borrowed From ${byId.get(from)!.title} (Tier Swap)` : `Borrowed From ${byId.get(from)!.title}`);
+        out.push({ packId: p.id, from, copies: cs.length, evBefore: plan.evBefore!, evAfter: plan.evAfter!, ...(first && plan.removes.length ? { returned: plan.removes.length } : {}) });
+        first = false;
       } catch (e) {
         console.error(`[auto-restock] blend borrow ${from} -> ${p.id} failed`, e);
+        // A half-staged blend restock (adds and room removals) is cleared so the pack is never left busy.
+        await unstageRestock(db, "auto-restock", [...cs.map((c) => c.id), ...(first ? plan.removes.map((c) => c.id) : [])]).catch(() => null);
         // Anything that left the lender but didn't reach the blend goes back.
         const loose = await db.siteCopy.findMany({ where: { id: { in: cs.map((c) => c.id) }, ...unpooledFree() }, select: { id: true } });
         if (loose.length) {
           await stageRestock(db, "auto-restock", from, loose.map((c) => c.id), "add").catch(() => null);
           await publishRestock(db, "auto-restock", from, `Loan to ${p.title} undone`).catch(() => null);
         }
+        break;
       }
     }
   }
@@ -2945,6 +3098,34 @@ function blendPlanPack<P extends { targetEvPct: number | null; evBandPct: number
   return { ...pack, targetEvPct: aim, evBandPct: Math.round((aim - b.min) * 100) / 100 };
 }
 
+/**
+ * A shared-pool pack's Reshuffle plan (Dec 20 2026). When its EV runs high the plan takes the pack's own cards out,
+ * closest to the aim first, which was usually a Legendary. While the union's Legendary tier is at or under its share
+ * (Tier Mix pct x union cards) the pack's own Legendaries are kept; only if the plan can't get back under the band
+ * without them may one come out.
+ */
+export function blendReshufflePlan(
+  pack: { tierRules?: unknown; tierMix?: unknown },
+  planPack: Parameters<typeof planRebalance>[0],
+  pool: { id: string; status: string; restockId: string | null }[],
+  poolVals: (number | null)[],
+  cards: RebalanceCard[],
+  draftCards: RebalanceCard[],
+  keep: Set<string>,
+) {
+  const rules = tierRules(pack.tierRules);
+  const pct = tierMix(pack.tierMix).find((m) => m.name === LEGENDARY)?.pct ?? 0;
+  const legends = cards.filter((c) => tierFor(c.v, rules) === LEGENDARY).length;
+  const want = Math.round((cards.length * pct) / 100);
+  const plain = () => planRebalance(planPack, cards, draftCards, { allowRemove: true, keep });
+  if (!pct || legends > want) return plain();
+  const guarded = new Set(keep);
+  pool.forEach((c, i) => c.status === "POOLED" && tierFor(poolVals[i] ?? 0, rules) === LEGENDARY && guarded.add(c.id));
+  const plan = planRebalance(planPack, cards, draftCards, { allowRemove: true, keep: guarded });
+  const band = evBand(planPack);
+  return band && plan.after != null && plan.after > band.hi ? plain() : plan;
+}
+
 /** Live pooled cards of every source a shared-pool pack is borrowing from right now (same lending rule as the store). */
 async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPerPack: number }) {
   const ids = blendSources(pack.id);
@@ -3008,7 +3189,7 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
     // Multi-item packs: exact-EV checked plan, removals spread over high-quantity printings, automatic run capped (Dec 16 2026).
     const auto = actor === "auto-rebalance" || actor === "auto-restock";
     let plan = blend
-      ? planRebalance(planPack, cards, draftCards, { allowRemove: true, keep })
+      ? blendReshufflePlan(pack, planPack, pool, poolVals, cards, draftCards, keep)
       : verifiedRebalance(planPack, cards, draftCards, { allowRemove: true, keep, auto });
     // Mythic refill with room (Trevor, Dec 17 2026): a box draws by product, so moving extra copies barely changes its
     // exact EV (104.41% after the plan above). Take the priciest Legendary items (never a Mythic, never kept ones) back
