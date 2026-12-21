@@ -24,7 +24,7 @@ import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
-import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, overHardStop, packEnded, restockHistory } from "../core/restock.server";
+import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, hasPermanentSlabs, notEscapeLocked, overHardStop, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
 import { blendLockIds, blendRules, blendState, isBlend } from "./blend";
 import { activeTier, discountedCents, firstMonthEligible, subscriberBonusForOpening, TIERS } from "../play/subscriptions.server";
@@ -262,6 +262,10 @@ async function loadShopCatalog(db: PrismaClient) {
       // Slab Invasion (Dec 14 2026): graded slabs inside this card pack for the event (count + chance a pack holds one).
       slabInvasion: invasion && invasion.packIds.includes(p.id) && pool.some((c) => c.kind === "slab")
         ? { endsAt: invasion.endsAt, title: invasion.title, slabs: pool.filter((c) => c.kind === "slab").length, chance: odds ? kindChance(pool.map((c) => c.kind), odds.copy).slab ?? 0 : 0 }
+        : null,
+      // Permanent slabs (Dec 21 2026): graded slabs in this regular pack's pool (count + chance a pack holds one).
+      slabsInside: hasPermanentSlabs(p) && pool.some((c) => c.kind === "slab")
+        ? { slabs: pool.filter((c) => c.kind === "slab").length, chance: odds ? kindChance(pool.map((c) => c.kind), odds.copy).slab ?? 0 : 0 }
         : null,
       // Box Hunt (Dec 15 2026): live boxes in this pack (for the bar above the packs), latest end time, chance one is inside.
       boxHunt: (() => {

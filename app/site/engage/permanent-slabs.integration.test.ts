@@ -1,0 +1,197 @@
+// Permanent slabs (Trevor, Dec 21 2026): a set number of Epic-or-better graded slabs always in the regular packs.
+import { execFileSync } from "node:child_process";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { allowedKinds, blendRebalanceEv, exactEvPct, reshufflePack, retailOf, routeCard, runAutoRestock, poolStates, SLAB_ALWAYS } from "../core/restock.server";
+import { rotatePools } from "../core/rotation.server";
+import { freeSpinKind } from "../promos/welcome-pack.server";
+import { syncSlabInvasion } from "./slab-invasion.server";
+import { permanentSlabConfig, planPermanentSlabs, syncPermanentSlabs, type PlanCard } from "./permanent-slabs.server";
+
+const url = process.env.TEST_DATABASE_URL;
+const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
+const NOW = new Date("2026-12-21T21:00:00Z");
+const EVENT = { startsAt: new Date("2026-12-23T02:00:00Z"), endsAt: new Date("2026-12-23T04:00:00Z") };
+let n = 0;
+async function copy(status: string, retail: number, extra: Partial<Prisma.SiteCopyUncheckedCreateInput> = {}) {
+  const k = `ps-${++n}`;
+  return db.siteCopy.create({ data: {
+    receiptKey: k, printingKey: k, title: `Card ${k}`, game: "pokemon", setName: "Test Set", number: `${n}/200`, name: `Card ${k}`,
+    finish: "Holofoil", language: "English", condition: "Near Mint", lookKey: k, faceKey: k, status, retailBits: retail, image: "https://example.test/c.jpg", ...extra,
+  } });
+}
+const slab = (retail: number, extra: Partial<Prisma.SiteCopyUncheckedCreateInput> = {}) => copy("DRAFT", retail, { kind: "slab", condition: "PSA 10", videoReadyAt: new Date(), ...extra });
+const get = (id: string) => db.siteCopy.findUniqueOrThrow({ where: { id } });
+const slabsIn = (packId: string) => db.siteCopy.findMany({ where: { packId, status: "POOLED", kind: "slab" }, orderBy: { retailBits: "desc" } });
+const packRow = (id: string) => db.sitePack.findUniqueOrThrow({ where: { id } });
+async function ev(id: string) {
+  const pool = await db.siteCopy.findMany({ where: { packId: id, status: "POOLED" } });
+  return exactEvPct(await packRow(id), pool, (await retailOf(db, pool)).map((v) => v ?? 0))!;
+}
+const MIX = [{ name: "Common", pct: 50, min: 0 }, { name: "Uncommon", pct: 25, min: 700 }, { name: "Rare", pct: 15, min: 1200 }, { name: "Epic", pct: 8, min: 3000 }, { name: "Legendary", pct: 2, min: 8000 }];
+const RULES = [{ name: "Common", min: 0 }, { name: "Uncommon", min: 700 }, { name: "Rare", min: 1200 }, { name: "Epic", min: 3000 }, { name: "Legendary", min: 8000 }];
+const PACKS = ["ps-big", "ps-small", "ps-blend"];
+const base = (id: string, priceBits: number) => ({ id, title: id, priceBits, cardsPerPack: 1, active: true, kind: "pack", targetEvPct: 97, evBandPct: 2, autoDrafts: true, tierMix: MIX as never, topTierMin: 8000, tierRules: RULES as never });
+
+describe("planPermanentSlabs", () => {
+  const c = (id: string, v: number, kind = "card", language = "English"): PlanCard => ({ id, v, printingKey: id, kind, language });
+  const evOf = (cards: PlanCard[]) => (cards.reduce((a, x) => a + x.v, 0) / (cards.length * 1000)) * 100;
+  it("adds while EV has room, then swaps for the closest single", () => {
+    const pool = [...Array.from({ length: 98 }, (_, i) => c(`p${i}`, 800)), c("hitA", 5000), c("hitB", 5600)];
+    const plan = planPermanentSlabs(pool, [c("s1", 5500, "slab"), c("s2", 5400, "slab")], 5, 94, evOf); // 89% before
+    expect(plan.adds).toEqual(["s1"]);
+    expect(plan.swaps).toEqual([{ add: "s2", remove: "hitB" }]);
+    expect(plan.evAfter!).toBeLessThanOrEqual(94);
+  });
+  it("never goes over the cap and stops at the wanted number", () => {
+    const pool = Array.from({ length: 100 }, (_, i) => c(`p${i}`, 980));
+    expect(planPermanentSlabs(pool, [c("s1", 5000, "slab")], 1, 98.6, evOf)).toMatchObject({ adds: [], swaps: [] });
+    expect(planPermanentSlabs(pool, [c("s1", 1500, "slab"), c("s2", 1500, "slab")], 1, 110, evOf).adds).toEqual(["s1"]);
+  });
+  it("reads the config, dry run included", () => {
+    expect(permanentSlabConfig({ SITE_PERMANENT_SLABS: "dry:grail=13, gold=10,x=0,bad" })).toEqual({ dry: true, counts: new Map([["grail", 13], ["gold", 10]]) });
+    expect(permanentSlabConfig({}).counts.size).toBe(0);
+  });
+});
+
+describe.skipIf(!url)("Permanent slabs", () => {
+  const env = { ...process.env };
+  beforeAll(() => { execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" }); });
+  const wipe = async () => {
+    await db.siteCopyEvent.deleteMany(); await db.siteRestock.deleteMany(); await db.siteCopy.deleteMany();
+    await db.siteEvent.deleteMany({ where: { kind: "slab_invasion" } });
+    await db.appValue.deleteMany({ where: { OR: [{ key: { startsWith: "cardbit-site:" } }, { key: { startsWith: "site:" } }] } });
+    await db.sitePack.deleteMany({ where: { id: { in: PACKS } } });
+  };
+  beforeEach(async () => {
+    await wipe();
+    await db.sitePack.updateMany({ data: { active: false, autoDrafts: false } });
+    await db.sitePack.createMany({ data: [base("ps-big", 1000), base("ps-small", 900)] });
+    // About 97.6% EV each: no room to add a hit, so slabs must swap in.
+    for (const id of ["ps-big", "ps-small"]) {
+      for (let i = 0; i < 186; i++) await copy("POOLED", id === "ps-big" ? 665 : 558, { packId: id });
+      for (let i = 0; i < 12; i++) await copy("POOLED", 4000 + i * 100, { packId: id });
+      for (let i = 0; i < 2; i++) await copy("POOLED", 8500, { packId: id });
+    }
+    process.env.SITE_PERMANENT_SLABS = "ps-big=3,ps-small=2";
+    delete process.env.SITE_BLEND_PACKS;
+  });
+  afterAll(async () => { await wipe(); process.env = env; await db.$disconnect(); });
+
+  it("tops each pack up to its number with Epic+ slabs, EV in band, singles held in Drafts", async () => {
+    const good = [await slab(9000), await slab(5000), await slab(4800), await slab(4500), await slab(4200)];
+    const low = await slab(1500); // under Epic
+    const noVideo = await slab(8800, { videoReadyAt: null });
+    const before = await ev("ps-big");
+    const run = await syncPermanentSlabs(db, NOW);
+    expect(run.packs.map((p) => [p.packId, p.adds + p.swaps])).toEqual([["ps-big", 3], ["ps-small", 2]]);
+    expect((await slabsIn("ps-big")).map((c) => c.id)).toEqual(good.slice(0, 3).map((c) => c.id));
+    expect(await slabsIn("ps-small")).toHaveLength(2);
+    expect((await get(low.id)).status).toBe("DRAFT");
+    expect((await get(noVideo.id)).status).toBe("DRAFT");
+    expect(await ev("ps-big")).toBeLessThanOrEqual(98.89);
+    expect(Math.abs((await ev("ps-big")) - before)).toBeLessThan(3);
+    const out = await db.siteCopy.findMany({ where: { kind: "card", status: { not: "POOLED" } } });
+    expect(out.length).toBe(run.packs.reduce((a, p) => a + p.swaps, 0));
+    expect(out.every((c) => c.status === "DRAFT")).toBe(true);
+    expect((await packRow("ps-big")).itemKinds).toEqual(["card", SLAB_ALWAYS]);
+    expect(allowedKinds(await packRow("ps-big"))).toEqual(["card", "slab"]);
+    // A second run changes nothing.
+    expect((await syncPermanentSlabs(db, NOW)).packs).toEqual([]);
+    // A pulled slab is replaced.
+    await db.siteCopy.update({ where: { id: good[0].id }, data: { status: "VAULTED", packId: null } });
+    const more = await slab(4600);
+    await syncPermanentSlabs(db, NOW);
+    expect(await get(more.id)).toMatchObject({ status: "POOLED", packId: "ps-big" });
+  });
+
+  it("dry run writes nothing", async () => {
+    process.env.SITE_PERMANENT_SLABS = "dry:ps-big=3";
+    const s = await slab(5000);
+    const run = await syncPermanentSlabs(db, NOW);
+    expect(run.packs[0]).toMatchObject({ packId: "ps-big", note: expect.stringContaining("5000") });
+    expect((await get(s.id)).status).toBe("DRAFT");
+    expect((await packRow("ps-big")).itemKinds).toBeNull();
+    expect(await db.siteRestock.count({ where: { packId: "ps-big" } })).toBe(0);
+  });
+
+  it("automatic restock and Reshuffle neither add slabs nor take the permanent ones out", async () => {
+    for (const v of [5000, 4800, 4500, 4400, 4300]) await slab(v);
+    await syncPermanentSlabs(db, NOW);
+    const mine = (await slabsIn("ps-big")).map((c) => c.id);
+    const extra = [await slab(4000, { createdAt: new Date(0) }), await slab(3500, { createdAt: new Date(0) })];
+    expect(routeCard(4000, extra[0], (await poolStates(db)).values())).toBeNull();
+    await db.siteCopy.updateMany({ where: { id: { in: (await db.siteCopy.findMany({ where: { packId: "ps-big", kind: "card" }, take: 40, orderBy: { retailBits: "asc" } })).map((c) => c.id) } }, data: { status: "VAULTED", packId: null } }); // EV shoots up
+    await reshufflePack(db, "auto-rebalance", "ps-big", true).catch(() => null);
+    await runAutoRestock(db, { force: true, now: new Date() });
+    expect((await slabsIn("ps-big")).map((c) => c.id).sort()).toEqual([...mine].sort());
+    for (const x of extra) expect((await get(x.id)).packId).toBeNull();
+  });
+
+  it("a Fresh Shuffle deals the singles around the slabs and keeps each pack's EV", async () => {
+    for (const v of [9000, 8800, 8600, 5000, 4800]) await slab(v);
+    await syncPermanentSlabs(db, NOW);
+    for (let i = 0; i < 60; i++) { await copy("FOR_SALE", 640 + i, { createdAt: new Date(0) }); }
+    const mine = { big: (await slabsIn("ps-big")).map((c) => c.id), small: (await slabsIn("ps-small")).map((c) => c.id) };
+    expect(mine.big.length).toBe(3);
+    const before = await ev("ps-big");
+    expect(await rotatePools(db, "auto-shuffle", true, new Date())).toMatchObject({ applied: true });
+    expect((await slabsIn("ps-big")).map((c) => c.id)).toEqual(mine.big);
+    expect((await slabsIn("ps-small")).map((c) => c.id)).toEqual(mine.small);
+    expect(await ev("ps-big")).toBeLessThanOrEqual(99);
+    expect(Math.abs((await ev("ps-big")) - before)).toBeLessThan(2.5);
+  });
+
+  it("a Slab Invasion adds more, then leaves the permanent ones (and tops up to the number) when it ends", async () => {
+    const mine = [await slab(5000), await slab(4900), await slab(4800)];
+    process.env.SITE_PERMANENT_SLABS = "ps-big=4";
+    await syncPermanentSlabs(db, NOW);
+    expect(await slabsIn("ps-big")).toHaveLength(3);
+    for (const v of [4700, 4600, 4500, 4400, 1600]) await slab(v);
+    await db.siteEvent.create({ data: { title: "Slab Invasion", kind: "slab_invasion", multiplier: 1, packId: "ps-big", createdBy: "test", ...EVENT } as never });
+    const during = new Date(EVENT.startsAt.getTime() + 60_000);
+    await syncSlabInvasion(db, during);
+    expect((await packRow("ps-big")).itemKinds).toEqual(["card", SLAB_ALWAYS, "slab"]);
+    expect((await slabsIn("ps-big")).length).toBeGreaterThan(4);
+    expect(await syncPermanentSlabs(db, during)).toMatchObject({ skipped: "slab invasion" });
+    const after = new Date(EVENT.endsAt.getTime() + 60_000);
+    await syncSlabInvasion(db, after);
+    const left = await slabsIn("ps-big");
+    expect(left).toHaveLength(4);
+    for (const m of mine) expect(left.map((c) => c.id)).toContain(m.id);
+    expect((await packRow("ps-big")).itemKinds).toEqual(["card", SLAB_ALWAYS]);
+  });
+
+  it("frees the off-shelf Slab Pack, and a pack taken off the list gives its slabs back", async () => {
+    await db.sitePack.upsert({ where: { id: "slab" }, create: { ...base("slab", 3500), active: false, itemKinds: ["slab"] }, update: { active: false, autoDrafts: true, itemKinds: ["slab"] } });
+    const s = await copy("POOLED", 5000, { kind: "slab", condition: "PSA 9", videoReadyAt: new Date(), packId: "slab" });
+    await syncPermanentSlabs(db, NOW);
+    expect((await packRow("slab")).autoDrafts).toBe(false);
+    expect((await get(s.id)).packId).toBe("ps-big");
+    process.env.SITE_PERMANENT_SLABS = "ps-small=2";
+    await syncPermanentSlabs(db, NOW);
+    expect((await get(s.id)).packId).not.toBe("ps-big");
+    expect((await packRow("ps-big")).itemKinds).toEqual(["card"]);
+  });
+
+  it("the free pack spin still includes the pack", async () => {
+    expect(freeSpinKind({ id: "ps-big", active: true, priceBits: 1000, itemKinds: ["card", SLAB_ALWAYS] }, new Map())).toBe(true);
+    expect(freeSpinKind({ id: "ps-big", active: true, priceBits: 1000, itemKinds: ["card", "slab"] }, new Map())).toBe(false);
+  });
+
+  it("a shared-pool pack swaps English slabs for its own chases and its union EV stays put", async () => {
+    process.env.SITE_BLEND_PACKS = "ps-blend=ps-big|jp40|min500";
+    process.env.SITE_PERMANENT_SLABS = "ps-blend=2";
+    await db.sitePack.create({ data: { ...base("ps-blend", 1000), targetEvPct: null, autoDrafts: false } });
+    for (let i = 0; i < 4; i++) await copy("POOLED", 5000, { packId: "ps-blend" });
+    const jp = await slab(5200, { language: "Japanese" });
+    const en = [await slab(5100), await slab(4900)];
+    const before = (await blendRebalanceEv(db, await packRow("ps-blend")))!.evPct;
+    await syncPermanentSlabs(db, NOW);
+    const got = await slabsIn("ps-blend");
+    expect(got.length).toBeGreaterThan(0);
+    expect(got.every((c) => en.some((e) => e.id === c.id))).toBe(true);
+    expect((await get(jp.id)).status).toBe("DRAFT");
+    expect((await blendRebalanceEv(db, await packRow("ps-blend")))!.evPct).toBeLessThanOrEqual(Math.max(before, 98.89));
+  });
+});

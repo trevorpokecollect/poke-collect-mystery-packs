@@ -16,7 +16,7 @@ import { blendLockIds, blendState, isBlend } from "../store/blend";
 import { smsJoined } from "./sms-consent";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { notEscapeLocked, packEnded } from "../core/restock.server";
+import { notEscapeLocked, packEnded, SLAB_ALWAYS } from "../core/restock.server";
 import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { priceKey } from "../core/stock.server";
 import { distinctPacks, maxDistinctPacks } from "../play/fair.server";
@@ -154,7 +154,7 @@ export async function slabInvasionKinds(db: Db): Promise<Map<string, string[]>> 
 /** Whether a pack can ever come up on the Welcome Pack / Free Pack Spin (before stock): the reel shows only these. */
 export function freeSpinKind(p: { id: string; active?: boolean; priceBits: number; style?: string | null; itemKinds?: unknown }, invasion: Map<string, string[]>, env: Record<string, string | undefined> = process.env) {
   const k = invasion.get(p.id) ?? p.itemKinds;
-  const raw = !Array.isArray(k) || k.every((x) => x === "card");
+  const raw = !Array.isArray(k) || k.every((x) => x === "card" || x === SLAB_ALWAYS);
   const blendsOn = (env.SITE_WELCOME_BLENDS ?? "on").trim().toLowerCase() !== "off";
   return p.active !== false && p.priceBits > 0 && p.style !== "box" && raw && (blendsOn || !isBlend(p.id, env));
 }
@@ -165,9 +165,10 @@ export async function welcomeCandidates(db: Db) {
   // Neither is any pack that holds slabs or sealed product, such as the Slab Pack (Dec 8 2026).
   // Slab Invasion (Dec 17 2026 fix): while it runs, every named pack also lists "slab". Those packs stay Welcome Pack
   // candidates on the kinds they had before the event, and the free draw uses the pack's single cards only (never a slab).
+  // A regular pack with permanent slabs (SLAB_ALWAYS, Dec 21 2026) is a candidate the same way.
   const invasion = await slabInvasionKinds(db);
   const kindsFor = (p: { id: string; itemKinds?: unknown }) => invasion.get(p.id) ?? p.itemKinds;
-  const rawOnly = (p: { id: string; itemKinds?: unknown }) => { const k = kindsFor(p); return !Array.isArray(k) || k.every((x) => x === "card"); };
+  const rawOnly = (p: { id: string; itemKinds?: unknown }) => { const k = kindsFor(p); return !Array.isArray(k) || k.every((x) => x === "card" || x === SLAB_ALWAYS); };
   // Shared-pool packs (Crown, Sapphire, Pixel; Trevor Dec 17 2026: "the two new packs ... work for the free pack spin
   // correctly"): a candidate on its live union pool (own chases + every source still lending, its English-only / Japanese
   // cap rules), the same pool a paid opening of it draws from (lockedPool). SITE_WELCOME_BLENDS=off leaves them out again.

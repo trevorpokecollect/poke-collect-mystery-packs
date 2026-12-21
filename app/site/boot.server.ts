@@ -98,6 +98,10 @@ startSlabRenderClock(db);
 // Slab Invasion (Dec 14 2026): slabs into the event's packs while it runs, back to Drafts when it ends. SITE_SLAB_INVASION=off stops it.
 import { startSlabInvasionClock } from "./engage/slab-invasion.server";
 startSlabInvasionClock(db);
+// Permanent slabs (Trevor, Dec 21 2026): a set number of Epic-or-better slabs always in the regular packs, topped up every
+// 10 minutes. SITE_PERMANENT_SLABS="grail=13,gold=10,..." turns it on ("dry:" in front only logs the plan); unset = off.
+import { startPermanentSlabsClock } from "./engage/permanent-slabs.server";
+startPermanentSlabsClock(db);
 // Seasonal theme (Dec 5 2026): keeps the staff Winter Theme switch fresh in every copy (re-read every 30 s).
 import { loadSeasonMode, watchSeason } from "./core/season.server";
 if (process.env.CARDBIT_SITE === "on") {

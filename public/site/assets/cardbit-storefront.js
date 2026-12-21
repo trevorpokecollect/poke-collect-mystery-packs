@@ -196,6 +196,14 @@
     const oneIn = v.chance > 0 ? Math.max(1, Math.round(1 / v.chance)) : 0;
     return '<p class="cb-spotlight cb-invasion"><b>Slab Invasion</b><span> · '+plural(v.slabs,'Graded Slab')+' Inside'+(oneIn ? ' · 1 In '+number(oneIn)+' Packs' : '')+' · </span><span class="cb-sale-left" data-cb-sale-end="'+esc(v.endsAt)+'">'+(h ? h+'h '+m+'m' : m+'m')+' Left</span></p>';
   }
+  /* SITE permanent slabs (Trevor, Dec 21 2026): a regular pack that always holds graded slabs says how many and the
+     chance one pack holds a slab. A pack in a live Slab Invasion shows the same line with the event's numbers. */
+  function slabsInsideNote(pack) {
+    const v = site() && pack && (pack.slabInvasion || pack.slabsInside);
+    if (!v || !(v.slabs > 0)) return '';
+    const oneIn = v.chance > 0 ? Math.max(1, Math.round(1 / v.chance)) : 0;
+    return '<p class="cb-spotlight cb-invasion"><b>'+plural(v.slabs,'Graded Slab')+' Inside</b>'+(oneIn ? '<span> · 1 In '+number(oneIn)+' Packs</span>' : '')+'</p>';
+  }
   const valueLine = card => window.CardbitValueView ? '<span class="cb-art-value">'+window.CardbitValueView.html(card)+'</span>' : '';
   const titleCase = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : '';
   const describeDate = value => {const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});};
@@ -403,7 +411,7 @@
     const all = lead ? [lead,
       ...others.filter(big).sort((a,b) => appeal(b) - appeal(a) || b.value - a.value || a.key.localeCompare(b.key)),
       ...others.filter(x => !big(x)).sort((a,b) => (appeal(b) > 0) - (appeal(a) > 0) || b.value - a.value || a.key.localeCompare(b.key))] : [];
-    if (!pack.slabInvasion || limit < 2) return all.slice(0,limit);
+    if (!(pack.slabInvasion || pack.slabsInside) || limit < 2) return all.slice(0,limit);
     /* SITE (Trevor, Dec 20 2026 10:03 PM CT: "We want to prioritize slabs but not if they are under epic tier"): only
        Epic-or-better slabs move up, highest tier first, then biggest; lower slabs keep their normal place. */
     const tierRank = x => ({Mythic:5, Legendary:4, Epic:3, Rare:2, Uncommon:1, Common:0})[typeof x.card.tier === 'string' ? x.card.tier.trim() : ''] ?? 0;
@@ -2470,7 +2478,7 @@
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? slabsInsideNote(pack) + spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';

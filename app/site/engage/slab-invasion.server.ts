@@ -6,12 +6,13 @@
      - rendered draft slabs are added to those packs, biggest first, as long as each pack stays at or under its EV
        ceiling and inside its value range (the normal pool rules still check every one).
    Once the event has ended (or was ended early), the slabs still in those pools go back to Drafts and each pack's item
-   kinds are restored. Auto-Fill refills the packs with singles as usual.
+   kinds are restored; a pack's permanent slabs (permanent-slabs.server.ts) stay in. Auto-Fill refills the packs with singles as usual.
    State lives in AppValue "site:slab-invasion". SITE_SLAB_INVASION=off stops the clock. */
 import type { PrismaClient } from "@prisma/client";
 import { ceilingFor, evBand, evBoostPts, exactEvPct, mythicOnlyByRefill, publishRestock, refreshEvBoost, retailOf, ruleBreak, stageRestock, unstageRestock } from "../core/restock.server";
 import { isBlend } from "../store/blend";
 import { slabInvasion } from "./events.server";
+import { invasionKeeps, withPermanentMarker } from "./permanent-slabs.server";
 
 const KEY = "site:slab-invasion";
 const ACTOR = "auto:slab-invasion";
@@ -37,7 +38,7 @@ const kindsOf = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String) : 
    safety check on publish. Shared-pool packs (Pixel) take no slabs of their own: they draw from the source pools.
    `extraPts` = EV Boost points the dry run adds for a boost that starts with the event (0 when it is already live). */
 type Fit = { id: string; minValueBits: number | null; maxValueBits: number | null; itemKinds: unknown; targetEvPct: number | null; evBandPct: number; tierMix?: unknown; topTierMin?: number | null };
-function capOf(pack: Fit, extraPts = 0) {
+export function capOf(pack: Fit, extraPts = 0) {
   const band = evBand(pack);
   return (band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack)) + extraPts;
 }
@@ -49,7 +50,7 @@ function slabFits(pack: Fit, c: unknown, v: number, asMythic = false) {
 }
 
 /** Draft slabs with a finished 360° video, free to pool. */
-async function waitingSlabs(db: PrismaClient) {
+export async function waitingSlabs(db: PrismaClient) {
   const slabs = await db.siteCopy.findMany({
     where: { kind: "slab", status: "DRAFT", ownerId: null, orderId: null, restockId: null, demo: false, videoReadyAt: { not: null } },
   });
@@ -176,7 +177,7 @@ async function swapPack(db: PrismaClient, packId: string, left: { c: { id: strin
    Mythic single (the one closest in value), if the exact EV stays at or under the cap. The single goes to Draft (not the
    Card Shop) and is listed in heldMythics; when the event ends it goes back into the pack. The pool safety check on
    publish (EV band, Mythic share, loop margin) still has the last word. One Mythic slab per pack. */
-async function mythicSwap(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }, extraPts = 0) {
+export async function mythicSwap(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }, extraPts = 0, as = { actor: ACTOR, note: "Slab Invasion: a Mythic slab takes the Mythic spot" }) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return null;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true, restockId: true } });
@@ -199,15 +200,15 @@ async function mythicSwap(db: PrismaClient, packId: string, left: { c: { id: str
       if (ev == null || ev > cap) continue;
       left.splice(left.indexOf(x), 1);
       if (dry) { dry.add.push(x.c.id); dry.remove.push(o.c.id); return { add: x.c.id, remove: o.c.id }; }
-      const st = await stageRestock(db, ACTOR, packId, [x.c.id], "add");
+      const st = await stageRestock(db, as.actor, packId, [x.c.id], "add");
       if (!st.staged) return null;
-      const rm = await stageRestock(db, ACTOR, packId, [o.c.id], "remove").catch(() => null);
-      if (!rm || rm.staged !== 1) { await unstageRestock(db, ACTOR, [x.c.id, o.c.id]).catch(() => null); return null; }
-      const ok = await publishRestock(db, ACTOR, packId, "Slab Invasion: a Mythic slab takes the Mythic spot").then(
+      const rm = await stageRestock(db, as.actor, packId, [o.c.id], "remove").catch(() => null);
+      if (!rm || rm.staged !== 1) { await unstageRestock(db, as.actor, [x.c.id, o.c.id]).catch(() => null); return null; }
+      const ok = await publishRestock(db, as.actor, packId, as.note).then(
         () => true,
         async (e) => {
-          console.error("[slab-invasion] mythic swap publish failed", packId, (e as Error).message);
-          await unstageRestock(db, ACTOR, [x.c.id, o.c.id]).catch(() => null);
+          console.error(`[${as.actor}] mythic swap publish failed`, packId, (e as Error).message);
+          await unstageRestock(db, as.actor, [x.c.id, o.c.id]).catch(() => null);
           return false;
         },
       );
@@ -236,12 +237,13 @@ async function returnMythics(db: PrismaClient, packId: string, ids: string[]) {
   );
 }
 
-async function returnSlabs(db: PrismaClient, packId: string) {
-  const slabs = await db.siteCopy.findMany({ where: { packId, kind: "slab", status: "POOLED", ownerId: null, orderId: null, restockId: null }, select: { id: true } });
+/** `keep` = the pack's permanent slabs (Dec 21 2026): they stay in the pool when the event ends. */
+export async function returnSlabs(db: PrismaClient, packId: string, keep: ReadonlySet<string> = new Set(), as = { actor: ACTOR, note: "Slab Invasion ended: slabs back to Drafts" }) {
+  const slabs = (await db.siteCopy.findMany({ where: { packId, kind: "slab", status: "POOLED", ownerId: null, orderId: null, restockId: null }, select: { id: true } })).filter((c) => !keep.has(c.id));
   if (!slabs.length) return 0;
-  const st = await stageRestock(db, ACTOR, packId, slabs.map((c) => c.id), "remove");
+  const st = await stageRestock(db, as.actor, packId, slabs.map((c) => c.id), "remove");
   if (!st.staged) return 0;
-  await publishRestock(db, ACTOR, packId, "Slab Invasion ended: slabs back to Drafts");
+  await publishRestock(db, as.actor, packId, as.note);
   return st.staged;
 }
 
@@ -252,8 +254,8 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
   if (state && !state.ended && (!ev || ev.id !== state.eventId)) {
     let returned = 0;
     for (const [packId, kinds] of Object.entries(state.packs)) {
-      returned += await returnSlabs(db, packId).catch((e) => { console.error("[slab-invasion] return failed", packId, (e as Error).message); return 0; });
-      await db.sitePack.update({ where: { id: packId }, data: { itemKinds: kinds } }).catch(() => {});
+      returned += await returnSlabs(db, packId, await invasionKeeps(db, packId)).catch((e) => { console.error("[slab-invasion] return failed", packId, (e as Error).message); return 0; });
+      await db.sitePack.update({ where: { id: packId }, data: { itemKinds: withPermanentMarker(packId, kinds) } }).catch(() => {});
       const held = state.heldMythics?.[packId] ?? [];
       if (held.length) await returnMythics(db, packId, held).catch((e) => { console.error("[slab-invasion] mythic return failed", packId, (e as Error).message); return 0; });
     }

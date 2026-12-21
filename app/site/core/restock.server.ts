@@ -118,9 +118,15 @@ export type RulePack = { languages: unknown; eras: unknown; conditions?: unknown
 export const ITEM_KIND_NAMES: Record<string, string> = { card: "Singles", slab: "Slabs", sealed: "Sealed" };
 // Booster Mystery Box (Trevor, Dec 8 2026): itemKinds "booster" = sealed product, but only single booster packs
 // (sealedType "Booster Pack", "Sleeved Booster Pack", ...), never booster boxes, bundles, ETBs or blisters.
+// Permanent slabs (Trevor, Dec 21 2026: a few Epic-or-better slabs always in the regular packs): the marker
+// "slab-always" lets a card pack hold graded slabs, but only engage/permanent-slabs.server.ts (or staff) puts them in.
+// The automatic restock, Reshuffle, borrow and Fresh Shuffle never add a slab to such a pack (autoBreak) or take one out.
+export const SLAB_ALWAYS = "slab-always";
+export const hasPermanentSlabs = (pack: { itemKinds?: unknown }) =>
+  Array.isArray(pack.itemKinds) && pack.itemKinds.includes(SLAB_ALWAYS) && !pack.itemKinds.includes("slab");
 export function allowedKinds(pack: { itemKinds?: unknown }): string[] {
   const raw = Array.isArray(pack.itemKinds)
-    ? pack.itemKinds.map((x) => (x === "booster" ? "sealed" : x)).filter((x): x is string => x === "card" || x === "slab" || x === "sealed")
+    ? pack.itemKinds.map((x) => (x === "booster" ? "sealed" : x === SLAB_ALWAYS ? "slab" : x)).filter((x): x is string => x === "card" || x === "slab" || x === "sealed")
     : [];
   return raw.length ? [...new Set(raw)] : ["card"];
 }
@@ -223,6 +229,11 @@ export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
   if (cap != null && (value == null || value <= 0)) return "No price yet, so it can't be checked against this spin's prize cap.";
   if (cap != null && value! > cap) return `Above this spin's maximum card prize in the Official Rules (${cap.toLocaleString("en-US")} Cardbits).`;
   return null;
+}
+/** ruleBreak for automatic placement: a pack with permanent slabs takes its slabs only from the permanent-slabs clock. */
+export function autoBreak(pack: RulePack, c: RuleCard, value: number | null) {
+  if (copyKind(c) === "slab" && hasPermanentSlabs(pack)) return "Permanent slabs are placed by their own clock.";
+  return ruleBreak(pack, c, value);
 }
 export const typeCapsOf = (pack: RulePack): Mix => caps(pack);
 const caps = (pack: RulePack): Mix => {
@@ -1041,7 +1052,7 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
   let best: { st: PoolState; score: number } | null = null;
   for (const st of states) {
     const p = st.pack;
-    if (isPrizePool(p) || p.targetEvPct == null || restockEnded(p) || ruleBreak(p, card, value)) continue;
+    if (isPrizePool(p) || p.targetEvPct == null || restockEnded(p) || autoBreak(p, card, value)) continue;
     if (mythicOnlyByRefill(p, value)) continue; // Mythics only via the Mythic refill (Dec 16 2026)
     if (st.mix && capBreak(p, addType(st.mix, card), st.cards + 1, card)) continue;
     const before = evPct(st.retail, st.cards, p);
@@ -1087,6 +1098,7 @@ export function routeRefusal(value: number, card: RuleCard, st: PoolState, opts:
   if (p.targetEvPct == null) return "No Target EV set";
   if (restockEnded(p)) return "This limited pack has ended";
   if (!kindOk(p, card)) return "Not an item type this pack takes";
+  if (copyKind(card) === "slab" && hasPermanentSlabs(p)) return "Permanent slabs are placed by their own clock";
   if (waitingForVideo(p, card)) return VIDEO_WAIT;
   if (!eligible(p, card)) return "Not an eligible language or era";
   if (!conditionOk(p, card)) return "Not an eligible condition";
@@ -1149,7 +1161,7 @@ export function planTierFill<C extends RuleCard>(states: PoolState[], cards: { c
     cards.forEach((x, i) => {
       // Mythic-value copies join only through the Mythic refill, one at a time (Dec 16 2026: Auto-Pick put a 55,495
       // Legendary Treasures pack into the Booster Mystery Box beside its Mythic, EV 102.5 -> 105.1).
-      if (x.v > 0 && !ruleBreak(p, x.c, x.v) && !mythicOnlyByRefill(p, x.v)) bands[floorTier(x.v, floors)].push({ ...x, i });
+      if (x.v > 0 && !autoBreak(p, x.c, x.v) && !mythicOnlyByRefill(p, x.v)) bands[floorTier(x.v, floors)].push({ ...x, i });
     });
     st.tiers ??= floors.map(() => 0);
     // Typical hit: the median free top-tier card, but never more than the pack can afford once the other tiers sit at
@@ -1461,7 +1473,7 @@ export function planRebalance(
   // Gold keeps its Mythic through any Reshuffle (Dec 11 2026), unless the Pool Rules now block it.
   const keep = new Set(opts.keep ?? []);
   if (opts.allowRemove && keepsMythic(pack.id)) for (const c of pool) if (c.v > 0 && mythicOnlyByRefill(pack, c.v) && !ruleBreak(pack, c, c.v)) keep.add(c.id);
-  const free = drafts.filter((c) => c.v > 0 && !ruleBreak(pack, c, c.v) && !mythicOnlyByRefill(pack, c.v));
+  const free = drafts.filter((c) => c.v > 0 && !autoBreak(pack, c, c.v) && !mythicOnlyByRefill(pack, c.v));
   const used = new Set<string>();
   /** True when one more copy of this product would break the pricey sealed limit (copyCap). */
   const full = (c: RebalanceCard) => (perKey.get(c.key) ?? 0) >= copyCap(pack, c.v);
@@ -1667,7 +1679,7 @@ export function verifiedRebalance(
 const REFILL_KEYS = 12;
 const REFILL_STEPS = 10;
 function varietyRefill(pack: RebalancePack, pool: RebalanceCard[], drafts: RebalanceCard[], band: { lo: number; hi: number; aim: number }, start: number) {
-  const ok = (c: RebalanceCard) => c.v > 0 && !ruleBreak(pack, c, c.v) && !mythicOnlyByRefill(pack, c.v);
+  const ok = (c: RebalanceCard) => c.v > 0 && !autoBreak(pack, c, c.v) && !mythicOnlyByRefill(pack, c.v);
   const have = new Map<string, number>();
   for (const c of pool) have.set(c.key, (have.get(c.key) ?? 0) + 1);
   const byKey = new Map<string, RebalanceCard[]>();
@@ -1782,7 +1794,7 @@ export function pickMythicRefill(
   // half, BREAK, Energy) is never a Mythic, and a fan favorite goes first, ahead of the era turn and the price.
   const pool = candidates.filter((x) => chaseAppeal(x.c) > 0);
   for (const x of pool.sort((a, b) => chaseAppeal(b.c) - chaseAppeal(a.c) || rank(a) - rank(b) || a.v - b.v)) {
-    if (ruleBreak(p, x.c, x.v)) continue;
+    if (autoBreak(p, x.c, x.v)) continue;
     if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1, x.c)) continue;
     const after = evPct(st.retail + x.v, st.cards + 1, p);
     if (after != null && after <= ceilingFor(p)) return x;
@@ -1809,7 +1821,7 @@ export function pickMythicWithRoom<T extends { c: SiteCopy; v: number }>(
   const rank = (x: { c: SiteCopy }) => (eraOf(x.c) === preferEra ? 0 : 1);
   const pool = candidates.filter((x) => chaseAppeal(x.c) > 0);
   for (const x of pool.sort((a, b) => chaseAppeal(b.c) - chaseAppeal(a.c) || rank(a) - rank(b) || a.v - b.v)) {
-    if (ruleBreak(p, x.c, x.v)) continue;
+    if (autoBreak(p, x.c, x.v)) continue;
     if (st.mix && capBreak(p, addType(st.mix, x.c), st.cards + 1, x.c)) continue;
     return x;
   }
@@ -1905,7 +1917,9 @@ async function mythicRefill(
       const room = Math.min(mythicRoom(p, now.cards + 1), p.maxValueBits ?? Infinity);
       const pref = last === "Vintage" ? "Modern" : "Vintage";
       const own = waiting.filter((c) => !planned.has(c.id) && (valueOf.get(c.id) ?? 0) >= min && (valueOf.get(c.id) ?? 0) <= room).map((c) => ({ c, v: valueOf.get(c.id)!, from: null as string | null }));
-      const lent = (await lendableMythics(db, min, room, p.id)).filter((x) => !planned.has(x.c.id) && ![...roomPicks.values()].some((r) => r.c.id === x.c.id));
+      // An off-shelf pool (Bit, Collector: only feeds shared-pool packs) never borrows a Mythic. Grail lent Bit one and took
+      // it back every 10 minutes because it never fit there (Dec 21 2026).
+      const lent = packEnded(p) || (!p.active && isRetiredSource(p.id)) ? [] : (await lendableMythics(db, min, room, p.id)).filter((x) => !planned.has(x.c.id) && ![...roomPicks.values()].some((r) => r.c.id === x.c.id));
       const rp = pickMythicWithRoom(now, own, pref) ?? pickMythicWithRoom(now, lent, pref);
       if (rp) {
         roomPicks.set(p.id, { c: rp.c, from: rp.from });
@@ -3232,7 +3246,7 @@ async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPer
  * the Reshuffle, chase borrow and keeper counted them anyway, so Crown read 96.4% to them while it sold at 94.1%
  * (five own Japanese chases, ~55,000 Cardbits, sat out) and nothing fixed it.
  */
-async function blendUnion(tx: Db, pack: { id: string; priceBits: number; cardsPerPack: number }) {
+export async function blendUnion(tx: Db, pack: { id: string; priceBits: number; cardsPerPack: number }) {
   const ids = blendSources(pack.id);
   if (!ids.length) return { lent: [] as SiteCopy[], ownIn: new Set<string>() };
   // Its own pool too: an English-only or Japanese-capped pack's rules apply to the whole union (Dec 15 2026).
@@ -3288,6 +3302,8 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
     const [poolVals, draftVals, lentVals] = await Promise.all([retailOf(tx, pool), retailOf(tx, drafts), retailOf(tx, lent)]);
     // Cards already staged to add can't be "removed" by the plan; only live pooled cards can.
     const keep = new Set(pool.filter((c) => c.status !== "POOLED" || c.restockId != null).map((c) => c.id));
+    // Permanent slabs stay in through any Reshuffle; singles move around them (Dec 21 2026).
+    if (hasPermanentSlabs(pack)) for (const c of pool) if (copyKind(c) === "slab") keep.add(c.id);
     if (blend) {
       for (const c of lent) keep.add(c.id);
       // One Mythic at a time (Trevor, Dec 15 2026): the plan never takes the pack's Mythic out.
@@ -3618,7 +3634,7 @@ export async function stagedRestocks(db: PrismaClient) {
           ? []
           : drafts
               .map((c, i) => ({ c, v: draftValues[i] }))
-              .filter(({ c, v }) => v && v > 0 && !ruleBreak(p, c, v))
+              .filter(({ c, v }) => v && v > 0 && !autoBreak(p, c, v))
               .map(({ c, v }) => ({ c, v: v!, after: evPct(nowOdds.retailBits + v!, now.length + 1, p)! }))
               .filter((x) => Math.abs(x.after - band!.aim) < Math.abs(nowOdds.evPct! - band!.aim))
               .sort((a, b) => Math.abs(a.after - band!.aim) - Math.abs(b.after - band!.aim))
@@ -3677,7 +3693,7 @@ export async function stagedRestocks(db: PrismaClient) {
         history: (history.get(p.id) ?? []).map((h) => ({ ...h, evPct: evRows.find((e) => e.packId === p.id && e.version === h.version)?.evPct ?? null })),
         autoWaiting: waiting,
         // Listed Drafts this pack's rules accept (what Auto-Fill From Drafts may pick from, before the EV band check).
-        draftsFit: drafts.filter((c, i) => !c.autoRestock && !c.demo && (draftValues[i] ?? 0) > 0 && !ruleBreak(p, c, draftValues[i]) && (!prize || targets.some((t) => inRange(draftValues[i]!, t)))).length,
+        draftsFit: drafts.filter((c, i) => !c.autoRestock && !c.demo && (draftValues[i] ?? 0) > 0 && !autoBreak(p, c, draftValues[i]) && (!prize || targets.some((t) => inRange(draftValues[i]!, t)))).length,
         draftHoldMin: DRAFT_HOLD_MIN,
         autoRestockMin: autoRestockMinutes(),
       };

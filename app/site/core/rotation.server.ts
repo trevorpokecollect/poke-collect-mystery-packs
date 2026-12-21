@@ -37,7 +37,9 @@ import {
   removedTo,
   retailOf,
   routeFloors,
-  ruleBreak,
+  autoBreak,
+  copyKind,
+  hasPermanentSlabs,
   topTierOf,
   typeCounts,
   unpooledFree,
@@ -94,6 +96,9 @@ export function rotationEligible(p: Pack, now = new Date()) {
   if (!routeFloors(p)) return "Tier floors not set for every tier";
   return null;
 }
+
+/** Permanent slabs (Dec 21 2026) stay in their own pack: the shuffle deals the singles around them and counts their value. */
+const staysPut = (p: Pack, c: RuleCard) => copyKind(c) === "slab" && hasPermanentSlabs(p);
 
 /** Why a planned pack would be left as it is (null = fine). */
 function refusal(pack: Pack, before: Shape, after: Shape) {
@@ -163,7 +168,7 @@ export function matchSlots<C extends RotCard>(
       if (used[x.i]) continue;
       const inTier = x.v >= lo && x.v <= hi;
       if (bestIn && !inTier) continue;
-      if (ruleBreak(p, x.c, x.v)) continue;
+      if (autoBreak(p, x.c, x.v)) continue;
       if ((keys.get(opts.keyOf(x.c)) ?? 0) >= copyCap(p, x.v)) continue;
       if (st.mix && capBreak(p, addType(st.mix, x.c), n, x.c)) continue;
       const score = d + (opts.stale(x.c, p.id) ? penalty : 0) + opts.rng() * jitter;
@@ -239,7 +244,7 @@ export function repairEv<C extends RotCard>(
   }
   type Item = { c: C; v: number; owner: string | null };
   const items: Item[] = [];
-  for (const [pid, cards] of assign) if (info.has(pid)) for (const c of cards) items.push({ c, v: valueOf.get(c.id) ?? 0, owner: pid });
+  for (const [pid, cards] of assign) if (info.has(pid)) for (const c of cards) if (!staysPut(info.get(pid)!.pack, c)) items.push({ c, v: valueOf.get(c.id) ?? 0, owner: pid });
   for (const c of spare) items.push({ c, v: valueOf.get(c.id) ?? 0, owner: null });
   items.sort((a, b) => a.v - b.v);
   const values = items.map((x) => x.v);
@@ -247,7 +252,7 @@ export function repairEv<C extends RotCard>(
   // Can card `x` replace card `y` in pack `i`?
   const fits = (i: Info, x: Item, y: Item) => {
     if (floorTier(x.v, i.floors) !== floorTier(y.v, i.floors)) return false;
-    if (ruleBreak(i.pack, x.c, x.v)) return false;
+    if (autoBreak(i.pack, x.c, x.v)) return false;
     const k = x.c.printingKey;
     if ((i.keys.get(k) ?? 0) - (y.c.printingKey === k ? 1 : 0) >= copyCap(i.pack, x.v)) return false;
     return !capBreak(i.pack, addType(dropType(i.mix, y.c), x.c), i.n, x.c);
@@ -332,16 +337,24 @@ export function planRotation<C extends RotCard>(packs: Pack[], pooled: RotPooled
   for (let round = 0; round < 8; round++) {
     const rotating = packs.filter((p) => !skip.has(p.id));
     const ids = new Set(rotating.map((p) => p.id));
+    // Permanent slabs per pack: never dealt, but their value, tier and language count.
+    const slabs = new Map<string, RotPooled<C>[]>(rotating.map((p) => [p.id, (oldOf.get(p.id) ?? []).filter((x) => x.v > 0 && staysPut(p, x.c))]));
+    const slabIds = new Set([...slabs.values()].flat().map((x) => x.c.id));
+    const dealt = pooled.filter((x) => ids.has(x.packId) && x.v > 0 && !slabIds.has(x.c.id));
     const cands = [
-      ...pooled.filter((x) => ids.has(x.packId) && x.v > 0).map((x) => ({ c: x.c, v: x.v })),
+      ...dealt.map((x) => ({ c: x.c, v: x.v })),
       ...free.filter((x) => x.v > 0),
     ];
     // Unpriced cards can't be dealt (no value, no tier): they stay where they are.
     const unpriced = new Map<string, C[]>();
     for (const x of pooled) if (ids.has(x.packId) && !(x.v > 0)) unpriced.set(x.packId, [...(unpriced.get(x.packId) ?? []), x.c]);
     const states: PoolState[] = rotating.map((p) => {
-      const keep = (unpriced.get(p.id) ?? []).length;
-      return { pack: p, cards: keep, retail: 0, top: 0, topTier: topTierOf(tierRules(p.tierRules)), mix: typeCounts(unpriced.get(p.id) ?? []) };
+      const keep = [...(unpriced.get(p.id) ?? []), ...slabs.get(p.id)!.map((x) => x.c)];
+      const topTier = topTierOf(tierRules(p.tierRules));
+      const held = slabs.get(p.id)!.map((x) => x.v);
+      const floors = routeFloors(p)!;
+      const tiers = floors.map((_, t) => held.filter((v) => floorTier(v, floors) === t).length);
+      return { pack: p, cards: keep.length, retail: held.reduce((a, v) => a + v, 0), top: held.filter((v) => tierFor(v, tierRules(p.tierRules)) === topTier).length, topTier, tiers, mix: typeCounts(keep) };
     });
     const copies = new Map<string, Map<string, number>>();
     for (const [pid, cs] of unpriced) {
@@ -355,7 +368,7 @@ export function planRotation<C extends RotCard>(packs: Pack[], pooled: RotPooled
     //    tier counts stay; EV drift is carried to the pack's next slot.
     const first = matchSlots(
       states,
-      pooled.filter((x) => ids.has(x.packId) && x.v > 0),
+      dealt,
       cands,
       { stale, copies, keyOf: (c: C) => c.printingKey, rng },
     );
@@ -367,7 +380,7 @@ export function planRotation<C extends RotCard>(packs: Pack[], pooled: RotPooled
       { stale, copies, keyOf: (c: C) => c.printingKey },
     );
     const newOf = new Map<string, C[]>();
-    for (const p of rotating) newOf.set(p.id, [...(first.get(p.id) ?? []), ...(extra.get(p.id) ?? [])]);
+    for (const p of rotating) newOf.set(p.id, [...(first.get(p.id) ?? []), ...(extra.get(p.id) ?? []), ...slabs.get(p.id)!.map((x) => x.c)]);
     // 3) EV repair: swap cards between packs (same tier both ways) until each pack is back at its EV (kept in band),
     //    first never handing a pack back a card it had.
     const placedNow = new Set([...newOf.values()].flat().map((c) => c.id));
