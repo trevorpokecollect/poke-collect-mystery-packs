@@ -969,7 +969,9 @@
         const c = cards[i];
         const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (c.kind === 'sealed' ? ' is-sealed' + (/booster box/i.test(String(c.sealedType || c.name || '')) ? ' is-box' : '') : '') + (isSlab(c) ? ' is-slab' : '') + (c.mythic ? ' is-mythic' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
         const v = bitsOf(c);
-        b.innerHTML = (c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>') + condTag(c) + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + (c.mythic ? '<img class="cbd-gem" alt="" src="/site/img/tiers/mythic-v1.webp" width="14" height="14">' : '') + esc(c.tier || '') + '</b>' + esc(shortName(c)) + '</span>';
+        // A slab's picture sits in its own slab-shaped box, so the platinum edge follows the slab (cardbit-polish.css).
+        const pic = c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>';
+        b.innerHTML = (c.image && isSlab(c) ? '<span class="cbd-slabpic">' + pic + '</span>' : pic) + condTag(c) + (v ? '<i class="cbd-pv">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '') + '<span><b>' + (c.mythic ? '<img class="cbd-gem" alt="" src="/site/img/tiers/mythic-v1.webp" width="14" height="14">' : '') + esc(c.tier || '') + '</b>' + esc(shortName(c)) + '</span>';
         b.setAttribute('aria-label', [c.name, c.condition, c.tier, v ? fmtBits(v) + ' Cardbits' : ''].filter(Boolean).join(', '));
         if (options.onInspect) on(b, 'click', () => options.onInspect(c)); else b.disabled = true;
         if (sb) {

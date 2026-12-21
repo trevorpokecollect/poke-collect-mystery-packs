@@ -128,9 +128,17 @@
   letter-spacing:.05em; text-transform:uppercase; pointer-events:none; box-shadow:0 0 0 1px #ffffffaa, 0 0 14px #8ff3ffcc;
 }
 #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab { position:relative; }
-/* Slab Invasion (Dec 14 2026): opening results mark a slab with the same platinum border as the pool. */
-.cbd-pull.is-slab { outline:3px solid #eafcff; outline-offset:3px; box-shadow:0 0 0 7px #45e3ec66, 0 0 26px 4px #8ff3ffaa; }
-@media (prefers-reduced-motion:reduce){ #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, .cbd-pull.is-slab, #cardbit-store .cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after { animation:none; } }
+/* Opening results (Trevor, Dec 21 2026: fix "the white square" inside the tier border): the platinum edge sits on the slab
+   picture alone, like the Big Chases bar. The box keeps a card picture's height (5:7 of the tile), so slab and raw card
+   tiles still line up, and the render's clear margin is trimmed off. */
+:is(#cardbit-store,html) .cbd-pull.is-slab .cbd-slabpic {
+  position:relative; display:block; flex:none; align-self:center; width:85.4%; aspect-ratio:.61; overflow:hidden; border-radius:5%/3%;
+  box-shadow:0 0 0 2px #eafcff, 0 0 10px 2px #8ff3ffaa;
+}
+:is(#cardbit-store,html) .cbd-pull.is-slab .cbd-slabpic > img {
+  position:absolute; left:-5%; top:-3%; width:110%; height:106%; max-width:none; aspect-ratio:auto; object-fit:fill; border:0; border-radius:0; box-shadow:none;
+}
+@media (prefers-reduced-motion:reduce){ #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, #cardbit-store .cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after { animation:none; } }
 /* Compact Top Chase tiles, and Live Pulls / Biggest Hits tiles since Dec 21 2026 (Trevor, Dec 14 2026 6:05 PM CT: the doubled ring "looks a bit odd"): one clean platinum edge
    on the slab picture itself, no ring around the whole tile. */
 #cardbit-store .cb-is-slab .cb-mini-scan { box-shadow:0 0 0 2px #eafcff, 0 0 10px 2px #8ff3ffaa !important; }
