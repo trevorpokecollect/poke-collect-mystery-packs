@@ -59,9 +59,7 @@ startWelcomeExpiryClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }
 import { startEarlyBuyback } from "./promos/early-buyback.server";
 startEarlyBuyback(db);
 
-// Grail Escape (Dec 11 2026): nightly one-hour chase card at 9 PM CT. Off unless SITE_GRAIL_ESCAPE=on.
-import { startGrailEscapeClock } from "./engage/grail-escape.server";
-startGrailEscapeClock(db);
+// Grail Escape (Dec 11 2026) was retired Dec 21 2026 (Trevor): its nightly clock no longer starts.
 import { startSpotlightClock } from "./engage/spotlight.server";
 startSpotlightClock(db);
 
