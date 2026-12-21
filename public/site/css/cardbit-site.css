@@ -1987,3 +1987,7 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow.cbf-tilting .cb-mini-scan::after{display:block;opacity:1;background:none;mix-blend-mode:screen;transition:none;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--cb-pull-tier) 95%,transparent),inset 0 0 7px 2px color-mix(in srgb,var(--cb-pull-tier) 80%,transparent),inset 0 0 16px 4px color-mix(in srgb,var(--cb-pull-tier) 40%,transparent)}
 @media (min-width:761px){#cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow .cb-mini-scan::after{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cb-pull-tier) 95%,transparent),inset 0 0 5px 1px color-mix(in srgb,var(--cb-pull-tier) 80%,transparent),inset 0 0 10px 2px color-mix(in srgb,var(--cb-pull-tier) 40%,transparent)}}
 @media (prefers-reduced-motion:reduce){#cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow .cb-mini-scan::after{display:block}}
+/* Stocking Stuffers bar (Dec 21 2026): the ChatGPT stocking art, sized to the half bar. */
+#cardbit-store .cbt-burst.cbt-stocking{width:96px;height:96px;margin:-12px 0}
+#cardbit-store .cbt-burst.cbt-stocking img{filter:drop-shadow(0 0 12px #ff546655)}
+#cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-stocking{width:140px;height:140px}
