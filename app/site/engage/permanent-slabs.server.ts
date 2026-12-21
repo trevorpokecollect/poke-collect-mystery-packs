@@ -10,6 +10,7 @@
    takes these out (SLAB_ALWAYS marker in SitePack.itemKinds, autoBreak in restock.server.ts).
    Config: SITE_PERMANENT_SLABS="grail=13,gold=10,crown=5". "dry:grail=13,..." logs the plan and changes nothing. A pack
    left out (or set to 0) sends its permanent slabs back to Drafts. Unset = nothing in any pack.
+   Once a night slab-swap.server.ts trades these slabs for different ones.
    State: AppValue "site:permanent-slabs". */
 import type { PrismaClient } from "@prisma/client";
 import { blendUnion, evBand, exactEvPct, hasPermanentSlabs, isEscapeLock, mythicOnlyByRefill, notEscapeLocked, packEnded, publishRestock, refreshEvBoost, retailOf, ruleBreak, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
@@ -18,6 +19,7 @@ import { tierFor, tierRules } from "../store/tiers";
 import { slabInvasion } from "./events.server";
 import { centralDay, planEscape } from "./grail-escape.server";
 import { capOf, mythicSwap, returnSlabs, waitingSlabs } from "./slab-invasion.server";
+import { reservedCopyIds } from "./spotlight.server";
 
 const KEY = "site:permanent-slabs";
 const INVASION_KEY = "site:slab-invasion";
@@ -176,7 +178,7 @@ async function applyPlan(db: PrismaClient, packId: string, plan: { adds: string[
   }
 }
 
-const invasionOn = async (db: PrismaClient, now: Date) => {
+export const invasionOn = async (db: PrismaClient, now: Date) => {
   if (await slabInvasion(db, now)) return true;
   // The event is over but its own clock hasn't cleaned up yet.
   const row = await db.appValue.findUnique({ where: { key: INVASION_KEY } });
@@ -214,6 +216,10 @@ export async function syncPermanentSlabs(db: PrismaClient, now = new Date()) {
   const slabPack = packs.find((p) => p.id === "slab" && !p.active);
   if (slabPack && !cfg.dry) {
     if (slabPack.autoDrafts) await db.sitePack.update({ where: { id: "slab" }, data: { autoDrafts: false } });
+    // Slabs staged for it (Auto-Pick) are locked too: Dec 21 2026, 89 slabs no pack or Slab Invasion could use.
+    const staged = await db.siteRestock.findFirst({ where: { packId: "slab", status: "STAGED" }, select: { id: true } });
+    const stuck = staged ? await db.siteCopy.findMany({ where: { restockId: staged.id, kind: "slab", status: "DRAFT" }, select: { id: true } }) : [];
+    if (stuck.length) await unstageRestock(db, ACTOR, stuck.map((c) => c.id)).catch((e) => console.error("[permanent-slabs] slab pack unstage failed", (e as Error).message));
     await returnSlabs(db, "slab", new Set(), { actor: ACTOR, note: "Slabs Back To Drafts" }).catch((e) => console.error("[permanent-slabs] slab pack clear failed", (e as Error).message));
   }
   let left = await waitingSlabs(db);
@@ -223,7 +229,8 @@ export async function syncPermanentSlabs(db: PrismaClient, now = new Date()) {
     left = [...left, ...rows.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0)].sort((a, b) => b.v - a.v);
   }
   const reserve = await escapeReserve(db, now);
-  left = left.filter((x) => x.c.id !== reserve);
+  const chases = reservedCopyIds(now);
+  left = left.filter((x) => x.c.id !== reserve && !chases.has(x.c.id));
   const order = packs
     .filter((p) => cfg.counts.has(p.id) && p.active && p.priceBits > 0 && !packEnded(p, now) && p.kind === "pack")
     .sort((a, b) => b.priceBits - a.priceBits);
@@ -286,7 +293,12 @@ export function startPermanentSlabsClock(db: PrismaClient) {
     running = true;
     try {
       const { onceAcrossCopies } = await import("../core/lease.server");
-      await onceAcrossCopies(db, "permanent-slabs", 590_000, () => syncPermanentSlabs(db));
+      await onceAcrossCopies(db, "permanent-slabs", 590_000, async () => {
+        // The nightly swap first, so the top-up after it sees the new slabs.
+        const { maybeSwapSlabs } = await import("./slab-swap.server");
+        await maybeSwapSlabs(db).catch((e) => console.error("[slab-swap] failed", (e as Error).message));
+        return syncPermanentSlabs(db);
+      });
     } catch (e) {
       console.error("[permanent-slabs] sync failed", (e as Error).message);
     } finally {

@@ -189,6 +189,10 @@ export function spotlightEvents(env: Env = process.env): SpotlightEvent[] {
 }
 export const spotlightEvent = (env: Env = process.env): SpotlightEvent | null => spotlightEvents(env)[0] ?? null;
 
+/** Copies a scheduled or running spotlight is going to use: automatic slab placement leaves them where they are. */
+export const reservedCopyIds = (now = new Date(), env: Env = process.env) =>
+  new Set(spotlightEvents(env).filter((e) => Date.parse(e.endsAt) > now.getTime()).flatMap((e) => [e.copyId, ...(e.altCopyIds ?? [])]));
+
 export type SpotlightStatus = "LIVE" | "FOUND" | "ENDED" | "CANCELED" | "SKIPPED";
 export type SpotlightState = {
   id: string;
