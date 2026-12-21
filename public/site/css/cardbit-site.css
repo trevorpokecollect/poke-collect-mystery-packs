@@ -2073,14 +2073,18 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 @media (min-width:761px){#cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow .cb-mini-scan::after{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cb-pull-tier) 95%,transparent),inset 0 0 5px 1px color-mix(in srgb,var(--cb-pull-tier) 80%,transparent),inset 0 0 10px 2px color-mix(in srgb,var(--cb-pull-tier) 40%,transparent)}}
 @media (prefers-reduced-motion:reduce){#cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow .cb-mini-scan::after{display:block}}
 /* Stocking Stuffers bar (Dec 21 2026): the ChatGPT stocking art, sized to the half bar. */
-#cardbit-store .cbt-burst.cbt-stocking{width:96px;height:96px;margin:-12px 0}
+#cardbit-store .cbt-burst.cbt-stocking{width:86px;height:86px;margin:-11px 0}
 #cardbit-store .cbt-burst.cbt-stocking img{filter:drop-shadow(0 0 12px #ff546655)}
 #cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-stocking{width:140px;height:140px}
 #cardbit-store .cbt-burst.cbt-holiday{width:80px;height:80px;margin:-6px 0}#cardbit-store .cbt-burst.cbt-holiday img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #ff546655)}
+/* Trevor, Dec 21 2026: "The icons on the banners are not centered properly in the free space". The burst art is wider than
+   its .cbi-art cell and used to hang off its right side; center it in the cell, which sits centered in the free space. */
+#cardbit-store .cbi-art:has(> .cbt-burst){display:flex;align-items:center;justify-content:center}
+#cardbit-store .cbi-art > .cbt-burst{flex:none}
 #cardbit-store .cbi-bar.cbi-holiday{border-color:#ff5466aa;background:linear-gradient(100deg,#3a0f18e6,#0b2a1ee6 70%)}
 #cardbit-store .cbt-burst.cbt-pass{width:76px;height:76px;margin:-4px 0}#cardbit-store .cbt-burst.cbt-pass img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #ffc84a66)}
 #cardbit-store .cbi-bar.cbi-passoff{border-color:#ffc84aaa;background:linear-gradient(100deg,#2b2108e6,#0b2226e6 70%)}
 /* Pick a Present bar (Dec 22 2026): the ChatGPT present art, sized to the half bar. */
-#cardbit-store .cbt-burst.cbt-present{width:96px;height:96px;margin:-12px 0}
+#cardbit-store .cbt-burst.cbt-present{width:86px;height:86px;margin:-11px 0}
 #cardbit-store .cbt-burst.cbt-present img{filter:drop-shadow(0 0 12px #00e6e155)}
 #cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-present{width:140px;height:140px}
