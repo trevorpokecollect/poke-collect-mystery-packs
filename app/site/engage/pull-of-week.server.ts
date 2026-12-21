@@ -172,6 +172,9 @@ export async function votePotw(db: PrismaClient, voterId: string, copyId: string
   return potwView(db, voterId, at);
 }
 
+/** The key of the vote running at `at`: the same all week (Monday to Sunday, Central), new when the next vote opens. */
+export const votingWeekKey = (at = new Date()) => pullWeek(at, 1).key;
+
 /** The open vote's week key if this collector has already voted in it (chat hides its pinned card), else null. */
 export async function votedThisWeek(db: PrismaClient, customerId: string, at = new Date()): Promise<string | null> {
   const key = pullWeek(at, 1).key;
@@ -195,12 +198,13 @@ export async function potwRingFor(db: PrismaClient, customerId: string, at = new
  * The public Pull of the Week shoutout (home page strip + pinned chat card): the winner of the vote that closed most
  * recently, shown all week (the same week the winner wears the ring), plus `open` while this week's vote has
  * nominees (count, closing time and up to three card pictures). Display names, card and vote count only. Winner
- * fields stay at the top level (older pages read them there); with no winner yet, only `open` is set.
+ * fields stay at the top level (older pages read them there); with no winner yet, only `open` is set. `vote` is this
+ * week's vote key, always set, so chat's Hide holds all week even on a read that comes back without `open`.
  */
 export async function potwShoutout(db: PrismaClient, at = new Date()) {
   const voting = pullWeek(at, 1);
   const [w, list] = await Promise.all([winnerOf(db, pullWeek(at, 2), at).catch(() => null), nominees(db, voting.start, voting.end, at).catch(() => [] as Nominee[])]);
   const open = list.length ? { week: voting.key, closesAt: weekWindow(at).end.toISOString(), count: list.length, images: list.map((n) => n.image).filter((x): x is string => !!x).slice(0, 3) } : null;
-  if (!w) return open ? { open } : null;
-  return { id: `potw-${w.week}`, week: w.week, at: weekWindow(at).start.toISOString(), owner: w.owner, name: w.name, setName: w.setName, tier: w.tier, image: w.image, votes: w.votes, open };
+  if (!w) return open ? { vote: voting.key, open } : null;
+  return { id: `potw-${w.week}`, vote: voting.key, week: w.week, at: weekWindow(at).start.toISOString(), owner: w.owner, name: w.name, setName: w.setName, tier: w.tier, image: w.image, votes: w.votes, open };
 }
