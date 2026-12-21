@@ -1850,7 +1850,8 @@ async function mythicRefill(
     const mine = plan.get(p.id) ?? [];
     if (mine.some((c) => (valueOf.get(c.id) ?? 0) >= min)) continue;
     const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
-    const pool = blend ? [...own, ...(await blendLent(db, p))] : own;
+    const u = blend ? await blendUnion(db, p) : null;
+    const pool = u ? [...own.filter((c) => u.ownIn.has(c.id)), ...u.lent] : own;
     const poolVals = await retailOf(db, pool);
     if (poolVals.some((v) => (v ?? 0) >= min)) continue;
     const b0 = blend ? { cards: pool.length, retail: poolVals.reduce<number>((a, v) => a + (v ?? 0), 0) } : (base.get(p.id) ?? { cards: 0, retail: 0 });
@@ -2295,8 +2296,10 @@ async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {
     if (opts.only && !opts.only.includes(p.id)) continue;
     const band = evBand(blendPlanPack(p));
     if (!band) continue;
-    const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } });
-    const lent = (await blendLent(db, p)).filter((c) => !isEscapeLock(c.restockId));
+    const u = await blendUnion(db, p);
+    // Only the pack's own copies its draw counts (a Japanese cap can leave some out), Dec 20 2026.
+    const own = (await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } })).filter((c) => u.ownIn.has(c.id));
+    const lent = u.lent.filter((c) => !isEscapeLock(c.restockId));
     const [ownVals, lentVals] = await Promise.all([retailOf(db, own), retailOf(db, lent)]);
     const unionVals = [...ownVals, ...lentVals].map((v) => v ?? 0);
     // The hourly limit is for in-band tier swaps only (Dec 20 2026): a blend under its band borrows every run, so it is
@@ -2493,8 +2496,9 @@ async function fitPlanToGuard(db: PrismaClient, states: Map<string, { pack: Para
 export async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
   // A Grail Escape card riding in the union for the hour is left out (like every other planner), so the
   // Reshuffle doesn't strip the pack's own chases to "pay" for it (Dec 15 2026, Rayquaza escape into Pixel).
-  const lent = (await blendLent(db, p)).filter((c) => !isEscapeLock(c.restockId));
-  const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } });
+  const u = await blendUnion(db, p);
+  const lent = u.lent.filter((c) => !isEscapeLock(c.restockId));
+  const own = (await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } })).filter((c) => u.ownIn.has(c.id));
   const all = [...own, ...lent];
   const vals = await retailOf(db, all);
   const ev = evPct(vals.reduce<number>((a, v) => a + (v ?? 0), 0), all.length, p);
@@ -3193,8 +3197,17 @@ export function blendReshufflePlan(
 
 /** Live pooled cards of every source a shared-pool pack is borrowing from right now (same lending rule as the store). */
 async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPerPack: number }) {
+  return (await blendUnion(tx, pack)).lent;
+}
+/**
+ * A shared-pool pack's live union split into what it borrows and which of its OWN copies the draw really counts
+ * (Dec 20 2026). A Japanese cap (Crown |jp40) or value floor also leaves some of the pack's own copies out of the draw;
+ * the Reshuffle, chase borrow and keeper counted them anyway, so Crown read 96.4% to them while it sold at 94.1%
+ * (five own Japanese chases, ~55,000 Cardbits, sat out) and nothing fixed it.
+ */
+async function blendUnion(tx: Db, pack: { id: string; priceBits: number; cardsPerPack: number }) {
   const ids = blendSources(pack.id);
-  if (!ids.length) return [];
+  if (!ids.length) return { lent: [] as SiteCopy[], ownIn: new Set<string>() };
   // Its own pool too: an English-only or Japanese-capped pack's rules apply to the whole union (Dec 15 2026).
   const [rows, sources] = await Promise.all([
     tx.siteCopy.findMany({ where: { packId: { in: [pack.id, ...ids] }, status: "POOLED" } }),
@@ -3208,7 +3221,7 @@ async function blendLent(tx: Db, pack: { id: string; priceBits: number; cardsPer
   const vals = await retailOf(tx, rows);
   const valOf = new Map(rows.map((r, i) => [r.id, vals[i] ?? 0]));
   const st = blendState(pack, sources, rows, (c) => valOf.get(c.id) ?? 0, left);
-  return st.pool.filter((c) => c.packId !== pack.id);
+  return { lent: st.pool.filter((c) => c.packId !== pack.id), ownIn: new Set(st.pool.filter((c) => c.packId === pack.id).map((c) => c.id)) };
 }
 
 export async function reshufflePack(db: PrismaClient, actor: string, packId: string, apply: boolean, opts: { forceAdd?: string } = {}) {
@@ -3225,9 +3238,10 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
   const planPack = blend ? blendPlanPack(pack) : pack;
   const run = async (tx: Db) => {
     const restock = await tx.siteRestock.findFirst({ where: { packId, status: "STAGED" } });
-    const lent = blend ? await blendLent(tx, pack) : [];
+    const u = blend ? await blendUnion(tx, pack) : null;
+    const lent = u ? u.lent : [];
     // The pool as it will be after anything already staged: live pool minus staged removals plus staged adds.
-    const pool = await tx.siteCopy.findMany({
+    const pool0 = await tx.siteCopy.findMany({
       where: {
         OR: [
           { packId, status: "POOLED", restockId: null },
@@ -3239,6 +3253,9 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
         ],
       },
     });
+    // A shared-pool pack plans only on its own copies the draw counts (Dec 20 2026): live copies its Japanese cap or value
+    // floor leaves out are neither counted nor moved. Staged and incoming copies stay in the plan.
+    const pool = u ? pool0.filter((c) => !(c.status === "POOLED" && c.packId === packId && c.restockId == null) || u.ownIn.has(c.id)) : pool0;
     if (opts.forceAdd && !pool.some((c) => c.id === opts.forceAdd)) throw new RestockError("That copy is no longer free.");
     const drafts = (await tx.siteCopy.findMany({ where: { ...unpooledFree(), demo: false }, orderBy: { createdAt: "asc" }, take: 3000 })).filter((c) => c.id !== opts.forceAdd);
     const [poolVals, draftVals, lentVals] = await Promise.all([retailOf(tx, pool), retailOf(tx, drafts), retailOf(tx, lent)]);

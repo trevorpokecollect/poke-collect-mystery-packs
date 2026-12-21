@@ -100,6 +100,22 @@ describe.skipIf(!url)("Shared-pool keeper (Dec 20 2026)", () => {
     expect(await ev()).toBeGreaterThanOrEqual(95);
   });
 
+  it("own copies its draw leaves out (English-only / Japanese cap) don't count: the keeper sees the EV customers get", async () => {
+    // Crown on Dec 20 2026 read 96.4% to the Reshuffle but sold at 94.1%: five own Japanese chases sat out of its 40% cap.
+    // Here: 300 English source cards at 300 + 4 own English chases at 3,000 = 83.9% drawn; 6 own Japanese chases at 3,000
+    // the English-only draw never counts would make it read 96.8%.
+    await put("bk-src", "Src", 300, 300);
+    await put("bk-blend", "OwnEn", 4, 3000);
+    await put("bk-blend", "OwnJp", 6, 3000, "Japanese");
+    for (let i = 0; i < 12; i++) await put("bk-lend", `LendPair${i}`, 2, 1500 + i * 100);
+    expect(await ev()).toBeLessThan(85);
+    const run = await keepBlendsInBand(db);
+    expect(run[0]?.borrowed).toBeGreaterThan(0);
+    expect(await ev()).toBeGreaterThanOrEqual(95);
+    // The left-out Japanese copies were not moved.
+    expect(await db.siteCopy.count({ where: { packId: "bk-blend", status: "POOLED", name: "OwnJp" } })).toBe(6);
+  });
+
   it("an inactive blend is left alone", async () => {
     await db.sitePack.update({ where: { id: "bk-blend" }, data: { active: false } });
     await put("bk-src", "Src", 300, 300);
