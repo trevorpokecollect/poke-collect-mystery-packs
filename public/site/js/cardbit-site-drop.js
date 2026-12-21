@@ -351,7 +351,7 @@
         el.setAttribute('aria-label', label);
         const c = el.querySelector('[data-cbsp-hunt-clock]'); if (c && c.textContent !== txt) c.textContent = txt;
       };
-      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>' + esc(title) + '</b>' + (chase ? '' : '<span class="cbsp-hunt-n"><span class="cbsp-hunt-long">' + esc(what) + '</span><span class="cbsp-hunt-short" aria-hidden="true">' + n + (n === 1 ? ' Box' : ' Boxes') + '</span></span>') + '<span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
+      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>' + esc(title) + '</b>' + (chase ? (sps[0].chase ? '<span class="cbsp-hunt-win">Limited Chase</span>' : '') : '<span class="cbsp-hunt-n"><span class="cbsp-hunt-long">' + esc(what) + '</span><span class="cbsp-hunt-short" aria-hidden="true">' + n + (n === 1 ? ' Box' : ' Boxes') + '</span></span>') + '<span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
       const kind = sps[0].card.kind, sub = chase ? 'Limited chase window: ' + (kind === 'sealed' ? 'a factory sealed ' + item + ' can take one of the five spots' : item + (kind === 'slab' ? ' (graded slab)' : '') + ' is in this pack') + ' until the timer ends or it is pulled.' : 'A whole factory sealed booster box can take one of the five spots until the timer ends.';
       // Featured banner (Home + Packs) and the pack page header copy.
       document.querySelectorAll('.cb-feature-box[data-edition-info="' + slug + '"] .cb-feature-copy').forEach(h => put(h, 'cbsp-hunt', 'prepend', line));
@@ -362,7 +362,7 @@
       // Pack tiles (desktop rows): a tag on the art.
       document.querySelectorAll('.cb-pack-tile a.cb-pack-art[href]').forEach(a => {
         const href = (a.getAttribute('href') || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '');
-        if (href === '/packs/' + slug) put(a.querySelector('.cb-niche') || a, 'cbsp-hunt-tag', 'append', '<b>' + esc(chase ? 'Limited Chase' : 'Box Hunt') + '</b><span data-cbsp-hunt-clock></span>');
+        if (href === '/packs/' + slug) put(a.querySelector('.cb-niche') || a, 'cbsp-hunt-tag', 'append', '<b>' + (chase ? '<i>Limited </i>Chase' : 'Box Hunt') + '</b><span data-cbsp-hunt-clock></span>');
       });
     }
   }

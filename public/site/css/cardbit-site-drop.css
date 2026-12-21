@@ -311,3 +311,9 @@
 /* Box Hunt line on the Mystery Box (Trevor, Dec 15 2026 6:31 PM CT): sits higher, clear of the "New · Mystery Box" line. */
 #cardbit-store .cb-feature-copy > .cbsp-hunt { margin: -10px 0 22px; }
 @media (max-width: 760px) { #cardbit-store .cb-feature-copy > .cbsp-hunt { margin: -12px 0 20px; } }
+
+/* Limited chase shown on the pack only (Trevor, Dec 21 2026): "Limited Chase" beside the time, and a tag that fits the
+   small pack art on phones. */
+.cbsp-hunt-win { white-space: nowrap; color: #ffd6f6; font-weight: 700; }
+.cbsp-hunt-tag b i { font-style: normal; }
+@media (max-width: 760px) { .cbsp-hunt-tag { flex-direction: column; gap: 0; } .cbsp-hunt-tag b i { display: none; } }
