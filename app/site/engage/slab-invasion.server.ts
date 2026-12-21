@@ -16,7 +16,9 @@ import { slabInvasion } from "./events.server";
 const KEY = "site:slab-invasion";
 const ACTOR = "auto:slab-invasion";
 
-type State = { eventId: string; packs: Record<string, string[]>; slabPackCleared?: boolean; ended?: boolean; added?: number; returned?: number };
+/* heldMythics: per pack, the Mythic singles a Mythic-value slab replaced (Trevor, Dec 20 2026 10:06 PM CT: "We should
+   have the slabs replace the mythics if possible"). They wait in Draft and go back into their pack when the event ends. */
+type State = { eventId: string; packs: Record<string, string[]>; slabPackCleared?: boolean; ended?: boolean; added?: number; returned?: number; heldMythics?: Record<string, string[]> };
 
 async function readState(db: PrismaClient): Promise<State | null> {
   const row = await db.appValue.findUnique({ where: { key: KEY } });
@@ -39,8 +41,8 @@ function capOf(pack: Fit, extraPts = 0) {
   const band = evBand(pack);
   return (band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack)) + extraPts;
 }
-function slabFits(pack: Fit, c: unknown, v: number) {
-  if (mythicOnlyByRefill(pack, v)) return false;
+function slabFits(pack: Fit, c: unknown, v: number, asMythic = false) {
+  if (!asMythic && mythicOnlyByRefill(pack, v)) return false;
   const kinds = kindsOf(pack.itemKinds);
   const asSlabPack = { ...pack, itemKinds: kinds.includes("slab") ? kinds : [...kinds, "slab"] };
   return !ruleBreak(asSlabPack as never, c as never, v);
@@ -68,14 +70,13 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
   const cur = [...pool];
   const curVals = [...vals];
   const take: string[] = [];
-  // Price-appropriate slabs (Trevor, Dec 17 2026: "slabs in every pack ... using price appropriate slabs"): a slab is
-  // never worth more than the pack's current biggest card, and an all-Japanese pack (Japanese Pack) takes only
-  // Japanese slabs.
-  const top = curVals.length ? Math.max(...curVals) : 0;
+  // Any slab may go in while the exact EV stays in band (Trevor, Dec 20 2026 10:06 PM CT: "any slab can add to a pool as
+  // long as the EV is okay, otherwise swap slabs for singles"); the Dec 17 "never above the pack's biggest card" limit is
+  // gone. Mythic-value slabs only come in by replacing the pack's Mythic (mythicSwap). An all-Japanese pack (Japanese
+  // Pack) takes only Japanese slabs.
   const allJp = pool.length > 0 && pool.every((c) => c.language === "Japanese");
   for (const x of [...left]) {
     if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
-    if (top && x.v > top) continue;
     if (allJp && x.c.language !== "Japanese") continue;
     if (!slabFits(pack, x.c, x.v)) continue;
     const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "" };
@@ -120,14 +121,12 @@ async function swapPack(db: PrismaClient, packId: string, left: { c: { id: strin
   const cap = capOf(pack, extraPts);
   const cur = [...pool];
   const curVals = [...vals];
-  const top = curVals.length ? Math.max(...curVals) : 0;
   const allJp = pool.length > 0 && pool.every((c) => c.language === "Japanese");
   const add: string[] = [];
   const remove: string[] = [];
   for (const x of [...left]) {
     if (have + add.length >= SWAP_MAX) break;
     if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
-    if (top && x.v > top) continue;
     if (allJp && x.c.language !== "Japanese") continue;
     if (!slabFits(pack, x.c, x.v)) continue;
     // Singles worth 85-130% of the slab, closest first; the swap must keep the exact EV at or under the cap.
@@ -172,6 +171,71 @@ async function swapPack(db: PrismaClient, packId: string, left: { c: { id: strin
   return ok ? okAdd.length : 0;
 }
 
+/* Mythic slabs (Trevor, Dec 20 2026 10:06 PM CT: "We should have the slabs replace the mythics if possible"): in a pack
+   with a Mythic tier, the biggest waiting Mythic-value slab that passes the pack's Pool Rules takes the place of one
+   Mythic single (the one closest in value), if the exact EV stays at or under the cap. The single goes to Draft (not the
+   Card Shop) and is listed in heldMythics; when the event ends it goes back into the pack. The pool safety check on
+   publish (EV band, Mythic share, loop margin) still has the last word. One Mythic slab per pack. */
+async function mythicSwap(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }, extraPts = 0) {
+  const pack = await db.sitePack.findUnique({ where: { id: packId } });
+  if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return null;
+  const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true, restockId: true } });
+  const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
+  const isMythic = (v: number) => mythicOnlyByRefill(pack, v);
+  if (pool.some((c, i) => c.kind === "slab" && isMythic(vals[i]))) return null;
+  const mythics = pool.map((c, i) => ({ c, i, v: vals[i] })).filter((o) => o.c.kind === "card" && !o.c.restockId && isMythic(o.v));
+  if (!mythics.length) return null;
+  await refreshEvBoost(db);
+  const cap = capOf(pack, extraPts);
+  const allJp = pool.length > 0 && pool.every((c) => c.language === "Japanese");
+  for (const x of [...left]) {
+    if (!isMythic(x.v)) continue;
+    if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
+    if (allJp && x.c.language !== "Japanese") continue;
+    if (!slabFits(pack, x.c, x.v, true)) continue;
+    for (const o of [...mythics].sort((a, b) => Math.abs(a.v - x.v) - Math.abs(b.v - x.v))) {
+      const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "", condition: "", retailBits: x.v, kind: "slab", restockId: null };
+      const ev = exactEvPct(pack, pool.map((c, i) => (i === o.i ? slab : c)), vals.map((v, i) => (i === o.i ? x.v : v)));
+      if (ev == null || ev > cap) continue;
+      left.splice(left.indexOf(x), 1);
+      if (dry) { dry.add.push(x.c.id); dry.remove.push(o.c.id); return { add: x.c.id, remove: o.c.id }; }
+      const st = await stageRestock(db, ACTOR, packId, [x.c.id], "add");
+      if (!st.staged) return null;
+      const rm = await stageRestock(db, ACTOR, packId, [o.c.id], "remove").catch(() => null);
+      if (!rm || rm.staged !== 1) { await unstageRestock(db, ACTOR, [x.c.id, o.c.id]).catch(() => null); return null; }
+      const ok = await publishRestock(db, ACTOR, packId, "Slab Invasion: a Mythic slab takes the Mythic spot").then(
+        () => true,
+        async (e) => {
+          console.error("[slab-invasion] mythic swap publish failed", packId, (e as Error).message);
+          await unstageRestock(db, ACTOR, [x.c.id, o.c.id]).catch(() => null);
+          return false;
+        },
+      );
+      if (!ok) return null;
+      // Held in Draft, not listed in the Card Shop, so it can go back when the event ends.
+      await db.siteCopy.updateMany({ where: { id: o.c.id, status: "FOR_SALE", ownerId: null, orderId: null }, data: { status: "DRAFT" } });
+      return { add: x.c.id, remove: o.c.id };
+    }
+  }
+  return null;
+}
+
+/** End of the event: the Mythic singles a slab replaced go back into their pack (if they're still free). */
+async function returnMythics(db: PrismaClient, packId: string, ids: string[]) {
+  const free = await db.siteCopy.findMany({ where: { id: { in: ids }, status: { in: ["DRAFT", "FOR_SALE"] }, ownerId: null, orderId: null, restockId: null }, select: { id: true } });
+  if (!free.length) return 0;
+  const st = await stageRestock(db, ACTOR, packId, free.map((c) => c.id), "add");
+  if (!st.staged) return 0;
+  return publishRestock(db, ACTOR, packId, "Slab Invasion ended: Mythic back in").then(
+    () => st.staged,
+    async (e) => {
+      console.error("[slab-invasion] mythic return failed", packId, (e as Error).message);
+      await unstageRestock(db, ACTOR, free.map((c) => c.id)).catch(() => null);
+      return 0;
+    },
+  );
+}
+
 async function returnSlabs(db: PrismaClient, packId: string) {
   const slabs = await db.siteCopy.findMany({ where: { packId, kind: "slab", status: "POOLED", ownerId: null, orderId: null, restockId: null }, select: { id: true } });
   if (!slabs.length) return 0;
@@ -190,6 +254,8 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
     for (const [packId, kinds] of Object.entries(state.packs)) {
       returned += await returnSlabs(db, packId).catch((e) => { console.error("[slab-invasion] return failed", packId, (e as Error).message); return 0; });
       await db.sitePack.update({ where: { id: packId }, data: { itemKinds: kinds } }).catch(() => {});
+      const held = state.heldMythics?.[packId] ?? [];
+      if (held.length) await returnMythics(db, packId, held).catch((e) => { console.error("[slab-invasion] mythic return failed", packId, (e as Error).message); return 0; });
     }
     state = { ...state, ended: true, returned };
     await writeState(db, state);
@@ -217,8 +283,19 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
   const prices = new Map((await db.sitePack.findMany({ where: { id: { in: ev.packIds } }, select: { id: true, priceBits: true } })).map((p) => [p.id, p.priceBits ?? 0]));
   const order = [...ev.packIds].sort((a, b) => (prices.get(b) ?? 0) - (prices.get(a) ?? 0));
   let added = 0;
-  // Swaps first, for the cheaper packs only (cheapest first), so the slabs that fit them aren't all taken by the
-  // premium packs' plain fill; then the plain fill for every pack, biggest pack first.
+  // 1. Mythic slabs take the Mythic spot, biggest pack first (Dec 20 2026). 2. Swaps for the cheaper packs (cheapest
+  // first), so the slabs that fit them aren't all taken by the premium packs' plain fill. 3. The plain fill for every
+  // pack, biggest first. 4. Swaps for the premium packs with what's left (Trevor, Dec 20 2026: "otherwise swap slabs
+  // for singles").
+  for (const packId of order) {
+    if (!left.length) break;
+    const m = await mythicSwap(db, packId, left).catch((e) => { console.error("[slab-invasion] mythic swap failed", packId, (e as Error).message); return null; });
+    if (m) {
+      added += 1;
+      state.heldMythics = { ...(state.heldMythics ?? {}), [packId]: [...(state.heldMythics?.[packId] ?? []), m.remove] };
+      await writeState(db, state);
+    }
+  }
   for (const packId of [...order].reverse().filter((id) => (prices.get(id) ?? 0) <= SWAP_PRICE_MAX)) {
     if (!left.length) break;
     added += await swapPack(db, packId, left).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
@@ -226,6 +303,10 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
   for (const packId of order) {
     if (!left.length) break;
     added += await fillPack(db, packId, left).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
+  }
+  for (const packId of order.filter((id) => (prices.get(id) ?? 0) > SWAP_PRICE_MAX)) {
+    if (!left.length) break;
+    added += await swapPack(db, packId, left).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
   }
   if (added) {
     state.added = (state.added ?? 0) + added;
@@ -258,6 +339,13 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   const extra = (id: string) => (boostEv && boostIds.has(id) && !evBoostPts({ id }) ? Math.min(3, Math.max(0, boostEv.multiplier)) : 0);
   const added = new Map<string, string[]>();
   const swapped = new Map<string, { add: string[]; remove: string[] }>();
+  const mythic = new Map<string, { add: string[]; remove: string[] }>();
+  // Same order as syncSlabInvasion. Each step reads the pool as it is now (a dry run doesn't see its own earlier steps).
+  for (const p of order) {
+    const sw = { add: [] as string[], remove: [] as string[] };
+    if (left.length) await mythicSwap(db, p.id, left, sw, extra(p.id));
+    mythic.set(p.id, sw);
+  }
   for (const p of [...order].reverse().filter((x) => (x.priceBits ?? 0) <= SWAP_PRICE_MAX)) {
     const sw = { add: [] as string[], remove: [] as string[] };
     if (left.length) await swapPack(db, p.id, left, sw, extra(p.id));
@@ -268,12 +356,19 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
     if (left.length) await fillPack(db, p.id, left, ids, extra(p.id));
     added.set(p.id, ids);
   }
-  const removedRows = await db.siteCopy.findMany({ where: { id: { in: [...swapped.values()].flatMap((x) => x.remove) } }, select: { id: true, name: true, setName: true, number: true, condition: true, retailBits: true, image: true } });
+  for (const p of order.filter((x) => (x.priceBits ?? 0) > SWAP_PRICE_MAX)) {
+    const sw = { add: [] as string[], remove: [] as string[] };
+    if (left.length) await swapPack(db, p.id, left, sw, extra(p.id));
+    swapped.set(p.id, sw);
+  }
+  const removedRows = await db.siteCopy.findMany({ where: { id: { in: [...swapped.values(), ...mythic.values()].flatMap((x) => x.remove) } }, select: { id: true, name: true, setName: true, number: true, condition: true, retailBits: true, image: true } });
   const removedById = new Map(removedRows.map((r) => [r.id, r]));
   const out = [];
   for (const p of order) {
-    const ids = [...(added.get(p.id) ?? []), ...(swapped.get(p.id)?.add ?? [])];
+    const ids = [...(mythic.get(p.id)?.add ?? []), ...(added.get(p.id) ?? []), ...(swapped.get(p.id)?.add ?? [])];
     out.push({
+      mythicSlab: mythic.get(p.id)?.add[0] ?? null,
+      mythicOut: (mythic.get(p.id)?.remove ?? []).map((id) => removedById.get(id)),
       swappedOut: (swapped.get(p.id)?.remove ?? []).map((id) => removedById.get(id)),
       packId: p.id, name: p.title, priceBits: p.priceBits,
       slabs: ids.map((id) => { const x = all.get(id)!; const c = x.c as typeof fromSlabPack[number]; return { id, valueBits: x.v, name: c.name, setName: c.setName, number: c.number, grader: c.grader, grade: c.grade, image: c.renderFront || c.image }; }),
