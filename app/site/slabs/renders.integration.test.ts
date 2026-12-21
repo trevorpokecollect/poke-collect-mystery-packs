@@ -5,6 +5,7 @@ import {
   STALE_MS, claimJob, completeJob, failJob, heartbeat, isMp4, jobPhoto, listRenders, mediaFile, mediaUrls, parseRange,
   queueRender, readCheck, rejectedSlabs, renderStatuses, requeueRender, reviewRender, slabMedia, slabSpins, sniffImage, syncSlabRenders,
 } from "./renders.server";
+import { NoEncoder, makeLites } from "./lite.server";
 import { ruleBreak, VIDEO_WAIT } from "../core/restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -35,7 +36,7 @@ describe("file checks", () => {
     expect(parseRange("bytes=0-1,5-6", 100)).toBeNull();
   });
   it("only exposes a video URL once a render exists", () => {
-    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, posterBack: null, video: null, webm: null, alpha: null, still: null, stillBack: null });
+    expect(mediaUrls({ id: "abc", version: 2, videoSize: null })).toEqual({ photo: "/media/slab/abc/v2/front.jpg", back: "/media/slab/abc/v2/back.jpg", poster: null, posterBack: null, video: null, webm: null, alpha: null, lite: null, still: null, stillBack: null });
     expect(mediaUrls({ id: "abc", version: 3, videoSize: 10, posterBackSize: 5, alphaSize: 9 })).toMatchObject({ alpha: "/media/slab/abc/v3/turntable-alpha.mp4", still: "/media/slab/abc/v3/still.png", stillBack: "/media/slab/abc/v3/still-back.png" });
     expect(mediaUrls({ id: "abc", version: 3, videoSize: 10 }).video).toBe("/media/slab/abc/v3/turntable.mp4");
   });
@@ -266,5 +267,29 @@ describe.skipIf(!url)("slab render queue", () => {
     } finally {
       await db.siteCopy.delete({ where: { id: copy.id } });
     }
+  });
+
+  it("makes one light phone copy per render and drops it when a new video lands (Dec 21 2026)", async () => {
+    const r = await queue("777");
+    const alpha = Buffer.concat([MP4, Buffer.alloc(200, 1)]);
+    const full = { status: "DONE", video: MP4, videoSize: MP4.length, videoAlpha: alpha, alphaSize: alpha.length, doneAt: new Date() } as const;
+    await db.siteSlabRender.update({ where: { id: r.id }, data: full });
+    const spin = async () => (await slabSpins(db, [{ grader: "PSA", certNumber: "777" }])).get("PSA|777");
+    expect(await spin()).toMatchObject({ lite: null, alpha: expect.stringContaining("turntable-alpha.mp4"), poster: expect.stringContaining("poster.webp") });
+    // no ffmpeg: nothing is marked, so it's made once ffmpeg is there
+    expect(await makeLites(db, { encode: async () => { throw new NoEncoder("none"); } })).toMatchObject({ made: 0, noEncoder: true });
+    expect(await makeLites(db, { encode: async () => new Uint8Array(MP4) })).toMatchObject({ made: 1, failed: 0 });
+    expect((await spin())?.lite).toMatch(/turntable-lite\.mp4$/);
+    expect((await mediaFile(db, r.id, "turntable-lite.mp4"))?.data?.length).toBe(MP4.length);
+    expect(await makeLites(db, { encode: async () => { throw new Error("not called"); } })).toMatchObject({ made: 0, failed: 0 });
+    // re-render: the old light copy goes with the old video
+    await db.siteSlabRender.update({ where: { id: r.id }, data: { status: "QUEUED", attempts: 0 } });
+    const job = (await claimJob(db, "pc-1")).job!;
+    await completeJob(db, job.id, "pc-1", { video: MP4, poster: JPEG, alpha });
+    expect((await spin())?.lite).toBeNull();
+    // a copy that can't be made is tried once, and the full video stays
+    expect(await makeLites(db, { encode: async () => { throw new Error("bad file"); } })).toMatchObject({ made: 0, failed: 1 });
+    expect(await makeLites(db, { encode: async () => new Uint8Array(MP4) })).toMatchObject({ made: 0 });
+    expect(await spin()).toMatchObject({ lite: null, alpha: expect.stringContaining("turntable-alpha.mp4") });
   });
 });

@@ -64,7 +64,7 @@ const SUMMARY = {
 
 type SummaryRow = { id: string; status: string; version: number; videoSize: number | null } & Record<string, unknown>;
 
-export function mediaUrls(r: { id: string; version: number; videoSize: number | null; posterBackSize?: number | null; webmSize?: number | null; alphaSize?: number | null }) {
+export function mediaUrls(r: { id: string; version: number; videoSize: number | null; posterBackSize?: number | null; webmSize?: number | null; alphaSize?: number | null; liteSize?: number | null }) {
   const base = `/media/slab/${r.id}/v${r.version}`;
   return {
     photo: `${base}/front.jpg`, back: `${base}/back.jpg`, poster: r.videoSize ? `${base}/poster.jpg` : null,
@@ -72,6 +72,8 @@ export function mediaUrls(r: { id: string; version: number; videoSize: number | 
     webm: r.videoSize && r.webmSize ? `${base}/turntable.webm` : null,
     // stacked-alpha MP4 (colour top half, alpha bottom half), drawn transparent through WebGL in every browser
     alpha: r.videoSize && r.alphaSize ? `${base}/turntable-alpha.mp4` : null,
+    // the same video at about a quarter of the file size, for phones (Dec 21 2026)
+    lite: r.videoSize && r.alphaSize && r.liteSize ? `${base}/turntable-lite.mp4` : null,
     // tight stills: the slab cropped to its own outline, for cards, Card Details and the reveal print (Dec 8 2026)
     still: r.videoSize ? `${base}/still.png` : null,
     stillBack: r.videoSize && r.posterBackSize ? `${base}/still-back.png` : null,
@@ -242,7 +244,10 @@ export const slabKey = (grader: string | null | undefined, cert: string | null |
  * Keyed by slabKey(grader, cert). Slabs without a finished render are simply missing, so the reveal falls back to the
  * live 3D spin from the slab's photos.
  */
-export type SlabSpin = { video: string; webm: string | null; alpha: string | null; poster: string | null };
+/** The square still under the turntable as WebP: ~60 KB instead of a ~650 KB PNG. */
+export const webpPoster = (u: string | null) => u?.replace(/\/poster\.jpg$/, "/poster.webp") ?? null;
+
+export type SlabSpin = { video: string; webm: string | null; alpha: string | null; lite: string | null; poster: string | null };
 
 export async function slabSpins(db: Db, slabs: readonly { grader: string | null; certNumber: string | null }[]) {
   const out = new Map<string, SlabSpin>();
@@ -252,11 +257,11 @@ export async function slabSpins(db: Db, slabs: readonly { grader: string | null;
     where: { OR: want.map((s) => ({ grader: String(s.grader).trim().toUpperCase(), cert: String(s.certNumber).trim().replace(/\s+/g, "") })), videoSize: { not: null },
       // a flagged render waits for staff before anyone sees it spin
       AND: [{ OR: [{ checkOk: null }, { checkOk: true }, { approvedAt: { not: null } }] }] },
-    select: { id: true, grader: true, cert: true, version: true, videoSize: true, webmSize: true, alphaSize: true },
+    select: { id: true, grader: true, cert: true, version: true, videoSize: true, webmSize: true, alphaSize: true, liteSize: true },
   });
   for (const r of rows) {
     const u = mediaUrls(r);
-    if (u.video) out.set(slabKey(r.grader, r.cert), { video: u.video, webm: u.webm, alpha: u.alpha, poster: u.poster });
+    if (u.video) out.set(slabKey(r.grader, r.cert), { video: u.video, webm: u.webm, alpha: u.alpha, lite: u.lite, poster: webpPoster(u.poster) });
   }
   return out;
 }
@@ -358,6 +363,7 @@ export async function completeJob(db: Db, id: unknown, workerIn: unknown, files:
       posterBack: back ? Buffer.from(back) : null, posterBackSize: back ? back.length : null,
       videoWebm: webm ? Buffer.from(webm) : null, webmSize: webm ? webm.length : null,
       videoAlpha: alpha ? Buffer.from(alpha) : null, alphaSize: alpha ? alpha.length : null,
+      videoLite: null, liteSize: null, // made again from the new video (lite.server.ts)
       error: null, doneAt: new Date(), heartbeatAt: new Date(),
       // each new render is checked afresh: an approval was for the render staff looked at
       ...checkData(files.quality), approvedAt: null, approvedBy: null,
@@ -391,6 +397,8 @@ export const FILES = {
   "poster-back.jpg": { column: "posterBack", type: null },
   "turntable.webm": { column: "videoWebm", type: "video/webm" },
   "turntable-alpha.mp4": { column: "videoAlpha", type: "video/mp4" },
+  "turntable-lite.mp4": { column: "videoLite", type: "video/mp4" },
+  "poster.webp": { column: "poster", type: null, webp: true }, // whole square, so it lines up with the video
   "front.jpg": { column: "front", type: null },
   "back.jpg": { column: "back", type: null },
   "still.png": { column: "poster", type: null, trim: true },
@@ -580,6 +588,23 @@ export async function syncSlabRenders(db: Db, opts: { fetcher?: typeof fetch; li
 
 let renderTimer: ReturnType<typeof setInterval> | null = null;
 let renderRunning = false;
+let liteRunning = false;
+/** Light phone copies of finished turntables, a few per run (SITE_SLAB_LITE_MAKE=off stops it). */
+async function liteTick(db: Db) {
+  if (liteRunning || process.env.SITE_SLAB_LITE_MAKE === "off") return;
+  liteRunning = true;
+  try {
+    const { onceAcrossCopies } = await import("../core/lease.server");
+    const { makeLites } = await import("./lite.server");
+    const r = await onceAcrossCopies(db, "slab-lite", 110_000, () => makeLites(db));
+    if (r && (r.made || r.failed || r.noEncoder)) console.log(`[slab-lite] made ${r.made}, failed ${r.failed}${r.noEncoder ? ", ffmpeg missing" : ""}`);
+  } catch (e) {
+    console.error("[slab-lite] run failed", (e as Error).message);
+  } finally {
+    liteRunning = false;
+  }
+}
+
 /** Every 2 minutes in production (SITE_SLAB_AUTO_RENDER=off stops it). */
 export function startSlabRenderClock(db: Db) {
   if (renderTimer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_SLAB_AUTO_RENDER === "off") return;
@@ -596,7 +621,7 @@ export function startSlabRenderClock(db: Db) {
       renderRunning = false;
     }
   };
-  renderTimer = setInterval(() => void tick(), 120_000);
+  renderTimer = setInterval(() => { void tick(); void liteTick(db); }, 120_000);
   renderTimer.unref?.();
   setTimeout(() => void tick(), 30_000).unref?.();
 }

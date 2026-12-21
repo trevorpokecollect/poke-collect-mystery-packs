@@ -2638,6 +2638,9 @@ model SiteSlabRender {
   webmSize       Int?
   videoAlpha     Bytes?
   alphaSize      Int?
+  // Light copy of videoAlpha for phones (Dec 21 2026, slabs/lite.server.ts); liteSize 0 = none could be made.
+  videoLite      Bytes?
+  liteSize       Int?
   videoSize      Int?
   renderMs       Int?
   version        Int       @default(1) // bumps on every re-render so public URLs can be cached forever

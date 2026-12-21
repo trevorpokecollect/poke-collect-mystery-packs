@@ -1010,6 +1010,18 @@
     try { sessionStorage.setItem('cardbit:card-from', JSON.stringify({route:a.dataset.cbRoute, from:a.dataset.cardFrom, label:a.dataset.cardFromLabel || ''})); } catch {}
   }
   document.addEventListener('click', rememberCardOrigin, true);
+  /* SITE (Trevor, Dec 21 2026: "Clicking on a slab on mobile takes a very long time to load the 360 spin"): phones play
+     the light copy of the turntable (spin.lite, ~4x smaller), and a page redraw keeps the turning slab that is already
+     loading instead of starting its video over. */
+  const phone = () => window.matchMedia('(max-width: 760px)').matches || /iP(hone|od)/.test(navigator.userAgent);
+  const slabVideo = box => box?.querySelector('.cb-slab-pane.is-spin video');
+  function keepSlabSpin(old) {
+    const was=slabVideo(old), now=was && [...root.querySelectorAll('[data-slab-spin]')].find(b=>slabVideo(b)?.getAttribute('src')===was.getAttribute('src'));
+    if (!now) return;
+    for (const part of ['.cb-slab-panes','.cb-slab-tabs']) now.querySelector(part).replaceWith(old.querySelector(part));
+    now.dataset.view=old.dataset.view;
+    if (now.dataset.view==='spin') { was.loop=true; try { was.playbackRate=1; } catch {} was.play()?.catch?.(()=>{}); }
+  }
   function cardViewer(card, extraControl='', spin=false) {
     /* SITE: a rendered slab's 360° turntable plays on the Vault copy page (Trevor, Dec 8 2026); other pages show the
        render's front and back stills. Hovering turns it back to the front. Reduce Motion shows the stills. */
@@ -1038,15 +1050,15 @@
       }
     }
     const ua=navigator.userAgent, webmAlpha=!(/^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) || /iP(hone|ad|od)/.test(ua)) && !!document.createElement('video').canPlayType?.('video/webm; codecs="vp9"');
-    const stacked=spin && card.kind==='slab' && card.spin && window.CardbitAlphaVideo?.ok() ? safeImage(card.spin.alpha) : '';
+    const stacked=spin && card.kind==='slab' && card.spin && window.CardbitAlphaVideo?.ok() ? (state?.slabLite && phone() && safeImage(card.spin.lite)) || safeImage(card.spin.alpha) : '';
     const vid=spin && card.kind==='slab' && card.spin && (stacked || (webmAlpha && safeImage(card.spin.webm)) || safeImage(card.spin.video));
     if (vid && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const poster=stacked?'':safeImage(card.spin.poster), front=safeImage(card.image), back=safeImage(card.backImageUrl);
       const tab=(v,label,on)=>'<button type="button" class="cb-slab-tab" data-cb-do="slab-view" data-view="'+v+'" aria-pressed="'+on+'">'+label+'</button>';
       return '<div class="cb-card-view cb-slab-spin" data-slab-spin data-view="spin"><div class="cb-slab-panes">'+
-        '<div class="cb-slab-pane is-spin">'+(stacked&&safeImage(card.spin.poster)?'<img class="cb-slab-poster" alt="" aria-hidden="true" src="'+esc(safeImage(card.spin.poster))+'">':'')+'<video muted playsinline loop autoplay preload="auto"'+(stacked?' data-alpha':'')+' aria-label="'+esc(cardName(card))+', turning slab"'+(poster?' poster="'+esc(poster)+'"':'')+' src="'+esc(vid)+'"></video></div>'+
+        '<div class="cb-slab-pane is-spin">'+(stacked&&safeImage(card.spin.poster)?'<img class="cb-slab-poster" alt="" aria-hidden="true" fetchpriority="high" src="'+esc(safeImage(card.spin.poster))+'">':'')+'<video muted playsinline loop autoplay preload="auto"'+(stacked?' data-alpha':'')+' aria-label="'+esc(cardName(card))+', turning slab"'+(poster?' poster="'+esc(poster)+'"':'')+' src="'+esc(vid)+'"></video></div>'+
         (front?'<div class="cb-slab-pane is-front" hidden><img alt="'+esc(cardName(card))+', front" src="'+esc(front)+'"></div>':'')+
-        (back?'<div class="cb-slab-pane is-back" hidden><img alt="'+esc(cardName(card))+', back" src="'+esc(back)+'"></div>':'')+
+        (back?'<div class="cb-slab-pane is-back" hidden><img loading="lazy" alt="'+esc(cardName(card))+', back" src="'+esc(back)+'"></div>':'')+
         '</div><div class="cb-slab-tabs" role="group" aria-label="Slab View">'+tab('spin','360°',true)+(front?tab('front','Front',false):'')+(back?tab('back','Back',false):'')+'</div>'+
         '<div class="cb-scan-actions">'+(extraControl || valueLine(card))+'</div></div>';
     }
@@ -2951,7 +2963,9 @@
     }catch(e){body='<div class="cb-wrap cb-page">'+empty('View Unavailable','Please Retry Loading the Storefront.','','','clock')+btn('retry','Reload','cb-secondary')+'</div>';title='Unavailable';console.warn('Cardbit Page Unavailable',e);}
     detachBrand();
     const oldFocus=root.contains(document.activeElement);
+    const oldSpin=/* SITE */ root.querySelector('[data-slab-spin]:not(.is-css)');
     root.innerHTML=header(path)+'<main class="cb-main" id="cb-stage" tabindex="-1">'+(state?noteBar():'')+body+'</main>'+/* SITE */ lazyRest(footer(), 0);
+    /* SITE */ if(oldSpin)keepSlabSpin(oldSpin);
     /* SITE: load timing mark (Dec 14 2026) */ try{performance.mark('cb-render:'+(state?'state':'empty'));}catch{}
     window.dispatchEvent(new Event('cardbit:storefront-rendered'));
     const walletPanel=root.querySelector('[data-real-wallet]');

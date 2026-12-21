@@ -1,5 +1,6 @@
 FROM node:22-alpine
-RUN apk add --no-cache openssl
+# ffmpeg makes the light phone copies of slab 360° videos (app/site/slabs/lite.server.ts)
+RUN apk add --no-cache openssl ffmpeg
 
 EXPOSE 3000
 

@@ -134,7 +134,7 @@ export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: T
     ...(c.kind === "slab" && (c.renderBack || (Array.isArray(c.photos) && typeof c.photos[1] === "string"))
       ? { backImageUrl: webpStill(c.renderBack) ?? (c.photos as string[])[1] } : {}),
     // The turntable plays only on the opening and the Vault copy page; other pages show the stills.
-    ...(c.kind === "slab" && c.renderVideo ? { spin: { video: c.renderVideo, webm: c.renderWebm, alpha: c.renderAlpha, poster: c.renderVideo.replace(/turntable\.mp4$/, "poster.jpg") } } : {}),
+    ...(c.kind === "slab" && c.renderVideo ? { spin: { video: c.renderVideo, webm: c.renderWebm, alpha: c.renderAlpha, poster: c.renderVideo.replace(/turntable\.mp4$/, "poster.webp") } } : {}),
     ...(c.kind === "sealed" ? { sealedType: c.sealedType } : {}),
     photos: Array.isArray(c.photos) ? (c.photos as string[]) : [],
     tier,
@@ -417,9 +417,12 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // so a slab's tier reads from the home page). SITE_SLAB_TIER_GLOW: "on" = everyone; "off" = nobody; unset/"staff" = test
   // accounts only (staff preview on live). CSS only; the storefront adds cb-slab-tierglow to the page when this is true.
   const glowEnv = (process.env.SITE_SLAB_TIER_GLOW || "staff").trim().toLowerCase();
+  // Light slab 360° video on phones (Dec 21 2026). SITE_SLAB_LITE: "on" = everyone; "off" = nobody; unset/"staff" = test accounts.
+  const liteEnv = (process.env.SITE_SLAB_LITE || "staff").trim().toLowerCase();
+  const slabLite = liteEnv === "on" || (liteEnv !== "off" && !!customer && isTestEmail(customer.email));
   const slabTierGlow = glowEnv === "on" || (glowEnv !== "off" && !!customer && isTestEmail(customer.email));
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, holidayDeal, passDiscount, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, holidayDeal, passDiscount, slabTierGlow, slabLite, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -531,6 +534,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     holidayDeal,
     passDiscount,
     slabTierGlow,
+    slabLite,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
       // A staff reversal returns the copies to stock, so they no longer belong to this opening's owner.
