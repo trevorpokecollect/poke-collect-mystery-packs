@@ -167,7 +167,7 @@ button.cbpr-present.is-waiting b { color:#7ff0ff; }
 .cbgp.is-open .cbgp-gift.is-chosen.is-big::before { background:radial-gradient(circle, rgba(255,211,107,.8) 0%, rgba(255,211,107,.2) 35%, transparent 65%); }
 .cbgp.is-open .cbgp-gift.is-chosen .cbgp-prize { transform:translate(-50%,-50%) scale(1.12); }
 .cbgp:has(.cbgp-vid) { background:rgba(5,12,14,.95); }
-.cbgp-vid { display:block; width:160%; max-width:420px; margin:-34% -30% -4%; aspect-ratio:1; object-fit:contain; mix-blend-mode:lighten; pointer-events:none; transition:filter .2s, opacity .3s; -webkit-mask-image:radial-gradient(circle at 50% 55%, #000 58%, transparent 71%); mask-image:radial-gradient(circle at 50% 55%, #000 58%, transparent 71%); }
+.cbgp-vid { display:block; width:160%; max-width:380px; margin:-34% -30% -4%; aspect-ratio:1; object-fit:contain; mix-blend-mode:lighten; pointer-events:none; transition:filter .2s, opacity .3s; -webkit-mask-image:radial-gradient(circle at 50% 55%, #000 58%, transparent 71%); mask-image:radial-gradient(circle at 50% 55%, #000 58%, transparent 71%); }
 .cbgp-gift:has(.cbgp-vid) { animation:none; min-height:0; }
 .cbgp-gift:has(.cbgp-vid)::before { display:none; }
 .cbgp-gift:hover:not(:disabled) .cbgp-vid, .cbgp-gift:focus-visible .cbgp-vid { filter:brightness(1.18) drop-shadow(0 0 16px rgba(0,230,225,.35)); }
@@ -176,6 +176,29 @@ button.cbpr-present.is-waiting b { color:#7ff0ff; }
 .cbgp-gift:has(.cbgp-vid) .cbgp-prize { top:22%; z-index:2; }
 #cardbit-store .cbgp.is-picking .cbgp-gift:has(.cbgp-vid):not(.is-chosen) { opacity:.35; }
 #cardbit-store .cbgp.is-open .cbgp-gift:has(.cbgp-vid):not(.is-chosen) { opacity:.6; }
+.cbgp-prize:has(.cbgp-card) { top:auto; bottom:52%; padding:0; border:0; border-radius:0; background:none; box-shadow:none; transform:translateX(-50%); }
+.cbgp.is-open .cbgp-gift:not(.is-chosen) .cbgp-prize:has(.cbgp-card) { animation:cbgp-card-side .5s .65s ease-out both; }
+.cbgp-card { position:relative; display:block; width:clamp(66px,17vw,124px); aspect-ratio:3/4; filter:drop-shadow(0 10px 22px rgba(0,0,0,.6)); }
+.cbgp-stage .cbgp-card { width:clamp(150px,42vw,190px); filter:drop-shadow(0 0 26px rgba(0,230,225,.45)) drop-shadow(0 16px 30px rgba(0,0,0,.6)); }
+.cbgp-stage .cbgp-card.is-cardbits-big, .cbgp-stage .cbgp-card.is-free-pack { filter:drop-shadow(0 0 30px rgba(255,211,107,.55)) drop-shadow(0 16px 30px rgba(0,0,0,.6)); }
+.cbgp-card img { display:block; width:100%; height:100%; object-fit:contain; }
+.cbgp-plaque { position:absolute; left:10%; right:10%; bottom:8%; height:26%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; text-align:center; }
+.cbgp-plaque b { display:block; color:#fff; font:800 clamp(13px,3.6vw,24px)/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; text-shadow:0 2px 8px rgba(0,0,0,.6); }
+.cbgp-gift .cbgp-plaque b { font-size:clamp(10px,2.6vw,15px); }
+.cbgp-gift.is-big .cbgp-plaque b, .cbgp-card.is-cardbits-big .cbgp-plaque b, .cbgp-card.is-free-pack .cbgp-plaque b { color:#ffd36b; }
+.cbgp-plaque small { display:block; margin:0; color:#bfe9ea; font-size:clamp(8px,2vw,12px); font-weight:700; letter-spacing:.02em; }
+.cbgp-gift .cbgp-plaque small { font-size:clamp(7px,1.7vw,10px); }
+.cbgp-was { display:block; margin-top:4px; color:#9fb7bb; font-size:11px; }
+@keyframes cbgp-card-in { 0% { opacity:0; transform:translateY(90%) scale(.15) rotateY(540deg); } 55% { opacity:1; } 78% { transform:translateY(-4%) scale(1.06) rotateY(0deg); } 100% { opacity:1; transform:none; } }
+@keyframes cbgp-card-side { 0% { opacity:0; transform:translateX(-50%) translateY(30%) scale(.6); } 100% { opacity:1; transform:translateX(-50%); } }
+.cbgp-stage { display:grid; place-items:center; height:0; overflow:visible; perspective:900px; transition:height .45s cubic-bezier(.2,1,.3,1); }
+.cbgp-stage.is-on { height:calc(clamp(150px,42vw,190px) * 4 / 3); }
+.cbgp-stage .cbgp-card { animation:cbgp-card-in .85s cubic-bezier(.2,1.2,.4,1) both; }
+.cbgp-stage .cbgp-plaque b { font-size:clamp(20px,6vw,30px); }
+.cbgp-stage .cbgp-plaque small { font-size:clamp(11px,3vw,14px); }
+#cardbit-store .cbgp.is-open .cbgp-gift:has(.cbgp-vid):not(.is-chosen) { opacity:1; }
+.cbgp.is-open .cbgp-gift:not(.is-chosen) .cbgp-vid { opacity:.5; }
+.cbgp.is-still .cbgp-stage, .cbgp.is-still .cbgp-stage .cbgp-card { transition:none; animation:none; }
 @keyframes cbgp-burst { 0% { opacity:0; transform:translate(-50%,-50%) scale(.2); } 35% { opacity:1; } 100% { opacity:0; transform:translate(-50%,-50%) scale(1.1); } }
 @keyframes cbgp-drop { 0% { opacity:0; transform:translateY(-60vh) rotate(-8deg); } 100% { opacity:1; transform:none; } }
 @keyframes cbgp-wobble { 0%,70%,100% { rotate:0deg; } 76% { rotate:-5deg; } 82% { rotate:4deg; } 88% { rotate:-2deg; } }

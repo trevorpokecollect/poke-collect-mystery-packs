@@ -398,6 +398,19 @@
     setVid(v, clip, false);
     return v;
   }
+  // Reward card (ChatGPT-made card art per kind, Dec 21 2026); the amount is printed on the card's plaque.
+  const REWARD_ART = { sparks: 'sparks', xp: 'xp', bits: 'cardbits', bits_big: 'cardbits-big', free_pack: 'free-pack' };
+  function rewardCard(g) {
+    const kind = REWARD_ART[g.kind] ? g.kind : 'bits';
+    const card = el('span', 'cbgp-card is-' + REWARD_ART[kind]);
+    const art = el('img'); art.alt = ''; art.src = '/site/img/events/reward-' + REWARD_ART[kind] + '.webp'; art.width = 300; art.height = 400; art.decoding = 'async';
+    const plaque = el('span', 'cbgp-plaque');
+    if (kind === 'free_pack') plaque.append(el('b', '', 'Free Pack'), el('small', '', 'Random Pack'));
+    else plaque.append(el('b', '', '+' + fmt(g.amount)), el('small', '', kind === 'sparks' ? 'Bonus Sparks' : kind === 'xp' ? 'Bonus XP' : 'Bonus Cardbits'));
+    card.append(art, plaque);
+    card.setAttribute('aria-label', stockingLine(g));
+    return card;
+  }
   function playVid(v) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
   // Swap a gift's clip; atEnd shows the drop clip's last frame (the present at rest) after a failed pick.
   function setVid(v, clip, play, atEnd) {
@@ -463,7 +476,8 @@
     const later = el('button', 'cb-secondary cbgp-later', 'Pick Later'); later.type = 'button';
     acts.append(later);
     const fine = el('p', 'cbgp-fine', 'Every Present Has a Bonus Inside: Sparks, XP, Bonus Cardbits or a Free Pack.');
-    box.append(kick, h, row, status, acts, fine);
+    const stage = el('div', 'cbgp-stage'); // the picked present's reward card rises here
+    box.append(kick, h, stage, row, status, acts, fine);
     ov.append(box);
     let done = false, picking = false, opened = false;
     const close = () => {
@@ -480,8 +494,8 @@
     const fill = (b, g, mine) => {
       const pz = b.querySelector('.cbgp-prize'); pz.textContent = '';
       if (!g) return;
-      pz.append(el('b', '', stockingLine(g)));
-      if (!mine) pz.append(el('small', '', 'Was Inside'));
+      pz.append(rewardCard(g));
+      if (!mine) pz.append(el('small', 'cbgp-was', 'Was Inside'));
       b.classList.toggle('is-big', g.kind === 'bits_big' || g.kind === 'free_pack');
     };
     gifts.forEach((b, i) => b.addEventListener('click', async e => {
@@ -512,8 +526,9 @@
       h.textContent = batch.length > 1 ? 'Your Presents' : 'Your Present';
       if (batch.length === 1) {
         const pv = results[0];
-        gifts.forEach((x, k) => fill(x, pv?.gifts?.[k], k === pv?.picked));
+        gifts.forEach((x, k) => { if (k !== pv?.picked) fill(x, pv?.gifts?.[k], false); });
         const g = pv?.gifts?.[pv.picked];
+        if (g) { b.classList.toggle('is-big', g.kind === 'bits_big' || g.kind === 'free_pack'); stage.replaceChildren(rewardCard(g)); stage.classList.add('is-on'); }
         status.textContent = g ? 'You Got ' + stockingLine(g) : 'Present Opened.';
         if (g && g.kind === 'free_pack') {
           const go = el('button', 'cb-primary', 'Open My Free Pack'); go.type = 'button'; go.setAttribute('data-cbw-open', 'topup');
