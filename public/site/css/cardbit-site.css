@@ -130,7 +130,7 @@ button.cbpr-stocking:hover, button.cbpr-stocking:focus-visible { border-color:#f
 /* Pick a Present (Dec 22 2026): three wrapped presents after a paid pack (cardbit-site-store.js nextPresent). */
 button.cbpr-present.is-waiting { border-color:#00e6e1; box-shadow:0 0 16px rgba(0,230,225,.25); }
 button.cbpr-present.is-waiting b { color:#7ff0ff; }
-.cbpp { position:fixed; inset:0; z-index:2147483000; display:grid; place-items:center; padding:16px; background:rgba(4,10,12,.88); animation:cbsk-in .25s ease-out both; overflow:auto; }
+.cbpp { position:fixed; inset:0; z-index:2147483000; display:grid; font-family:'Cardbit Atkinson',system-ui,sans-serif; place-items:center; padding:16px; background:rgba(4,10,12,.88); animation:cbsk-in .25s ease-out both; overflow:auto; }
 .cbpp.is-out { animation:cbsk-fade .3s ease-in both; }
 .cbpp-box { width:min(100%,720px); display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; }
 .cbpp-kicker { margin:0; color:#7ff0ff; font:800 13px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.1em; text-transform:uppercase; }

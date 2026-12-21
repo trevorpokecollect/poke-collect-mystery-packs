@@ -504,7 +504,8 @@
       later.textContent = 'Done'; later.disabled = false; later.focus();
       setTimeout(close, reduced() ? 6000 : 7000);
     }));
-    document.body.append(ov);
+    // Inside the store root so the site's button styles apply (the overlay is fixed, full screen).
+    (document.getElementById('cardbit-store') || document.body).append(ov);
     setTimeout(() => gifts[1].focus({ preventScroll: true }), 50);
   }
   function presentNode(openingId, pres) {
