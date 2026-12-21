@@ -81,6 +81,14 @@ describe.skipIf(!url || !process.env.SITE_SOUNDTRACK_KEY)("soundtrack downloads"
     expect(r.headers.get("cache-control")).toContain("private");
     expect((await r.arrayBuffer()).byteLength).toBeGreaterThan(1_000_000);
   });
+  it.skipIf(!process.env.SITE_SOUNDTRACK_KEY_2)("gives members every Dec 4 song too", async () => {
+    for (const s of SOUNDTRACK.filter((x) => x.key)) {
+      const r = await call(s.slug, member);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-disposition")).toBe(`attachment; filename="Cardbit - ${s.title}.mp3"`);
+      expect(Buffer.from(await r.arrayBuffer()).subarray(0, 3).toString()).toBe("ID3");
+    }
+  });
   it("says downloads aren't open while the key is missing", async () => {
     const k = process.env.SITE_SOUNDTRACK_KEY; delete process.env.SITE_SOUNDTRACK_KEY;
     try { expect((await call("holo-hunt", member)).status).toBe(503); } finally { process.env.SITE_SOUNDTRACK_KEY = k; }
