@@ -10,7 +10,7 @@ import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
-import { eventMultiplier, holidayDealView, slabInvasion, withSalePrice } from "../engage/events.server";
+import { eventMultiplier, holidayDealView, liveEvent, slabInvasion, withSalePrice } from "../engage/events.server";
 import { boxHuntEvents, spotlightViews } from "../engage/spotlight.server";
 import { firstShipFree } from "../promos/first-ship.server";
 
@@ -27,7 +27,7 @@ import { recentEscapeCopyIds } from "../engage/grail-escape.server";
 import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, notEscapeLocked, overHardStop, packEnded, restockHistory } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
 import { blendLockIds, blendRules, blendState, isBlend } from "./blend";
-import { activeTier, subscriberBonusForOpening } from "../play/subscriptions.server";
+import { activeTier, discountedCents, firstMonthEligible, subscriberBonusForOpening, TIERS } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
 import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/rewards.server";
@@ -403,13 +403,18 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const present = (preview ? await presentView(db, preview).catch(() => null) : null) ?? (await presentView(db, now).catch(() => null));
   // Today's 12 Days deal as a slim bar above the packs (Dec 21 2026), instead of in the top holiday ribbon.
   const holidayDeal = await holidayDealView(db, now).catch(() => null);
+  // Pack Pass first month off bar above the packs (Trevor, Dec 21 2026: "one more banner for the pack pass discount").
+  // Only for visitors who can still use it (signed out, or an account that never had a paid month and no live plan).
+  const passOffEv = await liveEvent(db, "pass_discount", preview ?? now).catch(() => null);
+  const passOffOk = passOffEv && (!customer || ((await firstMonthEligible(db, customer.id).catch(() => false)) && !(await activeTier(db, customer.id).catch(() => null))));
+  const passDiscount = passOffEv && passOffOk ? { pct: Math.round(passOffEv.multiplier), prices: TIERS.map((t) => ({ id: t.id, name: t.name, cents: t.cents, off: discountedCents(t.cents, Math.round(passOffEv.multiplier)) })), endsAt: passOffEv.endsAt.toISOString() } : null;
   // Slab tier glow (Trevor, Dec 20 2026: a soft glow of the tier color just inside each slab's white border in Top Chases,
   // so a slab's tier reads from the home page). SITE_SLAB_TIER_GLOW: "on" = everyone; "off" = nobody; unset/"staff" = test
   // accounts only (staff preview on live). CSS only; the storefront adds cb-slab-tierglow to the page when this is true.
   const glowEnv = (process.env.SITE_SLAB_TIER_GLOW || "staff").trim().toLowerCase();
   const slabTierGlow = glowEnv === "on" || (glowEnv !== "off" && !!customer && isTestEmail(customer.email));
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, holidayDeal, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, holidayDeal, passDiscount, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -519,6 +524,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     stocking,
     present,
     holidayDeal,
+    passDiscount,
     slabTierGlow,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {

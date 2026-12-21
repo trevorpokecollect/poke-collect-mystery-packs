@@ -1254,6 +1254,23 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="/holiday">All Deals'+icon('arrow',16)+'</a></div></section>';
   }
+  /* SITE: Pack Pass first month off bar above the packs (Trevor, Dec 21 2026: "one more banner for the pack pass
+     discount"). state.passDiscount comes from the live pass_discount SiteEvent, only for visitors who can still use it. */
+  function passOffBar() {
+    if (window.CardbitBarsPaused) return '';
+    const d=state.passDiscount; if (!d) return '';
+    const ms=Math.max(0,Date.parse(d.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
+    const usd=c=>'$'+(c/100).toFixed(2);
+    const p=(d.prices||[]).map(x=>esc(x.name)+' <b>'+usd(x.off)+'</b>').join(' · ');
+    const art='<span class="cbt-burst cbt-pass"><img alt="" src="/site/img/pass/emotes/latch-gold-legend.svg" width="128" height="128" decoding="async"></span>';
+    return '<section class="cbi-bar cbi-topup cbi-passoff" aria-label="Pack Pass First Month Off"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>'+esc(d.pct)+'% Off Your First Pack Pass Month</h2>'+
+      '<p class="cbi-text">'+p+' for your first month, with every monthly Cardbit and up to <b>+25% Bonus Cardbits</b>.</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(d.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<a class="cb-primary cbi-go" href="/pass">Join Pack Pass'+icon('arrow',16)+'</a></div></section>';
+  }
   /* SITE: Pick a Present bar above the packs (Trevor, Dec 21 2026, for Dec 22: "pick a present. It will work similarly
      to the stocking stuffer, just gives the player a choice"). state.present comes from the live pack_present SiteEvent. */
   function presentBar() {
@@ -1343,6 +1360,8 @@
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.
+    // Pack Pass first month off (Dec 21 2026): Trevor asked for its own bar tonight, on top of the others.
+    const pb=passOffBar(); if (pb) show=show.concat([['passoff',pb]]);
     const hb=holidayBar(); if (hb) show=show.concat([['holiday',hb]]);
     return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';
   }
