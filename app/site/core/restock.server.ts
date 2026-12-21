@@ -8,7 +8,7 @@
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
-import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, MYTHIC_FLOOR_ROOM, mythicRuleFor, type GuardViolation } from "./pool-guard";
+import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, MYTHIC_FLOOR_ROOM, mythicCapFor, mythicRuleFor, type GuardViolation } from "./pool-guard";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient, SiteCopy } from "@prisma/client";
@@ -609,6 +609,24 @@ function guardState(
   const mythicPct = packsLeft && pack.priceBits ? (my.reduce((t, i) => t + (vals[i] ?? 0), 0) / (packsLeft * pack.priceBits)) * 100 : 0;
   const mythicFloorPct = packsLeft && pack.priceBits && pack.topTierMin ? ((MYTHIC_FLOOR_ROOM * pack.topTierMin) / (packsLeft * pack.priceBits)) * 100 : 0;
   return { ev, mythics: my.length, mythicPct, packsLeft, mythicFloorPct };
+}
+/** Most a Grail Escape card (added escape-locked, so it is a Mythic the EV planners don't count) may be worth before the
+ *  pool safety check's Mythic rules refuse it: 0 when one more Mythic is over the count limit, Infinity when no rule
+ *  applies (shared-pool packs, packs without a Mythic tier, guard not "on"). Mirrors guardPoolWrite (Dec 20 2026). */
+export function escapeMythicRoom(
+  pack: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; tierMix?: unknown; topTierMin?: number | null },
+  pool: readonly GuardCopy[],
+  vals: readonly (number | null)[],
+) {
+  if (guardMode() !== "on" || isBlend(pack.id)) return Infinity;
+  const rule = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicRuleFor(pack.id) : null;
+  if (!rule) return Infinity;
+  const st = guardState(pack, pool, vals);
+  if (st.mythics + 1 > mythicCapFor(rule, st.packsLeft)) return 0;
+  if (rule.sharePct == null || !st.packsLeft) return Infinity;
+  const limit = st.mythics + 1 <= 1 ? Math.max(rule.sharePct, st.mythicFloorPct) : rule.sharePct;
+  const base = st.packsLeft * pack.priceBits;
+  return Math.max(0, Math.floor((limit / 100) * base - (st.mythicPct / 100) * base));
 }
 /** Sell Back share the loop rule uses: the normal offer plus Pack Pass Ultimate's +3% (the most anyone can get). */
 export const GUARD_LOOP_SHARE = BUYBACK_SHARE + 0.03;
@@ -2492,6 +2510,15 @@ async function fitPlanToGuard(db: PrismaClient, states: Map<string, { pack: Para
  * removals only when adding can't fix it; loop margin kept). Packs with cards staged by staff are left alone so a
  * half-built restock is never published. Removed cards go to the Card Shop like a staff Reshuffle.
  */
+/** The copies one opening of this pack really draws from, Grail Escape riders left out: a shared-pool pack's own counted
+ *  chases + every source still lending, else its own pool (Grail Escape cap + top chase, Dec 20 2026). */
+export async function drawnPool(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
+  if (!isBlend(p.id)) return db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } });
+  const u = await blendUnion(db, p);
+  const own = (await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } })).filter((c) => u.ownIn.has(c.id));
+  return [...own, ...u.lent.filter((c) => !isEscapeLock(c.restockId))];
+}
+
 /** Live union EV of a shared-pool pack (null when nothing is priced). */
 export async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
   // A Grail Escape card riding in the union for the hour is left out (like every other planner), so the

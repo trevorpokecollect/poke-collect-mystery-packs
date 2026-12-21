@@ -101,6 +101,8 @@ export type EmailData = {
   /** shipment: the parcel name when the file lists one shipment's cards instead of My Vault (Dec 15 2026). */
   /** Staff-only money alert (Dec 16 2026, money-watch.server.ts). */
   money_alert: { lines: { level: "critical" | "warning"; text: string }[]; checkedAt: string };
+  /** Staff: no card fits tonight's Grail Escape (Trevor, Dec 20 2026: skip rather than run a weak card). */
+  grail_escape_alert: { day: string; startsAt: string; packs: { title: string; minBits: number; capBits: number; topChaseBits: number }[] };
   vault_export: { cards: number; slabs: number; noId: number; filename: string; csv: string; shipment?: string | null };
   /** Gift card receipt to the buyer (no code: the card goes to the recipient). */
   gift_receipt: {
@@ -994,6 +996,34 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
             `<p style="margin:8px 0 0;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">Card Broker Pools: <a href="https://cardbit.cardbroker.app/staff/cardbit" style="color:#ffffff;text-decoration:underline">cardbit.cardbroker.app/staff/cardbit</a></p>`,
         }),
         text: `${d.lines.map((l) => (l.level === "critical" ? "URGENT: " : "") + l.text).join("\n")}\nChecked ${checked}${tf}`,
+      };
+    }
+    case "grail_escape_alert": {
+      const d = data as EmailData["grail_escape_alert"];
+      const n = (v: number) => Math.max(0, v).toLocaleString("en-US");
+      const lines = d.packs.map((p) =>
+        p.capBits < p.minBits
+          ? `${p.title}: tonight it can't take a card above its top chase (top chase ${n(p.topChaseBits)}, needs ${n(p.minBits)}+, +3% EV allows up to ${n(p.capBits)}).`
+          : `${p.title}: list a card or ready slab worth ${n(p.minBits)} to ${n(p.capBits)} Cardbits (top chase ${n(p.topChaseBits)}).`,
+      );
+      const preheader = `No card fits tonight's Grail Escape. ${lines[0] ?? ""}`.slice(0, 140);
+      return {
+        subject: "Cardbit Staff Alert: No Card For Tonight's Grail Escape",
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          kicker: "Staff Alert",
+          heading: "Grail Escape Needs A Card",
+          intro: `No Card Shop single or ready Draft slab fits tonight's Grail Escape (${esc(d.startsAt)}). It will be skipped unless one is listed before the start. The card must be worth at least 15,000 Cardbits and 25% more than the pack's top chase, and add at most 3% to the pack's EV.`,
+          noPromo: true,
+          body:
+            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">` +
+            lines.map((l) => `<tr><td valign="top" style="padding:0 0 10px;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">${esc(l)}</td></tr>`).join("") +
+            `</table>` +
+            `<p style="margin:8px 0 0;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">Card Broker: <a href="https://cardbit.cardbroker.app/staff/cardbit" style="color:#ffffff;text-decoration:underline">cardbit.cardbroker.app/staff/cardbit</a></p>`,
+        }),
+        text: `No card fits tonight's Grail Escape (${d.startsAt}).\n${lines.join("\n")}${tf}`,
       };
     }
     case "vault_export": {

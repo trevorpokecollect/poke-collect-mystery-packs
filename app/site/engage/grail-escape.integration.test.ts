@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { envOverride, escapeCap, centralAt, centralDay, checkEscape, endEscapeNow, escapeCandidates, grailEscapeView, setEscapeOverride, startEscape, escapeTick, ESCAPE_LOCK } from "./grail-escape.server";
+import { envOverride, escapeCap, escapeRange, centralAt, centralDay, checkEscape, endEscapeNow, escapeCandidates, grailEscapeView, needCardAlert, setEscapeOverride, startEscape, escapeTick, ESCAPE_LOCK } from "./grail-escape.server";
 import { emptyPool, poolStates, reshufflePack } from "../core/restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -33,6 +33,7 @@ describe.skipIf(!url)("Grail Escape (Dec 11 2026)", () => {
     await db.siteRestock.deleteMany({ where: { packId: "bit" } });
     await db.appValue.deleteMany({ where: { key: { startsWith: "cardbit-site:grail-escape:" } } });
     await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@grail-escape.test" } } });
+    await db.siteEmail.deleteMany({ where: { to: { endsWith: "@grail-escape.test" } } });
     const pins = (await db.siteChatAnnouncement.findMany({ where: { createdBy: "system:grail-escape" }, select: { id: true } })).map((a) => a.id);
     await db.siteChatMessage.deleteMany({ where: { customerId: { in: pins.map((id) => "staff:announce:" + id) } } });
     await db.siteChatAnnouncement.deleteMany({ where: { id: { in: pins } } });
@@ -46,44 +47,87 @@ describe.skipIf(!url)("Grail Escape (Dec 11 2026)", () => {
     expect(centralDay(NIGHT)).toBe("2026-12-11");
   });
 
-  it("adds the biggest Card Shop single that lifts the pack's EV by at most 5 points, for an hour, out of reach of restock planning, then lets it escape", async () => {
-    // Pool: 100 x 245 at 250 a pack = 98% EV. 103% x 101 packs x 250 - 24,500 = 1,507 Cardbits at most.
-    expect(await escapeCap(db, await db.sitePack.findUniqueOrThrow({ where: { id: "bit" } }))).toBe(1_507);
-    const pick = await copy("FOR_SALE", 1_450);
-    await copy("FOR_SALE", 1_200); // fits, but smaller
-    await copy("FOR_SALE", 2_000); // would lift EV more than 5 points
-    await copy("FOR_SALE", 900); // under 4 pack prices
-    expect((await escapeCandidates(db, await db.sitePack.findUniqueOrThrow({ where: { id: "bit" } }), { min: 1_000, max: 1_507 })).map((x) => x.value).sort()).toEqual([1_200, 1_450]);
+  // Trevor, Dec 20 2026: real chases only. Gold + Crown, at least 15,000 and 25% above the pack's top chase, +3% EV at
+  // most, Card Shop singles or Draft slabs with their 360° video ready; nothing fits = skip + a 5 PM staff email.
+  async function bigPack(id: "gold" | "crown", active = true) {
+    await db.sitePack.update({ where: { id }, data: { active, limitedUntil: null, limitedEnds: false, cardsPerPack: 1, priceBits: 20_000, languages: Prisma.DbNull, eras: Prisma.DbNull, conditions: Prisma.DbNull, targetEvPct: 98, evBandPct: 3, autoDrafts: false } });
+    if (active) for (let i = 0; i < 100; i++) await copy("POOLED", 19_600, { packId: id });
+  }
+  async function resetBig() {
+    await db.siteRestock.deleteMany({ where: { packId: { in: ["gold", "crown"] } } });
+    await db.sitePack.updateMany({ where: { id: { in: ["gold", "crown"] } }, data: { active: false } });
+  }
 
-    const s = await startEscape(db, { now: NIGHT, packId: "bit" });
-    expect(s).toMatchObject({ id: "2026-12-11", status: "LIVE", packId: "bit", copyId: pick.id, endsAt: "2026-12-12T04:00:00.000Z" });
-    const c = await db.siteCopy.findUniqueOrThrow({ where: { id: pick.id } });
-    expect(c).toMatchObject({ status: "POOLED", packId: "bit", restockId: ESCAPE_LOCK + "2026-12-11" });
-    const v = await db.siteRestock.findFirstOrThrow({ where: { packId: "bit", note: "Grail Escape" } });
-    expect(v.addIds).toEqual([pick.id]);
-    expect(v.poolSize).toBe(101);
-    await expect(startEscape(db, { now: NIGHT, packId: "bit" })).rejects.toThrow("already ran");
+  it("picks a real chase: the biggest card or ready slab 25% above the top chase within +3% EV, then lets it escape", async () => {
+    try {
+      await bigPack("gold");
+      await bigPack("crown", false);
+      const gold = await db.sitePack.findUniqueOrThrow({ where: { id: "gold" } });
+      // 100 x 19,600 at 20,000 = 98% EV. 101% x 101 packs x 20,000 - 1,960,000 = 80,200 at most; 1.25 x 19,600 = 24,500 at least.
+      expect(await escapeRange(db, gold)).toMatchObject({ min: 24_500, max: 80_200, top: 19_600 });
+      expect(await escapeCap(db, gold)).toBe(80_200);
+      const slab = await copy("DRAFT", 70_000, { kind: "slab", condition: "PSA 10", videoReadyAt: new Date() });
+      await copy("DRAFT", 75_000, { kind: "slab", condition: "PSA 10", videoReadyAt: null }); // no 360° video yet
+      await copy("DRAFT", 72_000); // a Draft single isn't offered
+      await copy("FOR_SALE", 60_000); // fits, smaller
+      await copy("FOR_SALE", 90_000); // over +3% EV
+      await copy("FOR_SALE", 20_000); // not 25% above the top chase
+      await copy("FOR_SALE", 4_000); // the Dec 20 Lugia V
+      expect((await escapeCandidates(db, gold)).map((x) => x.value).sort()).toEqual([60_000, 70_000]);
 
-    // Planners see the pool without it; Reshuffle / Pool Reset can't take it out.
-    expect((await poolStates(db)).get("bit")!.cards).toBe(100);
-    await reshufflePack(db, "staff:test", "bit", true).catch(() => null);
-    await emptyPool(db, "staff:test", "bit");
-    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: pick.id } })).status).toBe("POOLED");
+      const s = await startEscape(db, { now: NIGHT });
+      expect(s).toMatchObject({ id: "2026-12-11", status: "LIVE", packId: "gold", copyId: slab.id, card: { valueBits: 70_000 }, endsAt: "2026-12-12T04:00:00.000Z" });
+      expect(await db.siteCopy.findUniqueOrThrow({ where: { id: slab.id } })).toMatchObject({ status: "POOLED", packId: "gold", restockId: ESCAPE_LOCK + "2026-12-11" });
+      expect((await db.siteRestock.findFirstOrThrow({ where: { packId: "gold", note: "Grail Escape" } })).addIds).toEqual([slab.id]);
+      await expect(startEscape(db, { now: NIGHT })).rejects.toThrow("already ran");
+      // Planners see the pool without it; Reshuffle / Pool Reset can't take it out.
+      expect((await poolStates(db)).get("gold")!.cards).toBe(100);
+      await reshufflePack(db, "staff:test", "gold", true).catch(() => null);
+      await emptyPool(db, "staff:test", "gold");
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: slab.id } })).status).toBe("POOLED");
+      const view = await grailEscapeView(db, new Date(NIGHT.getTime() + 60_000), ON);
+      expect(view).toMatchObject({ state: "live", pack: { id: "gold" }, card: { valueBits: 70_000 }, odds: { oneIn: 1 } });
+      expect(await grailEscapeView(db, NIGHT, process.env)).toBeNull(); // off unless SITE_GRAIL_ESCAPE=on
 
-    // Public view: exact odds = 1 in the pool size (here only it is left after the reset).
-    const view = await grailEscapeView(db, new Date(NIGHT.getTime() + 60_000), ON);
-    expect(view).toMatchObject({ state: "live", pack: { id: "bit", slug: "bit", art: "/site/fast/pack-bit.webp" }, card: { valueBits: 1_450 }, odds: { oneIn: 1 } });
-    expect(await grailEscapeView(db, NIGHT, process.env)).toBeNull(); // off unless SITE_GRAIL_ESCAPE=on
+      // The hour runs out: a slab goes back to Drafts (only singles are sold in the Card Shop), one version, ESCAPED.
+      const [end, end2] = await Promise.all([checkEscape(db, new Date("2026-12-12T04:00:30Z")), checkEscape(db, new Date("2026-12-12T04:00:30Z"))]);
+      expect(end).toMatchObject({ status: "ESCAPED" });
+      expect(end2).toMatchObject({ status: "ESCAPED" });
+      expect(await db.siteRestock.count({ where: { packId: "gold", note: "Grail Escape Ended" } })).toBe(1);
+      expect(await db.siteCopy.findUniqueOrThrow({ where: { id: slab.id } })).toMatchObject({ status: "DRAFT", packId: null, restockId: null });
+      expect(await grailEscapeView(db, new Date("2026-12-12T04:01:00Z"), ON)).toMatchObject({ state: "escaped", foundBy: null });
+    } finally {
+      await resetBig();
+    }
+  });
 
-    // The hour runs out: back to the Card Shop as a published version.
-    // Two runners at the exact end (the end timer and the 30 s clock): one removal, one version, and it stays ESCAPED.
-    const [end, end2] = await Promise.all([checkEscape(db, new Date("2026-12-12T04:00:30Z")), checkEscape(db, new Date("2026-12-12T04:00:30Z"))]);
-    expect(end).toMatchObject({ status: "ESCAPED" });
-    expect(end2).toMatchObject({ status: "ESCAPED" });
-    expect(await db.siteRestock.count({ where: { packId: "bit", note: "Grail Escape Ended" } })).toBe(1);
-    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: pick.id } })).toMatchObject({ status: "FOR_SALE", packId: null, restockId: null });
-    expect((await db.siteRestock.findFirstOrThrow({ where: { packId: "bit", note: "Grail Escape Ended" } })).removeIds).toEqual([pick.id]);
-    expect(await grailEscapeView(db, new Date("2026-12-12T04:01:00Z"), ON)).toMatchObject({ state: "escaped", foundBy: null });
+  it("tries the other rotation pack, and when nothing fits skips the night and emails staff once at 5 PM CT", async () => {
+    try {
+      await bigPack("gold");
+      await bigPack("crown");
+      // Crown's top chase is 40,000 (needs 50,000+, cap 80,800); Gold's is 60,000 (needs 75,000+, cap 81,200).
+      await copy("POOLED", 40_000, { packId: "crown" });
+      await db.sitePack.update({ where: { id: "crown" }, data: { tierMix: Prisma.DbNull } }); // live Crown is a shared pool: no per-pack Mythic rule
+      await copy("POOLED", 60_000, { packId: "gold" });
+      const sent: string[] = [];
+      const mailer = { send: async (m: { to: string; subject: string }) => { sent.push(m.to + " " + m.subject); return { id: "m1" }; } };
+      const env = { ...ON, SITE_MONEY_ALERT_TO: "staff@grail-escape.test" } as NodeJS.ProcessEnv;
+      const fivePm = new Date(NIGHT.getTime() - 4 * 3_600_000);
+      // Nothing fits either pack: 5 PM email names both ranges, once; 9 PM skips (no weak card).
+      await copy("FOR_SALE", 4_000);
+      const alert = await needCardAlert(db, "2026-12-11", fivePm, NIGHT, env, mailer as never);
+      expect(alert?.packs.map((p) => p.title).length).toBe(2);
+      expect(sent).toEqual(["staff@grail-escape.test Cardbit Staff Alert: No Card For Tonight's Grail Escape"]);
+      expect(await needCardAlert(db, "2026-12-11", new Date(fivePm.getTime() + 60_000), NIGHT, env, mailer as never)).toBeNull();
+      expect(sent.length).toBe(1);
+      expect(await needCardAlert(db, "2026-12-11", new Date(fivePm.getTime() - 60_000), NIGHT, env, mailer as never)).toBeNull(); // before 5 PM
+      await expect(startEscape(db, { now: NIGHT })).rejects.toThrow("No card fits Grail Escape tonight");
+      // A card that only fits Crown: tonight's pack (either one) falls through to Crown.
+      const c = await copy("FOR_SALE", 55_000);
+      expect(await startEscape(db, { now: NIGHT })).toMatchObject({ packId: "crown", copyId: c.id });
+    } finally {
+      await resetBig();
+    }
   });
 
   it("marks it found when a paid opening pulls it, and staff can pick the card or end early", async () => {

@@ -5,6 +5,12 @@
 // packs ... that card will have a timer by it". Trevor's picks (Dec 11 2026, 9:45-10:13 PM CT):
 // - card: a Card Shop (For Sale) single worth 7,500-15,000 Cardbits ($75-150), picked automatically; staff can override;
 // - pack: rotates nightly through the everyday packs (Bit, Wildcard, Mystery, Japanese, Collector);
+// Trevor, Dec 20 2026 9:20 PM CT: "You keep picking really low cards for the grail escape, completely ruining the point"
+// (the night's card was a 4,000 Lugia V in Mystery, whose top chase was a 14,325 Jolteon ex). New rule (his card pick,
+// 9:56 PM CT): only Gold and Crown (the only live packs where +3% EV can hold a card above their top chase), the card is
+// worth at least 15,000 Cardbits ($150) AND 25% more than the pack's current top chase, lifts the pack's EV by at most
+// 3 points (Trevor 9:29 PM CT, was 5), and comes from Card Shop singles or Draft slabs whose 360° video is ready. When no
+// card fits either pack the night is skipped (never a weak card) and staff get an email at 5 PM CT to list one.
 // - "Grail Escape": the intro shows the card bursting out of the Grail Pack wrapper and jumping into tonight's pack.
 //   That is STORY ONLY (Trevor chose "Story only"): the card comes from Card Shop stock and the Grail pool is untouched.
 //
@@ -25,14 +31,14 @@ import { chaseAppeal } from "../core/chase-appeal";
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
 import {
-  ESCAPE_LOCK, notEscapeLocked, PoolGuardRefused, conditionOk, ensureBaseline, eligible, kindOk, lockPack, packEnded, recordVersion, removedTo, retailOf,
+  ESCAPE_LOCK, drawnPool, escapeMythicRoom, notEscapeLocked, PoolGuardRefused, waitingForVideo, conditionOk, ensureBaseline, eligible, kindOk, lockPack, packEnded, recordVersion, removedTo, retailOf,
 } from "../core/restock.server";
 import { cardImage } from "../core/card-image";
 import { PACK_SLUGS } from "../share.server";
 import { displayName } from "./social/usernames.server";
 import { postGrailEscape } from "../community/drops-discord.server";
 import { endAnnouncement, postAnnouncement } from "../play/chat-announce.server";
-import { blendSources, isBlend, minSourcePacks } from "../store/blend";
+import { blendRules, blendSources, isBlend, minSourcePacks } from "../store/blend";
 
 type Db = PrismaClient;
 type Env = NodeJS.ProcessEnv;
@@ -40,21 +46,36 @@ const KEY = "cardbit-site:grail-escape:";
 export const ESCAPE_NOTE = "Grail Escape";
 export const ESCAPE_END_NOTE = "Grail Escape Ended";
 /** Nightly rotation (everyday 1-card packs), starting point moves one pack per Central day. */
-export const ESCAPE_ROTATION = ["bit", "amethyst", "cobalt", "ember", "collector"] as const;
-export const ESCAPE_MIN_BITS = 7_500;
-export const ESCAPE_MAX_BITS = 15_000;
+export const ESCAPE_ROTATION = ["gold", "crown"] as const;
+/** Smallest Grail Escape card, and how far above the host pack's top chase it must be (Trevor, Dec 20 2026). */
+export const ESCAPE_MIN_BITS = 15_000;
+export const ESCAPE_TOP_BEAT = 1.25;
 export const ESCAPE_MINUTES = 60;
 /** How far one night's card may lift the pack's EV (percentage points), and the smallest card worth running (in pack prices). */
-export const ESCAPE_EV_LIFT_PCT = 5;
-export const ESCAPE_FLOOR_PACKS = 4;
+export const ESCAPE_EV_LIFT_PCT = 3;
 
-/** The most a Grail Escape card can be worth in this pack: (S + V) / ((N + 1) * P) <= S / (N * P) + 5 points. */
+/** The most a Grail Escape card can be worth in this pack: (S + V) / ((N + 1) * P) <= S / (N * P) + 3 points.
+ *  S and N are what one opening really draws from (a shared-pool pack like Crown: its chases + every lending source). */
 export async function escapeCap(db: Db, pack: PackRow) {
-  const pooled = await db.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED", ...notEscapeLocked() } });
-  if (!pooled.length) return 0;
-  const S = (await retailOf(db, pooled)).reduce<number>((a, v) => a + (v ?? 0), 0);
+  return (await escapeRange(db, pack)).max;
+}
+/** Tonight's value range for this pack: at least 15,000 and 25% above its top chase, at most the +3% EV cap. */
+export async function escapeRange(db: Db, pack: PackRow) {
+  const pooled = await drawnPool(db, pack);
+  const vals = await retailOf(db, pooled);
+  const top = vals.reduce<number>((a, v) => Math.max(a, v ?? 0), 0);
+  const min = Math.max(ESCAPE_MIN_BITS, Math.ceil(top * ESCAPE_TOP_BEAT));
+  // The pool safety check's Mythic rules (count per packs left, share of the pack's value) cap it too, so the range and
+  // the 5 PM email say what can really go in (Dec 20 2026: Gold's 5% Mythic share left ~53,000 of its ~56,000 EV room).
+  const live = await db.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" } });
+  const room = escapeMythicRoom(pack, live, await retailOf(db, live));
+  const max = Math.min(liftCap(pack, pooled.length, vals.reduce<number>((a, v) => a + (v ?? 0), 0)), room);
+  return { min, max, top, cards: pooled.length };
+}
+function liftCap(pack: PackRow, cards: number, S: number) {
+  if (!cards) return 0;
   const per = pack.priceBits * Math.max(1, pack.cardsPerPack);
-  const n = pooled.length / Math.max(1, pack.cardsPerPack);
+  const n = cards / Math.max(1, pack.cardsPerPack);
   const ev = S / (n * per);
   return Math.floor((ev + ESCAPE_EV_LIFT_PCT / 100) * (n + 1 / Math.max(1, pack.cardsPerPack)) * per - S);
 }
@@ -158,28 +179,68 @@ export async function pickPack(db: Db, day: string, now: Date, want?: string | n
     if (!(await packOk(db, p, now))) throw new EscapeError("That pack can't run Grail Escape right now (inactive, ended, more than one card per pack, or under 100 packs left).");
     return p!;
   }
+  return (await rotationPacks(db, day, now, packs))[0] ?? null;
+}
+/** Every rotation pack that can run tonight, tonight's own first (the next ones are tried when it has no card that fits). */
+async function rotationPacks(db: Db, day: string, now: Date, known?: Map<string, PackRow>) {
+  const packs = known ?? new Map((await db.sitePack.findMany({ where: { id: { in: [...ESCAPE_ROTATION] } } })).map((p) => [p.id, p]));
   const start = dayNumber(day) % ESCAPE_ROTATION.length;
+  const out: PackRow[] = [];
   for (let i = 0; i < ESCAPE_ROTATION.length; i++) {
     const p = packs.get(ESCAPE_ROTATION[(start + i) % ESCAPE_ROTATION.length]) ?? null;
-    if (await packOk(db, p, now)) return p!;
+    if (await packOk(db, p, now)) out.push(p!);
   }
-  return null;
+  return out;
+}
+
+/** Tonight's automatic pick: biggest fitting card (fresh printings first) in tonight's pack, else the next rotation pack. */
+export async function planEscape(db: Db, day: string, now: Date) {
+  const recent = await recentPrintings(db, day);
+  const tried: { pack: PackRow; min: number; max: number; top: number }[] = [];
+  for (const pack of await rotationPacks(db, day, now)) {
+    const r = await escapeRange(db, pack);
+    tried.push({ pack, min: r.min, max: r.max, top: r.top });
+    if (r.max < r.min) continue;
+    // Never a LEGEND half, BREAK or Energy card as the night's top chase (chaseAppeal, Dec 14 2026).
+    const cands = (await escapeCandidates(db, pack, { min: r.min, max: r.max })).filter((x) => chaseAppeal(x.copy) > 0).sort((a, b) => b.value - a.value);
+    const list = [...cands.filter((x) => !recent.has(x.copy.printingKey)), ...cands.filter((x) => recent.has(x.copy.printingKey))];
+    if (list.length) return { pack, list, tried };
+  }
+  return { pack: null, list: [] as { copy: SiteCopy; value: number }[], tried };
 }
 
 const freeForSale = (): Prisma.SiteCopyWhereInput => ({ status: "FOR_SALE", ownerId: null, restockId: null, packId: null, orderId: null, demo: false, kind: "card" });
+/** Where the card may come from (Dec 20 2026): a free Card Shop single, or a free Draft slab whose 360° video is ready. */
+const escapeSource = (): Prisma.SiteCopyWhereInput => ({
+  ownerId: null, restockId: null, packId: null, orderId: null, demo: false,
+  OR: [{ status: "FOR_SALE", kind: "card" }, { status: "DRAFT", kind: "slab", videoReadyAt: { not: null } }],
+});
+const KINDS = ["card", "slab"];
 // Trevor, Dec 14 2026: "Hide pikachu until the event". A named override card is held out of the Card Shop all day (an escape
 // lock in restockId, so the shop, Buy, Want alerts and restocks skip it) and only the escape itself may take it.
 export const holdLockOf = (day: string) => ESCAPE_LOCK + "hold:" + day;
-const heldOrFree = (day: string): Prisma.SiteCopyWhereInput => ({ ...freeForSale(), status: { in: ["FOR_SALE", "DRAFT"] }, restockId: undefined, OR: [{ restockId: null }, { restockId: holdLockOf(day) }] });
+const heldOrFree = (day: string): Prisma.SiteCopyWhereInput => ({ ...freeForSale(), kind: { in: KINDS }, status: { in: ["FOR_SALE", "DRAFT"] }, restockId: undefined, OR: [{ restockId: null }, { restockId: holdLockOf(day) }] });
 /** A named override card may also wait in Drafts (pulled out of another pool for the night, Dec 15 2026). */
-const freeShopOrDraft = (): Prisma.SiteCopyWhereInput => ({ ...freeForSale(), status: { in: ["FOR_SALE", "DRAFT"] } });
+const freeShopOrDraft = (): Prisma.SiteCopyWhereInput => ({ ...freeForSale(), kind: { in: KINDS }, status: { in: ["FOR_SALE", "DRAFT"] } });
+/** A Grail Escape card fits the pack: its rules (language, era, condition), a slab only with its 360° video ready, and a
+ *  shared-pool pack with an English-only or Japanese-capped draw takes English only (so the draw can't leave it out). */
+export function escapeFits(pack: PackRow, c: SiteCopy) {
+  if (!eligible(pack, c) || !conditionOk(pack, c)) return false;
+  if (c.kind === "slab" ? waitingForVideo(pack, c) || c.videoReadyAt == null : !kindOk(pack, c)) return false;
+  if (isBlend(pack.id)) {
+    const r = blendRules(pack.id);
+    if ((r.englishOnly || r.maxJapanesePct != null) && c.language.toLowerCase() !== "english") return false;
+  }
+  return true;
+}
 
-/** Card Shop singles that fit tonight's pack (language, era, condition, kind) and the $75-150 range, not already in its pool. */
+/** Card Shop singles and ready Draft slabs that fit tonight's pack and value range, not a printing already in its draw. */
 export async function escapeCandidates(db: Db, pack: PackRow, opts: { min?: number; max?: number } = {}) {
-  const min = opts.min ?? ESCAPE_MIN_BITS, max = opts.max ?? ESCAPE_MAX_BITS;
+  const range = opts.min != null && opts.max != null ? null : await escapeRange(db, pack);
+  const min = opts.min ?? range!.min, max = opts.max ?? range!.max;
   const [copies, pooled] = await Promise.all([
-    db.siteCopy.findMany({ where: freeForSale(), orderBy: { createdAt: "asc" }, take: 5000 }),
-    db.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, select: { printingKey: true } }),
+    db.siteCopy.findMany({ where: escapeSource(), orderBy: { createdAt: "asc" }, take: 5000 }),
+    drawnPool(db, pack),
   ]);
   const inPool = new Set(pooled.map((c) => c.printingKey));
   const values = await retailOf(db, copies);
@@ -187,7 +248,7 @@ export async function escapeCandidates(db: Db, pack: PackRow, opts: { min?: numb
   copies.forEach((c, i) => {
     const v = values[i] ?? 0;
     if (v < min || v > max || inPool.has(c.printingKey) || !cardImage(c)) return;
-    if (!eligible(pack, c) || !conditionOk(pack, c) || !kindOk(pack, c)) return;
+    if (!escapeFits(pack, c)) return;
     out.push({ copy: c, value: v });
   });
   return out;
@@ -211,37 +272,41 @@ export async function startEscape(db: Db, opts: { now?: Date; actor?: string; pa
   const day = centralDay(now);
   const actor = opts.actor ?? "system:grail-escape";
   if (await readState(db, day)) throw new EscapeError("Tonight's Grail Escape already ran.", 409);
-  const pack = await pickPack(db, day, now, opts.packId);
-  if (!pack) throw new EscapeError("No rotation pack can run Grail Escape tonight.");
+  let pack = opts.packId || opts.copyId ? await pickPack(db, day, now, opts.packId) : null;
   let pick: { copy: SiteCopy; value: number } | undefined;
   let tryList: { copy: SiteCopy; value: number }[] = [];
-  if (opts.copyId) {
+  if (!pack && (opts.packId || opts.copyId)) throw new EscapeError("No rotation pack can run Grail Escape tonight.");
+  if (pack && opts.copyId) {
     const c = await db.siteCopy.findFirst({ where: { id: opts.copyId, ...heldOrFree(day) } });
-    if (!c) throw new EscapeError("That copy isn't a free Card Shop or Draft single.");
-    if (!eligible(pack, c) || !conditionOk(pack, c) || !kindOk(pack, c)) throw new EscapeError(`That card doesn't fit the ${pack.title} rules (language, era or condition).`);
+    if (!c) throw new EscapeError("That copy isn't a free Card Shop or Draft single or slab.");
+    if (!escapeFits(pack, c)) throw new EscapeError(`That card doesn't fit the ${pack.title} rules (language, era or condition, or a slab without its 360° video).`);
     pick = { copy: c, value: (await retailOf(db, [c]))[0] ?? 0 };
   } else {
-    // Trevor, Dec 12 2026: "make it more exciting... we can increase the EV of the pack up to 5%". The biggest Card Shop
-    // single that lifts the pack's EV by at most 5 points for the hour (a fresh printing first), so it is the night's top chase.
-    const cap = await escapeCap(db, pack);
-    // Never a LEGEND half, BREAK or Energy card as the night's top chase (chaseAppeal, Dec 14 2026).
-    const cands = (await escapeCandidates(db, pack, { min: Math.max(ESCAPE_FLOOR_PACKS * pack.priceBits, 1), max: cap }))
-      .filter((x) => chaseAppeal(x.copy) > 0)
-      .sort((a, b) => b.value - a.value);
-    const recent = await recentPrintings(db, day);
-    // Fresh printings first, then the rest, each biggest first. When the pool safety check refuses one (Dec 17 2026: a
-    // 43,400 Togepi put 6.7% of Collector's value in Mythics, limit 5%, and the night never started), the next one is tried.
-    tryList = [...cands.filter((x) => !recent.has(x.copy.printingKey)), ...cands.filter((x) => recent.has(x.copy.printingKey))];
+    // Trevor, Dec 12 2026: "make it more exciting"; Dec 20 2026: a real chase or nothing. The biggest fitting card (a fresh
+    // printing first); when the pool safety check refuses one (Dec 17 2026: a 43,400 Togepi put 6.7% of Collector's value
+    // in Mythics, limit 5%, and the night never started), the next one is tried.
+    if (pack) {
+      const r = await escapeRange(db, pack);
+      const recent = await recentPrintings(db, day);
+      const cands = (await escapeCandidates(db, pack, { min: r.min, max: r.max })).filter((x) => chaseAppeal(x.copy) > 0).sort((a, b) => b.value - a.value);
+      tryList = [...cands.filter((x) => !recent.has(x.copy.printingKey)), ...cands.filter((x) => recent.has(x.copy.printingKey))];
+    } else {
+      const plan = await planEscape(db, day, now);
+      if (!plan.pack) throw new EscapeError(plan.tried.length ? `No card fits Grail Escape tonight (${plan.tried.map((t) => `${t.pack.title} needs ${t.min.toLocaleString("en-US")}-${Math.max(0, t.max).toLocaleString("en-US")}`).join("; ")}).` : "No rotation pack can run Grail Escape tonight.");
+      pack = plan.pack;
+      tryList = plan.list;
+    }
     pick = tryList[0];
   }
-  if (!pick) throw new EscapeError(`No Card Shop single fits the ${pack.title} (rules, and at most ${ESCAPE_EV_LIFT_PCT}% more EV).`);
+  if (!pick) throw new EscapeError(`No card fits the ${pack!.title} (worth at least 15,000 and 25% above its top chase, at most ${ESCAPE_EV_LIFT_PCT}% more EV).`);
+  const host = pack!;
   for (let i = 0; ; i++) {
     try {
-      return await placeEscape(db, { day, now, actor, pack, pick: pick!, minutes: opts.minutes });
+      return await placeEscape(db, { day, now, actor, pack: host, pick: pick!, minutes: opts.minutes });
     } catch (e) {
       const next = tryList[i + 1];
       if (!(e instanceof PoolGuardRefused) || !next) throw e;
-      console.warn(`[grail-escape] ${pack.id}: ${pick!.copy.name} (${pick!.value}) refused by the pool safety check, trying ${next.copy.name} (${next.value})`);
+      console.warn(`[grail-escape] ${host.id}: ${pick!.copy.name} (${pick!.value}) refused by the pool safety check, trying ${next.copy.name} (${next.value})`);
       pick = next;
     }
   }
@@ -384,11 +449,15 @@ export async function grailEscapeView(db: Db, now = new Date(), env: Env = proce
 export async function escapeStaffView(db: Db, now = new Date(), env: Env = process.env) {
   const day = centralDay(now);
   const [tonight, last, override] = await Promise.all([readState(db, day), readState(db, prevDay(day)), readOverride(db, day)]);
-  const pack = await pickPack(db, day, now, override?.packId ?? null).catch(() => null);
-  const cap = pack ? await escapeCap(db, pack) : 0;
-  const cands = pack ? await escapeCandidates(db, pack, { min: ESCAPE_FLOOR_PACKS * pack.priceBits, max: cap }) : [];
+  const plan = override?.packId ? null : await planEscape(db, day, now).catch(() => null);
+  const pack = plan?.pack ?? (await pickPack(db, day, now, override?.packId ?? null).catch(() => null));
+  const range = pack ? await escapeRange(db, pack) : null;
+  const cands = pack && range ? await escapeCandidates(db, pack, { min: range.min, max: range.max }) : [];
   return {
-    capBits: cap,
+    capBits: range?.max ?? 0,
+    minBits: range?.min ?? null,
+    topChaseBits: range?.top ?? null,
+    tried: plan?.tried.map((t) => ({ packId: t.pack.id, minBits: t.min, capBits: t.max, topChaseBits: t.top })) ?? [],
     on: grailEscapeOn(env),
     startsAt: centralAt(day, startHour(env)).toISOString(),
     tonight, last, override,
@@ -401,7 +470,8 @@ export async function setEscapeOverride(db: Db, actor: string, b: { day?: unknow
   const day = typeof b.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.day) ? b.day : centralDay(now);
   const packId = typeof b.packId === "string" && b.packId ? b.packId : null;
   const copyId = typeof b.copyId === "string" && b.copyId ? b.copyId : null;
-  if (packId && !(ESCAPE_ROTATION as readonly string[]).includes(packId)) throw new EscapeError("Pick one of the everyday packs.");
+  // Staff may name any one-card pack (not the Grail Pack itself: the card "escapes" from it); startEscape checks it can run.
+  if (packId === "grail") throw new EscapeError("Pick a pack other than the Grail Pack.");
   const o: EscapeOverride = { packId, copyId, skip: b.skip === true, by: actor, at: now.toISOString() };
   if (!packId && !copyId && !o.skip) { await db.appValue.deleteMany({ where: { key: overrideKey(day) } }); return { day, override: null }; }
   await db.appValue.upsert({ where: { key: overrideKey(day) }, create: { key: overrideKey(day), value: JSON.stringify(o) }, update: { value: JSON.stringify(o) } });
@@ -438,10 +508,36 @@ export async function escapeTick(db: Db, now = new Date(), env: Env = process.en
       if (started) console.log(`[grail-escape] ${day} live in ${started.packId}: ${started.card.name} (${started.copyId})`);
     }
   }
+  await needCardAlert(db, day, now, startAt, env).catch((e) => console.error("[grail-escape] alert", (e as Error).message));
   const { state: after, ended } = await stepEscape(db, now);
   if (ended && after) console.log(`[grail-escape] ${after.id} ${after.status.toLowerCase()} at ${now.toISOString()} (ends ${after.endsAt})`);
   if (after && (started || ended)) await announce(db, after, env, fetcher, now);
   return after;
+}
+
+/** Hours before the start when staff hear that no card fits tonight (Trevor, Dec 20 2026: 5 PM CT for a 9 PM start). */
+const ALERT_HOURS_BEFORE = 4;
+/** Once a day at 5 PM CT: when no card fits tonight's Grail Escape (and staff haven't named one or skipped it), email staff. */
+export async function needCardAlert(db: Db, day: string, now: Date, startAt: Date, env: Env = process.env, mailer?: import("../email/mailer.server").Mailer) {
+  const alertAt = new Date(startAt.getTime() - ALERT_HOURS_BEFORE * 3_600_000);
+  if (now < alertAt || now >= startAt) return null;
+  const key = KEY + "alert:" + day;
+  if (await db.appValue.findUnique({ where: { key } })) return null;
+  await db.appValue.create({ data: { key, value: now.toISOString() } }).catch(() => null);
+  if (await readState(db, day)) return null;
+  const o = (await readOverride(db, day)) ?? envOverride(env, day);
+  if (o) return null;
+  const plan = await planEscape(db, day, now);
+  if (plan.pack) return null;
+  const { alertTo } = await import("../core/money-watch.server");
+  const { sendEmail } = await import("../email/outbox.server");
+  const { mailerFromEnv } = await import("../email/mailer.server");
+  const startsAt = startAt.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }) + " CT";
+  const data = { day, startsAt, packs: plan.tried.map((t) => ({ title: t.pack.title, minBits: t.min, capBits: t.max, topChaseBits: t.top })) };
+  const deps = { db, mailer: mailer ?? mailerFromEnv(env), env };
+  for (const to of alertTo(env)) await sendEmail(deps, "grail_escape_alert", to, data, `${day}:${to}`).catch((e) => console.error("[grail-escape] alert email failed", (e as Error).message));
+  console.warn(`[grail-escape] ${day}: no card fits tonight, staff alerted (${data.packs.map((p) => `${p.title} ${p.minBits}-${p.capBits}`).join("; ")})`);
+  return data;
 }
 
 /** Keep tonight's named override card out of the Card Shop until the escape takes it; put any other held card back. */
