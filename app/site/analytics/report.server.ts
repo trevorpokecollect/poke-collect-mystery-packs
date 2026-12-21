@@ -166,10 +166,10 @@ function buckets(r: Range, now: Date, tz: string): string[] {
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 
 // Staff + test accounts (SITE_STAFF_EMAILS, SITE_TEST_EMAILS, company-domain emails): core/test-accounts.server.ts.
-const staffIds = (db: PrismaClient, env: NodeJS.ProcessEnv) => testCustomerIds(db, env, { fresh: true });
+export const staffIds = (db: PrismaClient, env: NodeJS.ProcessEnv) => testCustomerIds(db, env, { fresh: true });
 
-const notStaff = (col: Prisma.Sql, ids: string[]) => Prisma.sql`(${col} IS NULL OR NOT (${col} = ANY(${ids}::text[])))`;
-const bucketSql = (col: Prisma.Sql, r: Range, tz: string) =>
+export const notStaff = (col: Prisma.Sql, ids: string[]) => Prisma.sql`(${col} IS NULL OR NOT (${col} = ANY(${ids}::text[])))`;
+export const bucketSql = (col: Prisma.Sql, r: Range, tz: string) =>
   r.hourly
     ? Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${tz}, 'YYYY-MM-DD HH24')`
     : Prisma.sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${tz}, 'YYYY-MM-DD')`;
@@ -189,7 +189,7 @@ export const paymentsSql = () => Prisma.sql`
  * Visits in a window with a `converted` flag: the signed-in customer paid money (a top-up, a Pack Pass
  * payment or dollar shipping) between the visit's start and 30 minutes after its last page.
  */
-function visitsSql(start: Date, end: Date, ids: string[]) {
+export function visitsSql(start: Date, end: Date, ids: string[]) {
   return Prisma.sql`
     SELECT v.*,
       (v."customerId" IS NOT NULL AND EXISTS (
@@ -335,7 +335,7 @@ export type AnalyticsDeps = { now?: Date; env?: NodeJS.ProcessEnv; tz?: string; 
 export type ReportInput = { from?: unknown; to?: unknown } & CompareInput;
 
 /** This report's range and the range it is compared with (none when deps.range is given: that is a comparison run). */
-function rangesFor(input: ReportInput, deps: AnalyticsDeps) {
+export function rangesFor(input: ReportInput, deps: AnalyticsDeps) {
   const tz = deps.tz ?? TZ;
   const now = deps.now ?? new Date();
   const r = deps.range ?? parseRange(input.from, input.to, now, tz);

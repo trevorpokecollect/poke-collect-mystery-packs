@@ -1,6 +1,7 @@
 /* Cardbit site analytics beacon (first-party; read only by Cardbit staff in Card Broker).
    Sends a "view" for each page (including in-page navigation) and a "ping" every 60 s while the
-   tab is visible, so staff can see how many people are on the site right now. */
+   tab is visible, so staff can see how many people are on the site right now. A tap on a link to
+   Poke-Collect or Whatnot sends "out", so staff can count how many people Cardbit sends there. */
 (function () {
   "use strict";
   if (window.__cardbitPulse) return;
@@ -8,8 +9,8 @@
   var url = "/api/pulse";
   var last = "";
   var firstReferrer = document.referrer || "";
-  function send(kind) {
-    var body = JSON.stringify({ k: kind, p: location.pathname + location.search, r: kind === "view" && !last ? firstReferrer : "" });
+  function send(kind, href) {
+    var body = JSON.stringify({ k: kind, p: location.pathname + location.search, r: kind === "view" && !last ? firstReferrer : "", u: href });
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: "text/plain" }))) return;
     } catch (e) {}
@@ -32,6 +33,19 @@
       return out;
     };
   });
+  function out(e) {
+    if (e.type === "auxclick" && e.button !== 1) return;
+    var path = e.composedPath ? e.composedPath() : [];
+    for (var i = 0; i < path.length; i++) {
+      var a = path[i];
+      if (a && a.tagName === "A" && a.href) {
+        if (/^https:\/\/(www\.)?(poke-collect|whatnot)\.com\//i.test(a.href)) send("out", a.href);
+        return;
+      }
+    }
+  }
+  document.addEventListener("click", out, true);
+  document.addEventListener("auxclick", out, true);
   window.addEventListener("popstate", function () { setTimeout(view, 0); });
   setInterval(function () {
     if (document.visibilityState === "visible") send("ping");

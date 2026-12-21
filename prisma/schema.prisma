@@ -2093,6 +2093,20 @@ model SiteVisit {
   @@index([customerId, startedAt])
 }
 
+/// A tap on a link from cardbit.com to Poke-Collect or Whatnot (Trevor, Dec 21 2026: see how the stores help each other).
+/// Written by the same first-party beacon as SiteVisit; read by Card Broker's Poke-Collect report.
+model SiteOutboundClick {
+  id         String   @id @default(cuid())
+  visitorId  String
+  customerId String?
+  staff      Boolean  @default(false)
+  dest       String // buylist | store | whatnot-invite | whatnot-shop
+  place      String // the link's utm_campaign, else the page it was on
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 model SitePageView {
   id        String   @id @default(cuid())
   visitId   String

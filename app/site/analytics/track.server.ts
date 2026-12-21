@@ -1,6 +1,7 @@
 // First-party visit tracking for cardbit.com (Card Broker's Analytics tab reads it).
 // The page script (public/site/js/cardbit-site-pulse.js) posts {k:"view"|"ping", p, r} to /api/pulse.
 // One SiteVisit per browsing session (30 idle minutes ends it), one SitePageView per page.
+// {k:"out", p, u} records a tap on a link to Poke-Collect or Whatnot (SiteOutboundClick); it is not a page view.
 // Two random first-party cookies: cb_vid (visitor, 1 year) and cb_vs (current visit, 30 minutes).
 // Nothing is sent to ad networks. Bots and staff are recorded apart or skipped.
 import { randomBytes } from "node:crypto";
@@ -161,6 +162,27 @@ export function cleanPath(p: unknown): { path: string; search: string } | null {
   }
 }
 
+/** Where a link off cardbit.com goes, or null when it isn't one of the two partner stores. */
+export function outboundTarget(href: unknown, page: string): { dest: string; place: string } | null {
+  if (typeof href !== "string" || href.length > 1000) return null;
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:") return null;
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const path = u.pathname.toLowerCase();
+  const dest =
+    host === "poke-collect.com" ? (path.startsWith("/apps/buylist") ? "buylist" : "store")
+    : host === "whatnot.com" ? (path.startsWith("/invite/") ? "whatnot-invite" : "whatnot-shop")
+    : null;
+  if (!dest) return null;
+  const tag = u.searchParams.get("utm_campaign")?.trim();
+  return { dest, place: (tag && /^[\w-]{1,60}$/.test(tag) ? tag : page).slice(0, 80) };
+}
+
 // ---------- Recording ----------
 
 const newId = () => randomBytes(18).toString("base64url");
@@ -198,9 +220,11 @@ export async function recordPulse(request: Request, body: unknown, deps: PulseDe
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin") return skip;
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  const kind = b.k === "view" ? "view" : b.k === "ping" ? "ping" : null;
+  const kind = b.k === "view" ? "view" : b.k === "ping" ? "ping" : b.k === "out" ? "out" : null;
   const loc = cleanPath(b.p);
   if (!kind || !loc) return skip;
+  const out = kind === "out" ? outboundTarget(b.u, loc.path) : null;
+  if (kind === "out" && !out) return skip;
   const ip = clientIp(request);
   if (limited(ip)) return skip;
 
@@ -211,6 +235,11 @@ export async function recordPulse(request: Request, body: unknown, deps: PulseDe
 
   const customer = await currentCustomer(db, request).catch(() => null);
   const staff = !!customer && staffEmails(env).has(customer.email.toLowerCase());
+
+  if (out) {
+    await db.siteOutboundClick.create({ data: { visitorId, customerId: customer?.id ?? null, staff, ...out, createdAt: now } });
+    return { status: 204, cookies, recorded: true };
+  }
 
   let visit =
     visitCookie && ID_RE.test(visitCookie)

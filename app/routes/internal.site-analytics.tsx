@@ -7,6 +7,8 @@
 // POST {view:"profit", from?, to?} → cash by day, card movements (copy ids for Card Broker to cost), pack spend, unspent Cardbits
 // POST {view:"rewards", from?, to?} → Rewards visitors vs others (share who paid), claims, Daily Spins by tier, check-ins, level spread, Sparks
 // POST {view:"pull-fates", from?, to?} → cards pulled from packs in the range by value band: sold back / shipped / held now
+// POST {view:"cross-store", key, from?, to?} → taps to Poke-Collect and Whatnot, visits from Poke-Collect, and collectors as
+//   one-way codes (HMAC with the caller's key) for Card Broker to match with Poke-Collect's orders. No emails or names.
 // Dates are inclusive local days (America/Chicago), "YYYY-MM-DD"; default the last 30 days.
 // Every ranged view also takes compare ("period" default | "year" | "year_weekday" | "custom" | "none") with
 // compareFrom/compareTo for custom, and returns previousRange (null for none; `until` when cut to match now) + previous.
@@ -15,6 +17,7 @@ import type { ActionFunctionArgs } from "react-router";
 import db from "../db.server";
 import { cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { customers, funnel, live, marketing, metrics, overview, sales, traffic } from "../site/analytics/report.server";
+import { CrossStoreError, crossStore } from "../site/analytics/cross-store.server";
 import { profit } from "../site/analytics/profit.server";
 import { pullFates } from "../site/analytics/pull-fates.server";
 import { rewardsReport } from "../site/analytics/rewards-report.server";
@@ -44,5 +47,13 @@ export async function action({ request }: ActionFunctionArgs) {
   if (b.view === "pull-fates") return Response.json(await pullFates(db, q), { headers });
   if (b.view === "rewards") return Response.json(await rewardsReport(db, q), { headers });
   if (b.view === "marketing") return Response.json(await marketing(db, q), { headers });
+  if (b.view === "cross-store") {
+    try {
+      return Response.json(await crossStore(db, { ...q, key: b.key }), { headers });
+    } catch (e) {
+      if (e instanceof CrossStoreError) return Response.json({ error: e.message }, { status: 422, headers });
+      throw e;
+    }
+  }
   return Response.json({ error: "Unknown view." }, { status: 422 });
 }
