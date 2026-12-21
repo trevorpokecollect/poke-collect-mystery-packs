@@ -65,6 +65,9 @@ export const METRICS = {
   lowBalance: "Low Cardbits Balance", // balance below the cheapest pack, 1h+ after the last paid opening
   hitWaiting: "Hit Waiting To Ship", // an Epic/Legendary pull still in the Vault 24-72h after the opening
   passStarted: "Started Pack Pass", // suppression for the Pack Pass invite
+  // Trevor, Dec 21 2026: texts go to the engaged segment by default, "but also add new accounts". Klaviyo's own
+  // profile Created / Subscribed dates cover the whole imported list, so the site sends its own signup event.
+  created: "Created Account",
 } as const;
 
 /** Tiers that count as a "hit" for the Ship Your Hit email, best first. */
@@ -74,6 +77,7 @@ const PULL_TIERS = ["Mythic", "Legendary", "Epic", "Rare", "Uncommon", "Common"]
 const API = "https://a.klaviyo.com/api";
 const REVISION = "2024-10-15";
 const LOOKBACK_MS = 48 * 3600_000;
+const CREATED_LOOKBACK_MS = 30 * 24 * 3600_000;
 const MAX_ATTEMPTS = 8;
 /** Events per sync pass, and how many go to Klaviyo at once (Klaviyo allows ~350 event calls a second). */
 const SEND_LIMIT = 1500;
@@ -437,6 +441,13 @@ export async function collectEvents(deps: KlaviyoDeps, cfg: Config) {
       events.push({ dedupeKey: `topup-credited:${t.id}`, customerId: t.customerId, metric: METRICS.toppedUp, properties: props, value: t.cents / 100, time: t.updatedAt });
     }
   }
+
+  // New accounts (30-day window so it backfills once and still catches consent that arrives after signup;
+  // the dedupe key sends each account once).
+  const joined = await db.siteCustomer.findMany({ where: { createdAt: { gte: new Date(now.getTime() - CREATED_LOOKBACK_MS) }, closedAt: null }, select: { id: true, signupMethod: true, createdAt: true } });
+  for (const c of joined)
+    if (c.signupMethod !== "demo")
+      events.push({ dedupeKey: `created:${c.id}`, customerId: c.id, metric: METRICS.created, properties: { signup_method: c.signupMethod ?? null }, time: c.createdAt });
 
   // Pack Pass started (suppresses the Pack Pass invite).
   const passStarts = await db.siteSubscription.findMany({ where: { status: "ACTIVE", createdAt: { gte: since } }, select: { id: true, customerId: true, tier: true, createdAt: true } });

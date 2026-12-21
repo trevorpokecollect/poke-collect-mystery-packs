@@ -52,8 +52,10 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
   beforeEach(async () => {
     resetKlaviyoAccountCheck();
     await wipe();
-    fan = await db.siteCustomer.create({ data: { email: "fan@klaviyo.test", name: "Ash Ketch" } });
-    quiet = await db.siteCustomer.create({ data: { email: "quiet@klaviyo.test" } });
+    // Older than the 30-day Created Account window, so only the event under test is queued.
+    const longAgo = new Date(Date.now() - 40 * 86400_000);
+    fan = await db.siteCustomer.create({ data: { email: "fan@klaviyo.test", name: "Ash Ketch", createdAt: longAgo } });
+    quiet = await db.siteCustomer.create({ data: { email: "quiet@klaviyo.test", createdAt: longAgo } });
     await db.siteMarketing.create({ data: { customerId: fan.id, emailOptInAt: new Date(Date.now() - 60_000) } });
     await db.sitePack.create({ data: { id: "kl-pack", title: "Gold Pack", priceBits: 3899, active: true } });
   });
@@ -127,6 +129,24 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     const k2 = fakeKlaviyo();
     await runKlaviyoSync({ db, env, fetch: k2.fetch });
     expect(k2.calls.filter((c) => c.path === "/events").map((c) => c.body.data.attributes.metric.data.attributes.name)).toEqual([METRICS.toppedUp]);
+  });
+
+  it("sends Created Account once for accounts from the last 30 days with consent (Dec 21 2026)", async () => {
+    const fresh = await db.siteCustomer.create({ data: { email: "new@klaviyo.test", signupMethod: "google", createdAt: new Date(Date.now() - 3 * 86400_000) } });
+    const later = await db.siteCustomer.create({ data: { email: "later@klaviyo.test", signupMethod: "email" } });
+    const demo = await db.siteCustomer.create({ data: { email: "demo@klaviyo.test", signupMethod: "demo" } });
+    await db.siteMarketing.create({ data: { customerId: fresh.id, emailOptInAt: new Date() } });
+    await db.siteMarketing.create({ data: { customerId: demo.id, emailOptInAt: new Date() } });
+    const created = (k: ReturnType<typeof fakeKlaviyo>) => k.calls.filter((c) => c.path === "/events" && c.body.data.attributes.metric.data.attributes.name === METRICS.created).map((c) => c.body.data.attributes);
+    const k = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k.fetch });
+    expect(created(k).map((a) => a.unique_id)).toEqual([`created:${fresh.id}`]);
+    expect(created(k)[0].properties).toMatchObject({ signup_method: "google" });
+    // Consent that arrives after signup still gets the event; nobody gets it twice.
+    await db.siteMarketing.create({ data: { customerId: later.id, emailOptInAt: new Date() } });
+    const k2 = fakeKlaviyo();
+    await runKlaviyoSync({ db, env, fetch: k2.fetch });
+    expect(created(k2).map((a) => a.unique_id)).toEqual([`created:${later.id}`]);
   });
 
   it("queues back-in-stock, restock and browse events with new-site links", async () => {
