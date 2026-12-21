@@ -2076,6 +2076,8 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store .cbt-burst.cbt-stocking{width:96px;height:96px;margin:-12px 0}
 #cardbit-store .cbt-burst.cbt-stocking img{filter:drop-shadow(0 0 12px #ff546655)}
 #cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-stocking{width:140px;height:140px}
+#cardbit-store .cbt-burst.cbt-holiday{width:80px;height:80px;margin:-6px 0}#cardbit-store .cbt-burst.cbt-holiday img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #ff546655)}
+#cardbit-store .cbi-bar.cbi-holiday{border-color:#ff5466aa;background:linear-gradient(100deg,#3a0f18e6,#0b2a1ee6 70%)}
 /* Pick a Present bar (Dec 22 2026): the ChatGPT present art, sized to the half bar. */
 #cardbit-store .cbt-burst.cbt-present{width:96px;height:96px;margin:-12px 0}
 #cardbit-store .cbt-burst.cbt-present img{filter:drop-shadow(0 0 12px #00e6e155)}

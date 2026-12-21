@@ -10,7 +10,7 @@ import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
-import { eventMultiplier, slabInvasion, withSalePrice } from "../engage/events.server";
+import { eventMultiplier, holidayDealView, slabInvasion, withSalePrice } from "../engage/events.server";
 import { boxHuntEvents, spotlightViews } from "../engage/spotlight.server";
 import { firstShipFree } from "../promos/first-ship.server";
 
@@ -401,13 +401,15 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const stocking = (preview ? await stockingView(db, preview).catch(() => null) : null) ?? (await stockingView(db, now).catch(() => null));
   // Pick a Present bar above the packs (Dec 22 2026); staff preview sees tonight's event early.
   const present = (preview ? await presentView(db, preview).catch(() => null) : null) ?? (await presentView(db, now).catch(() => null));
+  // Today's 12 Days deal as a slim bar above the packs (Dec 21 2026), instead of in the top holiday ribbon.
+  const holidayDeal = await holidayDealView(db, now).catch(() => null);
   // Slab tier glow (Trevor, Dec 20 2026: a soft glow of the tier color just inside each slab's white border in Top Chases,
   // so a slab's tier reads from the home page). SITE_SLAB_TIER_GLOW: "on" = everyone; "off" = nobody; unset/"staff" = test
   // accounts only (staff preview on live). CSS only; the storefront adds cb-slab-tierglow to the page when this is true.
   const glowEnv = (process.env.SITE_SLAB_TIER_GLOW || "staff").trim().toLowerCase();
   const slabTierGlow = glowEnv === "on" || (glowEnv !== "off" && !!customer && isTestEmail(customer.email));
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, holidayDeal, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -516,6 +518,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     nightDeals,
     stocking,
     present,
+    holidayDeal,
     slabTierGlow,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {

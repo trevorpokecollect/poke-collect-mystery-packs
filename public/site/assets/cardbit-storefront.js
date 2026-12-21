@@ -1238,6 +1238,22 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(st.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }
+  /* SITE: 12 Days of Cardbit deal bar above the packs (Trevor, Dec 21 2026: "change the holiday event banner that
+     currently says 2x XP to a slim banner like the event banners that explains today's bonus"). state.holidayDeal comes
+     from the live 12 Days SiteEvent (holidayDealView). Gift art is the ChatGPT-made holiday gift icon. */
+  function holidayBar() {
+    if (window.CardbitBarsPaused) return '';
+    const h=state.holidayDeal; if (!h) return '';
+    const ms=Math.max(0,Date.parse(h.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
+    const art='<span class="cbt-burst cbt-holiday"><img alt="" src="/site/img/holiday/v2/icon-gift.webp" width="256" height="256" decoding="async"></span>';
+    return '<section class="cbi-bar cbi-topup cbi-holiday" aria-label="Today\'s Holiday Deal"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">12 Days of Cardbit'+(h.day?' · Day '+esc(h.day):'')+' · Today Only</p><h2>'+esc(h.title)+'</h2>'+
+      '<p class="cbi-text"><b>'+esc(h.deal)+'.</b> '+esc(h.how)+'</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<a class="cb-primary cbi-go" href="/holiday">All Deals'+icon('arrow',16)+'</a></div></section>';
+  }
   /* SITE: Pick a Present bar above the packs (Trevor, Dec 21 2026, for Dec 22: "pick a present. It will work similarly
      to the stocking stuffer, just gives the player a choice"). state.present comes from the live pack_present SiteEvent. */
   function presentBar() {
@@ -1326,6 +1342,8 @@
     if (show.length>2) { const rank=['rush','hunt','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
+    // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.
+    const hb=holidayBar(); if (hb) show=show.concat([['holiday',hb]]);
     return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';
   }
   const heroLitePhone = (() => {

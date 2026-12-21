@@ -92,7 +92,9 @@
     // show only in their larger banner above the packs, and while the Holiday Event runs its bar stays (only its own
     // 12 Days deals show in it).
     const own = e => ownSale(e) || e.kind === 'topup_bonus' || e.kind === 'topup_spin' || e.kind === 'giveaway_entries';
-    const can = e => !own(e) && (!hol || e.series);
+    // Trevor, Dec 21 2026: today's 12 Days deal moved to its own slim bar above the packs (storefront holidayBar), so the
+    // ribbon keeps today's Advent door while the Holiday Event runs.
+    const can = e => !own(e) && !hol && !e.series;
     const pick = sale || invasion || live.find(e => e.kind !== 'double_sparks' && can(e)) || live.find(can) || soon.find(can);
     let bar = document.querySelector('.cbe-bar');
     const skip = /^\/(open|holiday)(\/|$)/.test(location.pathname);

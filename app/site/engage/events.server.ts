@@ -354,3 +354,33 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
     default: return "";
   }
 }
+
+/**
+ * Today's 12 Days of Cardbit deal for its slim bar above the packs (Trevor, Dec 21 2026: "change the holiday event banner
+ * that currently says 2x XP to a slim banner like the event banners that explains today's bonus"). The live series deal
+ * (the main half when a day pairs with Double Sparks), with a plain-English line on how it works. Null when none is live.
+ */
+export async function holidayDealView(db: Db, now = new Date(), series = TWELVE_DAYS) {
+  const rows = (await upcoming(db, now)).filter((r) => r.series === series && r.startsAt <= now && r.endsAt > now);
+  const main = rows.find((r) => r.kind !== "double_sparks") ?? rows[0];
+  if (!main) return null;
+  const extra = rows.find((r) => r !== main);
+  const day = /^Day\s+(\d+)/i.exec(main.title)?.[1] ?? null;
+  const name = main.title.replace(/^Day\s+\d+\s*:\s*/i, "") || dealText(main);
+  return { id: main.id, kind: main.kind, day: day ? Number(day) : null, title: name, deal: dealText(main) + (extra ? ` + ${dealText(extra)}` : ""), how: dealHow(main), endsAt: main.endsAt.toISOString() };
+}
+
+/** One sentence on how a deal works, for the 12 Days slim bar (customer-facing; never values or odds). */
+function dealHow(e: { kind: string; multiplier: number; capBits: number | null }) {
+  const n = e.multiplier;
+  switch (e.kind) {
+    case "double_xp": return `Every paid pack you open today earns ${n === 2 ? "double" : n + "×"} XP, so you level up and unlock rewards faster.`;
+    case "double_sparks": return `Sparks from paid packs, missions and the Pokédex are ${n === 2 ? "doubled" : "multiplied " + n + "×"} today. Spend them in the Spark Shop.`;
+    case "mega_entries": return `Every paid pack adds +${n} entries to the Mega Giveaway, drawn Thursday, December 24 at 8 PM CT.`;
+    case "bits_back": return `Get ${n}% of each paid pack's price back as Bonus Cardbits${e.capBits ? `, up to ${e.capBits.toLocaleString("en-US")} today` : ""}.`;
+    case "free_shipping": return "If you've ever bought Cardbits, your next ship request today ships free.";
+    case "spark_shop_off": return `Everything in the Spark Shop is ${n}% off today.`;
+    case "spin_sparks": return `Every Daily Spin today adds +${n} bonus Sparks.`;
+    default: return "Today's deal is added automatically. No code needed.";
+  }
+}
