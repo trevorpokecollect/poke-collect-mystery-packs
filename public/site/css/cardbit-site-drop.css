@@ -314,6 +314,20 @@
 
 /* Limited chase shown on the pack only (Trevor, Dec 21 2026): "Limited Chase" beside the time, and a tag that fits the
    small pack art on phones. */
-.cbsp-hunt-win { white-space: nowrap; color: #ffd6f6; font-weight: 700; }
-.cbsp-hunt-tag b i { font-style: normal; }
-@media (max-width: 760px) { .cbsp-hunt-tag { flex-direction: column; gap: 0; bottom: 44px; z-index: 6; } .cbsp-hunt-tag b i { display: none; } }
+
+/* Limited Chase Event (Trevor, Dec 21 2026: no bar; the timer on the chase card, the picture + timer on the pack page). */
+.cbsp-ontile { position: absolute; z-index: 5; inset: 0 0 auto 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 1px 4px;
+  border-radius: 4px 4px 0 0; background: rgba(20,3,17,.92); border-bottom: 1px solid #ff2bd6; color: #fff; text-align: center; white-space: nowrap; pointer-events: none;
+  font: 800 12px/1 Outfit, system-ui, sans-serif; font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px rgba(255,43,214,.45); }
+#cardbit-store .cbsp-ontile b { color: #ff7ae6; font-size: 9px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+#cardbit-store .cb-mini-scan:has(> .cbsp-ontile) { position: relative; }
+#cardbit-store .cb-crumb:has(> .cbsp-ev) { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.cbsp-ev { display: inline-flex; align-items: center; gap: 12px; }
+.cbsp-ev img { display: block; width: auto; height: 104px; max-width: 110px; object-fit: contain; border-radius: 5px; filter: drop-shadow(0 0 9px rgba(255,43,214,.75)); }
+.cbsp-ev-t { display: flex; flex-direction: column; gap: 5px; font: 800 30px/1 Outfit, system-ui, sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+.cbsp-ev-t b { color: #ff7ae6; font-size: 15px; font-weight: 800; letter-spacing: .01em; white-space: nowrap; }
+@media (max-width: 760px) {
+  .cbsp-ontile { font-size: 11px; } #cardbit-store .cbsp-ontile b { font-size: 8.5px; letter-spacing: .02em; }
+  #cardbit-store .cb-crumb:has(> .cbsp-ev) { margin: -10px 0 12px; }
+  .cbsp-ev { gap: 10px; } .cbsp-ev img { height: 80px; max-width: 84px; } .cbsp-ev-t { font-size: 26px; } .cbsp-ev-t b { font-size: 14px; }
+}

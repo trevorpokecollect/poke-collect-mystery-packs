@@ -302,7 +302,7 @@
   function spot() {
     const list = data ? (Array.isArray(data.spotlights) ? data.spotlights : (data.spotlight ? [data.spotlight] : [])) : [];
     hunt(list.filter(sp => sp && sp.state === 'live' && Date.parse(sp.endsAt) - now() > 0));
-    const live = list.filter(sp => sp && sp.state === 'live' && Date.parse(sp.endsAt) - now() > 0 && sp.card && sp.card.number && String(sp.card.number).includes('/'));
+    const live = list.filter(sp => sp && sp.state === 'live' && Date.parse(sp.endsAt) - now() > 0 && !sp.chase && sp.card && sp.card.number && String(sp.card.number).includes('/'));
     if (!live.length) { document.querySelectorAll('.cbsp-pill').forEach(p => p.remove()); document.querySelectorAll('.cbsp-on').forEach(a => a.classList.remove('cbsp-on')); return; }
     const match = live.map(sp => ({
       sp,
@@ -330,9 +330,50 @@
   const isBox = sp => sp && sp.card && sp.card.kind === 'sealed' && /\bbox\b/i.test(sp.card.sealedType || sp.card.name || '');
   // Pack Chase (Trevor, Dec 18 2026: "a base set booster pack chase in the Booster Mystery Box ... 2 hour window"): the same
   // line for one sealed booster PACK, titled with the event's own label ("Base Set Chase"), no count.
-  // A chase shown on its pack only (Trevor, Dec 21 2026) can also be a slab, a single or a whole booster box (sp.chase).
-  const isChase = sp => sp && sp.card && (sp.chase || (sp.card.kind === 'sealed' && !isBox(sp)));
-  function hunt(list) {
+  const isChase = sp => sp && sp.card && sp.card.kind === 'sealed' && !isBox(sp);
+  // Trevor, Dec 21 2026: no bar. The timer sits on the chase card itself in the pack's Top Chases (Home, Packs), and the
+  // pack page shows just the chase's picture with "Limited Chase Event" and the timer at the top of the page.
+  const slugOf = a => (a.getAttribute('href') || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '');
+  function chaseLink(sp, slug) {
+    const start = String(sp.card.name) + ' · ' + String(sp.card.set || ''), end = ' ' + fmt(sp.card.valueBits) + ' Cardbits';
+    const out = [];
+    const hosts = [...document.querySelectorAll('.cb-feature-box[data-edition-info="' + slug + '"]')];
+    document.querySelectorAll('.cb-pack-tile').forEach(t => { const a = t.querySelector('a.cb-pack-art[href]'); if (a && slugOf(a) === '/packs/' + slug) hosts.push(t); });
+    for (const h of hosts) {
+      const same = [...h.querySelectorAll('a.cb-chase-link')].filter(a => (a.getAttribute('aria-label') || '').startsWith(start));
+      const a = same.find(x => x.getAttribute('aria-label').endsWith(end)) || same[0];
+      out.push({ host: h, link: a || null });
+    }
+    return out;
+  }
+  function chases(list) {
+    const keep = new Set();
+    for (const sp of list) {
+      const slug = safeSlug(sp.packSlug); if (!slug) continue;
+      const txt = clock(Date.parse(sp.endsAt) - now()), id = String(sp.id || slug);
+      const put = (host, sel, cls, html, where) => {
+        let el = host.querySelector(sel);
+        if (el && el.dataset.id !== id) { el.remove(); el = null; }
+        if (!el) { el = document.createElement('span'); el.className = cls; el.dataset.id = id; el.setAttribute('role', 'note'); el.innerHTML = html; host[where](el); }
+        keep.add(el);
+        el.setAttribute('aria-label', 'Limited Chase Event: ' + sp.card.name + ', ends in ' + txt);
+        const c = el.querySelector('[data-cbsp-ev-clock]'); if (c.textContent !== txt) c.textContent = txt;
+      };
+      for (const { host, link } of chaseLink(sp, slug)) {
+        // The chase isn't one of the cards shown for this pack: the timer goes on the pack art instead.
+        const on = link ? (link.querySelector('.cb-mini-scan') || link) : host.querySelector('a.cb-pack-art .cb-niche') || host.querySelector('a.cb-pack-art');
+        if (on) put(on, ':scope > .cbsp-ontile', 'cbsp-ontile', '<b>Limited</b><span data-cbsp-ev-clock></span>', 'append');
+      }
+      if (location.pathname.replace(/\/+$/, '') === '/packs/' + slug) {
+        const crumb = document.querySelector('.cb-detail') && document.querySelector('.cb-crumb'), img = safeImg(sp.card.image);
+        if (crumb) put(crumb, ':scope > .cbsp-ev', 'cbsp-ev', (img ? '<img src="' + esc(img) + '" alt="" decoding="async">' : '') + '<span class="cbsp-ev-t"><b>Limited Chase Event</b><span data-cbsp-ev-clock></span></span>', 'append');
+      }
+    }
+    document.querySelectorAll('.cbsp-ontile, .cbsp-ev').forEach(el => { if (!keep.has(el)) el.remove(); });
+  }
+  function hunt(all) {
+    chases(all.filter(sp => sp.chase && sp.card));
+    const list = all.filter(sp => !sp.chase);
     const by = new Map();
     for (const sp of list) if (isBox(sp) || isChase(sp)) { const k = safeSlug(sp.packSlug); if (k) (by.get(k) || by.set(k, []).get(k)).push(sp); }
     document.querySelectorAll('[data-cbsp-hunt]').forEach(el => { if (!by.has(el.getAttribute('data-cbsp-hunt'))) el.remove(); });
@@ -351,8 +392,8 @@
         el.setAttribute('aria-label', label);
         const c = el.querySelector('[data-cbsp-hunt-clock]'); if (c && c.textContent !== txt) c.textContent = txt;
       };
-      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>' + esc(title) + '</b>' + (chase ? (sps[0].chase ? '<span class="cbsp-hunt-win">Limited Chase</span>' : '') : '<span class="cbsp-hunt-n"><span class="cbsp-hunt-long">' + esc(what) + '</span><span class="cbsp-hunt-short" aria-hidden="true">' + n + (n === 1 ? ' Box' : ' Boxes') + '</span></span>') + '<span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
-      const kind = sps[0].card.kind, sub = chase ? 'Limited chase window: ' + (kind === 'sealed' ? 'a factory sealed ' + item + ' can take one of the five spots' : item + (kind === 'slab' ? ' (graded slab)' : '') + ' is in this pack') + ' until the timer ends or it is pulled.' : 'A whole factory sealed booster box can take one of the five spots until the timer ends.';
+      const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>' + esc(title) + '</b>' + (chase ? '' : '<span class="cbsp-hunt-n"><span class="cbsp-hunt-long">' + esc(what) + '</span><span class="cbsp-hunt-short" aria-hidden="true">' + n + (n === 1 ? ' Box' : ' Boxes') + '</span></span>') + '<span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
+      const sub = chase ? 'A factory sealed ' + item + ' can take one of the five spots until the timer ends or it is pulled.' : 'A whole factory sealed booster box can take one of the five spots until the timer ends.';
       // Featured banner (Home + Packs) and the pack page header copy.
       document.querySelectorAll('.cb-feature-box[data-edition-info="' + slug + '"] .cb-feature-copy').forEach(h => put(h, 'cbsp-hunt', 'prepend', line));
       if (location.pathname.replace(/\/+$/, '') === '/packs/' + slug) {
@@ -362,7 +403,7 @@
       // Pack tiles (desktop rows): a tag on the art.
       document.querySelectorAll('.cb-pack-tile a.cb-pack-art[href]').forEach(a => {
         const href = (a.getAttribute('href') || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '');
-        if (href === '/packs/' + slug) put(a.querySelector('.cb-niche') || a, 'cbsp-hunt-tag', 'append', '<b>' + (chase ? '<i>Limited </i>Chase' : 'Box Hunt') + '</b><span data-cbsp-hunt-clock></span>');
+        if (href === '/packs/' + slug) put(a.querySelector('.cb-niche') || a, 'cbsp-hunt-tag', 'append', '<b>' + (chase ? 'Chase' : 'Box Hunt') + '</b><span data-cbsp-hunt-clock></span>');
       });
     }
   }

@@ -17,7 +17,7 @@ import type { PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
 import { ESCAPE_LOCK, ensureBaseline, evBand, evCountedPool, evPct, lockPack, recordVersion, removedTo, retailOf } from "../core/restock.server";
 import { displayName } from "./social/usernames.server";
-import { boxPicture } from "../core/box-cutout.server";
+import { boxPicture, sealedCutPicture } from "../core/box-cutout.server";
 
 type Db = PrismaClient;
 type Env = NodeJS.ProcessEnv;
@@ -474,18 +474,32 @@ export type SpotlightView = {
   endsAt: string; foundBy: string | null;
 };
 
+/** The picture beside a chase's timer on its pack page: a slab's own render, a sealed product cut out of its white
+ *  square, or the card. */
+async function chasePicture(db: Db, s: SpotlightState): Promise<string | null> {
+  const card = s.card!;
+  if (card.kind === "slab") {
+    const c = await db.siteCopy.findUnique({ where: { id: s.copyId }, select: { renderFront: true, photos: true } });
+    const photo = Array.isArray(c?.photos) && typeof c.photos[0] === "string" ? c.photos[0] : null;
+    return c?.renderFront?.replace(/\/still\.png$/, "/still.webp") ?? photo ?? card.image ?? null;
+  }
+  return sealedCutPicture(card.image ?? null, card.kind);
+}
+
 async function viewOne(db: Db, e: SpotlightEvent, now: Date): Promise<SpotlightView | null> {
   const s = await readState(db, e.id);
   if (!s || !s.card) return null;
   if (s.status !== "LIVE" && s.status !== "FOUND") return null;
   if (s.status === "FOUND" && (!s.endedAt || now.getTime() - Date.parse(s.endedAt) > SHOW_ENDED_MS)) return null;
+  const chase = e.bar === false;
+  const pic = chase ? await chasePicture(db, s) : null;
   return {
     id: s.id,
     state: s.status === "LIVE" ? "live" : "found",
     packSlug: s.packId,
     label: e.label,
-    ...(e.bar === false ? { chase: true as const } : {}),
-    card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits, ...(s.card.kind && s.card.kind !== "card" ? { kind: s.card.kind, sealedType: s.card.sealedType ?? null, image: boxPicture(s.card.image ?? null, s.card.kind, s.card.sealedType, s.card.name) } : {}) },
+    ...(chase ? { chase: true as const } : {}),
+    card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits, ...(s.card.kind && s.card.kind !== "card" ? { kind: s.card.kind, sealedType: s.card.sealedType ?? null, image: boxPicture(s.card.image ?? null, s.card.kind, s.card.sealedType, s.card.name) } : {}), ...(pic ? { image: pic } : {}) },
     endsAt: s.endsAt,
     foundBy: s.status === "FOUND" && s.foundBy ? await displayName(db, s.foundBy) : null,
   };
