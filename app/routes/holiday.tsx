@@ -526,7 +526,8 @@ async function render(request: Request, err?: string, status = 200) {
   const ornaments = days.map((day, i) => {
     const ds = byDay.get(day) ?? [];
     const st = ds.some((d) => d.live && !d.ended) ? "live" : ds.length && ds.every((d) => d.ended) ? "ended" : "";
-    const main = ds.find((d) => d.kind !== "double_sparks") ?? ds[0];
+    // A deal swapped mid-day (Dec 21 2026: Day 8's 5% Back became Double XP) ends early; the label shows the one that ran last.
+    const main = ds.filter((d) => d.kind !== "double_sparks").sort((a, b) => Date.parse(b.endsAt) - Date.parse(a.endsAt))[0] ?? ds[0];
     const y = Math.round(14 * Math.sin((i / 11) * Math.PI));
     return `<li class="hd-orn ${st}" style="--c:${ORN[i]};--y:${y}px"><span class="cap"></span><span class="ball">${day}</span><span class="lbl">${main ? esc(shortDeal(main.title)) : "Surprise"}</span><span class="hd-sr">Dec ${day}${st === "live" ? ", today" : ""}</span></li>`;
   }).join("");

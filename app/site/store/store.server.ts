@@ -33,6 +33,7 @@ import { awardXp } from "../../lib/cardbit-levels.server";
 import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/rewards.server";
 import { holidayShipFor } from "../promos/holiday-ship.server";
 import { holidayForOpening } from "../promos/holiday.server";
+import { stockingForOpening, stockingView } from "../promos/stocking.server";
 import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
@@ -395,13 +396,15 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const giveawayBoost = boost ? { ...boost, prize: prize?.kind === "card" && prize.image ? { image: prize.image, item: prize.item ?? "card" } : null } : null;
   // Free Pack + 5% Back banner above the packs (Dec 19 2026).
   const nightDeals = await nightDealsView(db, now).catch(() => null);
+  // Stocking Stuffers bar above the packs (Dec 21 2026); staff preview sees tonight's event early.
+  const stocking = (preview ? await stockingView(db, preview).catch(() => null) : null) ?? (await stockingView(db, now).catch(() => null));
   // Slab tier glow (Trevor, Dec 20 2026: a soft glow of the tier color just inside each slab's white border in Top Chases,
   // so a slab's tier reads from the home page). SITE_SLAB_TIER_GLOW: "on" = everyone; "off" = nobody; unset/"staff" = test
   // accounts only (staff preview on live). CSS only; the storefront adds cb-slab-tierglow to the page when this is true.
   const glowEnv = (process.env.SITE_SLAB_TIER_GLOW || "staff").trim().toLowerCase();
   const slabTierGlow = glowEnv === "on" || (glowEnv !== "off" && !!customer && isTestEmail(customer.email));
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -508,6 +511,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     topupBonus,
     giveawayBoost,
     nightDeals,
+    stocking,
     slabTierGlow,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
@@ -683,7 +687,7 @@ export async function openOnePack(
   debit: (bits: number, ref: string, note: string) => Promise<void>,
   /** Gift Packs (Dec 12 2026): the friend didn't pay, so the opener's First Pack Guarantee and holiday Cardbits Back
    *  don't apply (XP and Sparks still do). */
-  opts: { gift?: boolean } = {},
+  opts: { gift?: boolean; at?: Date | null } = {},
 ) {
   const opening = await tx.siteOpening.create({
     data: { customerId, packId: pack.id, priceBits: pack.priceBits, sealed: openLater, revealedAt: openLater ? null : new Date() },
@@ -730,7 +734,9 @@ export async function openOnePack(
   const holiday = opts.gift ? { bitsBack: 0, megaEntries: 0 } : await holidayForOpening(tx, customerId, opening.id, pack);
   // First Pack Guarantee (Dec 5 2026): the first pack after a first purchase gets the gap back as Bonus Cardbits.
   const guarantee = opts.gift ? null : await firstPackForOpening(tx, customerId, { id: opening.id, priceBits: pack.priceBits, title: pack.title }, pulledBuyback);
-  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}) }, copyIds: drawn.map((c) => c.id) };
+  // Stocking Stuffers (Dec 21 2026): one surprise bonus per paid opening while a pack_bonus event runs (no-op otherwise).
+  const stocking = opts.gift ? null : await stockingForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
+  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}) }, copyIds: drawn.map((c) => c.id) };
 }
 
 /** Shown while a pack's EV is over its hard stop (Dec 16 2026). */
@@ -848,7 +854,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         // Rule 2: every card in a pack is a different printing. A pool without enough different cards is sold out.
         if (!anyPack(pool, pack)) throw new StoreError("sold_out", "This pack has sold out.");
         await assertUnderHardStop(tx, pack, pool);
-        const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, note, key));
+        const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, note, key), { at: staffPreviewAt(customer.email) });
         result = { openingId: one.openingId, sealed: one.sealed, rewards: one.rewards };
       } else if (a.action === "open-many") {
         // Multi-pack buying (Trevor, Nov 30 2026): 2 to MAX_PACKS_PER_ORDER packs of one edition in one confirmation.
@@ -871,7 +877,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         await assertUnderHardStop(tx, pack, pool);
         const openings: { openingId: string; sealed: boolean; rewards: { xp: number; sparks: number } }[] = [];
         for (let i = 0; i < qty!; i++) {
-          const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, `${note} (${i + 1} of ${qty})`, `${key}:${i + 1}`));
+          const one = await openOnePack(tx, customer.id, pack, pool, a.openLater === true, (bits, ref, note) => debit(bits, "PACK", ref, `${note} (${i + 1} of ${qty})`, `${key}:${i + 1}`), { at: staffPreviewAt(customer.email) });
           openings.push(one);
           const taken = new Set(one.copyIds);
           pool = pool.filter((c) => !taken.has(c.id));

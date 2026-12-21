@@ -20,6 +20,7 @@ import { shownIcon } from "../play/pass-icons";
 import { shownRing } from "../play/pass-rings";
 import { hatIcon, hatHolders, scarfField } from "../engage/santa-hat.server";
 import { HOLIDAY_TREE, ORNAMENTS, ornamentUrl } from "../engage/ornaments.server";
+import { stockingsFor, type Stocking } from "../promos/stocking.server";
 
 type Tx = Prisma.TransactionClient;
 export const SITE_SHOP = SITE_REWARDS_SHOP;
@@ -76,7 +77,7 @@ export async function siteRewardsForOpening(
   return { xp, sparks };
 }
 
-export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string } };
+export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string }; stocking?: Stocking };
 const xpKey = (openingId: string) => "pack:site-open:" + openingId;
 const sparkKey = (openingId: string) => "spark:site-open:" + openingId;
 // Cardbit Club bonus on top of the base award (see subscriberBonusForOpening).
@@ -96,6 +97,9 @@ export async function openingRewards(db: PrismaClient | Tx, customerId: string, 
     const s = sparks.filter((e) => e.eventKey === sparkKey(id) || e.eventKey === subSparkKey(id)).reduce((n, e) => n + e.delta, 0);
     if (x || s) out.set(id, { xp: x, sparks: s });
   }
+  // Stocking Stuffers (Dec 21 2026): the stocking each paid opening rolled (stored once, so replays show the same one).
+  const stockings = await stockingsFor(db, customerId, openingIds).catch(() => new Map<string, Stocking>());
+  for (const [id, st] of stockings) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), stocking: st });
   // Holiday Tree (Dec 2026): the ornament each paid opening hung (the member's 1st–12th counting opening), shown on
   // the pack results. Worked out from the openings themselves, so replays and refreshes show the same ornament.
   if (Date.now() < HOLIDAY_TREE.endUtc + 10 * 86_400_000) {

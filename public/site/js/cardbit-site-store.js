@@ -214,7 +214,8 @@
     const earnedXp = rewards?.xp || 0, earnedSparks = rewards?.sparks || 0;
     const orn = rewards?.ornament || null;
     const guarantee = rewards?.guarantee || 0, welcome = !!rewards?.welcome;
-    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome) return null;
+    const stk = rewards?.stocking || null;
+    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk) return null;
     const first = fresh.get(openingId);
     fresh.delete(openingId);
     const box = el('section', 'cbpr-rewards' + (first ? ' is-fresh' : ''));
@@ -286,6 +287,8 @@
       sp.append(icon, text);
       row.append(sp);
     }
+    // Stocking Stuffers (Dec 21 2026): the surprise bonus the server already rolled and paid for this paid pack.
+    if (stk) { row.append(stockingNode(stk)); if (first) playStocking(stk); }
     // Holiday Tree (Dec 2026): the ornament this pack hung.
     if (orn) {
       const o = el('a', 'cbpr-ornament'); o.href = '/rewards';
@@ -301,6 +304,72 @@
     return box;
   }
   function sparksIcon() { return window.cardbitAssets?.['sparks.svg'] || '/site/assets/cardbit-sparks.svg'; }
+  /* Stocking Stuffers reveal (Trevor, Dec 21 2026: "a separate animation that happens after the card reveal. It doesnt
+     need a separate click"): once the cards spread, a stocking drops in, shakes, bursts open and shows the bonus, then
+     leaves by itself (tap anywhere to skip). Multi-pack orders play one after another; a long run shows one total. */
+  const stkQueue = []; let stkBusy = false;
+  function stockingLine(stk) {
+    const amt = fmt(stk.amount);
+    return stk.kind === 'sparks' ? '+' + amt + ' Bonus Sparks' : stk.kind === 'xp' ? '+' + amt + ' Bonus XP'
+      : stk.kind === 'bits' || stk.kind === 'bits_big' ? '+' + amt + ' Bonus Cardbits' : 'A Free Pack!';
+  }
+  function playStocking(stk) {
+    stkQueue.push(stk);
+    if (!stkBusy) setTimeout(nextStocking, 700);
+  }
+  function nextStocking() {
+    if (!stkQueue.length) { stkBusy = false; return; }
+    stkBusy = true;
+    // More than three waiting (a big multi-buy): one stocking with every bonus listed.
+    const batch = stkQueue.length > 3 ? stkQueue.splice(0) : [stkQueue.shift()];
+    const big = batch.some(x => x.kind === 'bits_big' || x.kind === 'free_pack');
+    const ov = el('div', 'cbsk' + (big ? ' is-big' : '') + (reduced() ? ' is-still' : ''));
+    ov.setAttribute('role', 'status'); ov.setAttribute('aria-live', 'polite');
+    const stage = el('div', 'cbsk-stage');
+    const sock = el('img', 'cbsk-sock'); sock.alt = ''; sock.src = '/site/img/events/stocking.webp'; sock.width = 320; sock.height = 320;
+    const burst = el('span', 'cbsk-burst'); burst.setAttribute('aria-hidden', 'true');
+    const prize = el('div', 'cbsk-prize');
+    const icon = el('img'); icon.alt = ''; icon.width = 56; icon.height = 56;
+    const k = batch.length === 1 ? batch[0].kind : 'bits';
+    icon.src = k === 'sparks' ? sparksIcon() : (window.cardbitAssets?.['bits-card-emblem.png'] || sparksIcon());
+    prize.append(el('small', 'cbsk-kicker', batch.length === 1 ? 'Stocking Stuffer' : batch.length + ' Stocking Stuffers'), icon);
+    if (batch.length === 1) prize.append(el('b', '', stockingLine(batch[0])));
+    else { const ul = el('ul'); for (const x of batch) ul.append(el('li', '', stockingLine(x))); prize.append(ul); }
+    if (batch.some(x => x.kind === 'free_pack')) prize.append(el('small', 'cbsk-note', 'Your Free Pack Opens Next'));
+    stage.append(burst, sock, prize);
+    ov.append(stage);
+    let done = false;
+    const close = () => {
+      if (done) return; done = true;
+      ov.classList.add('is-out');
+      setTimeout(() => { ov.remove(); nextStocking(); }, 350);
+    };
+    ov.addEventListener('click', close);
+    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); close(); } });
+    document.body.append(ov);
+    setTimeout(close, reduced() ? 2600 : (batch.length > 1 ? 4600 : 3800));
+  }
+  function stockingNode(stk) {
+    const free = stk.kind === 'free_pack';
+    const n = el(free ? 'button' : 'div', 'cbpr-stocking is-' + String(stk.kind || '').replace(/[^a-z_]/g, ''));
+    if (free) { n.type = 'button'; n.setAttribute('data-cbw-open', 'topup'); }
+    const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34;
+    icon.src = stk.kind === 'sparks' ? sparksIcon() : (window.cardbitAssets?.['bits-card-emblem.png'] || sparksIcon());
+    const text = el('div');
+    const amt = fmt(stk.amount);
+    const head = stk.kind === 'sparks' ? '+' + amt + ' Bonus Sparks'
+      : stk.kind === 'xp' ? '+' + amt + ' Bonus XP'
+      : stk.kind === 'bits' || stk.kind === 'bits_big' ? '+' + amt + ' Bonus Cardbits'
+      : 'A Free Pack!';
+    const sub = free ? 'Tap to Open Your Free Pack. It Waits in Your Account for 7 Days.'
+      : stk.kind === 'bits_big' ? 'Big Stocking! Added to Your Balance.'
+      : stk.kind === 'bits' ? 'Added to Your Balance.'
+      : stk.kind === 'xp' ? 'Added to Your Level.'
+      : 'Added to Your Sparks.';
+    text.append(el('small', 'cbpr-stocking-kicker', 'Stocking Stuffer'), el('b', '', head), el('small', '', sub));
+    n.append(icon, text);
+    return n;
+  }
   // While a just-opened pack is still face down, the header keeps the old Sparks balance so it can't
   // hint at the pull (Sparks only come when the pull is under the pack price).
   let heldSparks = null;
@@ -348,11 +417,12 @@
       forget();
       if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards && (body.rewards.xp || body.rewards.sparks))
       { fresh.set(body.openingId, { level: before?.level || null }); if (before?.sparks != null) heldSparks = before.sparks; }
+      else if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards?.stocking) fresh.set(body.openingId, { level: before?.level || null });
       // Multi-pack buy: each pack animates its own XP and Sparks when its results show (the level bar starts from
       // the level before the whole order, which is what the collector saw last).
       if (input.action === 'open-many' && Array.isArray(body.openings) && !body.sealed) {
         let any = false;
-        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
+        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
         if (any && before?.sparks != null) heldSparks = before.sparks;
       }
       keepSnap(body.state);

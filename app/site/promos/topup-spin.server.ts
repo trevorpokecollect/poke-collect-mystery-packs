@@ -12,6 +12,7 @@
 // so it never counts as the Welcome Pack (one per person, 7-day auto Sell Back) and earns no XP, Sparks or mission
 // progress (paid openings only). One per account per event is enforced under a per-account lock in the store action.
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { stockingFreeReady } from "./stocking.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -38,11 +39,13 @@ async function spinEvents(db: Db, now: Date): Promise<Ev[]> {
  */
 export async function topupSpinFor(db: Db, customerId: string, now = new Date(), earliest?: Date) {
   const evs = await spinEvents(db, now);
-  if (!evs.length) return { ready: null, offer: null };
+  // Stocking Stuffers Free Pack (Dec 21 2026): the same Free Pack window and draw, earned from a paid pack's stocking.
+  const stocking = () => stockingFreeReady(db, customerId, now).catch(() => null);
+  if (!evs.length) return { ready: await stocking(), offer: null };
   const used = new Set(
     (await db.siteOpening.findMany({ where: { customerId, promo: { in: evs.map((e) => spinPromo(e.id)) } }, select: { promo: true } })).map((o) => o.promo),
   );
-  let ready: { eventId: string; title: string; target: number; minDollars: number; endsAt: string } | null = null;
+  let ready: { eventId: string; title: string; target: number; minDollars: number; endsAt: string; source?: "stocking" } | null = null;
   let offer: { eventId: string; minDollars: number; target: number; endsAt: string } | null = null;
   for (const e of evs) {
     if (used.has(spinPromo(e.id))) continue;
@@ -53,7 +56,7 @@ export async function topupSpinFor(db: Db, customerId: string, now = new Date(),
     if (earned && !ready) ready = { eventId: e.id, title: e.title, target: targetOf(e), minDollars: minCents(e) / 100, endsAt: e.endsAt.toISOString() };
     if (!earned && !offer && e.endsAt > now) offer = { eventId: e.id, minDollars: minCents(e) / 100, target: targetOf(e), endsAt: e.endsAt.toISOString() };
   }
-  return { ready, offer };
+  return { ready: ready ?? (await stocking()), offer };
 }
 
 /** The earned spin to use now, or null. Call inside the store transaction after lockKey(`topup-spin:<customer>`). */
