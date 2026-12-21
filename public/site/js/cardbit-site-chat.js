@@ -12,7 +12,7 @@
  * React on any message or big pull adds one emote reaction (tap your pill again to remove it). Locked emotes say how
  * to unlock them. Server rules: same access, mute and pace limits as messages.
  * Staff announcements (Dec 9 2026): staff post them from Card Broker's Chat tab. The live one is pinned at the top of
- * its room (Hide hides that one in this browser), shows in the feed with an Announcement tag, and appears once as a
+ * its room (Hide puts that one away for good, on the account), shows in the feed with an Announcement tag, and appears once as a
  * note by the closed Chat button (Open Chat or ×; a newer announcement shows again).
  * Polls GET /api/chat every 5s while open (every 30s while closed, for the unread count) and only while
  * the tab is visible. The server enforces every rule (18+, breaks, links, rate limits, mutes, Pass room).
@@ -234,10 +234,22 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
   }
   // Pull of the Week, pinned above Everyone (Dec 7 2026, Trevor: "isn't it supposed to show up in chat? It's hard to
   // find"): this week's open vote (nominee pictures + time left) and/or last week's winner, with a link to vote.
-  // Hide hides it until next week's card (per browser); it also goes away once the viewer has voted this week.
-  // Staff announcement pinned above the room (Dec 9 2026). Hide = this announcement only, this browser.
+  // Hide puts it away until the next vote opens on Monday; it also goes away once the viewer has voted this week.
+  // Staff announcement pinned above the room (Dec 9 2026). Hide = this announcement only.
   const annLink = a => (a && a.link && /^\/(?![\/\\])/.test(a.link) ? a.link : '');
-  const annShown = a => !!(a && a.id && store.get('ann-hide', '') !== a.id);
+  // Hides stay hidden until the next announcement or vote (Trevor, Dec 21 2026): saved on the account (data.pinsHidden,
+  // so every device agrees) and in this browser. The in-page list covers a refresh that was already on its way and
+  // browsers that block storage.
+  const hidNow = { ann: [], potw: [] };
+  const localHides = pin => [].concat(store.get(pin + '-hide', [])); // older visits saved one id, not a list
+  const pinHidden = (pin, key) => hidNow[pin].includes(key) || localHides(pin).includes(key) || !!(data && data.pinsHidden && data.pinsHidden[pin].includes(key));
+  function hidePin(pin, key) {
+    if (!key || hidNow[pin].includes(key)) return;
+    hidNow[pin].push(key);
+    store.set(pin + '-hide', localHides(pin).filter(k => k !== key).concat(key).slice(-20));
+    if (data && data.pinsHidden) fetch('/api/chat', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'hide_pin', pin, id: key }) }).catch(() => { /* still hidden in this browser */ });
+  }
+  const annShown = a => !!(a && a.id && !pinHidden('ann', a.id));
   function annCta(a, cls) {
     const l = annLink(a);
     return l ? '<a class="' + cls + '" href="' + esc(l) + '">' + esc(a.linkLabel || 'Take a Look') + '</a>' : '';
@@ -253,7 +265,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     const box = document.querySelector('.cb-chat-peek');
     if (!box) return;
     const a = !open && data && data.room === 'main' && data.access && data.access.canRead ? data.announcement : null;
-    const show = !!(a && a.id && store.get('ann-seen', '') !== a.id && store.get('ann-hide', '') !== a.id);
+    const show = !!(a && a.id && store.get('ann-seen', '') !== a.id && annShown(a));
     if (!show) { if (!box.hidden) { box.hidden = true; box.innerHTML = ''; } return; }
     if (box.dataset.id === a.id && !box.hidden) return;
     box.dataset.id = a.id;
@@ -264,10 +276,12 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     box.hidden = false;
   }
   const annSeen = () => { const a = data && data.announcement; if (a && a.id) store.set('ann-seen', a.id); };
-  const potwKey = p => (p.open ? 'v' + p.open.week : 'w' + p.week);
+  // Hide on the pinned card, or × on the note by the closed button: that announcement is put away in both places.
+  const annDismiss = () => { const a = data && data.announcement; if (a && a.id) { hidePin('ann', a.id); annSeen(); } };
+  const potwKey = p => p.vote || (p.open ? p.open.week : '');
   function potwShown(p) {
     if (!p || !(p.name || p.open)) return false;
-    if (store.get('potw-hide', '') === potwKey(p)) return false;
+    if (pinHidden('potw', potwKey(p)) || localHides('potw').includes('v' + potwKey(p))) return false; // 'v' = saved before Dec 21 2026
     if (p.open && data && data.potwVoted === p.open.week) return false;
     return true;
   }
@@ -287,7 +301,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     return '<div class="cb-chat-potw"><a class="cb-chat-potw-link" href="/rewards#potw" aria-label="Pull of the Week: ' + esc(p.name ? p.name + ' pulled by ' + p.owner + '. Vote this week.' : 'vote for last week’s best hit.') + '">' + art +
       '<span class="cb-chat-potw-copy"><span class="cb-chat-potw-k"><img src="/site/img/badges/potw-win.webp" alt="" width="16" height="16">Pull of the Week</span>' + line + '</span>' +
       (o ? '<span class="cb-chat-potw-go">Vote</span>' : '') + '</a>' +
-      '<button type="button" class="cb-chat-potw-hide" data-chat-potw-hide aria-label="Hide Pull of the Week Until Next Week">Hide</button></div>';
+      '<button type="button" class="cb-chat-potw-hide" data-chat-potw-hide aria-label="Hide Pull of the Week Until the Next Vote">Hide</button></div>';
   }
   // Big pulls carry the collector's own reaction (from their results screen) and everyone's reactions.
   function pullReactHtml(p) {
@@ -745,7 +759,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     root.querySelector('.cb-chat-btn').addEventListener('click', () => setOpen(!open, true));
     document.addEventListener('keydown', e => {
       // The announcement note by the closed button: Escape dismisses it when focus is on it.
-      if (e.key === 'Escape' && !open && !e.defaultPrevented && e.target && e.target.closest && e.target.closest('.cb-chat-peek')) { annSeen(); peek(); root.querySelector('.cb-chat-btn').focus(); return; }
+      if (e.key === 'Escape' && !open && !e.defaultPrevented && e.target && e.target.closest && e.target.closest('.cb-chat-peek')) { annDismiss(); peek(); root.querySelector('.cb-chat-btn').focus(); return; }
       if (e.key !== 'Escape' || !open || e.defaultPrevented) return;
       // Escape belongs to whatever is on top: a modal, a spin, the bell or account menu, Ask Latch. Only close the
       // chat when focus is in the chat (or nowhere) and nothing else is open (Dec 1 2026 chat-open audit).
@@ -767,11 +781,11 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       // A click on the backdrop closes the chat instead of silently hitting nothing under the panel.
       if (t === root && open) return setOpen(false, false);
       if (t.closest('.cb-chat-x')) return setOpen(false, true);
-      if (t.closest('[data-chat-ann-hide]')) { const a = data && data.announcement; if (a) { store.set('ann-hide', a.id); store.set('ann-seen', a.id); } paint(); const x = root.querySelector('.cb-chat-x'); if (x) x.focus({ preventScroll: true }); return; }
+      if (t.closest('[data-chat-ann-hide]')) { annDismiss(); paint(); const x = root.querySelector('.cb-chat-x'); if (x) x.focus({ preventScroll: true }); return; }
       if (t.closest('[data-chat-peek-open]')) { annSeen(); room = 'main'; store.set('room', room); dmWith = null; dm = null; return setOpen(true, true); }
-      if (t.closest('[data-chat-peek-x]')) { annSeen(); peek(); return root.querySelector('.cb-chat-btn').focus(); }
+      if (t.closest('[data-chat-peek-x]')) { annDismiss(); peek(); return root.querySelector('.cb-chat-btn').focus(); }
       if (t.closest('.cb-chat-peek-link')) annSeen();
-      if (t.closest('[data-chat-potw-hide]')) { if (potw) store.set('potw-hide', potwKey(potw)); paint(); return; }
+      if (t.closest('[data-chat-potw-hide]')) { if (potw) hidePin('potw', potwKey(potw)); paint(); return; }
       // Giveaway tip: open the giveaway panel right here when this page has it (else the link goes home and opens it).
       if (t.closest('[data-chat-tip-giveaway]')) {
         const gw = document.querySelector('.cbg-shortcut [data-giveaway-open]');

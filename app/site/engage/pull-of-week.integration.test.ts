@@ -61,7 +61,7 @@ describe.skipIf(!url)("pull of the week", () => {
     await db.siteCopy.update({ where: { id: p.copy.id }, data: { retailBits: null } });
     await db.sitePrice.create({ data: { printingKey: priceKey(p.copy.printingKey, "Near Mint"), retailBits: 6_000 } });
     const s = await potwShoutout(db, NOW);
-    expect(s).toMatchObject({ open: { week: "2026-11-30", count: 1 } });
+    expect(s).toMatchObject({ vote: "2026-11-30", open: { week: "2026-11-30", count: 1 } });
     expect(s && "name" in s).toBe(false);
   });
 

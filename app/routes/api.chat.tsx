@@ -7,6 +7,7 @@
 //   POST {action:"report", id, reason}       (any reader, someone else's message; see chat-moderation.server.ts)
 //   POST {action:"emote", room, emote}       (send an emote reaction message; Dec 1 2026)
 //   POST {action:"react", room, id, emote}   (react to a message; emote null clears your reaction)
+//   POST {action:"hide_pin", pin:"ann"|"potw", id?}   (hide the pinned announcement or vote on this account)
 import { lockedResponse, unlocked } from "../site/promos/unlock.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -22,6 +23,7 @@ import { whoIsHere } from "../site/engage/social/presence.server";
 import { unreadDirect } from "../site/engage/social/friends.server";
 import { votedThisWeek } from "../site/engage/pull-of-week.server";
 import { liveAnnouncement } from "../site/play/chat-announce.server";
+import { hiddenPins, hidePin } from "../site/play/chat-pins.server";
 
 const off = () => !siteOn() || !chatOn();
 
@@ -32,7 +34,7 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
   // Speed pass (Dec 8 2026): chat polls every few seconds while open, and these reads only need the access check, so
   // they run together instead of one after another (the poll took ~750 ms).
   const roomOk = access.canRead && (r === "main" || access.club);
-  const [messages, here, social, emotes, potwVoted, online, topupLocked, announcement] = await Promise.all([
+  const [messages, here, social, emotes, potwVoted, online, topupLocked, announcement, pinsHidden] = await Promise.all([
     listMessages(db, access, r, customer?.id),
     // Who's Here (Dec 1 2026): the live count plus faces of collectors in the room (public profiles only; the rest count).
     member ? onlineIn(db, r).then((ids) => whoIsHere(db, ids, member.id)).catch(() => null) : Promise.resolve(null),
@@ -48,6 +50,8 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
     access.canRead && customer ? unlocked(db, customer).then((u) => !u) : Promise.resolve(false),
     // Staff announcement pinned in this room (Dec 9 2026). The closed Chat button reads the Everyone room's.
     roomOk ? liveAnnouncement(db, r).catch(() => null) : Promise.resolve(null),
+    // Pinned cards this collector has hidden, on any device (Dec 21 2026).
+    member ? hiddenPins(db, member.id).catch(() => null) : Promise.resolve(null),
   ]);
   if (member) void markSeen(db, member.id, r);
   return {
@@ -55,6 +59,7 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
     emotes,
     potwVoted,
     announcement,
+    pinsHidden,
     online,
     here,
     social,
@@ -78,7 +83,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST" || !sameOriginJson(request)) return json({ error: "Method not allowed." }, 405);
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to chat.", code: "sign_in" }, 401);
-  const input = (await request.json().catch(() => null)) as { action?: unknown; room?: unknown; body?: unknown; id?: unknown; hours?: unknown; replyTo?: unknown; reason?: unknown; emote?: unknown } | null;
+  const input = (await request.json().catch(() => null)) as { action?: unknown; room?: unknown; body?: unknown; id?: unknown; hours?: unknown; replyTo?: unknown; reason?: unknown; emote?: unknown; pin?: unknown } | null;
   if (input?.action === "send" || input?.action === "emote" || input?.action === "react") {
     const lock = await lockedResponse(db, customer, "Chat Messages and Reactions");
     if (lock) return json(lock.body, lock.status);
@@ -98,6 +103,10 @@ export async function action({ request }: ActionFunctionArgs) {
       if (!isRoom(input.room)) return json({ error: "Choose a room." }, 400);
       await reactToMessage(db, customer, input.room, input.id, input.emote === null ? null : input.emote);
       return json(await view(customer, input.room));
+    }
+    if (input?.action === "hide_pin") {
+      await hidePin(db, customer.id, input.pin, input.id);
+      return json({ ok: true });
     }
     if (input?.action === "delete") {
       await deleteMessage(db, customer, input.id);
