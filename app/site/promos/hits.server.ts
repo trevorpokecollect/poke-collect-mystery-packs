@@ -8,7 +8,7 @@ import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { page, siteFooter, siteHeader, walletScript } from "../pages.server";
 import { displayNames } from "../engage/social/usernames.server";
 import { MAILDAY_BITS } from "./mailday";
-import { SHIPPED_HITS, hitImage, shortCardName, type ShippedHit } from "./hits";
+import { SHIPPED_HITS, hitImage, hitSrcset, shortCardName, type ShippedHit } from "./hits";
 import { dbHitImage, liveMailDayHits } from "./mailday-auto.server";
 
 /** collector = the public profile chip (same name, BitBot, color and Pack Pass frame as Live Pulls), or null when
@@ -34,7 +34,7 @@ export async function loadHitTiles(db: PrismaClient, given?: ShippedHit[], now =
       ...SHIPPED_HITS,
       ...auto
         .filter((a) => !SHIPPED_HITS.some((h) => h.shipmentId === a.shipmentId))
-        .map((a) => ({ shipmentId: a.shipmentId, v480: a.v480, v1080: a.v1080, alt: a.alt, src: { 480: dbHitImage(a, 480), 1080: dbHitImage(a, 1080) } })),
+        .map((a) => ({ shipmentId: a.shipmentId, v480: a.v480, v1080: a.v1080, alt: a.alt, src: { 240: dbHitImage(a, 240), 360: dbHitImage(a, 360), 480: dbHitImage(a, 480), 1080: dbHitImage(a, 1080) } })),
     ];
     const ships = await db.siteShipment.findMany({
       where: { id: { in: list.map((h) => h.shipmentId) }, status: "DELIVERED" },
@@ -141,7 +141,7 @@ function tileHtml(t: HitTile, i: number): string {
   const who = t.collector?.name ?? t.username;
   const label = `${who}'s shipped hit: ${cards}`;
   return `<li class="cbsh-tile"><a class="cbsh-ph" href="${hitImage(t.hit, 1080)}" data-who="${esc(who)}" data-cards="${esc(cards)}" data-alt="${esc(t.hit.alt)}" aria-label="${esc(label)}. View larger">` +
-    `<img src="${hitImage(t.hit, 480)}" srcset="${hitImage(t.hit, 480)} 480w, ${hitImage(t.hit, 1080)} 1080w" sizes="(min-width:1000px) 260px, (min-width:640px) 31vw, 47vw" width="480" height="480" alt="${esc(t.hit.alt)}" ${i < 4 ? "" : 'loading="lazy" '}decoding="async"></a>` +
+    `<img src="${hitImage(t.hit, 360)}" srcset="${hitSrcset(t.hit)}" sizes="(min-width:1000px) 260px, (min-width:640px) 31vw, 47vw" width="480" height="480" alt="${esc(t.hit.alt)}" ${i < 4 ? "" : 'loading="lazy" '}decoding="async"></a>` +
     whoHtml(t) + `<p class="cbsh-cards">${esc(cards)}</p><p class="cbsh-date"><time datetime="${t.deliveredAt.toISOString().slice(0, 10)}">Delivered ${day(t.deliveredAt)}</time></p></li>`;
 }
 

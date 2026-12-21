@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { blurAreas, redactBoxes, slipCode, squareHit } from "./mailday-auto.server";
+import { blurAreas, redactBoxes, slipCode, squareHit, turnOf, uprightTurn } from "./mailday-auto.server";
 
 describe("automatic Mail Day photo", () => {
   it("slip code matches the packing slip", () => {
@@ -19,6 +19,40 @@ describe("automatic Mail Day photo", () => {
     const px = (x: number, y: number) => [...data.subarray((y * 1080 + x) * 3, (y * 1080 + x) * 3 + 3)];
     expect(px(5, 5)[2]).toBeLessThan(40);
     expect(px(540, 38)[1]).toBeGreaterThan(180);
+  });
+
+  it("turns the cards upright: a sideways (landscape) crop becomes portrait inside the square", async () => {
+    // a wide red bar = a card lying on its side; turned 90° it should run top to bottom
+    const photo = await sharp({ create: { width: 1000, height: 1000, channels: 3, background: "#000" } })
+      .composite([{ input: await sharp({ create: { width: 800, height: 300, channels: 3, background: "#ff0000" } }).png().toBuffer(), left: 100, top: 350 }])
+      .jpeg()
+      .toBuffer();
+    const box = { x: 0.1, y: 0.35, w: 0.8, h: 0.3 };
+    const red = async (img: Buffer, x: number, y: number) => {
+      const { data } = await sharp(img).raw().toBuffer({ resolveWithObject: true });
+      return data[(y * 1080 + x) * 3];
+    };
+    const flat = (await squareHit(photo, box)).img1080;
+    const turned = (await squareHit(photo, box, [], 90)).img1080;
+    // left middle: the flat card reaches the frame edge; turned, it's the dark blurred side
+    expect(await red(flat, 100, 540)).toBeGreaterThan(150);
+    expect(await red(turned, 540, 100)).toBeGreaterThan(150);
+    expect(await red(turned, 100, 540)).toBeLessThan(await red(flat, 100, 540));
+  });
+
+  it("reads turns and only trusts a sure AI answer", async () => {
+    expect([turnOf(90), turnOf("270"), turnOf(-90), turnOf(45), turnOf(null), turnOf("")]).toEqual([90, 270, 270, null, null, null]);
+    const crop = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#123456" } }).jpeg().toBuffer();
+    let calls = 0;
+    const sure = async () => (calls++, { turn: 90 as const, confident: true });
+    expect(await uprightTurn(crop, undefined, sure)).toBe(90);
+    expect(await uprightTurn(crop, undefined, sure)).toBe(90);
+    expect(calls).toBe(1); // same crop = same answer, render and submit agree
+    expect(await uprightTurn(crop, 180, sure)).toBe(180); // an explicit turn wins
+    const other = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#654321" } }).jpeg().toBuffer();
+    expect(await uprightTurn(other, undefined, async () => ({ turn: 270 as const, confident: false }))).toBe(0);
+    const third = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#222222" } }).jpeg().toBuffer();
+    expect(await uprightTurn(third, undefined, async () => { throw new Error("down"); })).toBe(0);
   });
 
   it("refuses a box too small to be cards", async () => {

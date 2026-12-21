@@ -23,11 +23,12 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
+import Anthropic from "@anthropic-ai/sdk";
 import sharp from "sharp";
 import { adjustBalance } from "../core/admin-desk.server";
 import { balanceOf } from "../core/ledger.server";
 import { MAILDAY_BITS, MAILDAY_DAYS } from "./mailday";
-import { SHIPPED_HITS, hitCode, shortCardName } from "./hits";
+import { SHIPPED_HITS, hitCode, shortCardName, type HitSize } from "./hits";
 
 export const MAILDAY_ACTOR = "support-ai:mailday";
 export const MAILDAY_NOTE = "Mail Day Reward: thanks for your photo!";
@@ -170,8 +171,16 @@ export async function blurAreas(photo: Buffer, boxes: Box[]): Promise<Buffer> {
   return sharp(photo).composite(layers).jpeg({ quality: 88 }).toBuffer();
 }
 
-/** The /hits square: the card area fitted on a blurred copy of itself, inside the cyan rounded frame (1080 and 480). */
-export async function squareHit(photo: Buffer, box: Box, redact: Box[] = []) {
+export type Turn = 0 | 90 | 180 | 270;
+/** A clockwise turn in degrees, or null if it isn't one of 0/90/180/270. */
+export const turnOf = (v: unknown): Turn | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = ((Math.round(Number(v)) % 360) + 360) % 360;
+  return n === 0 || n === 90 || n === 180 || n === 270 ? n : null;
+};
+
+/** The card area of the photo (redact boxes blurred first), with a little breathing room, never past the edge. */
+export async function cardCrop(photo: Buffer, box: Box, redact: Box[] = []): Promise<Buffer> {
   photo = await blurAreas(photo, redact);
   const meta = await sharp(photo).metadata();
   const W = meta.width ?? 0, H = meta.height ?? 0;
@@ -179,13 +188,22 @@ export async function squareHit(photo: Buffer, box: Box, redact: Box[] = []) {
   const f = (v: unknown) => Math.min(1, Math.max(0, Number(v) || 0));
   let [x, y, w, h] = [f(box.x), f(box.y), f(box.w), f(box.h)];
   if (w < 0.08 || h < 0.08) throw new MailDayError("Card area too small.");
-  // a little breathing room around the cards, never past the photo edge
   const pad = 0.03;
   x = Math.max(0, x - pad); y = Math.max(0, y - pad);
   w = Math.min(1 - x, w + 2 * pad); h = Math.min(1 - y, h + 2 * pad);
-  const crop = await sharp(photo)
+  return sharp(photo)
     .extract({ left: Math.round(x * W), top: Math.round(y * H), width: Math.max(1, Math.round(w * W)), height: Math.max(1, Math.round(h * H)) })
+    .jpeg({ quality: 92 })
     .toBuffer();
+}
+
+/**
+ * The /hits square: the card area turned upright (turn = degrees clockwise), fitted on a blurred copy of itself,
+ * inside the cyan rounded frame (1080 and 480).
+ */
+export async function squareHit(photo: Buffer, box: Box, redact: Box[] = [], turn: Turn = 0) {
+  const raw = await cardCrop(photo, box, redact);
+  const crop = turn ? await sharp(raw).rotate(turn).toBuffer() : raw;
   const S = 1080, inset = 36, stroke = 4, radius = 30, inner = S - 2 * (inset + stroke);
   const bg = await sharp(crop).resize(inner, inner, { fit: "cover" }).blur(28).modulate({ brightness: 0.55 }).toBuffer();
   const fg = await sharp(crop).resize(inner, inner, { fit: "inside" }).toBuffer();
@@ -211,6 +229,70 @@ export async function squareHit(photo: Buffer, box: Box, redact: Box[] = []) {
   return { img1080: full, img480: small };
 }
 
+// ---------- upright check (Trevor, Dec 20 2026: "make sure all mail day hits show the products vertically") ----------
+
+/** Asks Claude how far to turn a picture so the cards stand upright. Null = no answer (the caller keeps it as is). */
+export type UprightCheck = (jpeg: Buffer) => Promise<{ turn: Turn; confident: boolean } | null>;
+
+const UPRIGHT_PROMPT =
+  "This photo shows one or more trading cards (often in sleeves, top loaders or graded slabs). How many degrees must the " +
+  "whole image be rotated CLOCKWISE so the cards stand upright: portrait cards taller than wide with the card name and " +
+  "artwork at the top and text reading normally left to right (a horizontal card printed sideways, like some VMAX/VSTAR " +
+  "or full art cards, is upright when its printed text reads normally)? If several cards disagree, go by most of them. " +
+  "Answer 0 when they already look upright. Set confident to false if you can't tell.";
+const UPRIGHT_SCHEMA = {
+  type: "object",
+  properties: { turn: { type: "integer", enum: [0, 90, 180, 270] }, confident: { type: "boolean" } },
+  required: ["turn", "confident"],
+  additionalProperties: false,
+};
+let ai: Anthropic | null = null;
+export const claudeUpright: UprightCheck = async (jpeg) => {
+  if (!process.env.ANTHROPIC_API_KEY || process.env.MAILDAY_UPRIGHT === "off") return null;
+  ai ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 25_000, maxRetries: 0 });
+  try {
+    const small = await sharp(jpeg).resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+    const res = await ai.messages.create({
+      model: process.env.MAILDAY_UPRIGHT_MODEL || "claude-opus-5-5",
+      max_tokens: 2000,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: small.toString("base64") } },
+          { type: "text", text: UPRIGHT_PROMPT },
+        ],
+      }],
+      output_config: { effort: "low", format: { type: "json_schema", schema: UPRIGHT_SCHEMA } },
+    });
+    if (res.stop_reason !== "end_turn") return null;
+    const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    const j = JSON.parse(text) as { turn?: unknown; confident?: unknown };
+    const turn = turnOf(j.turn);
+    return turn === null ? null : { turn, confident: j.confident === true };
+  } catch (e) {
+    console.warn("[mailday] upright check failed; keeping the photo as sent", (e as Error).message);
+    return null;
+  }
+};
+
+// render and submit look at the same crop minutes apart: one answer per crop, so the square checked is the one posted
+const turnCache = new Map<string, Turn>();
+/** The turn for this crop: staff/script value when given, else Claude's when it's sure, else 0. Never throws. */
+export async function uprightTurn(crop: Buffer, given: unknown, check: UprightCheck = claudeUpright): Promise<Turn> {
+  const explicit = turnOf(given);
+  if (explicit !== null) return explicit;
+  const key = createHash("sha256").update(crop).digest("hex");
+  const hit = turnCache.get(key);
+  if (hit !== undefined) return hit;
+  const r = await check(crop).catch(() => null);
+  const turn: Turn = r && r.confident ? r.turn : 0;
+  if (r) {
+    turnCache.set(key, turn);
+    if (turnCache.size > 100) turnCache.delete(turnCache.keys().next().value as string);
+  }
+  return turn;
+}
+
 /**
  * op "mailday_render" (read-only): the exact square that mailday_submit would post, so the script can have the AI
  * check it for anything personal left readable before paying. Same account + shipment checks as submit.
@@ -223,8 +305,10 @@ export async function maildayRender(db: PrismaClient, b: Record<string, unknown>
   const photo = await readable(b.photo);
   if (!photo) throw new MailDayError("Photo can't be read.");
   const box = (b.box && typeof b.box === "object" ? b.box : {}) as Box;
-  const { img1080 } = await squareHit(photo, box, redactBoxes(b.redact));
-  return { image: (await sharp(img1080).jpeg({ quality: 85 }).toBuffer()).toString("base64") };
+  const redact = redactBoxes(b.redact);
+  const turn = await uprightTurn(await cardCrop(photo, box, redact), b.turn);
+  const { img1080 } = await squareHit(photo, box, redact, turn);
+  return { image: (await sharp(img1080).jpeg({ quality: 85 }).toBuffer()).toString("base64"), turn };
 }
 
 export async function maildaySubmit(db: PrismaClient, b: Record<string, unknown>, now = new Date()) {
@@ -240,7 +324,9 @@ export async function maildaySubmit(db: PrismaClient, b: Record<string, unknown>
   const photo = await readable(b.photo);
   if (!photo) throw new MailDayError("Photo can't be read.");
   const box = (b.box && typeof b.box === "object" ? b.box : {}) as Box;
-  const { img480, img1080 } = await squareHit(photo, box, redactBoxes(b.redact));
+  const redact = redactBoxes(b.redact);
+  const turn = await uprightTurn(await cardCrop(photo, box, redact), b.turn);
+  const { img480, img1080 } = await squareHit(photo, box, redact, turn);
   const cards = ship.items.map((i) => shortCardName(i.title));
   const alt = str(b.alt, 160) || `${cards.slice(0, 3).join(", ")} from a Cardbit shipment`;
   const threadId = str(b.threadId, 64) || null;
@@ -250,7 +336,7 @@ export async function maildaySubmit(db: PrismaClient, b: Record<string, unknown>
     hit = await db.siteMailDayHit.create({
       data: {
         shipmentId, customerId: acct.customerId, alt, img480, img1080, v480: sha10(img480), v1080: sha10(img1080),
-        gmailThreadId: threadId, fromEmail: acct.email, aiNote: str(b.note, 300) || null,
+        gmailThreadId: threadId, fromEmail: acct.email, aiNote: (str(b.note, 280) + (turn ? ` [turned ${turn}°]` : "")).trim() || null,
       },
     });
   } catch (e) {
@@ -303,14 +389,70 @@ export async function liveMailDayHits(db: PrismaClient, now = Date.now()): Promi
   }
 }
 
-export const dbHitImage = (h: Pick<DbHit, "id" | "v480" | "v1080">, size: 480 | 1080) =>
+export const dbHitImage = (h: Pick<DbHit, "id" | "v480" | "v1080">, size: HitSize) =>
   `/hits/photo/${h.id}-${size}.webp?v=${size === 480 ? h.v480 : h.v1080}`;
 
+// Fast thumbnails (Dec 20 2026): 240/360 are made from the 1080 once and kept in memory with the 480, so a /hits
+// visit doesn't read every photo's bytes from Postgres. The key carries the versions, so a rotated photo is new.
+const photoCache = new Map<string, Buffer>();
+const PHOTO_CACHE_MAX = 600;
+export const clearMailDayPhotoCache = () => photoCache.clear();
+
 export async function mailDayPhoto(db: PrismaClient, id: string, size: number): Promise<Buffer | null> {
-  if (!/^[a-z0-9]{10,40}$/.test(id) || (size !== 480 && size !== 1080)) return null;
+  if (!/^[a-z0-9]{10,40}$/.test(id) || ![240, 360, 480, 1080].includes(size)) return null;
+  // the status check stays on every request, so a hidden photo stops at once on every worker
+  const head = await db.siteMailDayHit.findFirst({ where: { id, status: "LIVE" }, select: { v480: true, v1080: true } });
+  if (!head) return null;
+  const key = `${id}-${size}-${head.v480}-${head.v1080}`;
+  const got = photoCache.get(key);
+  if (got) return got;
   const r = await db.siteMailDayHit.findFirst({ where: { id, status: "LIVE" }, select: { img480: true, img1080: true } });
   if (!r) return null;
-  return Buffer.from(size === 480 ? r.img480 : r.img1080);
+  const buf =
+    size === 1080 ? Buffer.from(r.img1080)
+    : size === 480 ? Buffer.from(r.img480)
+    : await sharp(Buffer.from(r.img1080)).resize(size, size).webp({ quality: size === 240 ? 76 : 78 }).toBuffer();
+  if (size !== 1080) {
+    photoCache.set(key, buf);
+    if (photoCache.size > PHOTO_CACHE_MAX) photoCache.delete(photoCache.keys().next().value as string);
+  }
+  return buf;
+}
+
+/** Staff Rotate (Dec 20 2026): turns a posted square (frame and all, it's symmetric) clockwise by 90/180/270. */
+export async function rotateMailDayHit(db: PrismaClient, actor: string, id: string, deg: unknown) {
+  const turn = turnOf(deg);
+  if (!turn) return false;
+  const r = await db.siteMailDayHit.findUnique({ where: { id: str(id, 40) }, select: { id: true, img1080: true, aiNote: true } });
+  if (!r) return false;
+  const img1080 = await sharp(Buffer.from(r.img1080)).rotate(turn).webp({ quality: 84 }).toBuffer();
+  const img480 = await sharp(img1080).resize(480, 480).webp({ quality: 80 }).toBuffer();
+  await db.siteMailDayHit.update({ where: { id: r.id }, data: { img480, img1080, v480: sha10(img480), v1080: sha10(img1080) } });
+  console.info(`[mailday] rotate ${r.id} ${turn}° by ${actor}`);
+  invalidateMailDayHits();
+  return true;
+}
+
+/**
+ * Staff "Straighten All With AI": asks Claude about every posted photo and turns the ones it's sure are sideways or
+ * upside down. Returns how many were checked and turned.
+ */
+export async function straightenMailDayHits(db: PrismaClient, actor: string, check: UprightCheck = claudeUpright) {
+  const rows = await db.siteMailDayHit.findMany({ orderBy: { createdAt: "desc" }, take: 60, select: { id: true, img1080: true } });
+  let checked = 0, turned = 0, unsure = 0;
+  // four at a time keeps the staff click well under the request timeout
+  for (let i = 0; i < rows.length; i += 4) {
+    await Promise.all(
+      rows.slice(i, i + 4).map(async (r) => {
+        const jpeg = await sharp(Buffer.from(r.img1080)).jpeg({ quality: 85 }).toBuffer();
+        const a = await check(jpeg).catch(() => null);
+        checked++;
+        if (!a || !a.confident) return void unsure++;
+        if (a.turn && (await rotateMailDayHit(db, actor, r.id, a.turn))) turned++;
+      }),
+    );
+  }
+  return { checked, turned, unsure };
 }
 
 export async function setMailDayHitStatus(db: PrismaClient, actor: string, id: string, status: "LIVE" | "HIDDEN") {

@@ -14,6 +14,17 @@ describe("shipped hits", () => {
       }
   });
 
+  it("has small 240/360 thumbnails for every hit, carrying the 1080's version", async () => {
+    const sharp = (await import("sharp")).default;
+    for (const h of SHIPPED_HITS)
+      for (const size of [240, 360] as const) {
+        const [path, v] = hitImage(h, size).split("?v=");
+        expect(v).toBe(h.v1080);
+        const m = await sharp(readFileSync(`public${path}`)).metadata();
+        expect([m.width, m.height], path).toEqual([size, size]);
+      }
+  });
+
   it("shortens card titles", () => {
     expect(shortCardName("Charizard ex - 183/165 · Holofoil (SV: Scarlet & Violet 151)")).toBe("Charizard ex - 183/165");
   });

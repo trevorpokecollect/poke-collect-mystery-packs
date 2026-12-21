@@ -95,7 +95,7 @@
   function hitTile(h, copy) {
     return '<li class="cbrv-hit"' + (copy ? ' aria-hidden="true"' : '') + '><a href="/hits"' + (copy ? ' tabindex="-1"' : '') +
       ' aria-label="' + esc(h.who + ': ' + h.cards + '. See all shipped hits') + '">' +
-      '<span class="cbrv-hit-ph"><img src="' + esc(h.img) + '" width="480" height="480" alt="' + (copy ? '' : esc(h.alt)) + '" loading="lazy" decoding="async"></span>' +
+      '<span class="cbrv-hit-ph"><img src="' + esc(h.img) + '"' + (h.img2x ? ' srcset="' + esc(h.img) + ' 240w, ' + esc(h.img2x) + ' 480w" sizes="92px"' : '') + ' width="240" height="240" alt="' + (copy ? '' : esc(h.alt)) + '" loading="lazy" decoding="async"></span>' +
       '<span class="cbrv-hit-copy"><b>' + esc(h.who) + '</b><small>' + esc(h.cards) + '</small></span></a></li>';
   }
   async function stripFill(el) {

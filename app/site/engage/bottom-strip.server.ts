@@ -66,8 +66,9 @@ export type StripHit = { img: string; img2x: string; alt: string; who: string; c
 export async function stripHits(db: PrismaClient): Promise<StripHit[]> {
   const tiles = await loadHitTiles(db);
   return tiles.slice(0, STRIP_HITS).map((t) => ({
-    img: hitImage(t.hit, 480),
-    img2x: hitImage(t.hit, 1080),
+    // the strip tile is 92px (72px on phones): 240 covers 2x/3x screens, 480 only past that
+    img: hitImage(t.hit, 240),
+    img2x: hitImage(t.hit, 480),
     alt: t.hit.alt,
     who: t.collector?.name ?? t.username,
     cards: t.cards.join(", "),
