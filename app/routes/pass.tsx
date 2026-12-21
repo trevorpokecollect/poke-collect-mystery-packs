@@ -102,7 +102,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
         <div><h2 id="plan-${t.id}">${esc(t.name)}</h2><p class="price">${usd(t.cents)}<small>/month</small></p></div></div>
       <div class="bits"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="34" height="34">
         <div><b>${fmt(total)}</b><span>Cardbits every month</span></div></div>
-      <p class="bits-split">${fmt(t.monthlyBits)} + <em>${fmt(t.bonusBits)} bonus</em></p>
+      <p class="bits-split">${fmt(t.monthlyBits)} + <em>${fmt(t.bonusBits)} bonus (+${Math.round((t.bonusBits / t.monthlyBits) * 100)}%)</em></p>
       ${showFirst ? `<p class="first-month">First month: <b>+${fmt(firstMonthBonus(t))} bonus Cardbits</b></p>` : ""}
       <ul class="perks">
         <li>${ICON.xp}<span><b>+${t.xpBonusPct}% XP</b> on every paid pack</span></li>

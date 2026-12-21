@@ -24,18 +24,19 @@ export type Tier = {
   id: TierId;
   name: string;
   cents: number;
-  /** Marketing amount (e.g. 2,500 + 50). Paid part = cents; the rest is recorded as BONUS. */
+  /** Marketing amount (e.g. 2,500 + 375). Paid part = cents; the rest is recorded as BONUS. */
   monthlyBits: number;
   bonusBits: number;
   xpBonusPct: number;
   sparksBonusPct: number;
 };
 
-// Monthly bonus: Plus 2%, Pro 3%, Ultimate 5%; never more than 5% (Trevor, Dec 1 2026).
+// Monthly bonus Cardbits: Plus 15%, Pro 20%, Ultimate 25% of the plan's monthly Cardbits (Trevor, Dec 21 2026;
+// was 2% / 3% / 5% from Dec 1 2026). Renewals credit whatever TIERS says when the invoice is paid.
 export const TIERS: Tier[] = [
-  { id: "plus", name: "Plus", cents: 2499, monthlyBits: 2500, bonusBits: 50, xpBonusPct: 15, sparksBonusPct: 5 },
-  { id: "pro", name: "Pro", cents: 4999, monthlyBits: 5000, bonusBits: 150, xpBonusPct: 25, sparksBonusPct: 10 },
-  { id: "ultimate", name: "Ultimate", cents: 19999, monthlyBits: 20000, bonusBits: 1000, xpBonusPct: 50, sparksBonusPct: 15 },
+  { id: "plus", name: "Plus", cents: 2499, monthlyBits: 2500, bonusBits: 375, xpBonusPct: 15, sparksBonusPct: 5 },
+  { id: "pro", name: "Pro", cents: 4999, monthlyBits: 5000, bonusBits: 1000, xpBonusPct: 25, sparksBonusPct: 10 },
+  { id: "ultimate", name: "Ultimate", cents: 19999, monthlyBits: 20000, bonusBits: 5000, xpBonusPct: 50, sparksBonusPct: 15 },
 ];
 export const tierById = (id: unknown) => TIERS.find((t) => t.id === id) ?? null;
 /** Ledger split for one paid month: paid Cardbits = dollars paid (100/$1); everything above is bonus. */

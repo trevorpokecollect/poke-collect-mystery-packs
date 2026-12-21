@@ -36,10 +36,12 @@ describe("tiers", () => {
     expect(firstMonthBonus(tierById("plus")!, { SITE_PASS_FIRST_MONTH_PCT: "0" })).toBe(0);
   });
   it("splits each month into paid and bonus Cardbits", () => {
-    expect(monthlyCredit(tierById("plus")!)).toEqual({ paid: 2499, bonus: 51 });
-    expect(monthlyCredit(tierById("pro")!)).toEqual({ paid: 4999, bonus: 151 });
-    expect(monthlyCredit(tierById("ultimate")!)).toEqual({ paid: 19999, bonus: 1001 });
+    expect(monthlyCredit(tierById("plus")!)).toEqual({ paid: 2499, bonus: 376 });
+    expect(monthlyCredit(tierById("pro")!)).toEqual({ paid: 4999, bonus: 1001 });
+    expect(monthlyCredit(tierById("ultimate")!)).toEqual({ paid: 19999, bonus: 5001 });
     expect(TIERS.map((t) => t.xpBonusPct)).toEqual([15, 25, 50]);
+    // Dec 21 2026: monthly bonus is 15% / 20% / 25% of the monthly Cardbits.
+    expect(TIERS.map((t) => Math.round((t.bonusBits / t.monthlyBits) * 100))).toEqual([15, 20, 25]);
   });
 });
 
@@ -71,9 +73,9 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     expect(await db.siteSubscription.count()).toBe(1);
     expect(await settled("pay_1")).toBe("credited");
     expect(await settled("pay_1")).toBe("replay");
-    expect(await balanceOf(db, customerId)).toBe(5150);
+    expect(await balanceOf(db, customerId)).toBe(6000);
     const kinds = (await db.siteLedger.findMany({ where: { customerId }, orderBy: { createdAt: "asc" } })).map((l) => [l.kind, l.delta]);
-    expect(kinds).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 151]]);
+    expect(kinds).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 1001]]);
     expect((await activeTier(db, customerId))?.id).toBe("pro");
     expect(await settled("pay_2")).toBe("credited");
     const s = await db.siteSubscription.findFirstOrThrow();
@@ -87,13 +89,13 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     try {
       await created();
       expect(await settled("pay_1")).toBe("credited");
-      expect(await balanceOf(db, customerId)).toBe(6150); // Pro 5,150 + 1,000
+      expect(await balanceOf(db, customerId)).toBe(7000); // Pro 6,000 + 1,000
       const kinds = (await db.siteLedger.findMany({ where: { customerId }, orderBy: { createdAt: "asc" } })).map((l) => [l.kind, l.delta]);
-      expect(kinds).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 151], ["BONUS", 1000]]);
+      expect(kinds).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 1001], ["BONUS", 1000]]);
       // Stored with the payment, so a refund or chargeback claws it back.
-      expect((await db.siteSubscriptionPayment.findFirstOrThrow()).bonusBits).toBe(1151);
+      expect((await db.siteSubscriptionPayment.findFirstOrThrow()).bonusBits).toBe(2001);
       expect(await settled("pay_2")).toBe("credited");
-      expect(await balanceOf(db, customerId)).toBe(6150 + 5150); // month 2: no first-month bonus
+      expect(await balanceOf(db, customerId)).toBe(7000 + 6000); // month 2: no first-month bonus
     } finally {
       process.env.SITE_PASS_FIRST_MONTH_PCT = "0";
     }
@@ -156,7 +158,7 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
   it("a Pack Pass refund after spending returns vault cards to cover what's owed", async () => {
     await created();
     await settled("pay_v");
-    await postLedger(db, { customerId, delta: -5150, kind: "PACK", idempotencyKey: "spendv" });
+    await postLedger(db, { customerId, delta: -6000, kind: "PACK", idempotencyKey: "spendv" });
     const copy = await db.siteCopy.create({
       data: {
         receiptKey: "subtest-copy:1", printingKey: "p1", title: "Card", game: "pokemon", setName: "Set", number: "1", name: "Card",
@@ -165,9 +167,9 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     });
     expect(await handleCoinflowSubscriptionEvent(db, { eventType: "Refund", data: { paymentId: "pay_v" } }, env)).toBe("refund:cards_1");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: copy.id } })).status).toBe("DRAFT");
-    expect(await balanceOf(db, customerId)).toBe(1600); // 6,750 buyback (90% of 7,500) for 5,150 owed
+    expect(await balanceOf(db, customerId)).toBe(750); // 6,750 buyback (90% of 7,500) for 6,000 owed
     const p = await db.siteSubscriptionPayment.findFirstOrThrow({ where: { paymentId: "pay_v" } });
-    expect([p.clawedBits, p.owedBits]).toEqual([5150, 0]);
+    expect([p.clawedBits, p.owedBits]).toEqual([6000, 0]);
   });
 
   it("cancels at the processor and marks renewal off; lifecycle events update status", async () => {

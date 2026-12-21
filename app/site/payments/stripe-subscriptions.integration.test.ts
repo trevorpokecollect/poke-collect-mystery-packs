@@ -177,13 +177,13 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     expect(await handleStripePassEvent(db, f.stripe as never, config, paid)).toBe("credited");
     expect(await handleStripePassEvent(db, f.stripe as never, config, paid)).toBe("replay");
     expect(await handleStripePassEvent(db, f.stripe as never, config, ev("checkout.session.completed", { id: cs, mode: "subscription" }))).toBe("subscription_created");
-    expect(await balanceOf(db, customerId)).toBe(5150); // 4,999 paid + 151 bonus
+    expect(await balanceOf(db, customerId)).toBe(6000); // 4,999 paid + 1,001 bonus
     expect((await activeTier(db, customerId))?.id).toBe("pro");
     const ledger = await db.siteLedger.findMany({ where: { customerId }, orderBy: { createdAt: "asc" } });
-    expect(ledger.map((l) => [l.kind, l.delta])).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 151]]);
+    expect(ledger.map((l) => [l.kind, l.delta])).toEqual([["SUBSCRIPTION", 4999], ["BONUS", 1001]]);
     const r = f.renew(subId);
     expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: r.inv }))).toBe("credited");
-    expect(await balanceOf(db, customerId)).toBe(10300);
+    expect(await balanceOf(db, customerId)).toBe(12000);
   });
 
   it("only the first paid month goes to Meta, with its value and the consenting buyer's ad cookies", async () => {
@@ -264,7 +264,7 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     const { inv, pi } = f.complete(await join(f, "plus"));
     await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: inv }));
     await db.$transaction((tx) => applyLedger(tx, { customerId, delta: -2000, kind: "PACK", idempotencyKey: `spend:${customerId}` }));
-    expect(await balanceOf(db, customerId)).toBe(550);
+    expect(await balanceOf(db, customerId)).toBe(875);
     const r = await reverseStripePassPayment(db, f.stripe as never, ev("charge.refunded", { payment_intent: pi, amount_refunded: 2499 }));
     expect(r).toBe("refund:owed_2000");
     expect(await balanceOf(db, customerId)).toBe(0);
@@ -278,7 +278,7 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: second.inv }))).toBe("duplicate");
     expect(f.canceled).toContain(second.subId);
     expect(f.refunds[0]).toMatchObject({ payment_intent: second.pi, reason: "duplicate" });
-    expect(await balanceOf(db, customerId)).toBe(2550);
+    expect(await balanceOf(db, customerId)).toBe(2875);
   });
 
   it("ignores top-up checkouts, other sites and the other mode", async () => {
@@ -317,10 +317,10 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     expect(sub.items).toEqual([{ id: "si_1", price: expect.stringMatching(/^price_/) }]);
     // Nothing changes locally until the renewal is paid at the new price.
     expect((await activeTier(db, customerId))?.id).toBe("plus");
-    expect(await balanceOf(db, customerId)).toBe(2550);
+    expect(await balanceOf(db, customerId)).toBe(2875);
     const r = f.renew(subId, 4999);
     expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: r.inv }))).toBe("credited");
-    expect(await balanceOf(db, customerId)).toBe(2550 + 5150);
+    expect(await balanceOf(db, customerId)).toBe(2875 + 6000);
     expect((await activeTier(db, customerId))?.id).toBe("pro");
     // Cancel then resume.
     await requestCancel(db, customerId, async () => {});
@@ -352,7 +352,7 @@ describe.skipIf(!url)("Pack Pass on Stripe", () => {
     f.subs.get(subId)!.metadata.tier = "pro"; // switch scheduled
     const r = f.renew(subId, 2499); // but a Plus-priced invoice gets paid
     expect(await handleStripePassEvent(db, f.stripe as never, config, ev("invoice.paid", { id: r.inv }))).toBe("credited");
-    expect(await balanceOf(db, customerId)).toBe(5100);
+    expect(await balanceOf(db, customerId)).toBe(5750);
     expect((await activeTier(db, customerId))?.id).toBe("plus");
   });
 });
