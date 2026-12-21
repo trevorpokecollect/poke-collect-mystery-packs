@@ -358,7 +358,7 @@
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); close(); } });
     document.body.append(ov);
     if (sock.tagName === 'VIDEO') { const p = sock.play(); if (p && p.catch) p.catch(() => {}); }
-    setTimeout(close, reduced() ? 2600 : (batch.length > 1 ? 5000 : 4300));
+    setTimeout(close, reduced() ? 2600 : (batch.length > 1 ? 5000 : 4200));
   }
   function stockingNode(stk) {
     const free = stk.kind === 'free_pack';

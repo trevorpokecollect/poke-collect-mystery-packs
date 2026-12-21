@@ -101,16 +101,18 @@ button.cbpr-stocking:hover, button.cbpr-stocking:focus-visible { border-color:#f
 .cbsk-stage { position:relative; width:min(90vw,540px); height:min(90vw,540px); display:grid; place-items:center; }
 .cbsk-sock { position:absolute; width:84%; height:auto; transform-origin:50% 8%; animation:cbsk-drop .65s cubic-bezier(.3,1.5,.5,1) both, cbsk-shake .7s .65s ease-in-out both, cbsk-settle .45s 1.35s ease-out both; filter:drop-shadow(0 14px 28px rgba(0,0,0,.55)); }
 .cbsk-burst { position:absolute; top:-10%; width:120%; height:120%; border-radius:50%; background:radial-gradient(circle, rgba(255,211,107,.85) 0%, rgba(255,84,102,.35) 30%, transparent 62%); opacity:0; animation:cbsk-burst .9s 1.3s ease-out both; }
-.cbsk-vid { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; mix-blend-mode:lighten; pointer-events:none; -webkit-mask-image:radial-gradient(circle at 50% 50%, #000 62%, transparent 71%); mask-image:radial-gradient(circle at 50% 50%, #000 62%, transparent 71%); }
+.cbsk-vid { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; mix-blend-mode:lighten; pointer-events:none; }
 .cbsk:has(.cbsk-vid) { background:rgba(5,12,14,.92); }
 .cbsk:has(.cbsk-vid) .cbsk-burst { display:none; }
-.cbsk:has(.cbsk-vid) .cbsk-prize { animation-delay:1.85s; }
-.cbsk-prize { position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; padding:20px 26px; border-radius:18px; background:#1b0f13; border:2px solid #8a2c3a; text-align:center; opacity:0; animation:cbsk-pop .7s 1.45s cubic-bezier(.2,1.6,.4,1) both; box-shadow:0 18px 50px rgba(0,0,0,.6); }
-.cbsk.is-big .cbsk-prize { border-color:#ffd36b; box-shadow:0 0 40px rgba(255,211,107,.45), 0 18px 50px rgba(0,0,0,.6); }
-.cbsk-prize b { font:800 30px/1.05 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#ffd36b; }
-.cbsk-prize ul { margin:0; padding:0; list-style:none; font:800 19px/1.35 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#ffd36b; }
-.cbsk-kicker { color:#ff8a98; font:800 13px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.1em; text-transform:uppercase; }
-.cbsk-note { color:#e7c9cd; font-size:14px; }
+.cbsk:has(.cbsk-vid) .cbsk-prize { animation-delay:1.7s; }
+.cbsk-prize { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; min-width:min(74vw,300px); padding:18px 26px 20px; border-radius:16px; background:linear-gradient(180deg,rgba(14,38,44,.96),rgba(6,18,21,.96)); border:1px solid rgba(63,224,255,.55); text-align:center; opacity:0; animation:cbsk-pop .6s 1.45s cubic-bezier(.2,1.25,.4,1) both; box-shadow:0 0 0 1px rgba(63,224,255,.12) inset, 0 0 34px rgba(63,224,255,.22), 0 18px 44px rgba(0,0,0,.55); }
+.cbsk.is-big .cbsk-prize { border-color:rgba(255,211,107,.75); box-shadow:0 0 0 1px rgba(255,211,107,.15) inset, 0 0 40px rgba(255,211,107,.3), 0 18px 44px rgba(0,0,0,.55); }
+.cbsk-prize b { font:800 28px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#fff; }
+.cbsk-prize img { filter:drop-shadow(0 0 12px rgba(63,224,255,.45)); }
+.cbsk-prize ul { margin:0; padding:0; list-style:none; font:800 18px/1.4 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#fff; }
+.cbsk-kicker { color:#3fe0ff; font:800 12px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.14em; text-transform:uppercase; }
+.cbsk.is-big .cbsk-kicker { color:#ffd36b; }
+.cbsk-note { color:#9fc3c9; font-size:14px; }
 .cbsk.is-still .cbsk-sock, .cbsk.is-still .cbsk-burst { display:none; }
 .cbsk.is-still .cbsk-prize { opacity:1; animation:none; transform:none; }
 @keyframes cbsk-in { from { opacity:0; } }
@@ -119,7 +121,7 @@ button.cbpr-stocking:hover, button.cbpr-stocking:focus-visible { border-color:#f
 @keyframes cbsk-shake { 0%,100% { rotate:0deg; } 20% { rotate:-9deg; } 40% { rotate:8deg; } 60% { rotate:-6deg; } 80% { rotate:4deg; } }
 @keyframes cbsk-settle { to { translate:0 24%; scale:.86; } }
 @keyframes cbsk-burst { 0% { opacity:0; transform:scale(.2); } 35% { opacity:1; } 100% { opacity:0; transform:scale(1.1); } }
-@keyframes cbsk-pop { 0% { opacity:0; transform:translateY(20%) scale(.3); } 100% { opacity:1; transform:translateY(-52%); } }
+@keyframes cbsk-pop { 0% { opacity:0; transform:translateY(-92%) scale(.85); } 100% { opacity:1; transform:translateY(-108%); } }
 @media (prefers-reduced-motion: reduce) { .cbsk, .cbsk.is-out { animation:none; } }
 .cbd-fit .cbpr-stocking { padding:6px 10px; gap:8px; border-radius:10px; }
 .cbd-fit .cbpr-stocking img { width:24px; height:24px; }
