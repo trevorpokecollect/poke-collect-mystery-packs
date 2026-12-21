@@ -189,6 +189,14 @@
     if (state.account?.level?.level) window.CardbitRewardsNav?.update({ level: state.account.level.level });
     // For the Sign In / Buy Cardbits dialogs (cardbit-site-auth.js).
     window.CardbitSiteSession = Object.freeze({ signedIn: !!state.account, id: state.account ? String(state.account.id) : undefined, bits: state.account ? Number(state.account.bits) : undefined });
+    // React button on Live Pulls and Biggest Hits Today (Dec 21 2026): the server says who has it.
+    if ('pullReact' in state) {
+      const el = document.documentElement, had = el.dataset.cbPullreact === '1', on = state.pullReact === true;
+      if (had !== on) {
+        if (on) el.dataset.cbPullreact = '1'; else delete el.dataset.cbPullreact;
+        window.dispatchEvent(new CustomEvent('cardbit:pull-reacted', { detail: {} }));
+      }
+    }
     // Phones: the next page draws the signed-in header (compact logo, room for Sparks) from its first frame (Dec 5 2026).
     try { if (state.account) localStorage.setItem('cbMember', '1'); else localStorage.removeItem('cbMember'); } catch (e) { /* private mode */ }
     document.documentElement.classList.toggle('cb-member', !!state.account);

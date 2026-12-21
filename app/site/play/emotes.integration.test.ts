@@ -5,7 +5,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { SITE_SHOP } from "../rewards/rewards.server";
 import { ChatError, listMessages, chatAccess, reactToMessage, sendEmote, sendMessage } from "./chat.server";
 import { EmoteError, buyEmote, emoteView, pullReactions, reactToPulls } from "./emotes.server";
-import { recentPulls } from "../store/store.server";
+import { biggestHitsToday, recentPulls } from "../store/store.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -116,6 +116,22 @@ describe.skipIf(!url)("emote reactions (Dec 1 2026)", () => {
     expect(feed.find((p) => p.id === c1)!.reactions).toMatchObject({ owner: { emote: "sad" }, total: 2 });
     await reactToPulls(db, a, [c1, c2], null);
     expect((await pullReactions(db, [c2])).get(c2)).toBeUndefined();
+  });
+
+  it("keeps one reaction per collector per pull, marks the viewer's own, and shows counts on Biggest Hits Today", async () => {
+    const c1 = await pull(a);
+    await db.siteCopy.update({ where: { id: c1 }, data: { retailBits: 9_000_000, image: "https://example.com/c.jpg" } });
+    await Promise.all([reactToPulls(db, b, c1, "love"), reactToPulls(db, b, c1, "love")]); // double tap
+    await reactToPulls(db, b, c1, "hype"); // changed their mind
+    const seen = (await pullReactions(db, [c1], b.id)).get(c1)!;
+    expect(seen).toMatchObject({ owner: null, total: 1, mine: "hype" });
+    expect(seen.pills.map((p) => [p.emote, p.n])).toEqual([["hype", 1]]);
+    expect((await pullReactions(db, [c1], a.id)).get(c1)!.mine).toBeNull();
+    const hit = (await biggestHitsToday(db, 12)).find((p) => p.id === c1)!;
+    expect(hit.reactions).toMatchObject({ owner: null, total: 1 });
+    expect(JSON.stringify(hit.reactions)).not.toContain(b.id); // counts only, never who
+    await reactToPulls(db, b, c1, null);
+    expect((await biggestHitsToday(db, 12)).find((p) => p.id === c1)!.reactions).toBeNull();
   });
 
   it("never takes reactions on demo or unrevealed pulls", async () => {

@@ -67,7 +67,10 @@
       '<p>' + esc(c.set || '') + (c.number ? ' · #' + esc(c.number) : '') + '</p>' +
       '<p class="cbpc-tags">' + (c.condition ? '<span>' + esc(c.condition) + '</span>' : '') + (Number(c.value) > 0 ? '<span>' + Math.round(Number(c.value)).toLocaleString('en-US') + ' Cardbits</span>' : '') + '</p>' +
       '<p class="cbpc-who">Pulled ' + esc(ago(c.at)) + ' by ' + who + '</p></div>' +
+      (window.CardbitEmotes?.pullReactOn?.() ? '<div class="cbpc-react"><h3>React to This Pull</h3><div></div></div>' : '') +
       '<div class="cbpc-acts">' + actions(d) + '</div><p class="cbpc-msg" role="alert"></p>';
+    const rx = back.querySelector('.cbpc-react > div');
+    if (rx) window.CardbitEmotes.pullPanel(rx, c.id);
   }
 
   async function open(id, from) {

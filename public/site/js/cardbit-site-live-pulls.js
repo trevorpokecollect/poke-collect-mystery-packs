@@ -10,7 +10,9 @@
    - the tile and the spotlight play over a live stage like the pack opening: GPU nebula tinted to the tier,
      turning light rays, shockwaves and rising sparks, with a foil card that flips in when a new hit lands.
    - reactions (Dec 1 2026): the collector's own emote reaction from their results screen (or the top reaction) sits
-     on the card's corner with the reaction count; tap it to play it. Reacting happens in chat's big-pull cards.
+     on the card's corner with the reaction count; tap it to play it.
+   - React button (Trevor, Dec 21 2026): under every Live Pulls and Biggest Hits Today tile, everyone's reactions and a
+     tap to add yours (CardbitEmotes.pullPop). With it on, the corner shows only the collector's own reaction.
    - who pulled it (Trevor, Dec 1 2026): under each live pull, the collector's icon (with their Pack Pass frame) and the
      same anonymous "Collector XXXX" name chat and the Leaderboard use, linking to their public profile. Private
      profiles show an anonymous "Private Collector" badge. Never real names, emails or retail values. */
@@ -178,12 +180,42 @@
         if (p && typeof p.id === 'string' && 'reactions' in p) rx.set(p.id, p.reactions && typeof p.reactions === 'object' ? p.reactions : null);
       }
     }
+    const reactOn = () => !!window.CardbitEmotes?.pullReactOn?.();
+    const isPull = id => /^[a-z0-9]{8,40}$/i.test(id || ''); // sample rows (before any real pull) can't take reactions
+    function drawReact(li, id, name) {
+      let b = li.querySelector(':scope > .cbx-react');
+      if (!reactOn() || !isPull(id)) { b?.remove(); return; }
+      const r = window.CardbitEmotes.pullState(id, rx.get(id));
+      // The collector's own reaction counts too, so the number matches the one inside the React window.
+      const pills = (Array.isArray(r?.pills) ? r.pills : []).filter(p => /^[a-z0-9-]+$/.test(p?.art || '')).map(p => ({ ...p }));
+      if (r?.owner && /^[a-z0-9-]+$/.test(r.owner.art || '')) {
+        const same = pills.find(p => p.emote === r.owner.emote);
+        if (same) same.n++; else pills.push({ ...r.owner, n: 1 });
+      }
+      const n = pills.reduce((a, p) => a + (p.n | 0), 0), mine = !!(r && (r.mine || pills.some(p => p.mine)));
+      const face = art => '<img alt="" width="22" height="22" src="/site/img/pass/emotes/still/' + art + '.svg" loading="lazy" decoding="async">';
+      const html = n ? '<span class="cbx-react-f">' + pills.slice(0, 3).map(p => face(p.art)).join('') + '</span><b>' + (n > 999 ? '999+' : n) + '</b>' : '<span class="cbx-react-f">' + face('latch-hype') + '</span><b>React</b>';
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button'; b.className = 'cbx-react'; b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+        b.addEventListener('click', () => window.CardbitEmotes.pullPop(b, id, b.dataset.name, rx.get(id)));
+      }
+      if (li.lastElementChild !== b) li.append(b);
+      b.dataset.name = name;
+      if (b.dataset.html !== html) { b.innerHTML = html; b.dataset.html = html; }
+      b.classList.toggle('is-mine', mine); b.classList.toggle('is-empty', !n);
+      const label = 'React to ' + name + (n ? ', ' + n + (n === 1 ? ' Reaction' : ' Reactions') : '') + (mine ? ', You Reacted' : '');
+      if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
+    }
+    const reactLive = li => drawReact(li, li.dataset.feedRef, li.querySelector('.cb-pull-name')?.textContent || 'This Pull');
+    const reactToday = () => todayList.querySelectorAll(':scope > li').forEach(li => drawReact(li, li.dataset.bht, li.querySelector('.cbx-bht-name')?.textContent || 'This Pull'));
     function drawRx(li) {
       const r = rx.get(li.dataset.feedRef);
-      const top = r && (r.owner || (Array.isArray(r.pills) && r.pills[0])) || null;
+      const on = reactOn(), many = !on && r && r.total > 1;
+      const top = r && (r.owner || (!on && Array.isArray(r.pills) && r.pills[0])) || null;
       const art = top && typeof top.art === 'string' && /^[a-z-]+$/.test(top.art) ? top.art : '';
-      const html = art ? '<button type="button" class="cbem-replay cbx-rx" title="' + (r.owner ? 'Their Reaction' : 'Reactions') + '" aria-label="' + (r.owner ? 'The Collector Reacted' : 'Reactions') + (r.total > 1 ? ', ' + r.total + ' Reactions' : '') + '. Play It">' +
-        '<img class="cbem-img" alt="" width="30" height="30" data-cbem-art="' + art + '" src="/site/img/pass/emotes/still/' + art + '.svg" loading="lazy">' + (r.total > 1 ? '<b>' + Math.min(99, r.total | 0) + '</b>' : '') + '</button>' : '';
+      const html = art ? '<button type="button" class="cbem-replay cbx-rx" title="' + (r.owner ? 'Their Reaction' : 'Reactions') + '" aria-label="' + (r.owner ? 'The Collector Reacted' : 'Reactions') + (many ? ', ' + r.total + ' Reactions' : '') + '. Play It">' +
+        '<img class="cbem-img" alt="" width="30" height="30" data-cbem-art="' + art + '" src="/site/img/pass/emotes/still/' + art + '.svg" loading="lazy">' + (many ? '<b>' + Math.min(99, r.total | 0) + '</b>' : '') + '</button>' : '';
       const old = li.querySelector(':scope > .cbx-rx');
       if (old && old.dataset.html === html) return;
       old?.remove();
@@ -200,7 +232,7 @@
     function decorate(li, fresh) {
       const a = li.querySelector('.cb-feed-card');
       if (!a) return -1;
-      drawWho(li); drawRx(li);
+      drawWho(li); drawRx(li); reactLive(li);
       const r = tierOfCard(a);
       li.classList.remove('cbx-r0', 'cbx-r1', 'cbx-r2', 'cbx-r3', 'cbx-r4', 'cbx-r5');
       if (r >= 0) { li.classList.add('cbx-r' + r); li.style.setProperty('--cbx-tc', COLORS[r]); }
@@ -417,7 +449,15 @@
       });
     }
 
-    if (todayCache) drawToday(todayCache);
+    const showToday = rows => { learn(rows); drawToday(rows); reactToday(); };
+    if (todayCache) showToday(todayCache);
+    // You reacted (here, or in the Pulled Card sheet), or the button was just switched on for this account.
+    const reacted = () => {
+      if (!section.isConnected) { window.removeEventListener('cardbit:pull-reacted', reacted); return; }
+      list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawRx(li); reactLive(li); });
+      reactToday();
+    };
+    window.addEventListener('cardbit:pull-reacted', reacted);
 
     async function readHit() {
       if (document.hidden || !section.isConnected) return;
@@ -427,9 +467,9 @@
         if (!res.ok) return;
         const data = await res.json();
         whoAt = Date.now(); learn(data?.pulls);
-        list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); });
+        list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); reactLive(li); });
         drawPotw(data?.potw);
-        if ('today' in (data || {})) { todayCache = data.today; drawToday(data.today); }
+        if ('today' in (data || {})) { todayCache = data.today; showToday(data.today); }
         // Latest Hit = the newest Epic or Legendary pull (Trevor, Dec 1 2026; replaces the highest-value-today pick).
         const p = data?.latestHit, src = safeSrc(p?.image), r = rankOf(p?.tier);
         if (!p || !src || r < 3) { liveHit = null; process(); return; }
@@ -442,7 +482,7 @@
 
     // The storefront's own feed read already carries each row's collector (Dec 4 2026: names flickered while the
     // separate hit read was a few seconds older than the feed, and each missing row was only asked about once).
-    window.addEventListener('cardbit:live-pulls', e => { learn(e.detail); list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); }); });
+    window.addEventListener('cardbit:live-pulls', e => { learn(e.detail); list.querySelectorAll(':scope > li[data-feed-ref]').forEach(li => { drawWho(li); drawRx(li); reactLive(li); }); });
     new MutationObserver(() => process()).observe(list, { childList: true });
     process();
     readHit();
