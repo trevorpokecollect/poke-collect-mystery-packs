@@ -106,8 +106,7 @@
    tiers the same as singles"): a platinum ring outside the card's tier outline, so the tier color still reads. */
 /* .cb-pcard-slab twice: outranks the tier shadow (.cb-pcard.has-tier, cardbit-site-cards.css loads later), which the old
    animation used to override on its own. */
-#cardbit-store .cb-pcard-slab.cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, #cardbit-store .cb-is-slab,
-#cardbit-store .cbcr-card[data-cb-do="slab-detail"] {
+#cardbit-store .cb-pcard-slab.cb-pcard-slab, #cardbit-store .cb-topchase.is-slab {
   outline:3px solid #eafcff; outline-offset:3px;
   box-shadow:0 0 0 7px #45e3ec66, 0 0 26px 4px #8ff3ffaa, 0 0 54px 6px #45e3ec44;
 }
@@ -131,11 +130,23 @@
 #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab { position:relative; }
 /* Slab Invasion (Dec 14 2026): opening results mark a slab with the same platinum border as the pool. */
 .cbd-pull.is-slab { outline:3px solid #eafcff; outline-offset:3px; box-shadow:0 0 0 7px #45e3ec66, 0 0 26px 4px #8ff3ffaa; }
-@media (prefers-reduced-motion:reduce){ #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, #cardbit-store .cb-is-slab, #cardbit-store .cbcr-card[data-cb-do="slab-detail"], .cbd-pull.is-slab, #cardbit-store .cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after { animation:none; } }
-/* Compact Top Chase tiles (Trevor, Dec 14 2026 6:05 PM CT: the doubled ring "looks a bit odd"): one clean platinum edge
+@media (prefers-reduced-motion:reduce){ #cardbit-store .cb-pcard-slab, #cardbit-store .cb-topchase.is-slab, .cbd-pull.is-slab, #cardbit-store .cb-pcard-slab::after, #cardbit-store .cb-topchase.is-slab::after { animation:none; } }
+/* Compact Top Chase tiles, and Live Pulls / Biggest Hits tiles since Dec 21 2026 (Trevor, Dec 14 2026 6:05 PM CT: the doubled ring "looks a bit odd"): one clean platinum edge
    on the slab picture itself, no ring around the whole tile. */
-#cardbit-store .cb-chase-link.cb-is-slab { outline:0; box-shadow:none; animation:none; }
-#cardbit-store .cb-chase-link.cb-is-slab .cb-mini-scan { box-shadow:0 0 0 2px #eafcff, 0 0 10px 2px #8ff3ffaa !important; }
+#cardbit-store .cb-is-slab .cb-mini-scan { box-shadow:0 0 0 2px #eafcff, 0 0 10px 2px #8ff3ffaa !important; }
+/* Big Chases bar (Trevor, Dec 21 2026: "just the slab should have the outline, and the slab isn't centered well"): the
+   platinum edge sits on the slab picture alone. The box has the slab's own shape and the picture's clear margin (about 3%
+   top and bottom, 4.5% each side) is trimmed off, so the edge touches the slab and the slab sits level in its tile. */
+#cardbit-store .cbcr-card[data-cb-do="slab-detail"] .cbcr-card-art {
+  width:47px; margin:0 4px 0 3px; overflow:hidden; border-radius:4px; transition:transform .2s ease;
+  box-shadow:0 0 0 2px #eafcff, 0 0 10px 2px #8ff3ffaa;
+}
+#cardbit-store .cbcr-card[data-cb-do="slab-detail"] .cbcr-card-art img {
+  position:absolute; left:-5%; top:-3%; width:110%; height:106%; max-width:none; object-fit:fill; border-radius:0; filter:none;
+}
+#cardbit-store .cbcr-card[data-cb-do="slab-detail"]:hover .cbcr-card-art { transform:scale(1.07); }
+#cardbit-store .cbcr-card[data-cb-do="slab-detail"]:hover .cbcr-card-art img { transform:none; }
+@media (max-width:700px) { #cardbit-store .cbcr-card[data-cb-do="slab-detail"] .cbcr-card-art { width:40px; } }
 
 /* Booster box border (Trevor, Dec 15 2026 Box Hunt: "a special border like the slabs but remain in the tiers they would
    qualify for based on value"): the slab ring's shape in the Box Hunt pink, outside the tier outline, with a "Booster Box"
