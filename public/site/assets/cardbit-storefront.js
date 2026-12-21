@@ -1165,7 +1165,7 @@
      countdown and a button straight to the pack. Shows only while a box is still in the pack (pack.boxHunt from the server). */
   function boxHuntBar() {
     if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
-    const p=(state.packs||[]).find(x=>x.boxHunt&&x.boxHunt.boxes?.length);
+    const p=(state.packs||[]).find(x=>x.boxHunt&&x.boxHunt.bar!==false&&x.boxHunt.boxes?.length);
     if (!p) return '';
     const h=p.boxHunt, n=h.boxes.length, ms=Math.max(0,Date.parse(h.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';

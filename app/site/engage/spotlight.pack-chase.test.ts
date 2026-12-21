@@ -18,6 +18,15 @@ describe("Pack Chase config", () => {
     expect(ev[0].keepTargetEv).toBe(true);
     expect(ev[0].autoHold).toBeUndefined();
   });
+  it("bar:false hides the bar above the packs for that chase only", () => {
+    expect(boxHuntEvents(cfg({ rounds: 1, holdValue: true, bar: false }))[0].bar).toBe(false);
+    expect(boxHuntEvents(cfg({ rounds: 1, holdValue: true }))[0].bar).toBeUndefined();
+  });
+  it("a list runs several chases, each in its own pack and window", () => {
+    const one = JSON.parse(cfg({ rounds: 1, bar: false }).SITE_BOX_HUNT);
+    const ev = boxHuntEvents({ SITE_BOX_HUNT: JSON.stringify([one, { ...one, id: "gold-chase", packId: "gold", copyIds: ["c2"], startsAt: "2026-12-19T02:00:00.000Z", endsAt: "2026-12-19T04:00:00.000Z" }]) } as NodeJS.ProcessEnv);
+    expect(ev.map((e) => [e.id, e.packId, e.copyId])).toEqual([["base-set-chase-2026-12-18-1", "booster-box", "c1"], ["gold-chase-1", "gold", "c2"]]);
+  });
   it("a booster pack is not a booster box, and its TCGplayer shot is cut out for the bar", () => {
     expect(isBoosterBox("sealed", null, "Base Set Booster Pack [Revised Unlimited Edition]")).toBe(false);
     expect(isBoosterBox("sealed", "Booster Box", "Chilling Reign Booster Box")).toBe(true);

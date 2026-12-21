@@ -220,7 +220,9 @@ async function loadShopCatalog(db: PrismaClient) {
   // Kinds each pack had before a live Slab Invasion, so the free spin reel matches the server's candidates (Dec 18 2026).
   const preInvasion = await slabInvasionKinds(db).catch(() => new Map<string, string[]>());
   // Box Hunt (Dec 15 2026): whole sealed booster boxes live as timed hits (one spotlight per box).
-  const huntIds = new Set(boxHuntEvents().map((e) => e.id));
+  const huntEvents = boxHuntEvents();
+  const huntIds = new Set(huntEvents.map((e) => e.id));
+  const noBarIds = new Set(huntEvents.filter((e) => e.bar === false).map((e) => e.id));
   const hunts = huntIds.size ? (await spotlightViews(db).catch(() => [])).filter((v) => huntIds.has(v.id) && v.state === "live") : [];
 
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
@@ -281,6 +283,8 @@ async function loadShopCatalog(db: PrismaClient) {
           // Pack Chase (Dec 18 2026): the same timed event with a sealed booster PACK (Base Set) instead of whole boxes;
           // the bar and pack page then say the event's own name ("Base Set Chase") instead of "Box Hunt".
           label: live[0].label,
+          // Chase shown on the product only, no bar above the packs (Dec 21 2026).
+          ...(live.every((h) => noBarIds.has(h.id)) ? { bar: false } : {}),
           allBoxes: live.every((h) => isBoosterBox(h.card.kind ?? null, h.card.sealedType ?? null, h.card.name)),
         };
       })(),
@@ -382,7 +386,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
       const c = await db.siteCopy.findUnique({ where: { id: e.copyId } }).catch(() => null);
       if (!c) continue;
       packViews[i] = { ...packViews[i], boxHunt: {
-        endsAt: e.endsAt, chance: 0, label: e.label, preview: true, startsAt: e.startsAt,
+        endsAt: e.endsAt, chance: 0, label: e.label, preview: true, startsAt: e.startsAt, ...(e.bar === false ? { bar: false } : {}),
         allBoxes: isBoosterBox(c.kind, c.sealedType, c.name),
         boxes: [{ name: c.name, set: c.setName, image: c.kind === "sealed" ? (isBoosterBox(c.kind, c.sealedType, c.name) ? boxPicture(c.image, c.kind, c.sealedType, c.name) : sealedCutPicture(c.image, c.kind)) : c.image, valueBits: c.retailBits ?? 0 }],
       } } as unknown as (typeof packViews)[number];

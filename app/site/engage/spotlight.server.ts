@@ -27,6 +27,9 @@ export type SpotlightEvent = {
   packId: string;
   copyId: string; // the spotlight card (FOR_SALE, or DRAFT with fromDraft, when it starts)
   altCopyIds?: string[]; // other copies of the same item to use if copyId is no longer free
+  /** A 2-hour chase may be a slab, a Card Shop single or a sealed item (Trevor, Dec 21 2026): take it from Drafts or the
+   *  Card Shop, whichever it is in, and return it there. */
+  anySource?: boolean;
   fromDraft?: boolean; // the card waits in Draft (not the Card Shop) and goes back to Draft at the end
   swapOut: string[]; // the pack's usual Mythic, held out for the event
   hold: string[]; // more pool cards held out so the EV sits near aimEvPct
@@ -51,6 +54,9 @@ export type SpotlightEvent = {
    *  hunt id) are in the pack at once, all different products; the rest wait in Drafts in list order and the next
    *  different one goes in when a box is pulled. */
   slots?: { group: string; max: number };
+  /** false = no event bar above the packs (Trevor, Dec 21 2026, Team Rocket chase: "No need for a banner, just on the
+   *  product show that there's a limited chase window"). The countdown line on the pack itself still shows. */
+  bar?: false;
 };
 
 /** Umbreon VMAX night: Sun Dec 13 2026 6 PM CT to Mon Dec 14 6 AM CT in the Grail Pack. */
@@ -135,6 +141,11 @@ const SHOW_ENDED_MS = 2 * 60 * 60_000;
 export function boxHuntEvents(env: Env = process.env): SpotlightEvent[] {
   const raw = env.SITE_BOX_HUNT?.trim();
   if (!raw || raw === "off") return [];
+  // Several chases in one night (Trevor, Dec 21 2026: "schedule a couple more throughout the night"): a JSON list runs
+  // each one in its own pack and window.
+  if (raw.startsWith("[")) {
+    try { return (JSON.parse(raw) as object[]).flatMap((x) => boxHuntEvents({ ...env, SITE_BOX_HUNT: JSON.stringify(x) })); } catch { return []; }
+  }
   try {
     const v = JSON.parse(raw) as { id?: string; packId?: string; copyIds?: string[]; startsAt?: string; endsAt?: string; label?: string; minHoldBits?: number; maxHoldBits?: number };
     if (!Array.isArray(v.copyIds) || !v.startsAt || !v.endsAt) return [];
@@ -153,6 +164,7 @@ export function boxHuntEvents(env: Env = process.env): SpotlightEvent[] {
         ...(!keep || holdValue ? { autoHold: { minBits: v.minHoldBits ?? 1_000, maxBits: v.maxHoldBits ?? 4_999, maxShare: 0.5 } } : {}),
         startsAt: v.startsAt!, endsAt: v.endsAt!, label: v.label || "Box Hunt",
         ...(keep ? { keepTargetEv: true } : {}),
+        ...((v as { bar?: boolean }).bar === false ? { bar: false as const, anySource: true } : {}),
         ...(liveAtOnce ? { slots: { group: id, max: liveAtOnce } } : {}),
         ...(k ? { after: k === 1 ? `${id}-${i + 1}` : `${id}-${i + 1}-r${k}` } : {}),
       })));
@@ -246,7 +258,7 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
     if (!created) return null;
     const from = e.fromDraft ? "DRAFT" : "FOR_SALE";
     const ids = [e.copyId, ...(e.altCopyIds ?? [])];
-    const free = await tx.siteCopy.findMany({ where: { id: { in: ids }, status: from, ownerId: null, packId: null, orderId: null, restockId: null } });
+    const free = await tx.siteCopy.findMany({ where: { id: { in: ids }, status: e.anySource ? { in: ["DRAFT", "FOR_SALE"] } : from, ownerId: null, packId: null, orderId: null, restockId: null } });
     const c = ids.map((id) => free.find((f) => f.id === id)).find((f) => !!f) ?? null;
     const skip = async (note: string) => {
       const s = { id: e.id, status: "SKIPPED", note } as unknown as SpotlightState;
@@ -258,7 +270,7 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
     const prev = await ensureBaseline(tx, pack.id, ACTOR);
     const version = prev.version! + 1;
     await tx.siteCopy.update({ where: { id: c.id }, data: { status: "POOLED", packId: pack.id, restockId: lockOf(e), autoRestock: false } });
-    await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: from, toStatus: "POOLED", actor: ACTOR, reason: `restock v${version}: ${e.label} added to ${pack.id} pool until ${e.endsAt}` } });
+    await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: c.status, toStatus: "POOLED", actor: ACTOR, reason: `restock v${version}: ${e.label} added to ${pack.id} pool until ${e.endsAt}` } });
     const cValue = (await retailOf(tx as unknown as Db, [c]))[0] ?? 0;
     let outIds = [...e.swapOut, ...e.hold];
     if (e.autoHold && cValue > 0) {
@@ -281,7 +293,7 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
     // A second spotlight in the same pack finds the Target EV already paused: it keeps the first one's saved value.
     const prevTarget = e.keepTargetEv ? null : pack.targetEvPct ?? (await otherLive(tx as unknown as Db, pack.id, e.id)).find((o) => o.prevTargetEvPct != null)?.prevTargetEvPct ?? null;
     const s: SpotlightState = {
-      id: e.id, status: "LIVE", packId: pack.id, copyId: c.id, ...(e.fromDraft ? { fromDraft: true } : {}), heldIds: held, prevTargetEvPct: prevTarget,
+      id: e.id, status: "LIVE", packId: pack.id, copyId: c.id, ...((e.anySource ? c.status === "DRAFT" : e.fromDraft) ? { fromDraft: true } : {}), heldIds: held, prevTargetEvPct: prevTarget,
       startsAt: now.toISOString(), endsAt: e.endsAt,
       card: { name: c.name, set: c.setName, number: c.number, printingKey: c.printingKey, valueBits: cValue, kind: c.kind, sealedType: c.sealedType, image: c.image },
     };
@@ -457,6 +469,7 @@ export async function spotlightStaffView(db: Db, env: Env = process.env) {
 export type SpotlightView = {
   id: string; state: "live" | "found" | "ended";
   packSlug: string; label: string;
+  chase?: true; // a timed chase shown on its pack only (countdown line on the pack, any kind of item)
   card: { name: string; number: string; set: string; valueBits: number; kind?: string; sealedType?: string | null; image?: string | null };
   endsAt: string; foundBy: string | null;
 };
@@ -471,6 +484,7 @@ async function viewOne(db: Db, e: SpotlightEvent, now: Date): Promise<SpotlightV
     state: s.status === "LIVE" ? "live" : "found",
     packSlug: s.packId,
     label: e.label,
+    ...(e.bar === false ? { chase: true as const } : {}),
     card: { name: s.card.name, number: s.card.number, set: s.card.set, valueBits: s.card.valueBits, ...(s.card.kind && s.card.kind !== "card" ? { kind: s.card.kind, sealedType: s.card.sealedType ?? null, image: boxPicture(s.card.image ?? null, s.card.kind, s.card.sealedType, s.card.name) } : {}) },
     endsAt: s.endsAt,
     foundBy: s.status === "FOUND" && s.foundBy ? await displayName(db, s.foundBy) : null,
