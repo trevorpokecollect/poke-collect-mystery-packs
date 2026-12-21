@@ -40,6 +40,14 @@ export function zipMatchesState(state: string, zip: string) {
 }
 
 export const STATE_NAMES: Record<string, string> = { AL: "Alabama" };
+/** Stripe Tax couldn't place the billing ZIP: it passes our Alabama range check but isn't a real ZIP code (a typo such
+ *  as 36338 for 36330, Dec 21 2026). The shopper can fix it, so it's asked for again instead of "checkout unavailable". */
+export function isUnknownTaxZip(e: unknown) {
+  const err = e as { code?: unknown; message?: unknown } | null;
+  return err?.code === "customer_tax_location_invalid" || /automatic tax calculation.*requires a valid address on the customer/i.test(String(err?.message ?? ""));
+}
+export const unknownZipMessage = (state: string) => `We Couldn't Find That ZIP Code. Check Your ${STATE_NAMES[state.toUpperCase()] ?? state} Billing ZIP Code and Enter It Again.`;
+
 export const taxLabel = (state: string | null | undefined) => `${STATE_NAMES[String(state || "").toUpperCase()] ?? String(state || "")} Sales Tax`.trim();
 
 /** Pages (Policies, How It Works) carry both versions of their tax copy:

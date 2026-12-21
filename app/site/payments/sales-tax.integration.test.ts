@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { balanceOf } from "../core/ledger.server";
 import { topupPackage } from "./coinflow.server";
 import { createStripeCheckout, handleSiteStripeEvent } from "./stripe-site.server";
-import { taxStates, taxesTopup, zipMatchesState } from "./sales-tax.server";
+import { isUnknownTaxZip, taxStates, taxesTopup, zipMatchesState } from "./sales-tax.server";
 import { nexusReport } from "../core/nexus.server";
 import { topupReceiptSender } from "./receipts.server";
 
@@ -26,6 +26,15 @@ describe("sales tax switch", () => {
     expect(zipMatchesState("AL", "36925")).toBe(true);
     expect(zipMatchesState("AL", "37201")).toBe(false);
     expect(zipMatchesState("TX", "75001")).toBe(true);
+  });
+});
+
+describe("a ZIP Stripe Tax can't place", () => {
+  it("is told apart from other Stripe errors", () => {
+    expect(isUnknownTaxZip(new Error("Automatic tax calculation in Checkout requires a valid address on the Customer. Add a valid address to the Customer or set `customer_update[address]` to 'auto'."))).toBe(true);
+    expect(isUnknownTaxZip({ code: "customer_tax_location_invalid", message: "x" })).toBe(true);
+    expect(isUnknownTaxZip(new Error("Your card was declined."))).toBe(false);
+    expect(isUnknownTaxZip(null)).toBe(false);
   });
 });
 

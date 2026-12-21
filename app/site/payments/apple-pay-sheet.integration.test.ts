@@ -29,11 +29,13 @@ import { handleSiteStripeEvent } from "./stripe-site.server";
 type Sess = { id: string; status: string; payment_status: string; ui_mode: string; metadata: Record<string, string>; amount_total: number; total_details: { amount_tax: number }; payment_method_options: { card: { request_three_d_secure: string } }; line_items?: unknown };
 let sessions: Map<string, Sess>;
 let failUpdate = false;
+let failCreate: Error | null = null;
 const fakeStripe = () => ({
   customers: { list: async () => ({ data: [] }), create: async () => ({ id: "cus_1" }), update: async () => ({}) },
   checkout: {
     sessions: {
       create: async (p: { metadata: Record<string, string>; line_items: { price_data: { unit_amount: number } }[]; payment_method_options: { card: { request_three_d_secure: string } } }) => {
+        if (failCreate) throw failCreate;
         const id = `cs_test_${sessions.size + 1}`;
         const amount = p.line_items[0].price_data.unit_amount;
         sessions.set(id, { id, status: "open", payment_status: "unpaid", ui_mode: "elements", metadata: p.metadata, amount_total: amount, total_details: { amount_tax: 0 }, payment_method_options: p.payment_method_options });
@@ -63,7 +65,7 @@ describe.skipIf(!url)("Buy Cardbits sheet", () => {
     });
   });
   beforeEach(async () => {
-    sessions = new Map(); failUpdate = false; h.stripe = fakeStripe(); h.geo = { country: "US", region: "TX" };
+    sessions = new Map(); failUpdate = false; failCreate = null; h.stripe = fakeStripe(); h.geo = { country: "US", region: "TX" };
     await resetRateLimits(h.db);
     await h.db.siteTopup.deleteMany();
     await h.db.siteLedger.deleteMany();
@@ -106,6 +108,17 @@ describe.skipIf(!url)("Buy Cardbits sheet", () => {
     expect(await r.json()).toMatchObject({ code: "zip", state: "AL" });
     const ok = await post({ amount: "1000", state: "AL", zip: "35758" });
     expect(ok.status).toBe(200);
+  });
+
+  it("asks for the ZIP again when it isn't a real one, and stays 'unavailable' for other Stripe errors", async () => {
+    failCreate = new Error("Automatic tax calculation in Checkout requires a valid address on the Customer. Add a valid address to the Customer.");
+    const typo = await post({ amount: "1000", state: "AL", zip: "36338" });
+    expect(typo.status).toBe(400);
+    expect(await typo.json()).toMatchObject({ code: "zip", state: "AL", error: expect.stringMatching(/Couldn't Find That ZIP/) });
+    failCreate = new Error("stripe down");
+    expect((await post({ amount: "1000", state: "AL", zip: "36330" })).status).toBe(502);
+    failCreate = null;
+    expect((await post({ amount: "1000", state: "AL", zip: "36330" })).status).toBe(200);
   });
 
   it("changes the amount on the same top-up and session; the paid session then credits the new amount once", async () => {

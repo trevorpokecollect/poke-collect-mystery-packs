@@ -17,7 +17,7 @@ import { topupEventBonus } from "../site/promos/topup-event.server";
 import { CheckoutCodeError, inviteCodeAtCheckout, referralFriendAmount } from "../site/engage/referrals.server";
 import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
 import { topupMaxBits } from "../site/core/ledger.server";
-import { STATE_NAMES, taxStates, taxesTopup, zipMatchesState } from "../site/payments/sales-tax.server";
+import { STATE_NAMES, taxStates, taxesTopup, zipMatchesState, isUnknownTaxZip, unknownZipMessage } from "../site/payments/sales-tax.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -259,6 +259,8 @@ async function startCheckout({ request }: ActionFunctionArgs) {
         });
       return go(start.url!);
     } catch (e) {
+      if (taxesTopup(state) && isUnknownTaxZip(e))
+        return asJson ? json({ error: unknownZipMessage(state), code: "zip", state }, 400) : again(unknownZipMessage(state));
       console.error("[site] stripe checkout failed", (e as Error).message);
       return again("Card checkout is unavailable right now. Please try again.", 502);
     }

@@ -14,7 +14,7 @@ import { CoinflowError, coinflowConfigured, createCheckoutLink } from "../site/p
 import { createStripeCheckout, embeddedCheckout, siteStripe, siteStripeConfig, syncStripeTopup, topupProvider } from "../site/payments/stripe-site.server";
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from "../site/play/limits.server";
-import { STATE_NAMES, taxStates, taxesTopup, zipMatchesState } from "../site/payments/sales-tax.server";
+import { STATE_NAMES, taxStates, taxesTopup, zipMatchesState, isUnknownTaxZip, unknownZipMessage } from "../site/payments/sales-tax.server";
 import { topupReceiptSender } from "../site/payments/receipts.server";
 import { AGE_REQUIRED, ageConfirmed } from "../lib/cardbit-age.server";
 import { SITE_SHOP } from "../site/rewards/rewards.server";
@@ -494,6 +494,7 @@ export async function action({ request }: ActionFunctionArgs) {
         });
       return asJson ? json({ redirect: start.url }) : new Response(null, { status: 303, headers: { Location: start.url! } });
     } catch (e) {
+      if (taxesTopup(state) && isUnknownTaxZip(e)) return fail(unknownZipMessage(state));
       console.error("[site] stripe gift checkout failed", (e as Error).message);
       return fail("Card checkout is unavailable right now. Please try again.", 502);
     }
