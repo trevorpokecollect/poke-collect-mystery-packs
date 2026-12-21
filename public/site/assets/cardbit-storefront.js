@@ -1255,7 +1255,9 @@
     const ms=Math.max(0,Date.parse(h.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
-    const art='<span class="cbt-burst cbt-holiday"><img alt="" src="/site/img/holiday/v2/icon-gift.webp" width="256" height="256" decoding="async"></span>';
+    /* Trevor, Dec 21 2026: the gift "doesn't make sense" for Double XP -> a ChatGPT-made 2X XP boost icon for that deal. */
+    const artSrc=h.kind==='double_xp'?'/site/img/holiday/v2/icon-2x-xp.webp':'/site/img/holiday/v2/icon-gift.webp';
+    const art='<span class="cbt-burst cbt-holiday"><img alt="" src="'+artSrc+'" width="256" height="256" decoding="async"></span>';
     return '<section class="cbi-bar cbi-topup cbi-holiday" aria-label="Today\'s Holiday Deal"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">12 Days of Cardbit'+(h.day?' · Day '+esc(h.day):'')+' · Today Only</p><h2>'+esc(h.title)+'</h2>'+
       '<p class="cbi-text"><b>'+esc(h.deal)+'.</b> '+esc(h.how)+'</p></div>'+
