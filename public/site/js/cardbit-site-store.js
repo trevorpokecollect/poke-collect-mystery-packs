@@ -452,7 +452,8 @@
     const onKey = e => { if (e.key === 'Escape' && !picking) close(); };
     document.addEventListener('keydown', onKey);
     later.addEventListener('click', close);
-    ov.addEventListener('click', e => { if (opened && !e.target.closest('.cbpp-acts button:not(.cbpp-later)')) close(); });
+    // After the pick any tap closes it (Open My Free Pack also opens the Free Pack window via its data-cbw-open).
+    ov.addEventListener('click', () => { if (opened) close(); });
     const fill = (b, g, mine) => {
       const pz = b.querySelector('.cbpp-prize'); pz.textContent = '';
       if (!g) return;
