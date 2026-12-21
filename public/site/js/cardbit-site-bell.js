@@ -209,7 +209,9 @@
     panel.querySelector('.cbb-mi')?.focus();
     await refresh();
     const unreadIds = data.notices.filter(n => !n.read).map(n => n.id);
-    if (unreadIds.length) markRead(unreadIds);
+    // More unread than the list holds (a big restock burst): opening the bell clears them all, so the badge can't stick.
+    if (data.unread > unreadIds.length) markRead(null);
+    else if (unreadIds.length) markRead(unreadIds);
   }
   function close(refocus) {
     open = false;
@@ -257,13 +259,13 @@
   }
   async function markRead(ids) {
     try {
-      const r = await fetch('/api/notices', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'read', ids }) });
+      const r = await fetch('/api/notices', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(ids ? { action: 'read', ids } : { action: 'read' }) });
       if (!r.ok) return;
       const next = await r.json();
       // Keep this panel's "new" dots until it closes; update the count now.
       data.unread = next.unread;
       render();
-      for (const n of data.notices) if (ids.includes(n.id)) n.read = true;
+      for (const n of data.notices) if (!ids || ids.includes(n.id)) n.read = true;
     } catch (e) { /* try again next time */ }
   }
 

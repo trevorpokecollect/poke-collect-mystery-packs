@@ -27,12 +27,21 @@ export async function addNotice(db: Db, customerId: string, n: NoticeInput) {
   }
 }
 
-/** The customer's latest notices (newest first) and how many are unread. */
+/**
+ * The customer's latest notices (newest first) and how many are unread.
+ * Every unread notice is in the list too, even past the newest `take` (Dec 21 2026: a Want List restock burst of 40+
+ * alerts pushed 3 older unread notices below the newest 30, so opening the bell never showed or cleared them and the
+ * badge stuck at 3). Unread rows are capped at 50; past that the bell marks everything read on open.
+ */
 export async function listNotices(db: Db, customerId: string, take = 30) {
-  const [rows, unread] = await Promise.all([
-    db.siteNotice.findMany({ where: { customerId }, orderBy: { createdAt: "desc" }, take: Math.min(Math.max(take, 1), 50) }),
+  const n = Math.min(Math.max(take, 1), 50);
+  const [latest, unreadRows, unread] = await Promise.all([
+    db.siteNotice.findMany({ where: { customerId }, orderBy: { createdAt: "desc" }, take: n }),
+    db.siteNotice.findMany({ where: { customerId, readAt: null }, orderBy: { createdAt: "desc" }, take: 50 }),
     db.siteNotice.count({ where: { customerId, readAt: null } }),
   ]);
+  const seen = new Set(latest.map((r) => r.id));
+  const rows = [...latest, ...unreadRows.filter((r) => !seen.has(r.id))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   return {
     unread,
     notices: rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, href: r.href, read: !!r.readAt, at: r.createdAt.toISOString() })),
