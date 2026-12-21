@@ -480,6 +480,7 @@
         return;
       }
       picking = false; opened = true; ov.classList.remove('is-picking'); ov.classList.add('is-open');
+      h.textContent = batch.length > 1 ? 'Your Presents' : 'Your Present';
       if (batch.length === 1) {
         const pv = results[0];
         gifts.forEach((x, k) => fill(x, pv?.gifts?.[k], k === pv?.picked));
@@ -506,7 +507,7 @@
     }));
     // Inside the store root so the site's button styles apply (the overlay is fixed, full screen).
     (document.getElementById('cardbit-store') || document.body).append(ov);
-    setTimeout(() => gifts[1].focus({ preventScroll: true }), 50);
+    box.tabIndex = -1; setTimeout(() => box.focus({ preventScroll: true }), 50); // Tab reaches the presents; no ring until then
   }
   function presentNode(openingId, pres) {
     const picked = pres && pres.picked != null ? pres.gifts?.[pres.picked] : null;
