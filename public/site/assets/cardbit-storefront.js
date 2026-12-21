@@ -411,7 +411,8 @@
     const all = lead ? [lead,
       ...others.filter(big).sort((a,b) => appeal(b) - appeal(a) || b.value - a.value || a.key.localeCompare(b.key)),
       ...others.filter(x => !big(x)).sort((a,b) => (appeal(b) > 0) - (appeal(a) > 0) || b.value - a.value || a.key.localeCompare(b.key))] : [];
-    if (!(pack.slabInvasion || pack.slabsInside) || limit < 2) return all.slice(0,limit);
+    // Slabs that are always in a pack rank like any single (Trevor, Dec 21 2026); slabs go first only during a Slab Invasion.
+    if (!pack.slabInvasion || limit < 2) return all.slice(0,limit);
     /* SITE (Trevor, Dec 20 2026 10:03 PM CT: "We want to prioritize slabs but not if they are under epic tier"): only
        Epic-or-better slabs move up, highest tier first, then biggest; lower slabs keep their normal place. */
     const tierRank = x => ({Mythic:5, Legendary:4, Epic:3, Rare:2, Uncommon:1, Common:0})[typeof x.card.tier === 'string' ? x.card.tier.trim() : ''] ?? 0;

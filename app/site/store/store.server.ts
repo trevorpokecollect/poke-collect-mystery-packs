@@ -126,7 +126,8 @@ export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: T
     image: webpStill(c.renderFront) ?? boxPicture((c.kind !== "card" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? cardImage(c), c.kind, c.sealedType, c.name),
     rarity: c.rarity ?? null,
     // Chase appeal 0-2 (Dec 14 2026): which Legendary+ cards headline a pack's top 3 (see core/chase-appeal.ts).
-    appeal: chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind }),
+    // A slab ranks like the single inside it (Trevor, Dec 21 2026).
+    appeal: chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind === "slab" ? "card" : c.kind }),
     kind: c.kind, // card | slab | sealed
     ...(c.kind === "slab" ? { grader: c.grader, grade: c.grade, certNumber: c.certNumber } : {}),
     // Show Back: the render's back still, else the slab's back photo (never the generic card back).
