@@ -2172,6 +2172,8 @@ const lexLess = (a: number[], b: number[]) => {
 export function planBlendBorrow(input: {
   pack: { cardsPerPack: number; priceBits: number };
   band: { lo: number; hi: number; aim: number };
+  /** Below the band, borrow up to this EV (default the band's middle). The keeper fills to the upper middle. */
+  fillTo?: number;
   rules: TierRule[];
   mix: { name: string; pct: number }[];
   unionVals: number[];
@@ -2228,7 +2230,7 @@ export function planBlendBorrow(input: {
   for (let guard = 0; guard < 500; guard++) {
     if (out.adds.length >= input.max) break;
     // Below the band: borrow up to the aim (as before). Legendary tier short: keep going while it is short.
-    const low = startedLow && evPct(retail, cards, pack)! < band.aim;
+    const low = startedLow && evPct(retail, cards, pack)! < Math.min(input.fillTo ?? band.aim, band.hi);
     if (!low && !gapMode()) break;
     // Best candidate: a short tier first (highest short tier), then retired lender, appeal, cheapest.
     let best: BlendBorrowCand | null = null;
@@ -2275,7 +2277,14 @@ export function planBlendBorrow(input: {
   return out;
 }
 
-async function blendBorrowChases(db: PrismaClient) {
+/**
+ * Where a blend below its band is filled back to (Dec 20 2026, Trevor: "Sapphire keeps getting stuck out of its EV
+ * range"): halfway between the band's middle and its top. Sapphire's union is ~370 cards at 350 Cardbits, so one
+ * Legendary pulled is 2-6 EV points; filling only to the middle put it back under the band with the next big pull.
+ */
+export const blendFillTo = (band: { aim: number; hi: number }) => Math.round(((band.aim + band.hi) / 2) * 100) / 100;
+
+async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {}) {
   const out: { packId: string; from: string; copies: number; evBefore: number; evAfter: number; returned?: number }[] = [];
   const packs = await db.sitePack.findMany();
   const busy = new Set<string>();
@@ -2283,15 +2292,20 @@ async function blendBorrowChases(db: PrismaClient) {
     if (await db.siteCopy.count({ where: { restockId: r.id } })) busy.add(r.packId);
   for (const p of packs) {
     if (!isBlend(p.id) || !p.active || restockEnded(p) || busy.has(p.id)) continue;
-    const key = `cardbit-site:blend-borrow-at:${p.id}`;
-    const last = await db.appValue.findUnique({ where: { key } });
-    if (last && Date.now() - new Date(last.value).getTime() < BLEND_BORROW_EVERY_MIN * 60_000) continue;
+    if (opts.only && !opts.only.includes(p.id)) continue;
     const band = evBand(blendPlanPack(p));
     if (!band) continue;
     const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } });
     const lent = (await blendLent(db, p)).filter((c) => !isEscapeLock(c.restockId));
     const [ownVals, lentVals] = await Promise.all([retailOf(db, own), retailOf(db, lent)]);
     const unionVals = [...ownVals, ...lentVals].map((v) => v ?? 0);
+    // The hourly limit is for in-band tier swaps only (Dec 20 2026): a blend under its band borrows every run, so it is
+    // never left out of range waiting for the hour to pass.
+    const key = `cardbit-site:blend-borrow-at:${p.id}`;
+    const evNow = evPct(unionVals.reduce((a, v) => a + v, 0), unionVals.length, p);
+    const under = evNow != null && evNow < band.lo;
+    const last = under ? null : await db.appValue.findUnique({ where: { key } });
+    if (last && Date.now() - new Date(last.value).getTime() < BLEND_BORROW_EVERY_MIN * 60_000) continue;
     const lo = Math.max(p.minValueBits ?? 0, 1);
     const hi = p.topTierMin ?? Infinity;
     const sources = new Set(blendSources(p.id));
@@ -2340,7 +2354,7 @@ async function blendBorrowChases(db: PrismaClient) {
         retired: packEnded(byId.get(x.c.packId!)!), appeal: chaseAppeal(x.c),
       }));
     const plan = planBlendBorrow({
-      pack: p, band, rules: tierRules(p.tierRules), mix: tierMix(p.tierMix), unionVals,
+      pack: p, band, fillTo: blendFillTo(band), rules: tierRules(p.tierRules), mix: tierMix(p.tierMix), unionVals,
       own: own.map((c, i) => ({ id: c.id, v: ownVals[i] ?? 0, printingKey: c.printingKey })).filter((c) => !mythicOnlyByRefill(p, c.v)),
       cands, count, max: BLEND_BORROW_MAX,
       lenderOk: (id, v) => {
@@ -2394,6 +2408,57 @@ async function blendBorrowChases(db: PrismaClient) {
     }
   }
   if (out.length) console.info(`[auto-restock] blend chase borrow: ${JSON.stringify(out)}`);
+  return out;
+}
+
+/**
+ * Shared-pool keeper (Trevor, Dec 20 2026: "Sapphire keeps getting stuck out of its EV range ... same for other packs
+ * that share pools"). A blend's union is a few hundred source cards plus a handful of its own chases, so one Mythic
+ * pulled from Sapphire is ~6 EV points and one Legendary 2-6. The 10-minute Reshuffle could only refill from unpooled
+ * cards (usually none in its range) and the chase borrow ran once an hour, so Sapphire sat under its band most of
+ * Dec 20 (86-95%). Every SITE_BLEND_KEEPER_MIN minutes (default 2, once across app-site copies) each on-sale blend
+ * outside its band gets, in order: its Reshuffle (sold-back chases are back as Drafts within seconds, so it often finds
+ * them now), then a chase borrow from the single-card packs that aren't its sources, filled to blendFillTo. Restocks and
+ * Reshuffles are never paused for this; source pools are never touched. SITE_BLEND_KEEPER=off turns it off.
+ */
+export const blendKeeperMinutes = (env: NodeJS.ProcessEnv = process.env) => {
+  const n = Number(env.SITE_BLEND_KEEPER_MIN);
+  return Number.isFinite(n) && n >= 1 && n <= 30 ? Math.round(n) : 2;
+};
+export const blendKeeperOn = (env: NodeJS.ProcessEnv = process.env) => (env.SITE_BLEND_KEEPER ?? "").trim().toLowerCase() !== "off";
+
+export async function keepBlendsInBand(db: PrismaClient) {
+  const out: { packId: string; evBefore: number; reshuffled?: number | null; borrowed?: number; evAfter: number | null; error?: string }[] = [];
+  await refreshEvBoost(db);
+  const packs = await db.sitePack.findMany();
+  for (const p of packs) {
+    if (!isBlend(p.id) || !p.active || restockEnded(p)) continue;
+    const band = evBand(blendPlanPack(p));
+    const before = await blendRebalanceEv(db, p);
+    if (!band || !before) continue;
+    if (before.evPct >= band.lo && before.evPct <= band.hi) continue;
+    // A staff member's half-built restock for this pack is left alone (same rule as the automatic Reshuffle).
+    const open = await db.siteRestock.findFirst({ where: { packId: p.id, status: "STAGED" }, select: { id: true } });
+    if (open && (await db.siteCopy.count({ where: { restockId: open.id } }))) continue;
+    const row: (typeof out)[number] = { packId: p.id, evBefore: before.evPct, evAfter: before.evPct };
+    try {
+      const r = await reshufflePack(db, "auto-rebalance", p.id, true);
+      row.reshuffled = (r as { version?: number }).version ?? null;
+    } catch (e) {
+      if (!(e instanceof RestockError) && !(e instanceof PoolGuardRefused)) {
+        console.error(`[blend-keeper] ${p.id} reshuffle failed`, e);
+        row.error = e instanceof Error ? e.message : String(e);
+      }
+    }
+    const mid = await blendRebalanceEv(db, p);
+    if (mid && mid.evPct < band.lo) {
+      const b = await blendBorrowChases(db, { only: [p.id] }).catch((e) => (console.error(`[blend-keeper] ${p.id} borrow failed`, e), []));
+      row.borrowed = b.reduce((a, x) => a + x.copies, 0);
+    }
+    row.evAfter = (await blendRebalanceEv(db, p))?.evPct ?? null;
+    out.push(row);
+  }
+  if (out.length) console.info(`[blend-keeper] ${JSON.stringify(out)}`);
   return out;
 }
 
@@ -3335,7 +3400,23 @@ let timer: ReturnType<typeof setInterval> | undefined;
 /** In-process clock (checks every minute; runAutoRestock itself enforces once per autoRestockMinutes()). */
 export function startAutoRestockClock(db: PrismaClient) {
   if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production" || process.env.SITE_AUTO_RESTOCK === "off") return;
+  let keeping = false;
+  const keep = async () => {
+    if (keeping || !blendKeeperOn()) return;
+    // Never alongside an automatic restock run (it ends with its own blend borrow): skip while one started in the last 3 minutes.
+    const auto = await db.appValue.findUnique({ where: { key: AUTO_KEY }, select: { updatedAt: true } });
+    if (auto && Date.now() - auto.updatedAt.getTime() < 3 * 60_000) return;
+    const { claimRun } = await import("./lease.server");
+    if (!(await claimRun(db, "blend-keeper", blendKeeperMinutes() * 60_000))) return;
+    keeping = true;
+    try {
+      await keepBlendsInBand(db);
+    } finally {
+      keeping = false;
+    }
+  };
   const tick = () => {
+    void keep().catch((e) => console.error("[blend-keeper] will retry", e));
     // Scheduled Fresh Shuffle (Dec 7 2026), off unless staff switch it on, runs after this tick's restock so it never
     // sees that restock's staged cards (which would make it skip every pack). Lazy import: rotation imports this module.
     void runAutoRestock(db)
