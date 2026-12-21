@@ -92,20 +92,39 @@ export async function ensurePassPrice(stripe: PriceApi, tier: Tier, live: boolea
 }
 
 /** Hosted Stripe Checkout for the first month of a plan. Returns the checkout URL. */
+/** One-time percent-off coupon for an account's first Pack Pass month (pass_discount event, Dec 21 2026). */
+export async function ensureFirstMonthCoupon(stripe: Pick<Stripe, "coupons">, pct: number): Promise<string> {
+  const id = `cardbit_pass_first_${pct}`;
+  try {
+    const c = await stripe.coupons.retrieve(id);
+    if (c.valid && c.percent_off === pct && c.duration === "once") return c.id;
+  } catch (e) {
+    if ((e as { code?: string }).code !== "resource_missing") throw e;
+  }
+  const c = await stripe.coupons.create(
+    { id, percent_off: pct, duration: "once", name: `${pct}% Off Your First ${PLAN.name} Month`, metadata: { site: SITE, kind: KIND } },
+    { idempotencyKey: `site-pass-coupon:${id}` },
+  );
+  return c.id;
+}
+
 export async function createStripePassCheckout(
-  stripe: Pick<Stripe, "checkout" | "customers" | "prices" | "products">,
+  stripe: Pick<Stripe, "checkout" | "customers" | "prices" | "products"> & Partial<Pick<Stripe, "coupons">>,
   config: SiteStripeConfig,
-  i: { customer: { id: string; email: string }; tier: Tier; successUrl: string; cancelUrl: string; threeDS?: "any" | "automatic"; ui?: CheckoutUi; adMeta?: Record<string, string> },
+  i: { customer: { id: string; email: string }; tier: Tier; successUrl: string; cancelUrl: string; threeDS?: "any" | "automatic"; ui?: CheckoutUi; adMeta?: Record<string, string>; firstMonthOffPct?: number | null },
 ): Promise<CheckoutStart> {
   const ui = i.ui ?? "hosted";
   const price = await ensurePassPrice(stripe, i.tier, config.live);
   const customer = await ensureStripeCustomer(stripe, i.customer);
-  const meta = { site: SITE, kind: KIND, customerId: i.customer.id, tier: i.tier.id };
+  const off = i.firstMonthOffPct && stripe.coupons ? i.firstMonthOffPct : 0;
+  const coupon = off ? await ensureFirstMonthCoupon(stripe as Pick<Stripe, "coupons">, off) : null;
+  const meta = { site: SITE, kind: KIND, customerId: i.customer.id, tier: i.tier.id, ...(off ? { firstMonthOffPct: String(off) } : {}) };
   const session = await stripe.checkout.sessions.create(
     {
       mode: "subscription",
       customer,
       line_items: [{ price, quantity: 1 }],
+      ...(coupon ? { discounts: [{ coupon }] } : {}),
       // In our own page (ui_mode "elements") the renewal terms sit next to the Pay button and the consent box;
       // Stripe allows neither cancel_url nor custom_text there.
       ...(ui === "elements"
@@ -116,7 +135,7 @@ export async function createStripePassCheckout(
             billing_address_collection: "required" as const,
             custom_text: {
               submit: {
-                message: `Renews every month at $${(i.tier.cents / 100).toFixed(2)} until you cancel. Cancel any time from ${PLAN.name} or My Account on cardbit.com; perks last through the month you paid for.`,
+                message: `${off ? `${off}% off your first month. ` : ""}Renews every month at $${(i.tier.cents / 100).toFixed(2)} until you cancel. Cancel any time from ${PLAN.name} or My Account on cardbit.com; perks last through the month you paid for.`,
               },
             },
           }),
@@ -129,7 +148,7 @@ export async function createStripePassCheckout(
     },
     // One open checkout per customer + plan per 10 minutes (double clicks reuse it).
     // The ad fields can change between clicks (consent, IP), and Stripe refuses a reused key with different parameters.
-    { idempotencyKey: `site-pass:${i.customer.id}:${i.tier.id}:${ui}:${Math.floor(Date.now() / 600_000)}${i.adMeta?.ad_ok ? `:${createHash("sha256").update(JSON.stringify(i.adMeta)).digest("hex").slice(0, 12)}` : ""}` },
+    { idempotencyKey: `site-pass:${i.customer.id}:${i.tier.id}:${ui}${off ? `:off${off}` : ""}:${Math.floor(Date.now() / 600_000)}${i.adMeta?.ad_ok ? `:${createHash("sha256").update(JSON.stringify(i.adMeta)).digest("hex").slice(0, 12)}` : ""}` },
   );
   if (ui === "elements") {
     if (!session.client_secret) throw new Error("Stripe returned no client secret.");
@@ -309,7 +328,8 @@ export async function handleStripePassEvent(
       const pi = await paymentIntentOfInvoice(stripe, inv);
       const paymentId = `stripe:${pi ?? inv.id}`;
       const paidAt = inv.status_transitions?.paid_at ? new Date(inv.status_transitions.paid_at * 1000) : undefined;
-      const r = await creditSubscriptionPayment(db, { providerRef: subId, paymentId, cents: inv.amount_paid, currency: inv.currency, paidAt, tier: sub.metadata.tier });
+      const offPct = inv.billing_reason === "subscription_create" ? Number(sub.metadata.firstMonthOffPct) || null : null;
+      const r = await creditSubscriptionPayment(db, { providerRef: subId, paymentId, cents: inv.amount_paid, currency: inv.currency, paidAt, tier: sub.metadata.tier, firstMonthOffPct: offPct });
       if (r === "credited") await hooks.onPaid?.(paymentId).catch((e) => console.error("[site] pass receipt failed", (e as Error).message));
       if (r === "credited" && inv.billing_reason === "subscription_create" && sub.metadata.customerId)
         await (hooks.adPurchase ?? sendMetaPassPurchase)({ paymentId, customerId: sub.metadata.customerId, cents: inv.amount_paid, plan: tierById(sub.metadata.tier)?.name ?? "Plan", metadata: sub.metadata }); // never throws

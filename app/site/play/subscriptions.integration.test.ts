@@ -8,7 +8,7 @@ import { topupCentsSince } from "./limits.server";
 import { sendPlanCanceledEmail, sendPlanPaymentEmail } from "./plan-emails.server";
 import { PLAN, withPlanCopy } from "./plan-brand";
 import { buybackBonusFor, claimFreeShip, passFreeShip } from "./pass-perks.server";
-import { activeTier, activeTiers, compPasses, endCompPass, firstMonthBonus, grantCompPass, monthlyCredit, requestCancel, subscriberBonusForOpening, subscriptionView, tierById, TIERS } from "./subscriptions.server";
+import { activeTier, activeTiers, compPasses, creditSubscriptionPayment, endCompPass, firstMonthBonus, grantCompPass, monthlyCredit, requestCancel, subscriberBonusForOpening, subscriptionView, tierById, TIERS } from "./subscriptions.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -31,8 +31,9 @@ const wipe = async () => {
 };
 
 describe("tiers", () => {
-  it("first-month bonus is 20% of monthly Cardbits by default", () => {
-    expect(TIERS.map((t) => firstMonthBonus(t, {}))).toEqual([500, 1000, 4000]);
+  it("first-month bonus is retired by default (Dec 21 2026) and can be turned back on", () => {
+    expect(TIERS.map((t) => firstMonthBonus(t, {}))).toEqual([0, 0, 0]);
+    expect(TIERS.map((t) => firstMonthBonus(t, { SITE_PASS_FIRST_MONTH_PCT: "20" }))).toEqual([500, 1000, 4000]);
     expect(firstMonthBonus(tierById("plus")!, { SITE_PASS_FIRST_MONTH_PCT: "0" })).toBe(0);
   });
   it("splits each month into paid and bonus Cardbits", () => {
@@ -96,6 +97,26 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
       expect((await db.siteSubscriptionPayment.findFirstOrThrow()).bonusBits).toBe(2001);
       expect(await settled("pay_2")).toBe("credited");
       expect(await balanceOf(db, customerId)).toBe(7000 + 6000); // month 2: no first-month bonus
+    } finally {
+      process.env.SITE_PASS_FIRST_MONTH_PCT = "0";
+    }
+  });
+
+  it("first month off (pass_discount): discounted first payment credits the full month, no first bonus; renewals need full price", async () => {
+    process.env.SITE_PASS_FIRST_MONTH_PCT = "20";
+    try {
+      await created();
+      // Discount only counts when the checkout carried it.
+      expect(await creditSubscriptionPayment(db, { providerRef: "sub_1", paymentId: "pay_x", cents: 3999 })).toBe("rejected:amount_mismatch");
+      expect(await creditSubscriptionPayment(db, { providerRef: "sub_1", paymentId: "pay_1", cents: 3999, firstMonthOffPct: 20 })).toBe("credited");
+      expect(await balanceOf(db, customerId)).toBe(6000); // full Pro month, no +1,000 first-month bonus
+      const kinds = (await db.siteLedger.findMany({ where: { customerId }, orderBy: { createdAt: "asc" } })).map((l) => [l.kind, l.delta]);
+      expect(kinds).toEqual([["SUBSCRIPTION", 3999], ["BONUS", 2000]]);
+      expect((await db.siteSubscriptionPayment.findFirstOrThrow()).cents).toBe(3999);
+      // A second month at the discounted price is refused even if the flag is passed.
+      expect(await creditSubscriptionPayment(db, { providerRef: "sub_1", paymentId: "pay_2", cents: 3999, firstMonthOffPct: 20 })).toBe("rejected:amount_mismatch");
+      expect(await settled("pay_3")).toBe("credited");
+      expect(await balanceOf(db, customerId)).toBe(6000 * 2);
     } finally {
       process.env.SITE_PASS_FIRST_MONTH_PCT = "0";
     }

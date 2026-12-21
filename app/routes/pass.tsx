@@ -22,7 +22,8 @@ import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, fmtDate 
 import { PLAN } from "../site/play/plan-brand";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 import { SOUNDTRACK, songReady, soundtrackPath, soundtrackReady } from "../site/play/soundtrack.server";
-import { SubscriptionError, TIERS, currentSubscription, firstMonthBonus, firstMonthEligible, firstMonthPct, requestCancel, subscriptionView, tierById, type TierId } from "../site/play/subscriptions.server";
+import { liveEvent } from "../site/engage/events.server";
+import { SubscriptionError, TIERS, currentSubscription, discountedCents, firstMonthBonus, firstMonthEligible, firstMonthPct, requestCancel, subscriptionView, tierById, type TierId } from "../site/play/subscriptions.server";
 import { AGE_REQUIRED, ageConfirmed } from "../lib/cardbit-age.server";
 import { SITE_SHOP } from "../site/rewards/rewards.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
@@ -64,7 +65,12 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
   // First paid month +20% bonus (Dec 6 2026): shown to signed-out visitors and accounts with no Pack Pass payment yet.
   const firstPct = firstMonthPct();
   const showFirst = firstPct > 0 && !live && (!customerId || (await firstMonthEligible(db, customerId)));
-  const firstLine = showFirst ? `+${firstPct}% Bonus Cardbits on Your First Month: Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.` : "";
+  // First month off (pass_discount event, Dec 21 2026): replaces the first-month bonus while it runs.
+  const offEv = !live && (!customerId || (await firstMonthEligible(db, customerId))) ? await liveEvent(db, "pass_discount") : null;
+  const offPct = offEv ? Math.round(offEv.multiplier) : 0;
+  const firstLine = offPct
+    ? `${offPct}% Off Your First Month Tonight: Plus ${usd(discountedCents(TIERS[0].cents, offPct))}, Pro ${usd(discountedCents(TIERS[1].cents, offPct))}, Ultimate ${usd(discountedCents(TIERS[2].cents, offPct))}.`
+    : showFirst ? `+${firstPct}% Bonus Cardbits on Your First Month: Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.` : "";
   // Top banner (Trevor, Dec 6 2026: "That verbiage should be at the top, and better visibility, and should only show
   // if someone hasn't topped up yet"): signed-in accounts with no first purchase only.
   const amt = (icon: string, n: number, label: string) => `<span class="ftb-amt"><img src="${icon}" alt="" width="20" height="20">${fmt(n)} ${label}</span>`;
@@ -99,11 +105,11 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
     return `<section class="plan t-${t.id}${mine ? " is-mine" : ""}" aria-labelledby="plan-${t.id}">
       ${look.tag ? `<span class="tag">${look.tag}</span>` : ""}
       <div class="plan-top"><img class="plan-icon" src="/site/img/pass/emotes/${look.icon}.svg" alt="" width="72" height="72">
-        <div><h2 id="plan-${t.id}">${esc(t.name)}</h2><p class="price">${usd(t.cents)}<small>/month</small></p></div></div>
+        <div><h2 id="plan-${t.id}">${esc(t.name)}</h2>${offPct ? `<p class="price"><s class="was">${usd(t.cents)}</s> ${usd(discountedCents(t.cents, offPct))}<small> first month</small></p><p class="then">Then ${usd(t.cents)}/month</p>` : `<p class="price">${usd(t.cents)}<small>/month</small></p>`}</div></div>
       <div class="bits"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="34" height="34">
         <div><b>${fmt(total)}</b><span>Cardbits every month</span></div></div>
       <p class="bits-split">${fmt(t.monthlyBits)} + <em>${fmt(t.bonusBits)} bonus (+${Math.round((t.bonusBits / t.monthlyBits) * 100)}%)</em></p>
-      ${showFirst ? `<p class="first-month">First month: <b>+${fmt(firstMonthBonus(t))} bonus Cardbits</b></p>` : ""}
+      ${offPct ? `<p class="first-month">First month: <b>${offPct}% off, full ${fmt(total)} Cardbits</b></p>` : showFirst ? `<p class="first-month">First month: <b>+${fmt(firstMonthBonus(t))} bonus Cardbits</b></p>` : ""}
       <ul class="perks">
         <li>${ICON.xp}<span><b>+${t.xpBonusPct}% XP</b> on every paid pack</span></li>
         <li>${ICON.spark}<span><b>+${t.sparksBonusPct}% Sparks</b> on every paid pack</span></li>
@@ -138,7 +144,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
        <p class="kicker">${v.perksTier ? `Your Plan: ${esc(tierById(v.perksTier)?.name || "Member")}` : ready ? "Monthly Plan" : "Coming Soon"}</p>
        <h1 class="title">${esc(PLAN.name)}</h1>
        <p class="sub">Cardbits every month with a bonus on top, faster levels, extra Sparks and member-only perks.</p>
-       ${showFirst && !firstTopupBanner ? `<p class="first-month hero-first"><b>+${firstPct}% Bonus Cardbits on Your First Month.</b> Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.</p>` : ""}
+       ${offPct && !firstTopupBanner ? `<p class="first-month hero-first"><b>${offPct}% Off Your First Month, Tonight Only.</b> Plus ${usd(discountedCents(TIERS[0].cents, offPct))}, Pro ${usd(discountedCents(TIERS[1].cents, offPct))}, Ultimate ${usd(discountedCents(TIERS[2].cents, offPct))} for your first month, then the regular price. You still get every monthly Cardbit.</p>` : showFirst && !firstTopupBanner ? `<p class="first-month hero-first"><b>+${firstPct}% Bonus Cardbits on Your First Month.</b> Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.</p>` : ""}
        <ul class="steps" aria-label="How it works">
          <li><span>1</span>Pick a Plan</li><li><span>2</span>Cardbits Land Every Month</li><li><span>3</span>Cancel Any Time</li>
        </ul>
@@ -227,6 +233,7 @@ main{max-width:1040px;background:radial-gradient(700px 320px at 50% -60px,#00e6e
 .plan-icon{width:72px;height:72px;border-radius:50%;background:radial-gradient(circle,var(--glow),transparent 70%);flex:none}
 .plan h2{margin:0;font:800 1.45rem 'Cardbit Outfit',system-ui,sans-serif;color:var(--c1)}
 .price{font:800 2.1rem/1.1 'Cardbit Outfit',system-ui,sans-serif;margin:2px 0 0}.price small{font-size:.9rem;color:var(--muted);margin-left:2px}
+.price s.was{font-size:1.2rem;color:var(--muted);font-weight:700;margin-right:4px}.then{margin:2px 0 0;color:var(--muted);font-size:.85rem}
 .bits{display:flex;align-items:center;gap:10px;margin:16px 0 2px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,var(--glow),transparent);border:1px solid #ffffff14}
 .bits img{flex:none}.bits b{display:block;font:800 1.55rem/1.1 'Cardbit Outfit',system-ui,sans-serif}.bits span{font-size:.85rem;color:var(--muted)}
 .hero-first{display:inline-block;margin:10px auto 0}.first-month{margin:-4px 2px 10px;padding:6px 10px;border-radius:10px;background:#ffb65c14;border:1px solid #ffb65c55;color:#ffce95;font-size:.85rem}.first-month b{color:#ffb65c}.bits-split{margin:4px 2px 10px;font-size:.85rem;color:var(--muted)}.bits-split em{font-style:normal;color:var(--c1);font-weight:700}
@@ -301,13 +308,13 @@ dialog.paydlg::backdrop{background:#050a0bcc}
   }
   function show(html) { dlg.innerHTML = '<button type="button" class="x" data-pay-close aria-label="Close">×</button>' + html; if (!dlg.open) dlg.showModal(); }
   function open(p) {
-    var me = ++run, price = usd(p.cents);
-    show('<h2 id="paydlg-title">Join ' + esc(p.name) + '</h2><p class="sub">' + price + ' a Month. Cancel Any Time.</p>' +
+    var me = ++run, price = usd(p.cents), renew = usd(p.renewCents || p.cents), off = p.firstMonthOffPct && p.renewCents && p.renewCents !== p.cents;
+    show('<h2 id="paydlg-title">Join ' + esc(p.name) + '</h2><p class="sub">' + (off ? price + ' for Your First Month (' + p.firstMonthOffPct + '% Off), Then ' + renew + ' a Month. Cancel Any Time.' : price + ' a Month. Cancel Any Time.') + '</p>' +
       '<div class="cbx-express" data-cbx-express><div data-cbx-express-el></div><div class="or"><span>or Pay by Card</span></div></div>' +
       '<div class="card" data-cbx-card><p class="loading" data-cbx-loading role="status"><span class="spin" aria-hidden="true"></span>Loading Secure Card Form…</p></div>' +
       '<p class="err" data-pay-error role="alert" hidden></p>' +
       '<button type="button" class="btn" data-cbx-pay disabled>Pay ' + price + ' and Join</button>' +
-      '<p class="renew">Renews Every Month at ' + price + ' Until You Cancel. Perks Last Through the Month You Paid For.</p>' +
+      '<p class="renew">Renews Every Month at ' + renew + ' Until You Cancel. Perks Last Through the Month You Paid For.</p>' +
       '<p class="renew">Counts as Your First Top-Up if You Haven\u2019t Topped Up: Unlocks Everything and Adds Any Cardbits You Are Holding.</p>' +
       '<p class="secure">Card Details Go Straight to Stripe, Our Payment Processor. Cardbit Never Sees Your Card Number.</p>');
     var button = dlg.querySelector('[data-cbx-pay]');
@@ -422,6 +429,8 @@ export async function action({ request }: ActionFunctionArgs) {
       await db.sitePlayEvent.create({ data: { customerId: customer.id, kind: "plan_consent", detail: { tier: tier.id, cents: tier.cents, termsVersion: TERMS_VERSION, consent: RENEW_CONSENT_TEXT, ip, state, at: new Date().toISOString() } } });
       if (passProvider() === "stripe") {
         const config = siteStripeConfig()!;
+        const offEv = (await firstMonthEligible(db, customer.id)) ? await liveEvent(db, "pass_discount", new Date(), { fresh: true }) : null;
+        const firstMonthOffPct = offEv ? Math.round(offEv.multiplier) : null;
         const inPage = asJson && embeddedCheckout(config);
         try {
           const start = await createStripePassCheckout(siteStripe(config), config, {
@@ -432,9 +441,10 @@ export async function action({ request }: ActionFunctionArgs) {
             threeDS: await threeDSecureFor(db, customer, tier.cents),
             ui: inPage ? "elements" : "hosted",
             adMeta: passAdMetadata(request, ip),
+            firstMonthOffPct,
           });
           if (start.clientSecret)
-            return json({ embedded: { clientSecret: start.clientSecret, publishableKey: config.publishableKey, returnUrl: `${siteOrigin()}${PATH}?joined=1`, tier: tier.id, name: tier.name, cents: tier.cents } });
+            return json({ embedded: { clientSecret: start.clientSecret, publishableKey: config.publishableKey, returnUrl: `${siteOrigin()}${PATH}?joined=1`, tier: tier.id, name: tier.name, cents: firstMonthOffPct ? discountedCents(tier.cents, firstMonthOffPct) : tier.cents, renewCents: tier.cents, firstMonthOffPct } });
           if (asJson) return json({ redirect: start.url });
           return new Response(null, { status: 303, headers: { Location: start.url! } });
         } catch (e) {

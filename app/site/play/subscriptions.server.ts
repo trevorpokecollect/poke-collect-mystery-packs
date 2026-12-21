@@ -44,14 +44,17 @@ export const monthlyCredit = (t: Tier) => ({ paid: t.cents, bonus: t.monthlyBits
 /**
  * First-month bonus (Trevor, Dec 6 2026): an account's first paid Pack Pass month adds +20% of the plan's monthly
  * Cardbits as bonus Cardbits (Plus +500, Pro +1,000, Ultimate +4,000). Once per account, no cap. It rides in the
- * payment's bonusBits, so a refund or chargeback takes it back with the rest. SITE_PASS_FIRST_MONTH_PCT=0 turns it off.
+ * payment's bonusBits, so a refund or chargeback takes it back with the rest. Retired Dec 21 2026 (Trevor: no first-month bonus; the first-month offer is the pass_discount event, bonus tiers are 15/20/25% every month). Default 0; SITE_PASS_FIRST_MONTH_PCT=N turns it back on.
  */
 export const firstMonthPct = (env: NodeJS.ProcessEnv = process.env) => {
-  const n = Number(env.SITE_PASS_FIRST_MONTH_PCT ?? 20);
+  const n = Number(env.SITE_PASS_FIRST_MONTH_PCT ?? 0);
   return Number.isFinite(n) && n > 0 ? Math.min(100, Math.floor(n)) : 0;
 };
 export const firstMonthBonus = (t: Tier, env: NodeJS.ProcessEnv = process.env) => Math.floor((t.monthlyBits * firstMonthPct(env)) / 100);
 /** Whether this account's next paid month would be its first (no Pack Pass payment ever, refunded ones included). */
+/** A plan price after a first-month percent-off coupon (Stripe rounds the discount to the nearest cent). */
+export const discountedCents = (cents: number, pct: number) => cents - Math.round((cents * pct) / 100);
+
 export async function firstMonthEligible(db: Db, customerId: string) {
   return (await db.siteSubscriptionPayment.count({ where: { customerId } })) === 0;
 }
@@ -145,7 +148,7 @@ const addMonth = (d: Date) => {
  */
 export async function creditSubscriptionPayment(
   db: PrismaClient,
-  input: { providerRef: string; paymentId: string; cents: number; currency?: string; paidAt?: Date; tier?: string | null },
+  input: { providerRef: string; paymentId: string; cents: number; currency?: string; paidAt?: Date; tier?: string | null; firstMonthOffPct?: number | null },
 ): Promise<string> {
   return db.$transaction(async (tx) => {
     const s = await lockSub(tx, input.providerRef);
@@ -156,18 +159,28 @@ export async function creditSubscriptionPayment(
     if (!tier) return "rejected:unknown_tier";
     const prior = await tx.siteSubscriptionPayment.findUnique({ where: { paymentId: input.paymentId } });
     if (prior) return "replay";
-    if (input.cents !== tier.cents || (input.currency || "USD").toUpperCase() !== "USD") {
+    // First month off (pass_discount event, Dec 21 2026): only an account's first paid month, at exactly the
+    // coupon's price (Stripe rounds the discount to the cent, so allow 1 cent either way).
+    const firstEligible = await firstMonthEligible(tx, s.customerId);
+    const offPct = firstEligible && input.firstMonthOffPct && input.firstMonthOffPct >= 5 && input.firstMonthOffPct <= 50 ? input.firstMonthOffPct : 0;
+    const discounted = offPct > 0 && Math.abs(input.cents - discountedCents(tier.cents, offPct)) <= 1;
+    if ((input.cents !== tier.cents && !discounted) || (input.currency || "USD").toUpperCase() !== "USD") {
       console.error("[site] subscription amount mismatch", s.id, input.cents, input.currency);
       return "rejected:amount_mismatch";
     }
     const paidAt = input.paidAt ?? new Date();
     const start = s.currentPeriodEnd && s.currentPeriodEnd > paidAt ? s.currentPeriodEnd : paidAt;
     const end = addMonth(start);
-    const { paid, bonus: monthBonus } = monthlyCredit(tier);
-    const first = (await firstMonthEligible(tx, s.customerId)) ? firstMonthBonus(tier) : 0;
+    const full = monthlyCredit(tier);
+    // A discounted first month still adds the plan's full monthly Cardbits, but only the Cardbits actually
+    // paid for count as purchased; the discount part is promotional (Bonus) so the ledger stays honest.
+    const paid = discounted ? input.cents : full.paid;
+    const monthBonus = full.bonus + (discounted ? full.paid - input.cents : 0);
+    // The discounted first month replaces the first-month bonus Cardbits (Dec 21 2026).
+    const first = firstEligible && !discounted ? firstMonthBonus(tier) : 0;
     const bonus = monthBonus + first;
     const pay = await tx.siteSubscriptionPayment.create({
-      data: { subscriptionId: s.id, customerId: s.customerId, paymentId: input.paymentId, cents: tier.cents, paidBits: paid, bonusBits: bonus, periodStart: start, periodEnd: end },
+      data: { subscriptionId: s.id, customerId: s.customerId, paymentId: input.paymentId, cents: discounted ? input.cents : tier.cents, paidBits: paid, bonusBits: bonus, periodStart: start, periodEnd: end },
     });
     await applyLedger(tx, { customerId: s.customerId, delta: paid, kind: "SUBSCRIPTION", idempotencyKey: `sub:${pay.id}:paid`, ref: input.paymentId, note: `${PLAN.name} ${tier.name} monthly Cardbits` });
     if (monthBonus > 0)
