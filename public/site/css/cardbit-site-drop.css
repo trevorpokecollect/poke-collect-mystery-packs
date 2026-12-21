@@ -316,4 +316,4 @@
    small pack art on phones. */
 .cbsp-hunt-win { white-space: nowrap; color: #ffd6f6; font-weight: 700; }
 .cbsp-hunt-tag b i { font-style: normal; }
-@media (max-width: 760px) { .cbsp-hunt-tag { flex-direction: column; gap: 0; } .cbsp-hunt-tag b i { display: none; } }
+@media (max-width: 760px) { .cbsp-hunt-tag { flex-direction: column; gap: 0; bottom: 44px; z-index: 6; } .cbsp-hunt-tag b i { display: none; } }
