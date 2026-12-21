@@ -1230,12 +1230,11 @@
     const ms=Math.max(0,Date.parse(st.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
-    const free=(st.odds||[]).find(o=>o.kind==='free_pack'), fp=free?Number(free.pct):0;
     // ChatGPT-made stocking art (Cardbit project, Dec 21 2026), the same one that drops in after each paid pack.
     const art='<span class="cbt-burst cbt-stocking"><img alt="" src="/site/img/events/stocking.webp" width="640" height="640" decoding="async"></span>';
     return '<section class="cbi-bar cbi-topup cbi-stocking" aria-label="Stocking Stuffers"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>Stocking Stuffers</h2>'+
-      '<p class="cbi-text">Every Paid Pack Comes With a <b>Surprise Bonus</b>: Sparks, XP, Bonus Cardbits or '+(fp?'a <b>Free Pack</b> ('+fp+'% Chance)':'a <b>Free Pack</b>')+'.</p></div>'+
+      '<p class="cbi-text">Every Paid Pack Comes With a <b>Surprise Bonus</b>: Sparks, XP, Bonus Cardbits or a <b>Free Pack</b>.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(st.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }

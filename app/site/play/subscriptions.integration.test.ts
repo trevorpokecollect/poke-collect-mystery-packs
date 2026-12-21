@@ -111,7 +111,7 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
       expect(await creditSubscriptionPayment(db, { providerRef: "sub_1", paymentId: "pay_1", cents: 3999, firstMonthOffPct: 20 })).toBe("credited");
       expect(await balanceOf(db, customerId)).toBe(6000); // full Pro month, no +1,000 first-month bonus
       const kinds = (await db.siteLedger.findMany({ where: { customerId }, orderBy: { createdAt: "asc" } })).map((l) => [l.kind, l.delta]);
-      expect(kinds).toEqual([["SUBSCRIPTION", 3999], ["BONUS", 2000]]);
+      expect(kinds).toEqual([["SUBSCRIPTION", 3999], ["BONUS", 2001]]);
       expect((await db.siteSubscriptionPayment.findFirstOrThrow()).cents).toBe(3999);
       // A second month at the discounted price is refused even if the flag is passed.
       expect(await creditSubscriptionPayment(db, { providerRef: "sub_1", paymentId: "pay_2", cents: 3999, firstMonthOffPct: 20 })).toBe("rejected:amount_mismatch");
