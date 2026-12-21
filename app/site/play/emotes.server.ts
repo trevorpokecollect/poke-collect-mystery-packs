@@ -163,16 +163,17 @@ export async function reactToPulls(db: Db, v: Viewer, ids: unknown, emote: unkno
   return { cleared: false, emote, art };
 }
 
-/** Reactions per pull: the owner's own reaction (shown on the pull) plus grouped pills from everyone. */
+/** Reactions per pull: the owner's own reaction (shown on the pull) plus grouped pills from everyone. `mine` = the
+ *  viewer's own pick on that pull (owner or not), for the React button on Live Pulls and Biggest Hits Today. */
 export async function pullReactions(db: Db, copyIds: string[], viewerId?: string | null) {
-  const out = new Map<string, { owner: { emote: string; art: string } | null; pills: ReturnType<typeof groupReactions>; total: number }>();
+  const out = new Map<string, { owner: { emote: string; art: string } | null; pills: ReturnType<typeof groupReactions>; total: number; mine: string | null }>();
   if (!copyIds.length) return out;
   const rows = await db.sitePullReaction.findMany({ where: { copyId: { in: copyIds.slice(0, 60) } }, select: { copyId: true, customerId: true, emote: true, art: true, owner: true, createdAt: true } });
   for (const id of copyIds) {
     const mine = rows.filter((r) => r.copyId === id);
     if (!mine.length) continue;
     const own = mine.find((r) => r.owner) ?? null;
-    out.set(id, { owner: own ? { emote: own.emote, art: own.art } : null, pills: groupReactions(mine.filter((r) => !r.owner), viewerId), total: mine.length });
+    out.set(id, { owner: own ? { emote: own.emote, art: own.art } : null, pills: groupReactions(mine.filter((r) => !r.owner), viewerId), total: mine.length, mine: (viewerId && mine.find((r) => r.customerId === viewerId)?.emote) || null });
   }
   return out;
 }

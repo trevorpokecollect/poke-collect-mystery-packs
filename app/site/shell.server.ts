@@ -33,6 +33,7 @@ import sitePassSource from "../../public/site/js/cardbit-site-pass.js?raw";
 import siteEmotesSource from "../../public/site/js/cardbit-site-emotes.js?raw";
 import siteLivePullsSource from "../../public/site/js/cardbit-site-live-pulls.js?raw";
 import siteLivePullsCssSource from "../../public/site/css/cardbit-site-live-pulls.css?raw";
+import { pullReactOn, withPullReactCopy } from "./play/pull-react.server";
 import sitePullCardSource from "../../public/site/js/cardbit-site-pull-card.js?raw";
 import sitePullCardCssSource from "../../public/site/css/cardbit-site-pull-card.css?raw";
 import siteDecodeSource from "../../public/site/js/cardbit-site-decode.js?raw";
@@ -591,7 +592,7 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     (helpTags("site", assetUrl("cardbit-latch-cheer.webp")) ? `\n    ${helpTags("site", assetUrl("cardbit-latch-cheer.webp"))}` : "");
 
   return `<!doctype html>
-<html lang="en"${decodeOn() ? "" : ' data-cb-decode="off"'}>
+<html lang="en"${decodeOn() ? "" : ' data-cb-decode="off"'}${/* in the page from its first frame, so the rows don't grow later */ pullReactOn() ? ' data-cb-pullreact="1"' : ""}>
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -639,7 +640,7 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     ${loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
     <script>(function(){var b=document.querySelector('[data-cb-boot]');if(!b)return cbLoaderReady('shop');var r=b.parentNode;new MutationObserver(function(_,o){if(!r.contains(b)){o.disconnect();cbLoaderReady('shop')}}).observe(r,{childList:true,subtree:true})})();</script>
     <noscript><p>Enable JavaScript to Browse the Cards or Open a Pack.</p><a href="mailto:Support@cardbit.com">Support@cardbit.com</a></noscript>
-    ${withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(howItWorks, seasonOn()), subscriptionsReady()))).replaceAll("{{GIVEAWAY_PAID_RATE}}", String(siteRates(drawWindow(new Date()).day).paidPer100)).replaceAll("{{GIVEAWAY_PAID_MIN}}", String(siteRates(drawWindow(new Date()).day).paidPer100 * 10))}
+    ${withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(withPullReactCopy(howItWorks), seasonOn()), subscriptionsReady()))).replaceAll("{{GIVEAWAY_PAID_RATE}}", String(siteRates(drawWindow(new Date()).day).paidPer100)).replaceAll("{{GIVEAWAY_PAID_MIN}}", String(siteRates(drawWindow(new Date()).day).paidPer100 * 10))}
     ${giveaway.replace(/src="\/site\/assets\/([^"?]+)"/g, (m, name) => (files[name] ? `src="${assetUrl(name)}"` : m))}
   </body>
 </html>`;

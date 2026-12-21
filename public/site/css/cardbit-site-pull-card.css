@@ -36,3 +36,7 @@ html.cbpc-lock{overflow:hidden}
   .cbpc-acts{grid-template-columns:1fr 1fr}
   .cbpc-acts .cbpc-note{grid-column:1/-1}
 }
+/* React to This Pull (Dec 21 2026): the emote row (cardbit-site-emotes.js pullPanel). Two rows' height held while it loads. */
+.cbpc-react{grid-column:1/-1;padding:12px 12px 16px;border-radius:14px;background:#101619;border:1px solid #2c3a3d}
+.cbpc-react h3{margin:0 0 10px;font:800 15px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;color:#fff}
+.cbpc-react .cbem-pp-row{justify-content:start;min-height:44px}

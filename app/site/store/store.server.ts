@@ -7,6 +7,7 @@ import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { holdView } from "../shipping/service.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
+import { pullReactFor } from "../play/pull-react.server";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
@@ -425,8 +426,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const liteEnv = (process.env.SITE_SLAB_LITE || "staff").trim().toLowerCase();
   const slabLite = liteEnv === "on" || (liteEnv !== "off" && !!customer && isTestEmail(customer.email));
   const slabTierGlow = glowEnv === "on" || (glowEnv !== "off" && !!customer && isTestEmail(customer.email));
+  // React button on Live Pulls and Biggest Hits Today (Dec 21 2026): everyone, or staff only (pull-react.server.ts).
+  const pullReact = pullReactFor(customer?.email);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, holidayDeal, passDiscount, slabTierGlow, slabLite, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -538,6 +541,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     holidayDeal,
     passDiscount,
     slabTierGlow,
+    pullReact,
     slabLite,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
@@ -1159,10 +1163,14 @@ export async function biggestHitsToday(db: PrismaClient, limit = 8, now = new Da
   }).filter((r) => r.value > 0 && r.v.image);
   ranked.sort((a, b) => b.value - a.value || b.o.revealedAt!.getTime() - a.o.revealedAt!.getTime());
   const top = ranked.slice(0, take);
-  const collectors = await pullCollectors(db, top.map((r) => r.o.customerId)).catch(() => new Map<string, PullCollector>());
+  const [collectors, reacts] = await Promise.all([
+    pullCollectors(db, top.map((r) => r.o.customerId)).catch(() => new Map<string, PullCollector>()),
+    feedReactions(db, top.map((r) => r.c.id)),
+  ]);
   return top.map(({ c, o, v, value }) => ({
     id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, kind: v.kind, tier: v.tier, value,
     packId: o.packId, packName: packById.get(o.packId)?.title ?? null, at: o.revealedAt!.toISOString(), collector: collectors.get(o.customerId) ?? null,
+    reactions: reacts.get(c.id) ?? null,
   }));
 }
 
@@ -1228,14 +1236,20 @@ export async function recentPulls(db: PrismaClient, limit = 12, packId?: string,
     }
   }
   const shown = pulls.slice(0, take);
-  // Emote reactions (Dec 1 2026): the collector's own reaction from their results screen, plus everyone's reactions.
-  const reacts = shown.length ? await db.sitePullReaction.findMany({ where: { copyId: { in: shown.map((p) => p.id) } }, select: { copyId: true, customerId: true, emote: true, art: true, owner: true, createdAt: true } }).catch(() => []) : [];
-  return shown.map((p) => {
-    const rows = reacts.filter((r) => r.copyId === p.id);
-    if (!rows.length) return { ...p, reactions: null };
-    const own = rows.find((r) => r.owner);
-    return { ...p, reactions: { owner: own ? { emote: own.emote, art: own.art, url: emoteUrl(own.art), still: emoteStillUrl(own.art) } : null, pills: groupReactions(rows.filter((r) => !r.owner)), total: rows.length } };
-  });
+  const reacts = await feedReactions(db, shown.map((p) => p.id));
+  return shown.map((p) => ({ ...p, reactions: reacts.get(p.id) ?? null }));
+}
+
+/** Emote reactions for feed rows (Dec 1 2026; Biggest Hits Today too since Dec 21 2026): the collector's own reaction
+ *  from their results screen, plus everyone's reactions as counts. Never who reacted. A failed read shows none. */
+async function feedReactions(db: PrismaClient, ids: string[]) {
+  const rows = ids.length ? await db.sitePullReaction.findMany({ where: { copyId: { in: ids } }, select: { copyId: true, customerId: true, emote: true, art: true, owner: true, createdAt: true } }).catch(() => []) : [];
+  const byCopy = new Map<string, typeof rows>();
+  for (const r of rows) byCopy.set(r.copyId, [...(byCopy.get(r.copyId) ?? []), r]);
+  return new Map([...byCopy].map(([id, list]) => {
+    const own = list.find((r) => r.owner);
+    return [id, { owner: own ? { emote: own.emote, art: own.art, url: emoteUrl(own.art), still: emoteStillUrl(own.art) } : null, pills: groupReactions(list.filter((r) => !r.owner)), total: list.length }] as const;
+  }));
 }
 
 /** One pulled card for the Pulled Card sheet (Trevor, Dec 13 2026: tap a Live Pulls / Biggest Hits card). Only real,

@@ -19,6 +19,7 @@ import rewardsOut from "./partials/rewards-out.html?raw";
 import leaderboardIn from "./partials/leaderboard-in.html?raw";
 import leaderboardOut from "./partials/leaderboard-out.html?raw";
 import { FAVICON_TAGS } from "./core/favicon";
+import { withPullReactCopy } from "./play/pull-react.server";
 import { seasonOn, withSeasonCopy } from "./core/season.server";
 import { withWelcomeCopy } from "./promos/welcome-pack.server";
 
@@ -57,7 +58,7 @@ export function policiesPage(): string {
     "Policies",
     "Cardbit Terms of Service, Refund, Shipping and Privacy policies: Cardbits, packs, vault storage, buybacks and shipping.",
     // One footer on every page (U6): the site footer under the policy page's own support box.
-    withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(policies, seasonOn()), subscriptionsReady()))) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
+    withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(withPullReactCopy(policies), seasonOn()), subscriptionsReady()))) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
     ["cardbit-policy-page.css", ...STYLES],
     "/policies",
   );

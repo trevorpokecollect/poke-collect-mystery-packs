@@ -52,16 +52,26 @@
     '.cbem-menu{position:absolute;z-index:25;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);padding:10px;border:1px solid #2EE6F0;border-radius:14px;background:rgba(6,16,19,.97);box-shadow:0 14px 40px rgba(0,0,0,.6)}',
     '.cbem-menu[hidden]{display:none}',
     '.cbem-menu .cbem-row{display:grid;grid-template-columns:repeat(5,40px);gap:8px;justify-content:center}',
-    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn{position:relative;width:40px;height:40px;padding:0;border:1px solid #23383d;border-radius:50%;background:#0b1719;cursor:pointer;line-height:0;transition:transform .15s}',
-    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn img{width:100%;height:100%;border-radius:50%}',
-    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn:hover{transform:translateY(-2px);border-color:#2EE6F0}',
-    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn[aria-pressed="true"]{border-color:#2EE6F0;box-shadow:0 0 0 2px #2EE6F0}',
-    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn.is-locked img{filter:grayscale(.9) brightness(.45)}',
-    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn.is-locked i{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#2a1e0e;color:#FFB65C}',
-    ':is(#cardbit-store,html) .cbem-menu button.cbem-btn:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}',
+    ':is(#cardbit-store,html) :is(.cbem-menu,.cbem-pp) button.cbem-btn{position:relative;width:40px;height:40px;padding:0;border:1px solid #23383d;border-radius:50%;background:#0b1719;cursor:pointer;line-height:0;transition:transform .15s}',
+    ':is(#cardbit-store,html) :is(.cbem-menu,.cbem-pp) button.cbem-btn img{width:100%;height:100%;border-radius:50%}',
+    ':is(#cardbit-store,html) :is(.cbem-menu,.cbem-pp) button.cbem-btn:hover{transform:translateY(-2px);border-color:#2EE6F0}',
+    ':is(#cardbit-store,html) :is(.cbem-menu,.cbem-pp) button.cbem-btn[aria-pressed="true"]{border-color:#2EE6F0;box-shadow:0 0 0 2px #2EE6F0}',
+    ':is(#cardbit-store,html) :is(.cbem-menu,.cbem-pp) button.cbem-btn.is-locked img{filter:grayscale(.9) brightness(.45)}',
+    ':is(#cardbit-store,html) :is(.cbem-menu,.cbem-pp) button.cbem-btn.is-locked i{position:absolute;right:-3px;bottom:-3px;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#2a1e0e;color:#FFB65C}',
+    ':is(#cardbit-store,html) :is(.cbem-menu,.cbem-pp) button.cbem-btn:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}',
     '.cbem-menu p{margin:0;max-width:240px;text-align:center;color:#a8b3c7;font:600 .8rem/1.3 "Atkinson Hyperlegible Next","Cardbit Atkinson","Cardbit Atkinson Fallback",system-ui,sans-serif}',
     '.cbem-menu p:not(:empty){margin-top:8px}',
     '.cbem-menu p.is-ok{color:#7df3a8}.cbem-menu p.is-lock{color:#FFD59A}.cbem-menu p.is-err{color:#ff8a8a}.cbem-menu p a{color:#2EE6F0}',
+    // reactions on a pull (Live Pulls, Biggest Hits Today, the Pulled Card sheet)
+    '.cbem-pp-row{display:grid;grid-template-columns:repeat(auto-fill,44px);gap:12px 8px;justify-content:center}',
+    ':is(#cardbit-store,html) .cbem-pp button.cbem-btn{width:44px;height:44px}',
+    '.cbem-pp button.cbem-btn b{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);min-width:20px;box-sizing:border-box;height:17px;padding:0 5px;border-radius:999px;background:#17343a;color:#e8f4f3;box-shadow:0 0 0 2px #0b1719;font:800 .68rem/17px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif}',
+    '.cbem-pp button.cbem-btn[aria-pressed="true"] b{background:#2EE6F0;color:#06272b}',
+    '.cbem-pp-h{display:block;margin:0 0 10px;font:800 .95rem/1.2 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#fff;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.cbem-pp-n{margin:0;text-align:center;color:#a8b3c7;font:600 .82rem/1.35 "Atkinson Hyperlegible Next","Cardbit Atkinson","Cardbit Atkinson Fallback",system-ui,sans-serif}',
+    '.cbem-pp-n:not(:empty){margin-top:14px}.cbem-pp-n.is-lock{color:#FFD59A}.cbem-pp-n.is-err{color:#ff8a8a}.cbem-pp-n a{color:#2EE6F0;font-weight:800}',
+    '.cbem-float{position:fixed;z-index:1240;box-sizing:border-box;width:min(336px,calc(100vw - 20px));padding:14px 12px;border:1px solid #2EE6F0;border-radius:16px;background:#061013;box-shadow:0 14px 40px rgba(0,0,0,.7)}',
+    '@media (prefers-reduced-motion:no-preference){.cbem-float{animation:cbem-in .16s ease-out}}@keyframes cbem-in{from{opacity:0;transform:translateY(6px) scale(.97)}}',
     '@media (prefers-reduced-motion:reduce){.cbem-pop,.cbem-pop.on,.cbem-pop.out{transition:none}}',
   ].join('');
   document.head.append(css);
@@ -210,5 +220,149 @@
     return bar;
   }
 
-  window.CardbitEmotes = { load, setTray, tray: () => tray, img, play, burst, pickerHtml, pillsHtml, resultsBar, lockText, url, still, nameOf, PLAY_MS };
+  /* Reacting to someone's pull (Trevor, Dec 21 2026: "a way for other people to react to pulls for live pulls and
+     biggest hits of the day"). One emote per collector per pull; tap yours again to take it back. The home rows
+     (cardbit-site-live-pulls.js) open it in a small window by the tile, the Pulled Card sheet shows it inline. Counts
+     only, never who reacted. Same endpoint, unlocks and limits as reacting in chat.
+     The home feed is a shared copy a little behind, so your own change is kept here (this tab, a few minutes) and wins. */
+  const KEEP_MS = 150000, KEY = 'cbem-pulls';
+  let kept = {};
+  try { kept = JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch { kept = {}; }
+  const who = () => (window.CardbitSiteSession && window.CardbitSiteSession.id) || '';
+  function keep(id, r) {
+    const now = Date.now();
+    for (const k of Object.keys(kept)) if (!(now - kept[k].at < KEEP_MS)) delete kept[k];
+    kept[id] = { at: now, r, who: who() };
+    try { sessionStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* private mode */ }
+    window.dispatchEvent(new CustomEvent('cardbit:pull-reacted', { detail: { id } }));
+  }
+  /** What to show for a pull: this tab's fresh answer, else the feed's. */
+  function pullState(id, feed) {
+    const k = Object.hasOwn(kept, id) ? kept[id] : null;
+    return k && Date.now() - k.at < KEEP_MS && (!k.who || !who() || k.who === who()) ? k.r : feed || null;
+  }
+  const pullReactOn = () => document.documentElement.dataset.cbPullreact === '1';
+  const GUEST = ['hype', 'love', 'sad'].map((id) => ({ id, name: NAMES[id], art: 'latch-' + id, still: still('latch-' + id), unlocked: true, guest: true }));
+
+  function pullPanel(host, id, o) {
+    o = o || {};
+    let state = pullState(id, o.feed), busy = false;
+    host.classList.add('cbem-pp');
+    host.innerHTML = '<div class="cbem-pp-row" role="group" aria-label="Reactions"></div><p class="cbem-pp-n" role="status" aria-live="polite"></p>';
+    const row = host.querySelector('.cbem-pp-row'), note = host.querySelector('.cbem-pp-n');
+    const say = (text, kind, link) => { note.className = 'cbem-pp-n' + (kind ? ' is-' + kind : ''); note.innerHTML = esc(text) + (link ? ' <a href="' + esc(link[0]) + '">' + esc(link[1]) + '</a>' : ''); };
+    const signIn = () => say('Sign in to react to this pull.', '', ['/account', 'Sign In']);
+    const counts = () => {
+      const n = {};
+      for (const p of (state && state.pills) || []) n[p.emote] = p.n;
+      if (state && state.owner) n[state.owner.emote] = (n[state.owner.emote] || 0) + 1;
+      return n;
+    };
+    const mineNow = () => (state && (state.mine || ((state.pills || []).find((p) => p.mine) || {}).emote)) || null;
+    // Buttons are built once and only updated afterwards, so focus and a playing emote are never lost.
+    function build(t) {
+      const n = counts(), all = t ? t.emotes : GUEST;
+      const list = all.filter((e) => e.unlocked).concat(all.filter((e) => !e.unlocked && (e.lockCode !== 'ultimate' || n[e.id])));
+      for (const p of (state && state.pills) || []) if (!list.some((e) => e.id === p.emote)) list.push({ id: p.emote, name: nameOf(p.emote), art: p.art, still: still(p.art), unlocked: !t, guest: !t, how: '' });
+      row.textContent = '';
+      for (const e of list) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'cbem-btn' + (e.unlocked ? '' : ' is-locked'); b.dataset.emote = e.id; b.title = e.unlocked ? e.name : e.how || e.name;
+        if (!e.unlocked) b.setAttribute('aria-disabled', 'true');
+        b.innerHTML = img(e.art, 44) + (e.unlocked ? '' : '<i>' + LOCK + '</i>') + '<b hidden></b>';
+        b.addEventListener('click', () => pick(e, b));
+        b.cbe = e;
+        row.append(b);
+      }
+      paint();
+    }
+    function paint() {
+      const n = counts(), mine = mineNow();
+      for (const b of row.children) {
+        const e = b.cbe, c = n[e.id] || 0, tag = b.querySelector('b');
+        tag.hidden = !c; tag.textContent = c > 999 ? '999+' : c;
+        b.setAttribute('aria-pressed', String(mine === e.id));
+        b.setAttribute('aria-label', e.name + (c ? ', ' + c + (c === 1 ? ' Reaction' : ' Reactions') : '') + (mine === e.id ? ', Your Reaction' : '') + (e.unlocked ? '' : ', Locked' + (e.how ? ': ' + e.how : '')));
+      }
+    }
+    async function pick(e, b) {
+      if (e.guest) return signIn();
+      if (!e.unlocked) return say(lockText(e) || e.name + ' Is Locked.', 'lock', ['/rewards?tab=emote', 'See Emote Tray']);
+      if (busy) return;
+      busy = true;
+      const clear = mineNow() === e.id;
+      if (!clear) play(b.querySelector('img'));
+      row.setAttribute('aria-busy', 'true');
+      try {
+        const r = await fetch('/api/emotes', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'pull', ids: [id], emote: clear ? null : e.id }) });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 401) return signIn();
+        if (!r.ok) throw new Error(d.error || '');
+        state = (d.reactions && d.reactions[id]) || { owner: null, pills: [], total: 0, mine: null };
+        keep(id, state); paint();
+        say(clear ? 'Reaction Removed.' : 'You Reacted: ' + e.name + '.', '');
+        if (o.done) o.done();
+      } catch (err) { say((err instanceof TypeError ? '' : err.message) || 'We Couldn\u2019t Save Your Reaction. Try Again.', 'err'); }
+      finally { busy = false; row.removeAttribute('aria-busy'); }
+    }
+    const fresh = fetch('/api/emotes?pulls=' + encodeURIComponent(id), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.reactions && !busy) { state = d.reactions[id] || null; keep(id, state); } }).catch(() => {});
+    // Signed-in members wait for their own emotes (a moment) instead of seeing Latch's swap out under a finger.
+    return Promise.all([load(), fresh]).then(([t]) => {
+      if (!host.isConnected) return;
+      build(t);
+      if (!t) (window.CardbitSiteSession && window.CardbitSiteSession.signedIn) ? say('We Couldn\u2019t Load Your Emotes. Refresh and Try Again.', 'err') : signIn();
+      if (o.ready) o.ready(row);
+    });
+  }
+
+  let shut = null; // closes the open window, if any
+  /** The small React window beside a tile on the home page. */
+  function pullPop(btn, id, name, feed) {
+    const again = shut && shut.btn === btn;
+    if (shut) shut();
+    if (again) return;
+    const box = document.createElement('div'), y0 = scrollY;
+    box.className = 'cbem-float'; box.tabIndex = -1; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'React to ' + name);
+    box.innerHTML = '<span class="cbem-pp-h">' + esc(name) + '</span><div><p class="cbem-pp-n">Loading Emotes\u2026</p></div>';
+    document.body.append(box);
+    btn.setAttribute('aria-expanded', 'true');
+    const place = () => {
+      const b = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+      box.style.left = Math.max(10, Math.min(innerWidth - w - 10, b.left + b.width / 2 - w / 2)) + 'px';
+      const top = b.top - h - 8;
+      box.style.top = Math.max(10, top >= 70 ? top : Math.min(b.bottom + 8, innerHeight - h - 10)) + 'px';
+    };
+    let t = 0;
+    const close = (focus) => {
+      if (shut !== close) return;
+      shut = null; clearTimeout(t); ro.disconnect(); box.remove(); btn.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true);
+      removeEventListener('scroll', moved); removeEventListener('resize', close0);
+      if (focus === true && btn.isConnected) btn.focus({ preventScroll: true });
+    };
+    const close0 = () => close();
+    const away = (ev) => { if (!box.contains(ev.target) && !btn.contains(ev.target)) close(); };
+    const key = (ev) => {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(true); }
+      else if (ev.key === 'Tab') { // the window sits at the end of the page: leaving it goes back to the tile
+        const f = [...box.querySelectorAll('button,a[href]')], at = f.indexOf(document.activeElement);
+        if (!f.length || (ev.shiftKey ? at <= 0 : at === f.length - 1)) { ev.preventDefault(); close(true); }
+      }
+    };
+    const moved = () => { if (Math.abs(scrollY - y0) > 40) close(); };
+    const ro = new ResizeObserver(place);
+    close.btn = btn; shut = close;
+    ro.observe(box); place();
+    box.addEventListener('click', () => clearTimeout(t)); // still choosing: don't close on them
+    document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', key, true);
+    addEventListener('scroll', moved, { passive: true }); addEventListener('resize', close0);
+    box.focus({ preventScroll: true });
+    pullPanel(box.lastElementChild, id, { feed,
+      ready: (row) => { if (shut === close) (row.querySelector('[aria-pressed="true"]') || row.firstElementChild)?.focus({ preventScroll: true }); },
+      done: () => { clearTimeout(t); t = setTimeout(() => close(box.contains(document.activeElement)), 1800); },
+    });
+  }
+
+  window.CardbitEmotes = { pullPanel, pullPop, pullState, pullReactOn, load, setTray, tray: () => tray, img, play, burst, pickerHtml, pillsHtml, resultsBar, lockText, url, still, nameOf, PLAY_MS };
 })();

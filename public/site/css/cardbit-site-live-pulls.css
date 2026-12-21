@@ -287,3 +287,15 @@
 @keyframes cb-skel{from{background-position:120% 0}to{background-position:-80% 0}}
 @media (prefers-reduced-motion:reduce){#cardbit-store .cb-feed-items li.cb-feed-skel span{animation:none}}
 #cardbit-store .cb-feed-items li.cb-feed-empty{grid-column:1/-1;padding:18px 6px;color:#9fb0b6}
+
+/* React button under every Live Pulls and Biggest Hits Today tile (Trevor, Dec 21 2026). */
+#cardbit-store .cbx-react{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;box-sizing:border-box;margin:2px 0 0;padding:0 8px;border:1px solid #2c3f45;border-radius:999px;background:#0f1c20;color:#e8f4f3;font:800 .82rem/1 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer;touch-action:manipulation;transition:border-color .15s,background .15s}
+#cardbit-store .cbx-react:hover,#cardbit-store .cbx-react[aria-expanded="true"]{border-color:#2EE6F0}
+#cardbit-store .cbx-react:focus-visible{outline:2px solid #2EE6F0;outline-offset:2px}
+#cardbit-store .cbx-react.is-mine{border-color:#2EE6F0;background:#0f3138}
+#cardbit-store .cbx-react-f{display:inline-flex}
+#cardbit-store .cbx-react-f img{display:block;width:22px;height:22px;border-radius:50%;background:#10262b;box-shadow:0 0 0 2px #0f1c20}
+#cardbit-store .cbx-react-f img+img{margin-left:-7px}
+#cardbit-store .cbx-react b{font:inherit;font-variant-numeric:tabular-nums}
+#cardbit-store .cbx-react.is-empty{color:#b6c9ca}
+@media (max-width:760px){#cardbit-store .cbx-react{min-height:34px;margin-top:4px;font-size:.78rem}}
