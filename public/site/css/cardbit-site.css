@@ -1943,3 +1943,13 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
   #cardbit-store .cbi-gold .cbt-ex{display:block;margin:4px 0 0}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbi-bar.cbi-gold,#cardbit-store .cbt-burst img{animation:none}}
+
+/* Slab tier glow (Trevor, Dec 20 2026: "just inside [the slab's white border] let's add a soft glow of the tier color so
+   that you can recognize what tier each slab is in from the home page"). Top Chases rows on Home + Shop Packs only (tiers
+   never show on Trade Market, trades, binders or the Want List). The white slab ring stays outside; a thin tier line and a
+   soft inner glow sit on the picture's ::after (normally the desktop tilt sheen, which slabs give up). Still, so it costs no
+   repaints on phones, and it stays with reduced motion. Gated by .cb-slab-tierglow (state.slabTierGlow: staff preview first). */
+#cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow .cb-mini-scan::after,
+#cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow.cbf-tilting .cb-mini-scan::after{display:block;opacity:1;background:none;mix-blend-mode:screen;transition:none;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--cb-pull-tier) 95%,transparent),inset 0 0 7px 2px color-mix(in srgb,var(--cb-pull-tier) 80%,transparent),inset 0 0 16px 4px color-mix(in srgb,var(--cb-pull-tier) 40%,transparent)}
+@media (min-width:761px){#cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow .cb-mini-scan::after{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cb-pull-tier) 95%,transparent),inset 0 0 5px 1px color-mix(in srgb,var(--cb-pull-tier) 80%,transparent),inset 0 0 10px 2px color-mix(in srgb,var(--cb-pull-tier) 40%,transparent)}}
+@media (prefers-reduced-motion:reduce){#cardbit-store.cb-slab-tierglow .cb-chase-link.cb-is-slab.cb-tier-glow .cb-mini-scan::after{display:block}}

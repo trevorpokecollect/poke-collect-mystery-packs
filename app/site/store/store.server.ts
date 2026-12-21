@@ -395,8 +395,13 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const giveawayBoost = boost ? { ...boost, prize: prize?.kind === "card" && prize.image ? { image: prize.image, item: prize.item ?? "card" } : null } : null;
   // Free Pack + 5% Back banner above the packs (Dec 19 2026).
   const nightDeals = await nightDealsView(db, now).catch(() => null);
+  // Slab tier glow (Trevor, Dec 20 2026: a soft glow of the tier color just inside each slab's white border in Top Chases,
+  // so a slab's tier reads from the home page). SITE_SLAB_TIER_GLOW: "on" = everyone; "off" = nobody; unset/"staff" = test
+  // accounts only (staff preview on live). CSS only; the storefront adds cb-slab-tierglow to the page when this is true.
+  const glowEnv = (process.env.SITE_SLAB_TIER_GLOW || "staff").trim().toLowerCase();
+  const slabTierGlow = glowEnv === "on" || (glowEnv !== "off" && !!customer && isTestEmail(customer.email));
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -503,6 +508,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     topupBonus,
     giveawayBoost,
     nightDeals,
+    slabTierGlow,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
       // A staff reversal returns the copies to stock, so they no longer belong to this opening's owner.

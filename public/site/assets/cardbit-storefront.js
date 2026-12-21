@@ -2800,6 +2800,7 @@
   }
   function render(){
     if(!root||!root.isConnected)return;
+    /* SITE: slab tier glow (Dec 20 2026), staff preview first; the server says who sees it (state.slabTierGlow). */ root.classList.toggle('cb-slab-tierglow',!!state?.slabTierGlow);
     /* SITE: load timing mark (Dec 14 2026) */ try{performance.mark("cb-render-start");}catch{}
     detachSeriesPool();
     detachSeriesPool = () => {};
