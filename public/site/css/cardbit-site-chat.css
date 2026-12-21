@@ -119,6 +119,9 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-tip-cta{display:inline-flex;align-items:center;min-height:32px;margin-top:7px;padding:5px 12px;border-radius:9px;background:var(--ch-cyan);color:#062022;font:800 .8rem/1.2 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-decoration:none}
 .cb-chat-tip-cta:hover{filter:brightness(1.08)}
 .cb-chat-row{display:flex;gap:10px}
+/* Staff and Latch Tip pictures sit right in the row (no tap button around them), so the row stretched them to the
+   message height and the ring slid off the face (Trevor, Dec 21 2026). Keep every picture at the top, like members' ones. */
+.cb-chat-row>.cbpf-mini,.cb-chat-row>.cb-chat-av{align-self:flex-start}
 .cb-chat-main{min-width:0;flex:1}
 .cb-chat-av{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;object-fit:cover;font:800 .72rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif}
 .cb-chat-who{display:flex;align-items:center;gap:6px;margin:0;font-size:.84rem;min-width:0}
