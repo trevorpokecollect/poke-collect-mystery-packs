@@ -275,8 +275,9 @@ export const appNavTags = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-unlocks.css?v=${SITE_UNLOCKS_V}"><script src="/site/js/cardbit-site-unlocks.js?v=${SITE_UNLOCKS_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-unlocked.css?v=${SITE_UNLOCKED_V}"><script src="/site/js/cardbit-site-unlocked.js?v=${SITE_UNLOCKED_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-mythic-alert.css?v=${SITE_MYTHIC_ALERT_V}"><script src="/site/js/cardbit-site-mythic-alert.js?v=${SITE_MYTHIC_ALERT_V}" defer></script>` +
-  // Grail Escape (engage/grail-escape.server.ts): only loaded while SITE_GRAIL_ESCAPE=on.
-  (process.env.SITE_GRAIL_ESCAPE === "on" ? `<link rel="stylesheet" href="/site/css/cardbit-site-drop.css?v=${SITE_DROP_V}"><script src="/site/js/cardbit-site-drop.js?v=${SITE_DROP_V}" defer></script>` : "");
+  // Timed chase countdowns (Timed Mythics, Box Hunt, Pack Chase) read /api/drop through this script. Grail Escape was
+  // retired Dec 21 2026 (Trevor: "too gimmicky and takes up too much screen space"), so /api/drop's `drop` is always null.
+  `<link rel="stylesheet" href="/site/css/cardbit-site-drop.css?v=${SITE_DROP_V}"><script src="/site/js/cardbit-site-drop.js?v=${SITE_DROP_V}" defer></script>`;
 
 /** Ad pixel IDs from Railway variables (Trevor 2026-11-25: Meta, TikTok, Google Ads). Malformed values are ignored. */
 export function adPixels(env: NodeJS.ProcessEnv = process.env) {
