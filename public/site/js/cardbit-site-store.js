@@ -326,7 +326,17 @@
     const ov = el('div', 'cbsk' + (big ? ' is-big' : '') + (reduced() ? ' is-still' : ''));
     ov.setAttribute('role', 'status'); ov.setAttribute('aria-live', 'polite');
     const stage = el('div', 'cbsk-stage');
-    const sock = el('img', 'cbsk-sock'); sock.alt = ''; sock.src = '/site/img/events/stocking.webp'; sock.width = 320; sock.height = 320;
+    // ChatGPT-made reveal video (drop, shake, burst); the bonus card pops out above it.
+    let sock;
+    if (reduced()) { sock = el('img', 'cbsk-sock'); sock.alt = ''; sock.src = '/site/img/events/stocking.webp'; sock.width = 320; sock.height = 320; }
+    else {
+      sock = el('video', 'cbsk-vid');
+      sock.muted = true; sock.defaultMuted = true; sock.playsInline = true; sock.autoplay = true; sock.preload = 'auto';
+      sock.setAttribute('muted', ''); sock.setAttribute('playsinline', ''); sock.setAttribute('aria-hidden', 'true');
+      for (const [src, type] of [['/site/img/events/stocking-reveal.webm', 'video/webm'], ['/site/img/events/stocking-reveal.mp4', 'video/mp4']]) {
+        const so = document.createElement('source'); so.src = src; so.type = type; sock.append(so);
+      }
+    }
     const burst = el('span', 'cbsk-burst'); burst.setAttribute('aria-hidden', 'true');
     const prize = el('div', 'cbsk-prize');
     const icon = el('img'); icon.alt = ''; icon.width = 56; icon.height = 56;
@@ -347,7 +357,8 @@
     ov.addEventListener('click', close);
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', esc); close(); } });
     document.body.append(ov);
-    setTimeout(close, reduced() ? 2600 : (batch.length > 1 ? 4600 : 3800));
+    if (sock.tagName === 'VIDEO') { const p = sock.play(); if (p && p.catch) p.catch(() => {}); }
+    setTimeout(close, reduced() ? 2600 : (batch.length > 1 ? 5000 : 4300));
   }
   function stockingNode(stk) {
     const free = stk.kind === 'free_pack';
