@@ -128,7 +128,7 @@ button.cbpr-stocking:hover, button.cbpr-stocking:focus-visible { border-color:#f
 .cbd-fit .cbpr-stocking b { font-size:14px; }
 .cbd-fit .cbpr-stocking small:not(.cbpr-stocking-kicker) { display:none; }
 /* Pick a Present (Dec 22 2026): three wrapped presents after a paid pack (cardbit-site-store.js nextPresent). */
-button.cbpr-present.is-waiting { border-color:#38d6e8; box-shadow:0 0 16px rgba(56,214,232,.25); }
+button.cbpr-present.is-waiting { border-color:#00e6e1; box-shadow:0 0 16px rgba(0,230,225,.25); }
 button.cbpr-present.is-waiting b { color:#7ff0ff; }
 .cbpp { position:fixed; inset:0; z-index:2147483000; display:grid; place-items:center; padding:16px; background:rgba(4,10,12,.88); animation:cbsk-in .25s ease-out both; overflow:auto; }
 .cbpp.is-out { animation:cbsk-fade .3s ease-in both; }
@@ -137,8 +137,8 @@ button.cbpr-present.is-waiting b { color:#7ff0ff; }
 .cbpp-h { margin:0; color:#fff; font:800 clamp(26px,6vw,38px)/1.05 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
 .cbpp-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(6px,2.5vw,22px); width:100%; margin:6px 0 2px; }
 .cbpp-gift { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; min-height:clamp(150px,38vw,250px); padding:0; border:0; border-radius:18px; background:none; color:inherit; font:inherit; cursor:pointer; animation:cbpp-drop .6s calc(var(--i) * .12s) cubic-bezier(.3,1.5,.5,1) both, cbpp-wobble 2.4s calc(.8s + var(--i) * .3s) ease-in-out infinite; }
-.cbpp-gift:focus-visible { outline:3px solid #38d6e8; outline-offset:4px; }
-.cbpp-gift:hover:not(:disabled) .cbpp-img, .cbpp-gift:focus-visible .cbpp-img { transform:translateY(-6px) scale(1.04); filter:drop-shadow(0 0 22px rgba(56,214,232,.55)); }
+.cbpp-gift:focus-visible { outline:3px solid #00e6e1; outline-offset:4px; }
+.cbpp-gift:hover:not(:disabled) .cbpp-img, .cbpp-gift:focus-visible .cbpp-img { transform:translateY(-6px) scale(1.04); filter:drop-shadow(0 0 22px rgba(0,230,225,.55)); }
 .cbpp-gift:disabled { cursor:default; }
 .cbpp-img { width:100%; max-width:220px; height:auto; transition:transform .2s, filter .2s, opacity .3s; filter:drop-shadow(0 12px 24px rgba(0,0,0,.55)); }
 .cbpp.is-picking .cbpp-gift { animation:none; }
@@ -150,7 +150,7 @@ button.cbpr-present.is-waiting b { color:#7ff0ff; }
 .cbpp-prize { position:absolute; left:50%; top:46%; display:none; width:max-content; max-width:100%; padding:10px 12px; border-radius:14px; background:#0d1a1e; border:2px solid #2a5960; transform:translate(-50%,-50%); box-shadow:0 14px 34px rgba(0,0,0,.6); }
 .cbpp.is-open .cbpp-prize:not(:empty) { display:block; animation:cbpp-pop .55s cubic-bezier(.2,1.6,.4,1) both; }
 .cbpp.is-open .cbpp-gift:not(.is-chosen) .cbpp-prize { animation-delay:.55s; }
-.cbpp-gift.is-chosen .cbpp-prize { border-color:#38d6e8; box-shadow:0 0 30px rgba(56,214,232,.45),0 14px 34px rgba(0,0,0,.6); }
+.cbpp-gift.is-chosen .cbpp-prize { border-color:#00e6e1; box-shadow:0 0 30px rgba(0,230,225,.45),0 14px 34px rgba(0,0,0,.6); }
 .cbpp-gift.is-big.is-chosen .cbpp-prize { border-color:#ffd36b; box-shadow:0 0 36px rgba(255,211,107,.5),0 14px 34px rgba(0,0,0,.6); }
 .cbpp-prize b { display:block; color:#ffd36b; font:800 clamp(14px,3.6vw,20px)/1.15 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
 .cbpp-gift:not(.is-chosen) .cbpp-prize b { color:#cfe3e6; font-size:clamp(12px,3vw,16px); }
@@ -2037,5 +2037,5 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-stocking{width:140px;height:140px}
 /* Pick a Present bar (Dec 22 2026): the ChatGPT present art, sized to the half bar. */
 #cardbit-store .cbt-burst.cbt-present{width:96px;height:96px;margin:-12px 0}
-#cardbit-store .cbt-burst.cbt-present img{filter:drop-shadow(0 0 12px #38d6e855)}
+#cardbit-store .cbt-burst.cbt-present img{filter:drop-shadow(0 0 12px #00e6e155)}
 #cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-present{width:140px;height:140px}
