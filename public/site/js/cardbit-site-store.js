@@ -391,6 +391,24 @@
      A big multi-buy (4+ packs waiting) gets one picker: the present you tap is opened in every pack. */
   const presQueue = []; let presBusy = false;
   const PRESENT_ART = '/site/img/events/present.webp';
+  function presentVideo(clip) {
+    const v = el('video', 'cbgp-vid');
+    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto';
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+    setVid(v, clip, false);
+    return v;
+  }
+  function playVid(v) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  // Swap a gift's clip; atEnd shows the drop clip's last frame (the present at rest) after a failed pick.
+  function setVid(v, clip, play, atEnd) {
+    v.textContent = '';
+    for (const [ext, type] of [['webm', 'video/webm'], ['mp4', 'video/mp4']]) {
+      const so = document.createElement('source'); so.src = '/site/img/events/present-' + clip + '.' + ext; so.type = type; v.append(so);
+    }
+    v.load();
+    if (atEnd) v.addEventListener('loadedmetadata', () => { v.currentTime = Math.max(0, v.duration - 0.05); }, { once: true });
+    if (play) playVid(v);
+  }
   function playPresent(openingId, pres) {
     if (presQueue.some(q => q.openingId === openingId)) return;
     presQueue.push({ openingId, pres });
@@ -412,34 +430,39 @@
     lastAccount = body.state?.account || lastAccount;
     setBalances(body.state);
     // Refresh this pack's results tile in place.
-    for (const n of document.querySelectorAll('[data-cbpp-tile="' + CSS.escape(String(openingId)) + '"]')) n.replaceWith(presentNode(openingId, body.present));
+    for (const n of document.querySelectorAll('[data-cbgp-tile="' + CSS.escape(String(openingId)) + '"]')) n.replaceWith(presentNode(openingId, body.present));
     return body.present;
   }
   function nextPresent() {
     if (!presQueue.length) { presBusy = false; return; }
     presBusy = true;
     const batch = presQueue.length > 3 ? presQueue.splice(0) : [presQueue.shift()];
-    const ov = el('div', 'cbpp' + (reduced() ? ' is-still' : ''));
-    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'cbpp-h');
-    const box = el('div', 'cbpp-box');
-    const kick = el('p', 'cbpp-kicker', batch.length > 1 ? 'Pick a Present · ' + batch.length + ' Packs' : 'Pick a Present');
-    const h = el('h2', 'cbpp-h', batch.length > 1 ? 'Tap a Present for All ' + batch.length + ' Packs' : 'Tap a Present');
-    h.id = 'cbpp-h';
-    const status = el('p', 'cbpp-status'); status.setAttribute('aria-live', 'polite');
-    const row = el('div', 'cbpp-row');
+    const ov = el('div', 'cbgp' + (reduced() ? ' is-still' : ''));
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'cbgp-h');
+    const box = el('div', 'cbgp-box');
+    const kick = el('p', 'cbgp-kicker', batch.length > 1 ? 'Pick a Present · ' + batch.length + ' Packs' : 'Pick a Present');
+    const h = el('h2', 'cbgp-h', batch.length > 1 ? 'Tap a Present for All ' + batch.length + ' Packs' : 'Tap a Present');
+    h.id = 'cbgp-h';
+    const status = el('p', 'cbgp-status'); status.setAttribute('aria-live', 'polite');
+    const row = el('div', 'cbgp-row');
     const gifts = [];
+    const still = reduced();
+    if (!still) presentVideo('open'); // warm the open clip so a tap starts it at once
     for (let i = 0; i < 3; i++) {
-      const b = el('button', 'cbpp-gift'); b.type = 'button'; b.style.setProperty('--i', i);
+      const b = el('button', 'cbgp-gift'); b.type = 'button'; b.style.setProperty('--i', i);
       b.setAttribute('aria-label', 'Present ' + (i + 1));
-      const img = el('img', 'cbpp-img'); img.alt = ''; img.src = PRESENT_ART; img.width = 320; img.height = 320; img.decoding = 'async';
-      const prize = el('span', 'cbpp-prize');
-      b.append(img, prize);
+      // ChatGPT-made clips (drop + open, Dec 21 2026); still picture for reduced motion.
+      const art = still ? el('img', 'cbgp-img') : presentVideo('drop');
+      if (still) { art.alt = ''; art.src = PRESENT_ART; art.width = 320; art.height = 320; art.decoding = 'async'; }
+      else setTimeout(() => playVid(art), 150 + i * 220);
+      const prize = el('span', 'cbgp-prize');
+      b.append(art, prize);
       row.append(b); gifts.push(b);
     }
-    const acts = el('div', 'cbpp-acts');
-    const later = el('button', 'cb-secondary cbpp-later', 'Pick Later'); later.type = 'button';
+    const acts = el('div', 'cbgp-acts');
+    const later = el('button', 'cb-secondary cbgp-later', 'Pick Later'); later.type = 'button';
     acts.append(later);
-    const fine = el('p', 'cbpp-fine', 'Every Present Has a Bonus Inside: Sparks, XP, Bonus Cardbits or a Free Pack.');
+    const fine = el('p', 'cbgp-fine', 'Every Present Has a Bonus Inside: Sparks, XP, Bonus Cardbits or a Free Pack.');
     box.append(kick, h, row, status, acts, fine);
     ov.append(box);
     let done = false, picking = false, opened = false;
@@ -455,7 +478,7 @@
     // After the pick any tap closes it (Open My Free Pack also opens the Free Pack window via its data-cbw-open).
     ov.addEventListener('click', () => { if (opened) close(); });
     const fill = (b, g, mine) => {
-      const pz = b.querySelector('.cbpp-prize'); pz.textContent = '';
+      const pz = b.querySelector('.cbgp-prize'); pz.textContent = '';
       if (!g) return;
       pz.append(el('b', '', stockingLine(g)));
       if (!mine) pz.append(el('small', '', 'Was Inside'));
@@ -468,10 +491,14 @@
       gifts.forEach(x => { x.disabled = true; });
       later.disabled = true;
       status.textContent = 'Opening Your Present…';
+      // The open clip starts at once (shake, then burst at ~0.9 s); the prize labels pop when it bursts.
+      const vid = b.querySelector('video.cbgp-vid'), t0 = performance.now();
+      if (vid) setVid(vid, 'open', true);
       const results = [];
       try {
         for (const q of batch) results.push(await pickOne(q.openingId, i));
       } catch (err) {
+        if (vid) setVid(vid, 'drop', false, true);
         picking = false; ov.classList.remove('is-picking'); b.classList.remove('is-chosen');
         gifts.forEach(x => { x.disabled = false; }); later.disabled = false;
         status.textContent = (err && err.message) || 'That Present Didn\u2019t Open. Try Again.';
@@ -480,6 +507,7 @@
         if (!batch.length) close();
         return;
       }
+      if (vid) { const wait = 1000 - (performance.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait)); }
       picking = false; opened = true; ov.classList.remove('is-picking'); ov.classList.add('is-open');
       h.textContent = batch.length > 1 ? 'Your Presents' : 'Your Present';
       if (batch.length === 1) {
@@ -493,7 +521,7 @@
         }
       } else {
         // Many packs: the tapped present shows every bonus you got; the other two stay as they were.
-        const pz = b.querySelector('.cbpp-prize'); pz.textContent = '';
+        const pz = b.querySelector('.cbgp-prize'); pz.textContent = '';
         const ul = el('ul');
         for (const pv of results) { const g = pv?.gifts?.[pv.picked]; if (g) ul.append(el('li', '', stockingLine(g))); }
         pz.append(ul);
@@ -515,7 +543,7 @@
     const free = picked?.kind === 'free_pack';
     const live = !picked && pres && Date.parse(pres.expiresAt) > Date.now();
     const n = el(live || free ? 'button' : 'div', 'cbpr-stocking cbpr-present' + (picked ? ' is-' + String(picked.kind || '').replace(/[^a-z_]/g, '') : ' is-waiting'));
-    n.setAttribute('data-cbpp-tile', String(openingId));
+    n.setAttribute('data-cbgp-tile', String(openingId));
     if (live) { n.type = 'button'; n.addEventListener('click', () => playPresent(openingId, pres)); }
     if (free) { n.type = 'button'; n.setAttribute('data-cbw-open', 'topup'); }
     const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = PRESENT_ART;
