@@ -63,7 +63,7 @@ export function amountFor(kind: StockingKind, priceBits: number, r = randomInt(5
   }
 }
 
-type FreeRow = { openingId: string; eventId: string; target: number; at: string };
+type FreeRow = { openingId: string; eventId: string; target: number; at: string; label?: "present" };
 async function freeList(db: Db, customerId: string): Promise<FreeRow[]> {
   const row = await db.appValue.findUnique({ where: { key: freeKey(customerId) } });
   try { return row ? (JSON.parse(row.value) as FreeRow[]) : []; } catch { return []; }
@@ -86,11 +86,21 @@ export async function stockingForOpening(tx: Tx, customerId: string, openingId: 
   if (kind === "sparks" && !featureOn("CARDBIT_SPARKS", SHOP, null, process.env)) kind = "bits";
   const amount = amountFor(kind, pack.priceBits);
   const out: Stocking = { eventId: ev.id, kind, amount, title: ev.title };
+  out.amount = await payBonus(tx, customerId, openingId, ev, kind, amount, now);
+  await tx.appValue.create({ data: { key, value: JSON.stringify(out) } });
+  return out;
+}
+
+/**
+ * Pay one bonus for a paid opening (Stocking Stuffers and Pick a Present share it). Keys are per opening, so a retry
+ * never pays twice and reverseStockingForOpening takes any of them back. Returns the amount paid (XP after its rules).
+ */
+export async function payBonus(tx: Tx, customerId: string, openingId: string, ev: { id: string; title: string; capBits: number | null }, kind: StockingKind, amount: number, now = new Date(), label?: "present"): Promise<number> {
   if (kind === "bits" || kind === "bits_big") {
-    await applyLedger(tx, { customerId, delta: amount, kind: "BONUS", idempotencyKey: `stocking:${openingId}`, ref: `promo:stocking:${ev.id}`, note: `${ev.title}: Bonus Cardbits` });
+    await applyLedger(tx, { customerId, delta: amount, kind: "BONUS", idempotencyKey: `stocking:${openingId}`, ref: `promo:${label ?? "stocking"}:${ev.id}`, note: `${ev.title}: Bonus Cardbits` });
   } else if (kind === "xp") {
     const r = await awardXp(tx, { shop: SHOP, customerId, eventKey: xpKey(openingId), kind: "event", xp: amount, source: "stocking:" + openingId });
-    out.amount = r?.xp ?? amount;
+    return r?.xp ?? amount;
   } else if (kind === "sparks") {
     const eventKey = sparkKey(openingId);
     if (!(await tx.cardbitSparkTxn.findUnique({ where: { shop_eventKey: { shop: SHOP, eventKey } } }))) {
@@ -103,11 +113,10 @@ export async function stockingForOpening(tx: Tx, customerId: string, openingId: 
     const list = await freeList(tx, customerId);
     const target = ev.capBits && ev.capBits >= 100 ? ev.capBits : 500;
     const keep = list.filter((f) => Date.parse(f.at) > Date.now() - (CLAIM_DAYS + 1) * 86_400_000);
-    keep.push({ openingId, eventId: ev.id, target, at: now.toISOString() });
+    keep.push({ openingId, eventId: ev.id, target, at: now.toISOString(), ...(label ? { label } : {}) });
     await tx.appValue.upsert({ where: { key: freeKey(customerId) }, create: { key: freeKey(customerId), value: JSON.stringify(keep) }, update: { value: JSON.stringify(keep) } });
   }
-  await tx.appValue.create({ data: { key, value: JSON.stringify(out) } });
-  return out;
+  return amount;
 }
 
 /** Stockings already rolled for these openings (read-only, for results and replays). */
@@ -133,7 +142,7 @@ export async function stockingFreeReady(db: Db, customerId: string, now = new Da
   // A reversed opening's Free Pack is gone too.
   const src = await db.siteOpening.findFirst({ where: { id: f.openingId, customerId }, select: { reversedAt: true } });
   if (!src || src.reversedAt) return null;
-  return { eventId: stockingSpinId(f.openingId), title: "Stocking Stuffers Free Pack", target: f.target, minDollars: 0, endsAt: new Date(Date.parse(f.at) + CLAIM_DAYS * 86_400_000).toISOString(), source: "stocking" as const };
+  return { eventId: stockingSpinId(f.openingId), title: f.label === "present" ? "Pick a Present Free Pack" : "Stocking Stuffers Free Pack", target: f.target, minDollars: 0, endsAt: new Date(Date.parse(f.at) + CLAIM_DAYS * 86_400_000).toISOString(), source: (f.label === "present" ? "present" : "stocking") as "stocking" | "present" };
 }
 
 /** Staff pack reversal / demo wipe: take back the stocking's Bonus Cardbits (as far as the balance allows), XP and Sparks. */

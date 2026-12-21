@@ -1239,6 +1239,22 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(st.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }
+  /* SITE: Pick a Present bar above the packs (Trevor, Dec 21 2026, for Dec 22: "pick a present. It will work similarly
+     to the stocking stuffer, just gives the player a choice"). state.present comes from the live pack_present SiteEvent. */
+  function presentBar() {
+    if (window.CardbitBarsPaused) return '';
+    const st=state.present; if (!st) return '';
+    const ms=Math.max(0,Date.parse(st.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
+    // ChatGPT-made present art (Cardbit project, Dec 21 2026), the same one in the picker after each paid pack.
+    const art='<span class="cbt-burst cbt-present"><img alt="" src="/site/img/events/present.webp" width="640" height="640" decoding="async"></span>';
+    return '<section class="cbi-bar cbi-topup cbi-present" aria-label="Pick a Present"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>Pick a Present</h2>'+
+      '<p class="cbi-text">After Every Paid Pack, <b>Pick 1 of 3 Presents</b>: Sparks, XP, Bonus Cardbits or a <b>Free Pack</b>.</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(st.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
+  }
   /* SITE: Double Giveaway Entries bar above the packs (Trevor, Dec 17 2026: "a promotion on bonus giveaway entries on
      Cardbits since we have better giveaways"). Same bar as the Top-Up Bonus: the Cardbits emblem with "2x", what it is,
      a countdown, Buy Cardbits and See the Prize (opens the Daily Giveaway window). state.giveawayBoost comes from the
@@ -1302,13 +1318,13 @@
      "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['topup',topupBonusBar()],['stock',stockingBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    const bars=[['topup',topupBonusBar()],['stock',stockingBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
     // Trevor, Dec 20 2026 10:23 AM CT: "make sure that either bar replaces the double giveaway bar while they're live":
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['rush','hunt','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['rush','hunt','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';

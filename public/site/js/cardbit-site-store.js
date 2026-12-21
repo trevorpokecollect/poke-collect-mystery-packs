@@ -215,7 +215,8 @@
     const orn = rewards?.ornament || null;
     const guarantee = rewards?.guarantee || 0, welcome = !!rewards?.welcome;
     const stk = rewards?.stocking || null;
-    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk) return null;
+    const pres = rewards?.present || null;
+    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk && !pres) return null;
     const first = fresh.get(openingId);
     fresh.delete(openingId);
     const box = el('section', 'cbpr-rewards' + (first ? ' is-fresh' : ''));
@@ -289,6 +290,8 @@
     }
     // Stocking Stuffers (Dec 21 2026): the surprise bonus the server already rolled and paid for this paid pack.
     if (stk) { row.append(stockingNode(stk)); if (first) playStocking(stk); }
+    // Pick a Present (Dec 22 2026): three hidden presents; the picker opens by itself the first time.
+    if (pres) { row.append(presentNode(openingId, pres)); if (first && pres.picked == null) playPresent(openingId, pres); }
     // Holiday Tree (Dec 2026): the ornament this pack hung.
     if (orn) {
       const o = el('a', 'cbpr-ornament'); o.href = '/rewards';
@@ -381,6 +384,146 @@
     n.append(icon, text);
     return n;
   }
+  /* Pick a Present (Trevor, Dec 21 2026: "It will work similarly to the stocking stuffer, just gives the player a
+     choice (which is still random)"). After the cards spread, three wrapped presents drop in. The server filled all three
+     when the pack was bought and keeps them hidden; tapping one asks the server to open it (once, under the account
+     lock), then the other two open too so you see what they held. Escape or Pick Later leaves it on the pack results.
+     A big multi-buy (4+ packs waiting) gets one picker: the present you tap is opened in every pack. */
+  const presQueue = []; let presBusy = false;
+  const PRESENT_ART = '/site/img/events/present.webp';
+  function playPresent(openingId, pres) {
+    if (presQueue.some(q => q.openingId === openingId)) return;
+    presQueue.push({ openingId, pres });
+    if (!presBusy) { presBusy = true; setTimeout(nextPresent, 700); }
+  }
+  function setBalances(state) {
+    const a = state?.account; if (!a) return;
+    if (a.bits != null) for (const n of document.querySelectorAll('[data-wallet-balance]')) n.textContent = fmt(a.bits);
+    if (a.sparks != null && heldSparks == null) {
+      const v = fmt(a.sparks);
+      for (const n of document.querySelectorAll('[data-sparks-balance]')) n.textContent = v;
+      for (const x of document.querySelectorAll('.cb-sparks-link')) x.setAttribute('aria-label', 'Sparks, Balance ' + v);
+    }
+  }
+  async function pickOne(openingId, index) {
+    const body = await action({ action: 'present-pick', id: String(openingId), amount: index, requestId: crypto.randomUUID() });
+    const ctx = window.CardbitStoreContext;
+    if (ctx && body.state) { try { ctx.setState(body.state); } catch { /* */ } }
+    lastAccount = body.state?.account || lastAccount;
+    setBalances(body.state);
+    // Refresh this pack's results tile in place.
+    for (const n of document.querySelectorAll('[data-cbpp-tile="' + CSS.escape(String(openingId)) + '"]')) n.replaceWith(presentNode(openingId, body.present));
+    return body.present;
+  }
+  function nextPresent() {
+    if (!presQueue.length) { presBusy = false; return; }
+    presBusy = true;
+    const batch = presQueue.length > 3 ? presQueue.splice(0) : [presQueue.shift()];
+    const ov = el('div', 'cbpp' + (reduced() ? ' is-still' : ''));
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'cbpp-h');
+    const box = el('div', 'cbpp-box');
+    const kick = el('p', 'cbpp-kicker', batch.length > 1 ? 'Pick a Present · ' + batch.length + ' Packs' : 'Pick a Present');
+    const h = el('h2', 'cbpp-h', batch.length > 1 ? 'Tap a Present for All ' + batch.length + ' Packs' : 'Tap a Present');
+    h.id = 'cbpp-h';
+    const status = el('p', 'cbpp-status'); status.setAttribute('aria-live', 'polite');
+    const row = el('div', 'cbpp-row');
+    const gifts = [];
+    for (let i = 0; i < 3; i++) {
+      const b = el('button', 'cbpp-gift'); b.type = 'button'; b.style.setProperty('--i', i);
+      b.setAttribute('aria-label', 'Present ' + (i + 1));
+      const img = el('img', 'cbpp-img'); img.alt = ''; img.src = PRESENT_ART; img.width = 320; img.height = 320; img.decoding = 'async';
+      const prize = el('span', 'cbpp-prize');
+      b.append(img, prize);
+      row.append(b); gifts.push(b);
+    }
+    const acts = el('div', 'cbpp-acts');
+    const later = el('button', 'cb-secondary cbpp-later', 'Pick Later'); later.type = 'button';
+    acts.append(later);
+    const fine = el('p', 'cbpp-fine', 'Every Present Has a Bonus Inside: Sparks, XP, Bonus Cardbits or a Free Pack.');
+    box.append(kick, h, row, status, acts, fine);
+    ov.append(box);
+    let done = false, picking = false, opened = false;
+    const close = () => {
+      if (done) return; done = true;
+      document.removeEventListener('keydown', onKey);
+      ov.classList.add('is-out');
+      setTimeout(() => { ov.remove(); nextPresent(); }, 300);
+    };
+    const onKey = e => { if (e.key === 'Escape' && !picking) close(); };
+    document.addEventListener('keydown', onKey);
+    later.addEventListener('click', close);
+    ov.addEventListener('click', e => { if (opened && !e.target.closest('.cbpp-acts button:not(.cbpp-later)')) close(); });
+    const fill = (b, g, mine) => {
+      const pz = b.querySelector('.cbpp-prize'); pz.textContent = '';
+      if (!g) return;
+      pz.append(el('b', '', stockingLine(g)));
+      if (!mine) pz.append(el('small', '', 'Was Inside'));
+      b.classList.toggle('is-big', g.kind === 'bits_big' || g.kind === 'free_pack');
+    };
+    gifts.forEach((b, i) => b.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (picking || opened) return;
+      picking = true; ov.classList.add('is-picking'); b.classList.add('is-chosen');
+      gifts.forEach(x => { x.disabled = true; });
+      later.disabled = true;
+      status.textContent = 'Opening Your Present…';
+      const results = [];
+      try {
+        for (const q of batch) results.push(await pickOne(q.openingId, i));
+      } catch (err) {
+        picking = false; ov.classList.remove('is-picking'); b.classList.remove('is-chosen');
+        gifts.forEach(x => { x.disabled = false; }); later.disabled = false;
+        status.textContent = (err && err.message) || 'That Present Didn\u2019t Open. Try Again.';
+        // Anything already opened stays opened; take those packs out of this picker.
+        for (let k = results.length - 1; k >= 0; k--) batch.splice(k, 1);
+        if (!batch.length) close();
+        return;
+      }
+      picking = false; opened = true; ov.classList.remove('is-picking'); ov.classList.add('is-open');
+      if (batch.length === 1) {
+        const pv = results[0];
+        gifts.forEach((x, k) => fill(x, pv?.gifts?.[k], k === pv?.picked));
+        const g = pv?.gifts?.[pv.picked];
+        status.textContent = g ? 'You Got ' + stockingLine(g) : 'Present Opened.';
+        if (g && g.kind === 'free_pack') {
+          const go = el('button', 'cb-primary', 'Open My Free Pack'); go.type = 'button'; go.setAttribute('data-cbw-open', 'topup');
+          acts.prepend(go);
+        }
+      } else {
+        // Many packs: the tapped present shows every bonus you got; the other two stay as they were.
+        const pz = b.querySelector('.cbpp-prize'); pz.textContent = '';
+        const ul = el('ul');
+        for (const pv of results) { const g = pv?.gifts?.[pv.picked]; if (g) ul.append(el('li', '', stockingLine(g))); }
+        pz.append(ul);
+        status.textContent = 'You Opened ' + results.length + ' Presents.';
+        if (results.some(pv => pv?.gifts?.[pv.picked]?.kind === 'free_pack')) {
+          const go = el('button', 'cb-primary', 'Open My Free Pack'); go.type = 'button'; go.setAttribute('data-cbw-open', 'topup');
+          acts.prepend(go);
+        }
+      }
+      later.textContent = 'Done'; later.disabled = false; later.focus();
+      setTimeout(close, reduced() ? 6000 : 7000);
+    }));
+    document.body.append(ov);
+    setTimeout(() => gifts[1].focus({ preventScroll: true }), 50);
+  }
+  function presentNode(openingId, pres) {
+    const picked = pres && pres.picked != null ? pres.gifts?.[pres.picked] : null;
+    const free = picked?.kind === 'free_pack';
+    const live = !picked && pres && Date.parse(pres.expiresAt) > Date.now();
+    const n = el(live || free ? 'button' : 'div', 'cbpr-stocking cbpr-present' + (picked ? ' is-' + String(picked.kind || '').replace(/[^a-z_]/g, '') : ' is-waiting'));
+    n.setAttribute('data-cbpp-tile', String(openingId));
+    if (live) { n.type = 'button'; n.addEventListener('click', () => playPresent(openingId, pres)); }
+    if (free) { n.type = 'button'; n.setAttribute('data-cbw-open', 'topup'); }
+    const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = PRESENT_ART;
+    const text = el('div');
+    const head = picked ? stockingLine(picked) : live ? 'Pick Your Present' : 'Present Expired';
+    const sub = picked ? (free ? 'Tap to Open Your Free Pack. It Waits in Your Account for 7 Days.' : 'Present ' + (pres.picked + 1) + ' of ' + (pres.count || 3) + '. Added to Your Account.')
+      : live ? 'Three Presents, One Is Yours. Tap to Pick.' : 'This Present Wasn\u2019t Picked in Time.';
+    text.append(el('small', 'cbpr-stocking-kicker', 'Pick a Present'), el('b', '', head), el('small', '', sub));
+    n.append(icon, text);
+    return n;
+  }
   // While a just-opened pack is still face down, the header keeps the old Sparks balance so it can't
   // hint at the pull (Sparks only come when the pull is under the pack price).
   let heldSparks = null;
@@ -428,12 +571,12 @@
       forget();
       if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards && (body.rewards.xp || body.rewards.sparks))
       { fresh.set(body.openingId, { level: before?.level || null }); if (before?.sparks != null) heldSparks = before.sparks; }
-      else if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards?.stocking) fresh.set(body.openingId, { level: before?.level || null });
+      else if ((input.action === 'open' || input.action === 'reveal') && body.openingId && (body.rewards?.stocking || body.rewards?.present)) fresh.set(body.openingId, { level: before?.level || null });
       // Multi-pack buy: each pack animates its own XP and Sparks when its results show (the level bar starts from
       // the level before the whole order, which is what the collector saw last).
       if (input.action === 'open-many' && Array.isArray(body.openings) && !body.sealed) {
         let any = false;
-        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
+        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking || o.rewards.present)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
         if (any && before?.sparks != null) heldSparks = before.sparks;
       }
       keepSnap(body.state);

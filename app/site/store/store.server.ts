@@ -34,6 +34,7 @@ import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/
 import { holidayShipFor } from "../promos/holiday-ship.server";
 import { holidayForOpening } from "../promos/holiday.server";
 import { stockingForOpening, stockingView } from "../promos/stocking.server";
+import { PresentError, pickPresent, presentView, presentsForOpening } from "../promos/presents.server";
 import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
@@ -398,13 +399,15 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const nightDeals = await nightDealsView(db, now).catch(() => null);
   // Stocking Stuffers bar above the packs (Dec 21 2026); staff preview sees tonight's event early.
   const stocking = (preview ? await stockingView(db, preview).catch(() => null) : null) ?? (await stockingView(db, now).catch(() => null));
+  // Pick a Present bar above the packs (Dec 22 2026); staff preview sees tonight's event early.
+  const present = (preview ? await presentView(db, preview).catch(() => null) : null) ?? (await presentView(db, now).catch(() => null));
   // Slab tier glow (Trevor, Dec 20 2026: a soft glow of the tier color just inside each slab's white border in Top Chases,
   // so a slab's tier reads from the home page). SITE_SLAB_TIER_GLOW: "on" = everyone; "off" = nobody; unset/"staff" = test
   // accounts only (staff preview on live). CSS only; the storefront adds cb-slab-tierglow to the page when this is true.
   const glowEnv = (process.env.SITE_SLAB_TIER_GLOW || "staff").trim().toLowerCase();
   const slabTierGlow = glowEnv === "on" || (glowEnv !== "off" && !!customer && isTestEmail(customer.email));
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, slabTierGlow, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -512,6 +515,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     giveawayBoost,
     nightDeals,
     stocking,
+    present,
     slabTierGlow,
     binder: owned.filter((c) => !c.openingId || !sealed.has(c.openingId)).map((c) => ({ ...copyView(c, prices), tier: null })),
     openings: openings.map((o) => {
@@ -736,7 +740,9 @@ export async function openOnePack(
   const guarantee = opts.gift ? null : await firstPackForOpening(tx, customerId, { id: opening.id, priceBits: pack.priceBits, title: pack.title }, pulledBuyback);
   // Stocking Stuffers (Dec 21 2026): one surprise bonus per paid opening while a pack_bonus event runs (no-op otherwise).
   const stocking = opts.gift ? null : await stockingForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
-  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}) }, copyIds: drawn.map((c) => c.id) };
+  // Pick a Present (Dec 22 2026): three hidden presents per paid opening; paid when the member picks one.
+  const present = opts.gift || stocking ? null : await presentsForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
+  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}), ...(present ? { present } : {}) }, copyIds: drawn.map((c) => c.id) };
 }
 
 /** Shown while a pack's EV is over its hard stop (Dec 16 2026). */
@@ -949,6 +955,14 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         }
         const guarantee = (await firstPackByOpening(tx, customer.id)).get(o.id);
         result = { openingId: o.id, rewards: { ...((await openingRewards(tx, customer.id, [o.id])).get(o.id) ?? { xp: 0, sparks: 0 }), ...(guarantee ? { guarantee } : {}) } };
+      } else if (a.action === "present-pick") {
+        // Pick a Present (Dec 22 2026): amount = which present (0-2). The first pick stands; the result opens all three.
+        try {
+          result = { openingId: a.id, present: await pickPresent(tx, customer.id, a.id || "", typeof a.amount === "number" ? a.amount : -1) };
+        } catch (e) {
+          if (e instanceof PresentError) throw new StoreError(e.code, e.message, e.code === "not_found" ? 404 : 400);
+          throw e;
+        }
       } else if (a.action === "buy") {
         result = { copyId: (await buySingle(a.id, a.amount, key)).copyId };
       } else if (a.action === "buyback") {
