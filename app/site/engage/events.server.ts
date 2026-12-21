@@ -318,7 +318,7 @@ export async function loadTwelveDays(db: PrismaClient, actor: string) {
 }
 
 /** Short customer wording for a deal ("2× XP on Every Paid Pack"). Same text as the site banner. */
-export function dealText(e: { kind: string; multiplier: number; capBits?: number | null; packId?: string | null }, packTitle?: string | null) {
+export function dealText(e: { kind: string; multiplier: number; capBits?: number | null; packId?: string | null; title?: string }, packTitle?: string | null) {
   const n = e.multiplier;
   const on = packTitle ? ` on ${packTitle}s` : " on Every Paid Pack";
   switch (e.kind) {
@@ -331,7 +331,7 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
     case "spin_sparks": return `+${n} Bonus Sparks With Every Daily Spin`;
     case "sellback_bonus": return `${n}% Sell Back on Cards Worth Up to ${(e.capBits ?? 0).toLocaleString("en-US")} Cardbits${e.packId ? " That Our Packs Need" : ""}`;
     case "pack_sale": return `${n}% Off${packTitle ? " the " + packTitle : ""}`;
-    case "topup_spin": return `Free Pack With Your First $${n}+ Top-Up`;
+    case "topup_spin": return /\bevery\b/i.test(e.title ?? "") ? `A Free Pack for Every $${n} You Top Up` : `Free Pack With Your First $${n}+ Top-Up`;
     case "pack_bonus": return "A Surprise Bonus After Every Paid Pack";
     case "topup_bonus": return `+${n}% Bonus Cardbits on Every Top-Up${e.capBits ? ` (Up to ${e.capBits.toLocaleString("en-US")})` : ""}`;
     default: return "";

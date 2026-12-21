@@ -23,6 +23,13 @@ export const spinPromo = (eventId: string) => `topup-spin:${eventId}`;
 type Ev = { id: string; title: string; multiplier: number; capBits: number | null; startsAt: Date; endsAt: Date };
 const minCents = (e: Ev) => Math.max(500, Math.round(e.multiplier * 100));
 const targetOf = (e: Ev) => (e.capBits && e.capBits >= 100 ? e.capBits : 500);
+/**
+ * Unlimited Free Packs (Trevor, Dec 21 2026: "the $50 top up bonus for the free pack but make it unlimited"): a topup_spin
+ * event whose title says "Every" ("Free Pack for Every $50 Topped Up") gives one free pack per full minimum amount
+ * topped up during it ($50 = 1, $120 = 2, $500 = 10), counted over every credited top-up started while it runs.
+ * Each pack's opening carries promo "topup-spin:<event id>#<n>". Other events stay one per account.
+ */
+export const unlimitedSpin = (e: { title: string }) => /\bevery\b/i.test(e.title);
 
 /** Spin events live now or ended within SPIN_CLAIM_DAYS (fresh read: it decides a free pack). */
 async function spinEvents(db: Db, now: Date): Promise<Ev[]> {
@@ -45,9 +52,18 @@ export async function topupSpinFor(db: Db, customerId: string, now = new Date(),
   const used = new Set(
     (await db.siteOpening.findMany({ where: { customerId, promo: { in: evs.map((e) => spinPromo(e.id)) } }, select: { promo: true } })).map((o) => o.promo),
   );
-  let ready: { eventId: string; title: string; target: number; minDollars: number; endsAt: string; source?: "stocking" } | null = null;
-  let offer: { eventId: string; minDollars: number; target: number; endsAt: string } | null = null;
+  let ready: { eventId: string; title: string; target: number; minDollars: number; endsAt: string; source?: "stocking"; left?: number } | null = null;
+  let offer: { eventId: string; minDollars: number; target: number; endsAt: string; every?: boolean } | null = null;
   for (const e of evs) {
+    if (unlimitedSpin(e)) {
+      const from = earliest && earliest < e.startsAt ? earliest : e.startsAt;
+      const tops = await db.siteTopup.findMany({ where: { customerId, kind: "CARDBITS", status: "CREDITED", cents: { gte: minCents(e) }, createdAt: { gte: from, lt: e.endsAt } }, select: { cents: true } });
+      const earnedN = tops.reduce((n, t) => n + Math.floor(t.cents / minCents(e)), 0);
+      const usedN = await db.siteOpening.count({ where: { customerId, promo: { startsWith: spinPromo(e.id) + "#" } } });
+      if (earnedN > usedN && !ready) ready = { eventId: `${e.id}#${usedN + 1}`, title: e.title, target: targetOf(e), minDollars: minCents(e) / 100, endsAt: e.endsAt.toISOString(), left: earnedN - usedN };
+      if (!offer && e.endsAt > now) offer = { eventId: e.id, minDollars: minCents(e) / 100, target: targetOf(e), endsAt: e.endsAt.toISOString(), every: true };
+      continue;
+    }
     if (used.has(spinPromo(e.id))) continue;
     const earned = await db.siteTopup.findFirst({
       where: { customerId, kind: "CARDBITS", status: "CREDITED", cents: { gte: minCents(e) }, createdAt: { gte: earliest && earliest < e.startsAt ? earliest : e.startsAt, lt: e.endsAt } }, // earliest: staff preview (staff-preview.server.ts)

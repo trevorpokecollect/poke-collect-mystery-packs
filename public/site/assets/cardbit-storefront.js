@@ -1202,9 +1202,12 @@
     const cap=Number(n.backCap)>0?' (Up to '+Number(n.backCap).toLocaleString('en-US')+')':'';
     // Trevor, Dec 19 2026 3:34 PM CT: "Should say free pack & 5% Bonus on $50+".
     const same=fp&&tp&&tmin===Number(n.freePackMin);
-    const h=same?'Free Pack &amp; '+tp+'% Bonus on $'+tmin+'+':fp&&back?'Free Pack on $'+Number(n.freePackMin)+'+ &amp; '+Number(n.backPct)+'% Back':fp?'Free Pack on $'+Number(n.freePackMin)+'+ Top-Ups':Number(n.backPct)+'% Back on Every Pack';
+    // Unlimited Free Packs (Trevor, Dec 21 2026): one for every $N topped up.
+    const every=fp&&!!n.freePackEvery, fmin=Number(n.freePackMin);
+    const h=every&&!back&&!same?'A Free Pack for Every $'+fmin+' Topped Up':same?'Free Pack &amp; '+tp+'% Bonus on $'+tmin+'+':fp&&back?'Free Pack on $'+Number(n.freePackMin)+'+ &amp; '+Number(n.backPct)+'% Back':fp?'Free Pack on $'+Number(n.freePackMin)+'+ Top-Ups':Number(n.backPct)+'% Back on Every Pack';
     const parts=[];
     if (same) parts.push('Top Up $'+tmin+' or More: Get <b>'+tp+'% Bonus Cardbits</b> + a <b>Free Pack</b> (Random Pack, One per Account)');
+    else if (every) parts.push('No Limit: Every <b>$'+fmin+'</b> You Top Up Tonight = <b>1 Free Pack</b> ($'+fmin*2+' = 2, $'+fmin*10+' = 10). Random Pack From the Packs on Sale');
     else if (fp) parts.push('Get a <b>Free Pack</b> (Random Pack) With Your First $'+Number(n.freePackMin)+'+ Top-Up');
     if (back) parts.push((fp?'Plus ':'Get ')+'<b>'+Number(n.backPct)+'% Back</b> in Bonus Cardbits on Every Pack'+cap);
     // "Instead of the cardbit logo it should be an animation that changes packs" (Trevor, Dec 19 2026): the wrappers of

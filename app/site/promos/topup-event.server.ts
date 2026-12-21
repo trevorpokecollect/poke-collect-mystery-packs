@@ -56,6 +56,7 @@ export async function nightDealsView(db: Db, now = new Date()) {
   const ends = [spin?.endsAt, b?.endsAt].filter(Boolean).map((d) => (d as Date).getTime());
   return {
     freePackMin: spin ? Math.max(5, Math.round(spin.multiplier)) : null,
+    freePackEvery: spin ? /\bevery\b/i.test(spin.title) : false, // unlimited Free Packs (Dec 21 2026)
     backPct: b ? Math.round(b.multiplier) : null,
     backCap: b?.capBits ?? null,
     endsAt: new Date(Math.min(...ends)).toISOString(),

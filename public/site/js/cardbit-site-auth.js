@@ -369,7 +369,7 @@
   // Free Pack Spin (Trevor, Dec 16 2026): state.account.topupSpin.offer while a topup_spin event runs and this account
   // hasn't earned it yet: a $20+ top-up earns one free pack spin (the spin window opens after the top-up is credited).
   const spinOffer = () => { try { const v = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.offer; return v && Date.parse(v.endsAt) > Date.now() ? v : null; } catch { return null; } };
-  const spinLine = () => { const v = spinOffer(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent cbx-topupspin"><b class="cbx-ft-head">Free Pack With a $' + Number(v.minDollars) + '+ Top-Up Tonight</b><span class="cbx-ft-sub">One Free Pack per Account. Ends ' + endsCT(v.endsAt) + '.</span></span>' : ''; };
+  const spinLine = () => { const v = spinOffer(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent cbx-topupspin">' + (v.every ? '<b class="cbx-ft-head">A Free Pack for Every $' + Number(v.minDollars) + ' You Top Up Tonight</b><span class="cbx-ft-sub">No Limit: $' + (Number(v.minDollars) * 2) + ' = 2 Free Packs. Ends ' : '<b class="cbx-ft-head">Free Pack With a $' + Number(v.minDollars) + '+ Top-Up Tonight</b><span class="cbx-ft-sub">One Free Pack per Account. Ends ') + endsCT(v.endsAt) + '.</span></span>' : ''; };
   const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; const b = Math.floor(bits * Number(f.pct) / 100); return f.capBits ? Math.min(Number(f.capBits), b) : b; };
   // Collector Milestones Top-Up Boost (Dec 18 2026: a collector saw the boost on Rewards but nothing while buying and
   // thought it wasn't applying): state.account.milestoneBoost while one waits. The server pays it when the top-up is

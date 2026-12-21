@@ -420,7 +420,7 @@
       old?.remove();
       const box = document.createElement('section');
       box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.setAttribute('aria-label', 'Free Pack');
-      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">' + (tr.source === 'stocking' ? 'Stocking Stuffer' : 'Top-Up Bonus') + '</p><h2>Your Free Pack Is Ready</h2>' +
+      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">' + (tr.source === 'stocking' ? 'Stocking Stuffer' : 'Top-Up Bonus') + '</p><h2>' + (Number(tr.left) > 1 ? 'Your ' + Number(tr.left) + ' Free Packs Are Ready' : 'Your Free Pack Is Ready') + '</h2>' +
         '<p>' + (tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Are Real and Go Straight to Your Vault.</p></div>' +
         '<button type="button" class="cb-primary" data-cbw-open="topup">Get My Free Pack</button>';
       main.prepend(box);
@@ -516,7 +516,7 @@
     d._packs = packs.slice(); d._mode = topup ? 'topup' : 'welcome';
     d.innerHTML = '<canvas class="cbws-bg" aria-hidden="true"></canvas>' +
       '<button type="button" class="cbws-x" data-cbws="close" aria-label="Close">×</button>' +
-      '<p class="cbws-kicker">' + (topup ? (topupReady(s).source === 'stocking' ? 'Stocking Stuffer' : 'Top-Up Bonus') : 'Free Welcome Pack') + '</p>' +
+      '<p class="cbws-kicker">' + (topup ? (topupReady(s).source === 'stocking' ? 'Stocking Stuffer' : 'Top-Up Bonus' + (Number(topupReady(s).left) > 1 ? ' · ' + Number(topupReady(s).left) + ' Free Packs Left' : '')) : 'Free Welcome Pack') + '</p>' +
       '<h2 id="cbws-title" class="cbws-h"><span>' + (topup ? 'Here&rsquo;s Your' : 'Spin For Your') + '</span><b>Free Pack</b></h2>' +
       '<div class="cbws-stage" aria-hidden="true"><div class="cbws-grid"></div><div class="cbws-rays"></div><div class="cbws-win"><div class="cbws-strip"></div></div>' +
       '<div class="cbws-frame"></div><i class="cbws-tri cbws-tri-t"></i><i class="cbws-tri cbws-tri-b"></i><canvas class="cbws-fx"></canvas></div>' +
@@ -527,7 +527,7 @@
       '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">' + (topup ? 'Get My Free Pack' : 'Spin') + '</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
       (topup && topupReady(s).source === 'stocking' ? '<p class="cbws-fine">You Found a Free Pack in Your Stocking. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
-      (topup && topupReady(s).source !== 'stocking' ? '<p class="cbws-fine">One Free Pack per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
+      (topup && topupReady(s).source !== 'stocking' ? '<p class="cbws-fine">' + (/\bevery\b/i.test(topupReady(s).title || '') ? 'One Free Pack for Every $' + esc(Number(topupReady(s).minDollars) || 50) + ' Topped Up During the Event.' : 'One Free Pack per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event.') + ' The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup ? '' : '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>');
     (store() || document.body).append(d);
     gateMode(d, topup ? { email: false, sms: false } : needsOf(s));

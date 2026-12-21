@@ -89,3 +89,24 @@ describe.skipIf(!url)("stocking stuffers", () => {
     expect(await stockingFreeReady(db, a)).toBeNull();
   });
 });
+
+describe.skipIf(!url)("unlimited free packs", () => {
+  it("gives one free pack per full $50 topped up during an Every event", async () => {
+    const { topupSpinFor } = await import("./topup-spin.server");
+    const c = (await db.siteCustomer.upsert({ where: { email: "stk-u@example.com" }, update: {}, create: { email: "stk-u@example.com" } })).id;
+    await db.siteEvent.deleteMany({}); clearEventCache();
+    await db.siteOpening.deleteMany({ where: { customerId: c } });
+    await db.siteTopup.deleteMany({ where: { customerId: c } });
+    const ev = await createEvent(db, "test", { kind: "topup_spin", multiplier: 50, capBits: 500, title: "Free Pack for Every $50 Topped Up", startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt: new Date(Date.now() + 3600_000).toISOString() });
+    const mk = (cents: number) => db.siteTopup.create({ data: { customerId: c, kind: "CARDBITS", status: "CREDITED", cents, baseBits: cents, bonusBits: 0, billingState: "AL", billingZip: "35758" } as never });
+    await mk(12_000); await mk(4_000); await mk(5_000);
+    const pack = (await db.sitePack.findFirst())!;
+    for (let n = 1; n <= 3; n++) {
+      const r = await topupSpinFor(db, c);
+      expect(r.ready?.eventId).toBe(`${ev.id}#${n}`);
+      expect(r.offer?.every).toBe(true);
+      await db.siteOpening.create({ data: { customerId: c, packId: pack.id, priceBits: 0, sealed: false, promo: `topup-spin:${ev.id}#${n}` } });
+    }
+    expect((await topupSpinFor(db, c)).ready).toBeNull();
+  });
+});
