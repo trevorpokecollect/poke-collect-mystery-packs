@@ -27,6 +27,7 @@ const PAGES: Record<string, string> = {
   vault: "My Vault",
   binder: "My Vault",
   openings: "Saved Pack Opening",
+  rip: "Pack Openings", // back-to-back openings (cardbit-site-multi.js): a refresh keeps the place
   cardbits: "My Cardbits",
   help: "How It Works",
   demo: "Demo Opening",

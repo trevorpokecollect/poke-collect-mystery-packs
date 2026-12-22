@@ -235,8 +235,28 @@
 
   /* ---------- back-to-back openings ---------- */
   function parseIds(raw) {
-    return [...new Set(String(raw || '').split('.').map(s => { try { return decodeURIComponent(s); } catch { return ''; } }).filter(Boolean))].slice(0, MAX);
+    return [...new Set(String(raw || '').split('.').map(s => { try { return decodeURIComponent(s); } catch { return ''; } }).filter(Boolean))].slice(0, MAX * 2); // room for Free Packs found on the way (withFreePack)
   }
+  // A Free Pack opened in the middle of a back-to-back run (Dec 21 2026, one customer: a Stocking Stuffer Free Pack on
+  // pack 3 of 8 left the run, and packs 4 to 8 never played). The Free Pack joins the run as the next pack, so the rest
+  // still follow and the summary shows every pull. The route keeps the place, so a refresh or Back does too.
+  function withFreePack(path, openingId) {
+    const m = /\/rip\/([^/?#]+)(?:\/([^/?#]+))?\/?$/.exec(String(path || ''));
+    if (!m || !openingId) return null;
+    const ids = parseIds(m[1]), id = String(openingId);
+    if (!ids.length || ids.includes(id) || ids.length >= MAX * 2) return null;
+    const at = m[2] === 'summary' ? ids.length : Math.max(1, Math.min(ids.length, parseInt(m[2], 10) || 1));
+    ids.splice(at, 0, id);
+    return 'rip/' + ids.map(encodeURIComponent).join('.') + '/' + (at + 1);
+  }
+  // Refreshing /rip/ can draw the page before this script or the opening player's script has run (deferred scripts
+  // finish by DOMContentLoaded). The page shows a loading line until then, then the packs draw with the real player.
+  let scriptsReady = document.readyState === 'complete';
+  for (const ev of ['DOMContentLoaded', 'load']) window.addEventListener(ev, () => {
+    if (scriptsReady) return;
+    scriptsReady = true;
+    if (/^\/rip\//.test(location.pathname)) window.CardbitStoreContext?.render?.();
+  }, { once: true });
   function mount(host, ctx, opts) {
     window.CardbitMultiPack._ctx = ctx;
     let player = null, dead = false;
@@ -248,6 +268,10 @@
     const all = ids.map(id => (st.openings || []).find(o => String(o.id) === id)).filter(Boolean);
     const list = all.filter(o => !o.reversed);
     if (!list.length) { host.innerHTML = ctx.empty('Packs Unavailable', 'These Packs Belong to a Different Collector or Are No Longer Available.', 'My Packs', 'account/openings', 'pack'); return { destroy }; }
+    if (!scriptsReady) {
+      host.innerHTML = '<div class="cbm-wait" role="status"><b>Loading Your Packs…</b></div>';
+      return { destroy };
+    }
     const total = list.length;
     if (opts.step === 'summary') { summary(host, ctx, list, opts, all.length - list.length); return { destroy }; }
     const i = Math.max(1, Math.min(total, parseInt(opts.step, 10) || 1));
@@ -498,7 +522,8 @@
     unzoom();
     if (go) window.CardbitStoreContext?.go?.(go);
     else if (d._dirty) window.CardbitStoreContext?.refresh?.();
-    else window.CardbitStoreContext?.render?.();
+    // Not Now during an opening: leave the results on screen (a redraw would play the pack again).
+    else if (!document.querySelector('.cbd-stage,.cbd-root')) window.CardbitStoreContext?.render?.();
   }
 
   // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): the same window in "topup" mode. The spin was
@@ -820,7 +845,7 @@
     const picked = (result.state?.packs || []).find(p => String(p.id) === String(result.packId)) || packOf(result.packId) || d._packs[0];
     if (k < 0) { k = 0; d._packs[0] = picked; const strip = d.querySelector('.cbws-strip'); d._items.forEach((it, i) => { if (i % N === 0) it.querySelector('img').src = wrapperOf(picked); }); void strip; }
     const land = () => {
-      d._done = 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
+      d._done = withFreePack(location.pathname, result.openingId) || 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
       d.dataset.busy = '0';
       tint(d, picked); d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); d.classList.add('is-land'); requestAnimationFrame(() => placeReel(d));
       const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+(?:Pack|Edition)$/i, '') + ' Edition!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
@@ -984,5 +1009,6 @@
     review,
     mount,
     openAllLink,
+    withFreePack,
   };
 })();

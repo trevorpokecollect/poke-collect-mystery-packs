@@ -2955,6 +2955,7 @@
       else if(base==='vault'&&(!id||['all','held','shipping','opening'].includes(id))){body=pages.vault(id,sub);title='My Vault';}
       else if(base==='cardbits'){body=bitsPage();title='My Cardbits';}
       else if(base==='help'||base==='policies'){body=helpPage(base==='policies');title=base==='policies'?'Policies':'How It Works';}
+      /* SITE: a refresh can draw before cardbit-site-multi.js has run; it draws the packs itself a moment later */ else if(base==='rip'&&site()&&!window.CardbitMultiPack&&document.readyState!=='complete'){body='<div class="cb-wrap cb-page"><div class="cb-loading" role="status">'+icon('pack',30)+'Loading Packs…</div></div>';title='Pack Openings';}
       /* SITE */ else if(base==='rip'&&site()&&window.CardbitMultiPack){body='<div class="cb-wrap cb-page cbm-page" data-rip></div>';title='Pack Openings';}
       else if((base==='vault'||base==='openings')&&!account()){body='<div class="cb-wrap cb-page cb-narrow">'+loginForm()+'</div>';title='Sign In';}
       else if(base==='vault'&&id){const c=known(state.binder,id)||(state.openings||[]).flatMap(o=>o.cards).find(c=>String(c.id)===id);body=c?copyDetail(c):missing();title=c?cardName(c):'Unavailable Copy';}

@@ -209,6 +209,29 @@ describe("link previews and reveal rewards", () => {
     expect(multi).toContain("result = await window.CardbitStore.action(body)"); // the reel only lands on the server's pick
     expect(multi).toContain("if (d._bgRaf) cancelAnimationFrame(d._bgRaf)");
   });
+  it("a Free Pack found in a back-to-back run joins it as the next pack, so the rest still play (Dec 21 2026)", async () => {
+    const multi = readFileSync(new URL("../../public/site/js/cardbit-site-multi.js", import.meta.url), "utf8");
+    const src = multi.slice(multi.indexOf("  function parseIds(raw) {"), multi.indexOf("  // Refreshing /rip/ can draw"));
+    const join = new Function("MAX", src + "; return withFreePack;")(10) as (path: string, id: string) => string | null;
+    expect(join("/rip/a.b.c.d/2", "free")).toBe("rip/a.b.free.c.d/3");
+    expect(join("/rip/a.b.c", "free")).toBe("rip/a.free.b.c/2"); // no step = pack 1
+    expect(join("/rip/a.b.c/3", "free")).toBe("rip/a.b.c.free/4"); // last pack
+    expect(join("/rip/a.b.c/summary", "free")).toBe("rip/a.b.c.free/4");
+    expect(join("/rip/a.b.c/2/", "free")).toBe("rip/a.b.free.c/3");
+    expect(join("/rip/" + "abcdefghij".split("").join(".") + "/10", "free")).toBe("rip/a.b.c.d.e.f.g.h.i.j.free/11"); // a full order has room
+    expect(join("/rip/a.b/1", "a")).toBeNull(); // never twice
+    expect(join("/openings/a/reveal", "free")).toBeNull(); // a single opening keeps its own page
+    expect(join("/packs", "free")).toBeNull();
+    expect(multi).toContain("d._done = withFreePack(location.pathname, result.openingId) || ");
+  });
+
+  it("refreshing a back-to-back opening keeps the page instead of Page Not Found", async () => {
+    process.env.CARDBIT_SITE = "on";
+    const r = (await splat({ request: new Request("https://cardbit.com/rip/a.b.c/2"), params: { "*": "rip/a.b.c/2" } } as never)) as Response;
+    expect(r.status).toBe(200);
+    expect(await r.text()).not.toContain('data-not-found="1"');
+  });
+
   it("round 5: Live Pulls title, streak copy, icon-save flash, live level badge, player card, photo fallback, launcher image", () => {
     const store = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
     expect(store).toContain("site() ? 'Live Pulls' : 'Just Pulled'");
