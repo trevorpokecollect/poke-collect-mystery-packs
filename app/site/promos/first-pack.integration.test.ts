@@ -280,6 +280,47 @@ describe.skipIf(!url)("welcome pack expiry", () => {
     expect(await db.siteCopy.count({ where: { openingId: r.openingId as string, ownerId: c.id, status: "VAULTED" } })).toBe(0);
   });
 
+  it("a card sold back once and won again in another Welcome Pack sells back again, and one failing claim never stops the rest (Dec 21 2026)", async () => {
+    // From Dec 20 2026 3:09 PM CT every pass stopped at the first such card (its ledger key was already used).
+    const { runWelcomeExpiry } = await import("./welcome-expiry.server");
+    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2000-01-01T00:00:00Z" } } as never;
+    const a = await setup("fpra", "Ditto", 270);
+    await runWelcomeExpiry(deps, new Date(a.t0 + 5 * day + 3600e3));
+    const won = await db.siteCopy.findFirstOrThrow({ where: { openingId: a.r.openingId as string } });
+    expect((await runWelcomeExpiry(deps, new Date(a.t0 + 7 * day + 3600e3))).sold).toBe(1);
+    // The same physical card is the only one left in the pool, so the next Welcome Pack holds it. The price moved meanwhile.
+    await db.siteCopy.updateMany({ where: { id: { not: won.id }, status: "POOLED" }, data: { status: "DRAFT", packId: null } });
+    await db.siteCopy.update({ where: { id: won.id }, data: { status: "POOLED", packId: "cobalt" } });
+    const claim = async (tag: string) => {
+      const c = await db.siteCustomer.create({ data: { email: `${tag}-${randomUUID().slice(0, 6)}@fpg.test` } });
+      await confirmAge(db, "cardbit-site", c.id, "signup");
+      const r = await storeAction(db, c, { action: "welcome-open", requestId: randomUUID() });
+      return { c, t0: (await db.siteOpening.findUniqueOrThrow({ where: { id: r.openingId as string } })).createdAt.getTime(), openingId: r.openingId as string };
+    };
+    const b = await claim("fprb");
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: won.id } })).toMatchObject({ openingId: b.openingId, ownerId: b.c.id, status: "VAULTED" });
+    await db.sitePrice.updateMany({ where: { printingKey: priceKey(won.printingKey, won.condition) }, data: { buybackBits: 200 } });
+    await runWelcomeExpiry(deps, new Date(b.t0 + 5 * day + 3600e3));
+    expect((await runWelcomeExpiry(deps, new Date(b.t0 + 7 * day + 3600e3))).sold).toBe(1);
+    const paid = async (id: string) => (await db.siteLedger.findMany({ where: { customerId: id, kind: "BUYBACK" } })).reduce((t, l) => t + l.delta, 0) + (await db.siteLockedBits.findMany({ where: { customerId: id } })).reduce((t, l) => t + l.bits, 0);
+    expect(await paid(a.c.id)).toBe(270);
+    expect(await paid(b.c.id)).toBe(200);
+  });
+
+  it("one claim that keeps failing is logged and skipped; later claims still sell back", async () => {
+    const { runWelcomeExpiry } = await import("./welcome-expiry.server");
+    const deps = { db, mailer: { live: true, send: async () => ({ id: "m" }) }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2000-01-01T00:00:00Z" } } as never;
+    const a = await setup("fpea", "Ditto", 270);
+    const b = await setup("fpeb", "Mew", 270);
+    await runWelcomeExpiry(deps, new Date(b.t0 + 5 * day + 3600e3));
+    // The first claim's ledger key is already taken by an unrelated row.
+    const copy = await db.siteCopy.findFirstOrThrow({ where: { openingId: a.r.openingId as string } });
+    await postLedger(db, { customerId: b.c.id, delta: 1, kind: "BONUS", idempotencyKey: `welcome-expire:${a.r.openingId}:${copy.id}` });
+    expect((await runWelcomeExpiry(deps, new Date(b.t0 + 7 * day + 3600e3))).sold).toBe(1);
+    expect(await db.siteCopy.count({ where: { openingId: a.r.openingId as string, status: "VAULTED" } })).toBe(1); // untouched
+    expect(await db.siteCopy.count({ where: { openingId: b.r.openingId as string, status: "VAULTED" } })).toBe(0);
+  });
+
   it("an account that topped up keeps the cards, and shipping-locked cards are never touched", async () => {
     const { runWelcomeExpiry, welcomeBuybackFor } = await import("./welcome-expiry.server");
     const { c, r, t0 } = await setup("fpy", "Eevee", 255);
