@@ -37,6 +37,8 @@ import { holidayShipFor } from "../promos/holiday-ship.server";
 import { holidayForOpening } from "../promos/holiday.server";
 import { stockingForOpening, stockingView } from "../promos/stocking.server";
 import { PresentError, pickPresent, presentView, presentsForOpening } from "../promos/presents.server";
+import { promoIneligibleEmail } from "../shipping/staff.server";
+import { TicketError, useTicket, xmasForOpening, xmasView } from "../promos/christmas-eve.server";
 import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { firstTopupOffer } from "../promos/first-topup.server";
@@ -409,6 +411,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const stocking = (preview ? await stockingView(db, preview).catch(() => null) : null) ?? (await stockingView(db, now).catch(() => null));
   // Pick a Present bar above the packs (Dec 22 2026); staff preview sees tonight's event early.
   const present = (preview ? await presentView(db, preview).catch(() => null) : null) ?? (await presentView(db, now).catch(() => null));
+  // Christmas Eve Golden Ticket + Sealed Pack Drop bar (Dec 24 2026); staff see it 12 h early, ticket holders until the deadline.
+  const xmasEve = await xmasView(db, packViews.map((p) => ({ id: p.id, priceBits: p.priceBits })), customer?.id ?? null, preview ?? now, process.env, !!preview || (!!customer && isTestEmail(customer.email))).catch((e) => { console.error("[xmas-eve] view", (e as Error).message); return null; });
   // Today's 12 Days deal as a slim bar above the packs (Dec 21 2026), instead of in the top holiday ribbon.
   const holidayDeal = await holidayDealView(db, now).catch(() => null);
   // Pack Pass first month off bar above the packs (Trevor, Dec 21 2026: "one more banner for the pack pass discount").
@@ -427,7 +431,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // React button on Live Pulls and Biggest Hits Today (Dec 21 2026): everyone, or staff only (pull-react.server.ts).
   const pullReact = pullReactFor(customer?.email);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, xmasEve, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -536,6 +540,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     nightDeals,
     stocking,
     present,
+    xmasEve,
     holidayDeal,
     passDiscount,
     slabTierGlow,
@@ -772,10 +777,20 @@ export async function openOnePack(
   const stocking = opts.gift ? null : await stockingForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
   // Pick a Present (Dec 22 2026): three hidden presents per paid opening; paid when the member picks one.
   const present = opts.gift || stocking ? null : await presentsForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
-  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}), ...(present ? { present } : {}) }, copyIds: drawn.map((c) => c.id) };
+  // Christmas Eve Golden Ticket + Sealed Pack Drop (Dec 24 2026): price-weighted rolls, fixed supply (no-op otherwise).
+  const xmas = opts.gift ? null : await xmasForOpeningFor(tx, customerId, opening.id, pack, opts.at ?? null);
+  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}), ...(present ? { present } : {}), ...(xmas ? { xmas } : {}) }, copyIds: drawn.map((c) => c.id) };
 }
 
 /** Shown while a pack's EV is over its hard stop (Dec 16 2026). */
+/** Staff and company test accounts roll the Christmas Eve prizes as a preview only (no real ticket or pack moves). */
+async function xmasForOpeningFor(tx: Tx, customerId: string, openingId: string, pack: { priceBits: number }, at: Date | null) {
+  const c = await tx.siteCustomer.findUnique({ where: { id: customerId }, select: { email: true } });
+  const staff = promoIneligibleEmail(c?.email ?? null);
+  const preview = !!at && at.getTime() > Date.now() + 60_000;
+  return xmasForOpening(tx, { customerId, staff, preview }, openingId, pack, at ?? new Date());
+}
+
 export const RESTOCKING_MESSAGE = "This pack is restocking. Try again in a few minutes.";
 /**
  * EV hard stop (Trevor, Dec 16 2026: "it should have never gotten above the normal range"): a pack whose exact EV is more
@@ -1006,6 +1021,14 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         }
         const guarantee = (await firstPackByOpening(tx, customer.id)).get(o.id);
         result = { openingId: o.id, rewards: { ...((await openingRewards(tx, customer.id, [o.id])).get(o.id) ?? { xp: 0, sparks: 0 }), ...(guarantee ? { guarantee } : {}) } };
+      } else if (a.action === "golden-pick") {
+        // Christmas Eve Golden Ticket (Dec 24 2026): a.id = the vault slab picked. One ticket per pick; first pick wins.
+        try {
+          result = { golden: await useTicket(tx, customer.id, a.id || "") };
+        } catch (e) {
+          if (e instanceof TicketError) throw new StoreError(e.code, e.message, e.code === "taken" ? 409 : 400);
+          throw e;
+        }
       } else if (a.action === "present-pick") {
         // Pick a Present (Dec 22 2026): amount = which present (0-2). The first pick stands; the result opens all three.
         try {

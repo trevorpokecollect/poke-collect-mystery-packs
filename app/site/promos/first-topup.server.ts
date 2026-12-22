@@ -23,6 +23,8 @@ type Db = PrismaClient | Prisma.TransactionClient;
 type Env = Record<string, string | undefined>;
 
 export const FIRST_TOPUP_KEY = "first-topup:";
+/** A Top-Up Bonus event of this % or more doesn't stack with the First Top-Up Bonus (Dec 22 2026). */
+export const NO_STACK_EVENT_PCT = 20;
 
 const int = (v: string | undefined, def: number, min: number, max: number) => {
   const n = Number(v);
@@ -82,7 +84,12 @@ export async function awardFirstTopup(tx: Prisma.TransactionClient, t: Pick<Site
     const others = await tx.siteTopup.findMany({ where: { customerId: { not: t.customerId }, OR: match }, select: { customerId: true }, distinct: ["customerId"], take: 50 });
     if (others.length && (await tx.siteLedger.count({ where: { idempotencyKey: { in: others.map((o) => FIRST_TOPUP_KEY + o.customerId) } } }))) return 0;
   }
-  const amount = firstTopupAmount(t.baseBits, firstTopupConfig(env));
+  let amount = firstTopupAmount(t.baseBits, firstTopupConfig(env));
+  // No stacking with a 20%+ Top-Up Bonus event (Trevor, Dec 22 2026, for Christmas Day's 20%): the first top-up gets the
+  // bigger of the two, so the First Top-Up Bonus pays only what it adds above the event's bonus (nothing at 20% vs 20%).
+  const ev = await tx.siteTopup.findUnique({ where: { id: t.id }, select: { eventBits: true } }).catch(() => null);
+  const eventBits = ev?.eventBits ?? 0;
+  if (eventBits > 0 && eventBits * 100 >= NO_STACK_EVENT_PCT * t.baseBits - 100) amount = Math.max(0, amount - eventBits);
   if (amount <= 0) return 0;
   const { replay } = await applyLedger(tx, {
     customerId: t.customerId, delta: amount, kind: "BONUS", idempotencyKey: FIRST_TOPUP_KEY + t.customerId, ref: t.id,

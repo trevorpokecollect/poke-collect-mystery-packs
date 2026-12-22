@@ -1,6 +1,7 @@
 // Rewards on the standalone site: Levels/XP, daily check-in, Latch & the BitBots icons, Daily Spins,
 // Sparks and the Weekly Leaderboard. The same engagement code as the Shopify store runs here, with
 // the site's own shop key (SITE_REWARDS_SHOP) and site customer ids, so the two never mix.
+import { xmasFor, type XmasResult } from "../promos/christmas-eve.server";
 import { memo } from "../core/memo.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { profileLinks } from "../engage/profiles.server";
@@ -78,7 +79,7 @@ export async function siteRewardsForOpening(
   return { xp, sparks };
 }
 
-export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string }; stocking?: Stocking; present?: PresentView };
+export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string }; stocking?: Stocking; present?: PresentView; xmas?: XmasResult };
 const xpKey = (openingId: string) => "pack:site-open:" + openingId;
 const sparkKey = (openingId: string) => "spark:site-open:" + openingId;
 // Cardbit Club bonus on top of the base award (see subscriberBonusForOpening).
@@ -104,6 +105,9 @@ export async function openingRewards(db: PrismaClient | Tx, customerId: string, 
   // Pick a Present (Dec 22 2026): hidden until picked (only the count goes out), then all three open.
   const presents = await presentsFor(db, customerId, openingIds).catch(() => new Map<string, PresentView>());
   for (const [id, pv] of presents) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), present: pv });
+  // Christmas Eve (Dec 24 2026): Golden Ticket / Sealed Pack Drop each paid opening won (stored once per opening).
+  const xmas = await xmasFor(db, openingIds).catch(() => new Map<string, XmasResult>());
+  for (const [id, xr] of xmas) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), xmas: xr });
   // Holiday Tree (Dec 2026): the ornament each paid opening hung (the member's 1st–12th counting opening), shown on
   // the pack results. Worked out from the openings themselves, so replays and refreshes show the same ornament.
   if (Date.now() < HOLIDAY_TREE.endUtc + 10 * 86_400_000) {

@@ -79,6 +79,18 @@ describe.skipIf(!url)("first top-up bonus", () => {
     expect(await firstTopupOffer(db, customerId)).toBeNull();
   });
 
+  it("doesn't stack with a 20% Top-Up Bonus event (Dec 22 2026), still stacks with a 10% one", async () => {
+    delete process.env.SITE_FIRST_TOPUP_CAP;
+    delete process.env.SITE_FIRST_TOPUP_HOURS;
+    const t = await topup(customerId, 50000, { bonusBits: 2500 + 10000, eventBits: 10000 });
+    await settle(t, "pay_ev20");
+    expect(await balanceOf(db, customerId)).toBe(50000 + 2500 + 10000);
+    const other = (await db.siteCustomer.create({ data: { email: `b${Date.now()}@ftb.test` } })).id;
+    const t2 = await topup(other, 50000, { bonusBits: 2500 + 5000, eventBits: 5000 });
+    await settle(t2, "pay_ev10");
+    expect(await balanceOf(db, other)).toBe(50000 + 2500 + 5000 + 10000);
+  });
+
   it("pays +20% once on the first credited top-up, never on a replay or a second purchase", async () => {
     await opened(customerId);
     const t = await topup(customerId, 1000);

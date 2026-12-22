@@ -63,6 +63,10 @@ startEarlyBuyback(db);
 import { startSpotlightClock } from "./engage/spotlight.server";
 startSpotlightClock(db);
 
+// Christmas Eve Golden Ticket + Sealed Pack Drop (Dec 24 2026): locks prizes, releases leftovers. SITE_XMAS_EVE unset = off.
+import { startXmasEveClock } from "./promos/christmas-eve.server";
+startXmasEveClock(db);
+
 // Founding Collector bonuses due to accounts that already topped up (Dec 3 2026: waitlist phones earn the
 // text bonus without confirming). Every 10 minutes; SITE_FOUNDING_BACKFILL=off disables it.
 import { startFoundingBackfillClock } from "./waitlist/waitlist.server";

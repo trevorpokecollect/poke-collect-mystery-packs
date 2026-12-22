@@ -1295,6 +1295,32 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(d.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="/pass">Join Pack Pass'+icon('arrow',16)+'</a></div></section>';
   }
+  /* SITE: Christmas Eve bar above the packs (Trevor, Dec 22 2026: Golden Ticket "we can display 5 prizes, and the golden
+     ticket can be used to pick any slab"; Sealed Pack Drop on every pack; both weighted by the pack's price).
+     state.xmasEve comes from xmasView: what's left and each pack's odds are exactly what the server rolls. */
+  function xmasBar() {
+    if (window.CardbitBarsPaused) return '';
+    const x=state.xmasEve; if (!x) return '';
+    const t=x.ticket, d=x.drop, mine=t&&t.mine&&t.mine.unused>0;
+    const live=!!x.live, to=live?x.endsAt:x.startsAt;
+    const ms=Math.max(0,Date.parse(to)-Date.now()), two=v=>String(v).padStart(2,'0');
+    if (!ms&&!mine) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const n=v=>Number(v||0).toLocaleString('en-US');
+    const packName=id=>{ const p=(state.packs||[]).find(q=>q.id===id); return p?String(p.title||'').replace(/ Pack$/,''):id; };
+    const oddsOf=o=>(o||[]).slice().sort((a,b)=>a.oneIn-b.oneIn).map(r=>esc(packName(r.packId))+' 1 in '+n(r.oneIn)).join(' · ');
+    const slabs=(t&&t.featured||[]).slice(0,5).map(f=>'<span class="cbx-slab" title="'+esc(f.title)+'"><img alt="" src="'+esc(f.image||'')+'" loading="lazy" decoding="async"></span>').join('');
+    const art='<span class="cbt-burst cbt-golden"><img alt="" src="/site/img/events/golden-ticket.webp" width="512" height="512" decoding="async"></span>';
+    const left=[t?(t.left>0?'<b>'+n(t.left)+' of '+n(t.total)+' Golden Tickets Left</b>':'<b>All Golden Tickets Found</b>'):'',d?(d.left>0?'<b>'+n(d.left)+' Sealed Packs Left</b>':'<b>All Sealed Packs Dropped</b>'):''].filter(Boolean).join(' · ');
+    const text=mine?'You Have <b>'+n(t.mine.unused)+' Golden Ticket'+(t.mine.unused>1?'s':'')+'</b>. Pick Any Slab From the Golden Ticket Vault by '+esc(new Date(t.claimEndsAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}))+', or We Pick the Top One Left for You.'
+      :'Every Paid Pack Can Hide a <b>Golden Ticket</b> (Pick Any Slab From the Vault) or a <b>Sealed Booster Pack</b>. Pricier Packs Have Better Odds. '+left+'.';
+    const odds=(t||d)?'<details class="cbx-odds"><summary>Odds Per Pack</summary>'+(t?'<p><b>Golden Ticket:</b> '+oddsOf(t.odds)+'</p>':'')+(d?'<p><b>Sealed Pack:</b> '+oddsOf(d.odds)+'</p>':'')+'<p>Each Pack Rolls Once, on Our Server. When They\'re Gone, They\'re Gone.</p></details>':'';
+    const cta=mine?'<button type="button" class="cb-primary cbi-go" data-cb-golden-pick>Use Your Golden Ticket'+icon('arrow',16)+'</button>':'<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a>';
+    return '<section class="cbi-bar cbi-topup cbi-xmas" aria-label="Christmas Eve Golden Tickets"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(mine?'Golden Ticket':(live?'Christmas Eve · Ends at Midnight CT':'Christmas Eve · Starts at 4 PM CT'))+'</p><h2>'+(mine?'Pick Your Slab':'Golden Tickets & Sealed Pack Drops')+'</h2>'+
+      '<p class="cbi-text">'+text+'</p>'+(slabs?'<div class="cbx-slabs" aria-label="Golden Ticket Vault">'+slabs+'</div>':'')+(mine?'':odds)+'</div>'+
+      '<div class="cbi-side">'+(ms&&!mine?'<div class="cbi-clock" role="timer" aria-label="'+(live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>':'')+cta+'</div></section>';
+  }
   /* SITE: Pick a Present bar above the packs (Trevor, Dec 21 2026, for Dec 22: "pick a present. It will work similarly
      to the stocking stuffer, just gives the player a choice"). state.present comes from the live pack_present SiteEvent. */
   function presentBar() {
@@ -1374,13 +1400,13 @@
      "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['topup',topupBonusBar()],['stock',stockingBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    const bars=[['xmas',xmasBar()],['topup',topupBonusBar()],['stock',stockingBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
     // Trevor, Dec 20 2026 10:23 AM CT: "make sure that either bar replaces the double giveaway bar while they're live":
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['rush','hunt','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['xmas','rush','hunt','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.
