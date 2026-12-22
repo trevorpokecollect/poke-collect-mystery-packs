@@ -325,7 +325,7 @@
 .cbsp-ev-t { display: flex; flex-direction: column; gap: 5px; font: 700 26px/1 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
 .cbsp-ev-t b { color: #ff8fe9; font-size: 14px; font-weight: 700; white-space: nowrap; }
 /* Desktop: in the open space to the right of the title, so nothing below moves. */
-@media (min-width: 1100px) { #cardbit-store .cb-detail-copy:has(> .cbsp-ev) { position: relative; } .cbsp-ev { position: absolute; top: 4px; right: 0; } #cardbit-store .cb-detail-copy:has(> .cbsp-ev) > :is(h1,.cb-cats) { max-width: calc(100% - 240px); } }
+@media (min-width: 1100px) { #cardbit-store .cb-detail-copy:has(> .cbsp-ev) { position: relative; } .cbsp-ev { position: absolute; top: 4px; right: 0; } #cardbit-store .cb-detail-copy:has(> .cbsp-ev) > h1 { max-width: calc(100% - 240px); } }
 @media (max-width: 760px) {
   .cbsp-ontile { font-size: 10.5px; padding: 3px 7px; top: -8px; }
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cbsp-ev { grid-column: 2; order: 0; margin: 2px 0 12px; gap: 10px; }
