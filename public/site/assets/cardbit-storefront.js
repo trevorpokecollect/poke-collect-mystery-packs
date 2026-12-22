@@ -1269,7 +1269,8 @@
     if (!ms) return '';
     const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
     /* Trevor, Dec 21 2026: the gift "doesn't make sense" for Double XP -> a ChatGPT-made 2X XP boost icon for that deal. */
-    const artSrc=h.kind==='double_xp'?'/site/img/holiday/v2/icon-2x-xp.webp':'/site/img/holiday/v2/icon-gift.webp';
+    /* Trevor, Dec 22 2026: Mega Giveaway entries deals show the ChatGPT-made entry ticket (same one as the Holiday page). */
+    const artSrc='/site/img/holiday/v2/'+({double_xp:'icon-2x-xp',mega_entries:'icon-ticket'}[h.kind]||'icon-gift')+'.webp';
     const art='<span class="cbt-burst cbt-holiday"><img alt="" src="'+artSrc+'" width="256" height="256" decoding="async"></span>';
     return '<section class="cbi-bar cbi-topup cbi-holiday" aria-label="Today\'s Holiday Deal"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">12 Days of Cardbit'+(h.day?' · Day '+esc(h.day):'')+' · Today Only</p><h2>'+esc(h.title)+'</h2>'+
