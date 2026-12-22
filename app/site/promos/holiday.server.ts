@@ -40,6 +40,7 @@ import { giveawayRegionOk, paidEntries } from "../../giveaway/rules";
 import { liveEvent } from "../engage/events.server";
 import { addNotice } from "../engage/notices.server";
 import { hasFirstPurchase } from "./promos.server";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -273,7 +274,7 @@ export async function adventCardTotal(db: Db) {
 async function drawAdventCard(tx: Tx, level: HolidayLevel, customerId: string, claimId: string) {
   const pool = await tx.sitePack.findUnique({ where: { id: ADVENT_CARD_POOL } });
   if (!pool) return null;
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-pack:${ADVENT_CARD_POOL}`}, 0))::text`;
+  await advisoryLock(tx, `site-pack:${ADVENT_CARD_POOL}`);
   await ensureBaseline(tx, ADVENT_CARD_POOL, "holiday");
   const cands = await tx.siteCopy.findMany({ where: { packId: ADVENT_CARD_POOL, status: "POOLED", ownerId: null }, orderBy: { id: "asc" } });
   if (!cands.length) return null;
@@ -324,11 +325,11 @@ export async function openAdventDoor(db: PrismaClient, customer: Pick<SiteCustom
   await assertNotExcluded(db, customerId, now); // a cool-off keeps free doors; self-exclusion pauses them
   const result = await db.$transaction(
     async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"site-advent:" + customerId}, 0))::text`;
+      await advisoryLock(tx, "site-advent:" + customerId);
       const again = await tx.siteAdventClaim.findUnique({ where: { event_customerId_door: { event: ADVENT_EVENT, customerId, door: n } } });
       if (again) return { claim: again, replay: true };
       if (ipKey) {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"site-advent-ip:" + n + ":" + ipKey}, 0))::text`;
+        await advisoryLock(tx, "site-advent-ip:" + n + ":" + ipKey);
         const others = await tx.siteAdventClaim.findMany({ where: { event: ADVENT_EVENT, door: n, ipKey, customerId: { not: customerId } }, distinct: ["customerId"], select: { customerId: true } });
         if (others.length >= ADVENT_ACCOUNTS_PER_IP)
           throw new HolidayError(`This Door Is Used Up on This Internet Connection (${ADVENT_ACCOUNTS_PER_IP} Accounts per Connection). Try From Another Connection Today.`, 429);

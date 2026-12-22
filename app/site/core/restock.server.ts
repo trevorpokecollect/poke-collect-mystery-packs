@@ -21,6 +21,7 @@ import { distinctOdds, maxDistinctPacks, printingGroups } from "../play/fair.ser
 import { applyBlendRules, blendBand, blendConfig, blendRules, blendSources, blendState, isBlend, isRetiredSource } from "../store/blend";
 import { isPriority, priorityRule, priorityWhere, ruleOn, runPrioritySwaps } from "./priority.server";
 import { evBoost } from "../engage/events.server";
+import { advisoryLock } from "./lock-wait.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -48,7 +49,7 @@ const cleanIds = (copyIds: unknown) =>
   [...new Set((Array.isArray(copyIds) ? copyIds : []).filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 60))].slice(0, 500);
 
 export async function lockPack(tx: Tx, packId: string) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-pack:${packId}`}, 0))::text`;
+  await advisoryLock(tx, `site-pack:${packId}`);
 }
 
 async function packOrThrow(db: Db, packId: string) {

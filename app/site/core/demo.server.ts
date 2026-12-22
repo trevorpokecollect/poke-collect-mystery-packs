@@ -9,6 +9,7 @@ import { applyLedger, balanceOf, postLedger } from "./ledger.server";
 import { priceKey } from "./stock.server";
 import { reverseOpeningRewards } from "../rewards/rewards.server";
 import { randomPackDraw } from "../play/fair.server";
+import { advisoryLock } from "./lock-wait.server";
 
 type Tx = Prisma.TransactionClient;
 export class DemoError extends Error {}
@@ -18,7 +19,7 @@ const WIPE_REF = "demo-wipe";
 const UUID = /^[a-f0-9-]{36}$/i;
 
 async function lockKey(tx: Tx, key: string) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
+  await advisoryLock(tx, key);
 }
 
 async function customerFor(db: PrismaClient, email: string) {

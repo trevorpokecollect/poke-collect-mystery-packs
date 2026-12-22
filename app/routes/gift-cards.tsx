@@ -37,6 +37,7 @@ import {
   parseGiftForm,
   todayCT,
 } from "../site/promos/gift-cards.server";
+import { advisoryLock } from "../site/core/lock-wait.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 const selling = () => process.env.SITE_GIFT_CARDS !== "off";
@@ -441,7 +442,7 @@ export async function action({ request }: ActionFunctionArgs) {
   try {
     topup = await db.$transaction(async (tx) => {
       // Same per-customer lock and recheck as a top-up, so two tabs can't both slip under a limit.
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-topup:${customer.id}`}, 0))::text`;
+      await advisoryLock(tx, `site-topup:${customer.id}`);
       await assertNotPaused(tx, customer.id);
       await assertWithinLimits(tx, customer.id, "topup", gift.cents);
       await assertTopupAllowed(tx, customer, gift.cents);

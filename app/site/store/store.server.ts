@@ -105,6 +105,7 @@ import { boxPicture, isBoosterBox, sealedCutPicture } from "../core/box-cutout.s
 const webpStill = (u: string | null | undefined) => (u ? u.replace(/\/(still(?:-back)?)\.png$/, "/$1.webp") : u ?? null);
 import { slabKey, slabSpins, type SlabSpin } from "../slabs/renders.server";
 import { recordPulls } from "../engage/pulls.server";
+import { LockBusy, advisoryLock } from "../core/lock-wait.server";
 
 /** Card fields the storefront reads (same names as the theme catalog). */
 export function cardView(c: SiteCopy, p: Price | undefined, id: string, rules: TierRule[] = DEFAULT_TIERS) {
@@ -620,7 +621,13 @@ async function playGuard(fn: () => Promise<void>) {
 }
 
 export async function lockKey(tx: Tx, key: string) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
+  try {
+    await advisoryLock(tx, key);
+  } catch (e) {
+    // Bounded wait (Dec 22 2026): a busy pack or account answers in seconds instead of holding a connection.
+    if (e instanceof LockBusy) throw new StoreError("busy", "Lots of collectors are opening right now. Try again in a moment.", 409);
+    throw e;
+  }
 }
 
 export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: StoreAction): Promise<Result> {

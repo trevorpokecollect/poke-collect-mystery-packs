@@ -24,6 +24,7 @@
 //   opening made with it (the Verified Shuffle page does it in the browser).
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -308,7 +309,7 @@ export async function setClientSeed(db: Db, customerId: string, raw: string) {
 /** Reveal the active server seed and start a new one (keeps the client seed). */
 export async function rotateSeed(db: PrismaClient, customerId: string) {
   return db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-customer:${customerId}`}, 0))::text`;
+    await advisoryLock(tx, `site-customer:${customerId}`);
     const cur = await activeSeed(tx, customerId);
     await tx.siteFairSeed.update({ where: { id: cur.id }, data: { revealedAt: new Date() } });
     const serverSeed = newServerSeed();

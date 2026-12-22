@@ -5,6 +5,7 @@ import { POCKETS_PER_SLOT, ROWS_PER_BOX, SITE_FIRST_SLOT, SLOTS_PER_ROW, faceKey
 import { RestockError, addType, applyRestock, capBreak, copyCap, ensureBaseline, fillTargets, hasCaps, inRange, isPrizePool, lockPack, retailOf, ruleBreak, stageRestock, typeCounts } from "./restock.server";
 import { cardImage } from "./card-image";
 import { packNeedsNow, packScore } from "./listing-guide.server";
+import { advisoryLock } from "./lock-wait.server";
 
 export const STOCK_STATUSES = ["DRAFT", "FOR_SALE", "POOLED", "VAULTED", "SHIP_LOCKED", "SHIPPED", "REMOVED", "PRIZE"] as const; // PRIZE = held for a Daily Giveaway
 
@@ -159,7 +160,7 @@ export async function relinkCopy(
   if (!id) throw new DeskError("Choose a card first.");
   const next = productOf(product);
   return db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('cardbit-site-shelf', 0))::text`;
+    await advisoryLock(tx, "cardbit-site-shelf");
     const c = await tx.siteCopy.findUnique({ where: { id } });
     if (!c) throw new DeskError("That card isn't in cardbit.com stock.");
     if (!["DRAFT", "FOR_SALE"].includes(c.status) || c.ownerId || c.orderId || c.packId || c.restockId)
@@ -249,7 +250,7 @@ export async function fixPooledCopy(
     return await db.$transaction(
       async (tx) => {
         await lockPack(tx, packId);
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('cardbit-site-shelf', 0))::text`;
+        await advisoryLock(tx, "cardbit-site-shelf");
         const c = await tx.siteCopy.findUnique({ where: { id } });
         if (!c) throw new DeskError("That card isn't in cardbit.com stock.");
         if (c.ownerId || c.status === "VAULTED") throw new DeskError("That card was pulled and is in a customer's vault, so it can't be changed.");
@@ -304,7 +305,7 @@ export async function moveToSlot(db: PrismaClient, actor: string, copyId: unknow
   const wantPocket = pocketIn === null || pocketIn === undefined || pocketIn === "" ? null : Number(pocketIn);
   if (wantPocket !== null && (!Number.isInteger(wantPocket) || wantPocket < 1 || wantPocket > perSlot)) throw new DeskError(`${slabRow ? "Slab" : "Card"} position must be 1 to ${perSlot}, or blank for the first free one.`);
   return db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('cardbit-site-shelf', 0))::text`;
+    await advisoryLock(tx, "cardbit-site-shelf");
     const c = await tx.siteCopy.findUnique({ where: { id } });
     if (!c) throw new DeskError("That card isn't in cardbit.com stock.");
     if (c.status === "SHIP_LOCKED") throw new DeskError("That card is locked for a shipment. Move it after the shipment is packed or released.");

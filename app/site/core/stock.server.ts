@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { cardImage } from "./card-image";
 import { SEALED_LABEL, SLAB_FIRST_SLOT, SLAB_LAST_SLOT, SLAB_ROWS_PER_BOX, SLABS_PER_ROW, isSlabSlot, slabLabel } from "./slab-shelf";
+import { advisoryLock } from "./lock-wait.server";
 
 export const SITE_FIRST_SLOT = 10001;
 export const POCKETS_PER_SLOT = 20;
@@ -256,7 +257,7 @@ async function receiveRow(db: PrismaClient, row: SiteIntake, body: string, detai
   const firstFree = slabs ? SLAB_FIRST_SLOT : SITE_FIRST_SLOT;
   return db.$transaction(
     async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('cardbit-site-shelf', 0))::text`;
+      await advisoryLock(tx, "cardbit-site-shelf");
       const prior = await tx.siteIntakeReceipt.findUnique({ where: { eventKey: row.eventKey } });
       if (prior) {
         if (prior.digest !== body)

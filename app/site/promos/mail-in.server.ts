@@ -22,6 +22,7 @@ import { drawWindow, giveawayRegionOk } from "../../giveaway/rules";
 import { siteRates } from "../../giveaway/site-rates.server";
 import { periodBoost } from "./giveaway-boost.server";
 import { MEGA_DAY, MEGA_MAIL_IN_ENTRIES, MEGA_MAIL_IN_LAST_RECEIVED, MEGA_SHOP, holidaySettings, megaPost } from "./holiday.server";
+import { advisoryLock } from "../core/lock-wait.server";
 /** Official Rules B3 (Trevor, Dec 6 2026). Shown in the rules only, never on the giveaway window. */
 export const DAILY_MAIL_IN_ENTRIES = 250;
 /** From the Dec 9 2026 drawing a postcard is worth 100 entries (Trevor, Dec 8 2026); see siteRates. */
@@ -169,7 +170,7 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
     if (receivedOn > MEGA_MAIL_IN_LAST_RECEIVED || receivedOn < "2026-12-07")
       return db.cardbitMailIn.create({ data: { ...base, period: MEGA_DAY, status: "rejected", reason: "Received after the promotion ended" } });
     return db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${shop + "/mail-in-mega/" + id}, 0))::text`;
+      await advisoryLock(tx, shop + "/mail-in-mega/" + id);
       const again = await tx.cardbitMailIn.findUnique({ where: { shop_ref: { shop, ref } } });
       if (again) return again;
       const used = await tx.cardbitMailIn.count({ where: { shop, promo, customerId: id, receivedOn, status: "accepted" } });
@@ -193,7 +194,7 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
     if (!leaderboardEnabled(shop)) throw new MailInError("The Weekly Leaderboard is not open. Hold the postcard until it opens.");
     const period = weekWindow(now).start.toISOString();
     return db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${shop + "/mail-in/" + id}, 0))::text`;
+      await advisoryLock(tx, shop + "/mail-in/" + id);
       const again = await tx.cardbitMailIn.findUnique({ where: { shop_ref: { shop, ref } } });
       if (again) return again;
       const used = await tx.cardbitMailIn.count({ where: { shop, promo, period, customerId: id, status: "accepted" } });

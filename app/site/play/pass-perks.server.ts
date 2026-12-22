@@ -6,6 +6,7 @@
 // None of these touch odds, spins, giveaway entries or leaderboard points.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { activeTier } from "./subscriptions.server";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export const FREE_SHIP_EVENT = "pass_free_ship";
@@ -50,7 +51,7 @@ export async function passFreeShip(db: Db, customerId: string, now = new Date())
  * sent at once can't go past the member's monthly free shipments. Returns false when it's already used.
  */
 export async function claimFreeShip(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, perk: NonNullable<FreeShip>, now = new Date()) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"pass-free-ship:" + customerId}, 0))`;
+  await advisoryLock(tx, "pass-free-ship:" + customerId);
   if ((await usedThisMonth(tx, customerId, now)) >= FREE_SHIPS_PER_MONTH[perk.tier]) return false;
   await tx.sitePlayEvent.create({ data: { customerId, kind: FREE_SHIP_EVENT, detail: { shipmentId, tier: perk.tier, kind: perk.kind }, createdAt: now } });
   return true;

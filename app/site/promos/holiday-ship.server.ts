@@ -11,6 +11,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { liveEvent } from "../engage/events.server";
 import { keepsWelcomeCards } from "./welcome-buyback.server";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export const HOLIDAY_SHIP_EVENT = "holiday_free_ship";
@@ -47,7 +48,7 @@ export async function holidayShipFor(db: Db, customer: { id: string; email: stri
  * requests sent at once can't both ship free. False when it's already used or the account no longer qualifies.
  */
 export async function claimHolidayShip(tx: Prisma.TransactionClient, customer: { id: string; email: string }, eventId: string, shipmentId: string, now = new Date()) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"holiday-free-ship:" + customer.id}, 0))`;
+  await advisoryLock(tx, "holiday-free-ship:" + customer.id);
   if (await used(tx, customer.id, eventId, shipmentId)) return false;
   if (!(await keepsWelcomeCards(tx, customer))) return false;
   await tx.sitePlayEvent.create({ data: { customerId: customer.id, kind: HOLIDAY_SHIP_EVENT, detail: { eventId, shipmentId }, createdAt: now } });

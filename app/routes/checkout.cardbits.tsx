@@ -18,6 +18,7 @@ import { CheckoutCodeError, inviteCodeAtCheckout, referralFriendAmount } from ".
 import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
 import { topupMaxBits } from "../site/core/ledger.server";
 import { STATE_NAMES, taxStates, taxesTopup, zipMatchesState, isUnknownTaxZip, unknownZipMessage } from "../site/payments/sales-tax.server";
+import { advisoryLock } from "../site/core/lock-wait.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -192,14 +193,14 @@ async function startCheckout({ request }: ActionFunctionArgs) {
   let topup;
   try {
     topup = await db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-topup:${g.customer.id}`}, 0))::text`;
+      await advisoryLock(tx, `site-topup:${g.customer.id}`);
       await assertNotPaused(tx, g.customer.id);
       await assertWithinLimits(tx, g.customer.id, "topup", p.cents);
       await assertTopupAllowed(tx, g.customer, p.cents);
       const promo = await quotePromo(tx, { code: promoRaw, customerId: g.customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
       if (promo) {
         // Lock the code too, so its total-use cap can't be passed by two customers at once.
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-promo:${promo.code}`}, 0))::text`;
+        await advisoryLock(tx, `site-promo:${promo.code}`);
         await quotePromo(tx, { code: promoRaw, customerId: g.customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
         await releasePendingUses(tx, promo.code, g.customer.id);
         p = { ...pkg, bonusBits: pkg.bonusBits + promo.bonusBits };
@@ -316,7 +317,7 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
   try {
     const out = await db.$transaction(
       async (tx) => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-topup:${customer.id}`}, 0))::text`;
+        await advisoryLock(tx, `site-topup:${customer.id}`);
         const t = await tx.siteTopup.findFirst({ where: { id: current.id, status: "PENDING" } });
         if (!t) return null;
         await assertNotPaused(tx, customer.id);
@@ -325,7 +326,7 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
         let p = { ...pkg };
         const promo = await quotePromo(tx, { code: promoRaw, customerId: customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
         if (promo) {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-promo:${promo.code}`}, 0))::text`;
+          await advisoryLock(tx, `site-promo:${promo.code}`);
           await quotePromo(tx, { code: promoRaw, customerId: customer.id, cents: pkg.cents, baseBits: pkg.baseBits });
           await releasePendingUses(tx, promo.code, customer.id);
           p = { ...pkg, bonusBits: pkg.bonusBits + promo.bonusBits };

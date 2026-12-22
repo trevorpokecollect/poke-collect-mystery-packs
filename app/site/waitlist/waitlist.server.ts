@@ -13,6 +13,7 @@ import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { signupLockOn, usPhone, welcomeOn } from "../promos/promos.server";
 import { onceAcrossCopies } from "../core/lease.server";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Tx = Prisma.TransactionClient;
 
@@ -196,7 +197,7 @@ async function welcomePaid(tx: Tx, customerId: string, channel: "email" | "sms")
 export async function settleFounding(tx: Tx, customerId: string, opts: { topupId?: string | null; purchaseRef?: string; now?: Date } = {}) {
   const now = opts.now ?? new Date();
   // One settle per account at a time (the top-up webhook and the backfill clock can both get here).
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-founding:${customerId}`}, 0))::text`;
+  await advisoryLock(tx, `site-founding:${customerId}`);
   const customer = await tx.siteCustomer.findUnique({ where: { id: customerId } });
   if (!customer || customer.closedAt || customer.frozenAt || customer.signupMethod === "demo") return { credited: 0 };
   const row = await foundingRow(tx, customer.email);

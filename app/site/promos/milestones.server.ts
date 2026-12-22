@@ -28,6 +28,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { spentCents } from "./first-ship.server";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Env = Record<string, string | undefined>;
@@ -208,7 +209,7 @@ export async function claimMilestones(db: PrismaClient, customerId: string, cent
   if (!milestonesOn(env)) throw new MilestoneError("off", "Collector Milestones Aren't Open Right Now.");
   if (cents !== null && milestoneIndex(cents) < 0) throw new MilestoneError("unknown", "Pick a Milestone.");
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"milestones:" + customerId}, 0))`;
+    await advisoryLock(tx, "milestones:" + customerId);
     const [paid, rows] = await Promise.all([spentCents(tx, customerId), claimRows(tx, customerId)]);
     const have = standing(rows.claims, rows.claws);
     const want = cents === null ? milestonesThrough(paid).filter((m) => !have.has(m.cents)) : [milestoneAt(milestoneIndex(cents))];
@@ -257,7 +258,7 @@ export async function milestoneBoostOffer(db: Db, customerId: string, env: Env =
  */
 export async function applyMilestoneBoost(tx: Prisma.TransactionClient, t: { id: string; customerId: string; baseBits: number; cents?: number }, env: Env = process.env, now = new Date()) {
   if (!milestonesOn(env)) return 0;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"milestones:" + t.customerId}, 0))`;
+  await advisoryLock(tx, "milestones:" + t.customerId);
   let rows = await claimRows(tx, t.customerId);
   let left = await boostsLeft(tx, t.customerId, rows.claims);
   if (!left.length) {
@@ -336,7 +337,7 @@ export async function milestoneShipReady(db: Db, customerId: string, env: Env = 
  */
 export async function claimMilestoneShip(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, now = new Date(), env: Env = process.env) {
   if (!milestonesOn(env)) return false;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"milestones:" + customerId}, 0))`;
+  await advisoryLock(tx, "milestones:" + customerId);
   let rows = await claimRows(tx, customerId);
   let left = await shipCreditsLeft(tx, customerId, rows.claims, rows.shipUses, shipmentId);
   if (!left.length) {

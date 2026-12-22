@@ -13,6 +13,7 @@ import { tierFor, tierRules } from "../store/tiers";
 import { copyValues } from "./spin-pools.server";
 import { SITE_SHOP, siteSparksOn } from "./rewards.server";
 import { liveEvent } from "../engage/events.server";
+import { advisoryLock } from "../core/lock-wait.server";
 
 /** 12 Days of Cardbit "Spark Shop Sale": % off every price while the deal is live (rounded up, never below 1 Spark). */
 export async function sparkSalePct(db: Db, fresh = false) {
@@ -108,7 +109,7 @@ export async function redeemSparkCard(db: PrismaClient, customerId: string, key:
   const eventKey = `spark-shop:site:${customerId}:${requestId}`;
   return db.$transaction(
     async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-pack:${SPARK_SHOP_POOL}`}, 0))::text`;
+      await advisoryLock(tx, `site-pack:${SPARK_SHOP_POOL}`);
       await tx.$executeRaw`INSERT INTO "CardbitSparkWallet" (shop, "customerId") VALUES (${SITE_SHOP}, ${customerId}) ON CONFLICT (shop, "customerId") DO NOTHING`;
       await tx.$queryRaw`SELECT "customerId" FROM "CardbitSparkWallet" WHERE shop=${SITE_SHOP} AND "customerId"=${customerId} FOR UPDATE`;
       const done = await tx.cardbitSparkTxn.findUnique({ where: { shop_eventKey: { shop: SITE_SHOP, eventKey } } });

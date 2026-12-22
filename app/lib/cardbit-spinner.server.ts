@@ -21,6 +21,7 @@ import {
   type Slice,
   type SpinTable,
 } from "./cardbit-spinner";
+import { boundLockWaits } from "../site/core/lock-wait.server";
 
 type Tx = Prisma.TransactionClient;
 export const SPIN_TABLE_KEY = "cardbit:spin-table";
@@ -152,6 +153,7 @@ export async function dailySpin(
   const tier = spinner.id;
   const day = cardbitDay(at);
   const result = await db.$transaction(async (tx) => {
+    await boundLockWaits(tx); // Dec 22 2026: bounded waits for the profile row and spin pool locks (see lock-wait.server.ts)
     await tx.$executeRaw`INSERT INTO "CardbitProfile" (shop, "customerId", "updatedAt") VALUES (${shop}, ${customerId}, NOW()) ON CONFLICT (shop, "customerId") DO NOTHING`;
     await tx.$queryRaw`SELECT "customerId" FROM "CardbitProfile" WHERE shop=${shop} AND "customerId"=${customerId} FOR UPDATE`;
     const stored = await tx.cardbitSpin.findUnique({

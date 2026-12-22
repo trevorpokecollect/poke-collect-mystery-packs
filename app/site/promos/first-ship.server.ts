@@ -8,6 +8,7 @@
 // monthly free shipments are kept for later. Canceling the shipment that used it gives it back.
 // Use is recorded as a SitePlayEvent "first_ship_free" with the shipment id. SITE_FIRST_SHIP_FREE=off turns it off.
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export const FIRST_SHIP_EVENT = "first_ship_free";
@@ -56,7 +57,7 @@ export async function firstShipFree(db: Db, customerId: string, env: NodeJS.Proc
  * (for example a refund landed in between).
  */
 export async function claimFirstShip(tx: Prisma.TransactionClient, customerId: string, shipmentId: string, now = new Date()) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"first-ship-free:" + customerId}, 0))`;
+  await advisoryLock(tx, "first-ship-free:" + customerId);
   if (await used(tx, customerId, shipmentId)) return false;
   const spent = await spentCents(tx, customerId);
   if (spent < FIRST_SHIP_SPEND_CENTS) return false;

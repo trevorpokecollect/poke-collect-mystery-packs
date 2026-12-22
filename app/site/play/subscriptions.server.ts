@@ -15,6 +15,7 @@ import { applyLedger, balanceOf } from "../core/ledger.server";
 import { reclaimVaultCards } from "../payments/reclaim.server";
 import { clawMilestones } from "../promos/milestones.server";
 import { PLAN } from "./plan-brand";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Tx = Prisma.TransactionClient;
@@ -123,7 +124,7 @@ export async function startSubscription(db: PrismaClient, input: { customerId: s
   const tier = tierById(input.tier);
   if (!tier) throw new SubscriptionError("invalid", "Choose a plan.", 400);
   return db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-customer:${input.customerId}`}, 0))::text`;
+    await advisoryLock(tx, `site-customer:${input.customerId}`);
     const cur = await currentSubscription(tx, input.customerId);
     if (cur && cur.providerRef !== input.providerRef) throw new SubscriptionError("exists", `You already have a ${PLAN.name} plan. Cancel it before switching.`);
     if (cur) return cur;

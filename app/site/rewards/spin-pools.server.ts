@@ -9,6 +9,7 @@ import { priceKey } from "../core/stock.server";
 import { ensureBaseline } from "../core/restock.server";
 import { tierFor, tierRules } from "../store/tiers";
 import { cardImage } from "../core/card-image";
+import { advisoryLock } from "../core/lock-wait.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -28,7 +29,7 @@ export const SPIN_CARD_CAP_BITS: Record<string, number> = {
 export const SPIN_TOTAL_CAP_BITS = 490_000;
 
 async function lockPool(tx: Tx, packId: string) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`site-pack:${packId}`}, 0))::text`;
+  await advisoryLock(tx, `site-pack:${packId}`);
 }
 
 /** Cardbit retail of each copy (copy override, else its printing+condition price). */
