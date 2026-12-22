@@ -332,7 +332,7 @@
   // line for one sealed booster PACK, titled with the event's own label ("Base Set Chase"), no count.
   const isChase = sp => sp && sp.card && sp.card.kind === 'sealed' && !isBox(sp);
   // Trevor, Dec 21 2026: no bar. The timer sits on the chase card itself in the pack's Top Chases (Home, Packs), and the
-  // pack page shows just the chase's picture with "Limited Chase Event" and the timer at the top of the page.
+  // pack page shows just the chase's picture with "Limited Chase Event" and the timer by the title.
   const slugOf = a => (a.getAttribute('href') || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '').replace(/\/+$/, '');
   function chaseLink(sp, slug) {
     const start = String(sp.card.name) + ' · ' + String(sp.card.set || ''), end = ' ' + fmt(sp.card.valueBits) + ' Cardbits';
@@ -354,7 +354,7 @@
       const put = (host, sel, cls, html, where) => {
         let el = host.querySelector(sel);
         if (el && el.dataset.id !== id) { el.remove(); el = null; }
-        if (!el) { el = document.createElement('span'); el.className = cls; el.dataset.id = id; el.setAttribute('role', 'note'); el.innerHTML = html; host[where](el); }
+        if (!el) { el = document.createElement('span'); el.className = cls; el.dataset.id = id; el.setAttribute('role', 'note'); el.innerHTML = html; where(el); }
         keep.add(el);
         el.setAttribute('aria-label', 'Limited Chase Event: ' + sp.card.name + ', ends in ' + txt);
         const c = el.querySelector('[data-cbsp-ev-clock]'); if (c.textContent !== txt) c.textContent = txt;
@@ -362,11 +362,11 @@
       for (const { host, link } of chaseLink(sp, slug)) {
         // The chase isn't one of the cards shown for this pack: the timer goes on the pack art instead.
         const on = link ? (link.querySelector('.cb-mini-scan') || link) : host.querySelector('a.cb-pack-art .cb-niche') || host.querySelector('a.cb-pack-art');
-        if (on) put(on, ':scope > .cbsp-ontile', 'cbsp-ontile', '<b>Limited</b><span data-cbsp-ev-clock></span>', 'append');
+        if (on) put(on, ':scope > .cbsp-ontile', 'cbsp-ontile', '<span data-cbsp-ev-clock></span>', el => on.append(el));
       }
       if (location.pathname.replace(/\/+$/, '') === '/packs/' + slug) {
-        const crumb = document.querySelector('.cb-detail') && document.querySelector('.cb-crumb'), img = safeImg(sp.card.image);
-        if (crumb) put(crumb, ':scope > .cbsp-ev', 'cbsp-ev', (img ? '<img src="' + esc(img) + '" alt="" decoding="async">' : '') + '<span class="cbsp-ev-t"><b>Limited Chase Event</b><span data-cbsp-ev-clock></span></span>', 'append');
+        const title = document.querySelector('.cb-detail-copy > h1'), img = safeImg(sp.card.image);
+        if (title) put(title.parentElement, ':scope > .cbsp-ev', 'cbsp-ev', (img ? '<img src="' + esc(img) + '" alt="" decoding="async">' : '') + '<span class="cbsp-ev-t"><b>Limited Chase Event</b><span data-cbsp-ev-clock></span></span>', el => title.after(el));
       }
     }
     document.querySelectorAll('.cbsp-ontile, .cbsp-ev').forEach(el => { if (!keep.has(el)) el.remove(); });
