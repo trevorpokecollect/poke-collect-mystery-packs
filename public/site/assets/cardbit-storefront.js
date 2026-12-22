@@ -1311,14 +1311,14 @@
     const oddsOf=o=>(o||[]).slice().sort((a,b)=>a.oneIn-b.oneIn).map(r=>esc(packName(r.packId))+' 1 in '+n(r.oneIn)).join(' · ');
     const slabs=(t&&t.featured||[]).slice(0,5).map(f=>'<span class="cbx-slab" title="'+esc(f.title)+'"><img alt="" src="'+esc(f.image||'')+'" loading="lazy" decoding="async"></span>').join('');
     const art='<span class="cbt-burst cbt-golden"><img alt="" src="/site/img/events/golden-ticket.webp" width="512" height="512" decoding="async"></span>';
-    const left=[t?(t.left>0?'<b>'+n(t.left)+' of '+n(t.total)+' Golden Tickets Left</b>':'<b>All Golden Tickets Found</b>'):'',d?(d.left>0?'<b>'+n(d.left)+' Sealed Packs Left</b>':'<b>All Sealed Packs Dropped</b>'):''].filter(Boolean).join(' · ');
-    const text=mine?'You Have <b>'+n(t.mine.unused)+' Golden Ticket'+(t.mine.unused>1?'s':'')+'</b>. Pick Any Slab From the Golden Ticket Vault by '+esc(new Date(t.claimEndsAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}))+', or We Pick the Top One Left for You.'
-      :'Every Paid Pack Can Hide a <b>Golden Ticket</b> (Pick Any Slab From the Vault) or a <b>Sealed Booster Pack</b>. Pricier Packs Have Better Odds. '+left+'.';
-    const odds=(t||d)?'<details class="cbx-odds"><summary>Odds Per Pack</summary>'+(t?'<p><b>Golden Ticket:</b> '+oddsOf(t.odds)+'</p>':'')+(d?'<p><b>Sealed Pack:</b> '+oddsOf(d.odds)+'</p>':'')+'<p>Each Pack Rolls Once, on Our Server. When They\'re Gone, They\'re Gone.</p></details>':'';
+    const left=[t?(t.left>0?'<b>'+n(t.left)+' of '+n(t.total)+' Tickets Left</b>':'<b>All Tickets Found</b>'):'',d?(d.left>0?'<b>'+n(d.left)+' Packs Left</b>':'<b>All Packs Dropped</b>'):''].filter(Boolean).join(' · ');
+    const text=mine?'You Have <b>'+n(t.mine.unused)+' Golden Ticket'+(t.mine.unused>1?'s':'')+'</b>. Pick Any Slab by '+esc(new Date(t.claimEndsAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}))+'.'
+      :'Any Paid Pack Can Hide a <b>Golden Ticket</b> or a <b>Sealed Pack</b>. '+left+'.';
+    const odds=(t||d)?'<details class="cbx-odds"><summary>Odds</summary>'+(t?'<p><b>Golden Ticket:</b> '+oddsOf(t.odds)+'</p>':'')+(d?'<p><b>Sealed Pack:</b> '+oddsOf(d.odds)+'</p>':'')+'<p>Bigger Packs Have Better Odds. Each Pack Rolls Once, on Our Server. When They\'re Gone, They\'re Gone.</p></details>':'';
     const cta=mine?'<button type="button" class="cb-primary cbi-go" data-cb-golden-pick>Use Your Golden Ticket'+icon('arrow',16)+'</button>':'<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a>';
     return '<section class="cbi-bar cbi-topup cbi-xmas" aria-label="Christmas Eve Golden Tickets"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">'+(mine?'Golden Ticket':(live?'Christmas Eve · Ends at Midnight CT':'Christmas Eve · Starts at 4 PM CT'))+'</p><h2>'+(mine?'Pick Your Slab':'Golden Tickets & Sealed Pack Drops')+'</h2>'+
-      '<p class="cbi-text">'+text+'</p>'+(slabs?'<div class="cbx-slabs" aria-label="Golden Ticket Vault">'+slabs+'</div>':'')+(mine?'':odds)+'</div>'+
+      '<p class="cbi-text">'+text+'</p>'+((slabs||!mine)?'<div class="cbx-row">'+(slabs?'<div class="cbx-slabs" aria-label="Golden Ticket Vault">'+slabs+'</div>':'')+(mine?'':odds)+'</div>':'')+'</div>'+
       '<div class="cbi-side">'+(ms&&!mine?'<div class="cbi-clock" role="timer" aria-label="'+(live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>':'')+cta+'</div></section>';
   }
   /* SITE: Pick a Present bar above the packs (Trevor, Dec 21 2026, for Dec 22: "pick a present. It will work similarly

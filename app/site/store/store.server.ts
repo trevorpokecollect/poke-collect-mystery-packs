@@ -412,7 +412,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Pick a Present bar above the packs (Dec 22 2026); staff preview sees tonight's event early.
   const present = (preview ? await presentView(db, preview).catch(() => null) : null) ?? (await presentView(db, now).catch(() => null));
   // Christmas Eve Golden Ticket + Sealed Pack Drop bar (Dec 24 2026); staff see it 12 h early, ticket holders until the deadline.
-  const xmasEve = await xmasView(db, packViews.map((p) => ({ id: p.id, priceBits: p.priceBits })), customer?.id ?? null, preview ?? now, process.env, !!preview || (!!customer && isTestEmail(customer.email))).catch((e) => { console.error("[xmas-eve] view", (e as Error).message); return null; });
+  const xmasEve = await xmasView(db, packViews.map((p) => ({ id: p.id, priceBits: p.priceBits })), customer?.id ?? null, preview ?? now, process.env, !!preview || (!!customer && isTestEmail(customer.email) && process.env.SITE_STAFF_PREVIEW !== "off")).catch((e) => { console.error("[xmas-eve] view", (e as Error).message); return null; });
   // Today's 12 Days deal as a slim bar above the packs (Dec 21 2026), instead of in the top holiday ribbon.
   const holidayDeal = await holidayDealView(db, now).catch(() => null);
   // Pack Pass first month off bar above the packs (Trevor, Dec 21 2026: "one more banner for the pack pass discount").
