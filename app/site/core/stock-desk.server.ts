@@ -509,41 +509,149 @@ async function addRoom(db: PrismaClient, wants: Want[], out: Record<string, Stoc
   }
 }
 
-export type StockQuery = { status?: string; q?: string; cursor?: string; limit?: number; slot?: number; kind?: string };
+export const STOCK_SORTS = ["new", "old", "high", "low", "name", "place"] as const;
+/** Filters (Trevor, Dec 22 2026: "see which cards are in which pools, search by value, etc."). */
+export type StockQuery = {
+  status?: string;
+  q?: string;
+  cursor?: string;
+  limit?: number;
+  slot?: number;
+  kind?: string;
+  /** Pool the card sits in (a SitePack id). */
+  pack?: string;
+  /** Pack on sale that can draw the card right now (shared-pool packs borrow), or "none" = pooled but no pack can. */
+  from?: string;
+  /** Price range in Cardbits, both ends included. Cards with no price never match a range. */
+  minBits?: number;
+  maxBits?: number;
+  condition?: string;
+  language?: string;
+  sort?: string;
+  /** Also say which packs on sale can draw each pooled card. */
+  pools?: boolean;
+};
+/** Packs on sale with the copies each one draws from right now (the store's own list). */
+export type SalePools = { id: string; title: string; cardIds: readonly string[] }[];
 
-export async function listStock(db: PrismaClient, query: StockQuery) {
+const wholeBits = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : undefined);
+const shortText = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+/** Every word must match the title, name, set, number, grader or cert, in any order ("charizard obsidian 199"). */
+function searchWords(q: string): Prisma.SiteCopyWhereInput[] {
+  return q.split(/\s+/).filter(Boolean).slice(0, 8).map((w) => {
+    const has = { contains: w, mode: "insensitive" as const };
+    return { OR: [{ title: has }, { name: has }, { setName: has }, { number: has }, { grader: has }, { certNumber: has }] };
+  });
+}
+
+/**
+ * The ids a filtered or sorted list shows, in order, with the total and its price sum. Price lives in SitePrice unless the
+ * copy has its own, so a price range or sort is worked out here over every match, then cut to the page.
+ */
+async function searchStock(db: PrismaClient, where: Prisma.SiteCopyWhereInput, o: { minBits?: number; maxBits?: number; sort: string; ids?: (id: string) => boolean; cursor?: string; limit: number }) {
+  const found = await db.siteCopy.findMany({
+    where,
+    select: { id: true, title: true, printingKey: true, condition: true, retailBits: true, slot: true, pocket: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+  const values = await retailOf(db, found);
+  let list = found.map((c, i) => ({ c, v: values[i] }));
+  if (o.ids) list = list.filter((x) => o.ids!(x.c.id));
+  if (o.minBits != null) list = list.filter((x) => x.v != null && x.v >= o.minBits!);
+  if (o.maxBits != null) list = list.filter((x) => x.v != null && x.v <= o.maxBits!);
+  // Array sort is stable, so ties stay newest first. Cards with no price or no slot go last either way.
+  const byNumber = (n: (x: (typeof list)[number]) => number | null, dir: 1 | -1) =>
+    list.sort((a, b) => {
+      const x = n(a), y = n(b);
+      return x == null || y == null ? Number(x == null) - Number(y == null) : dir * (x - y);
+    });
+  if (o.sort === "old") list.reverse();
+  if (o.sort === "high") byNumber((x) => x.v, -1);
+  if (o.sort === "low") byNumber((x) => x.v, 1);
+  if (o.sort === "name") list.sort((a, b) => a.c.title.localeCompare(b.c.title, "en", { numeric: true, sensitivity: "base" }));
+  if (o.sort === "place") byNumber((x) => (x.c.slot == null ? null : x.c.slot * 1000 + (x.c.pocket ?? 0)), 1);
+  // Cursor "<last id>~<how many shown>": if that card left the list meanwhile, carry on from the count.
+  const [last, shown] = (o.cursor ?? "").split("~");
+  const at = last ? list.findIndex((x) => x.c.id === last) : -1;
+  const start = at >= 0 ? at + 1 : last ? Math.max(0, (Number(shown) || 0) - 1) : 0;
+  const page = list.slice(start, start + o.limit).map((x) => x.c.id);
+  const end = start + page.length;
+  return {
+    page,
+    total: list.length,
+    valueBits: list.reduce((t, x) => t + (x.v ?? 0), 0),
+    next: page.length && end < list.length ? `${page[page.length - 1]}~${end}` : null,
+  };
+}
+
+export async function listStock(db: PrismaClient, query: StockQuery, salePools?: () => Promise<SalePools>) {
   const status = (STOCK_STATUSES as readonly string[]).includes(query.status || "") ? query.status : undefined;
   const q = (query.q || "").trim().slice(0, 100);
   const limit = Math.min(Math.max(Number(query.limit) || 100, 1), 500);
   const kind = ["card", "slab", "sealed"].includes(query.kind || "") ? query.kind : undefined;
+  const pack = shortText(query.pack, 100), from = shortText(query.from, 100);
+  const condition = shortText(query.condition, 60), language = shortText(query.language, 60);
+  const minBits = wholeBits(query.minBits), maxBits = wholeBits(query.maxBits);
+  const sort = (STOCK_SORTS as readonly string[]).includes(query.sort || "") ? query.sort! : "new";
+  const sale = salePools && (query.pools || from) ? await salePools() : null;
+  if (from && !sale) throw new DeskError("Packs on sale couldn't be read. Try again.");
   const where: Prisma.SiteCopyWhereInput = {
     // Deleted copies show only under the Removed filter.
     ...(status ? { status } : { status: { not: "REMOVED" } }),
     ...(Number.isInteger(query.slot) ? { slot: query.slot } : {}),
     // Singles / Slabs / Sealed filter (Trevor, Dec 8 2026: sealed listings were lost among the singles).
     ...(kind ? { kind } : {}),
-    ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }, { setName: { contains: q, mode: "insensitive" } }, { number: { contains: q, mode: "insensitive" } }] } : {}),
+    ...(condition ? { condition: { equals: condition, mode: "insensitive" } } : {}),
+    ...(language ? { language: { equals: language, mode: "insensitive" } } : {}),
+    AND: [
+      ...searchWords(q),
+      // A sold card keeps no pool: these two only ever match cards in a pool now.
+      ...(pack ? [{ status: "POOLED", packId: pack }] : []),
+      ...(from ? [{ status: "POOLED" }] : []),
+    ],
   };
+  // Which packs on sale can draw each pooled card. Prize pools (spins, Spark Shop) aren't packs, so "none" leaves them out.
+  const drawnBy = new Map<string, string[]>();
+  for (const p of sale ?? []) for (const id of p.cardIds) drawnBy.set(id, [...(drawnBy.get(id) ?? []), p.id]);
+  let ids: ((id: string) => boolean) | undefined;
+  if (from === "none") {
+    const prize = (await db.sitePack.findMany({ where: { kind: { not: "pack" } }, select: { id: true } })).map((p) => p.id);
+    (where.AND as Prisma.SiteCopyWhereInput[]).push({ packId: { notIn: prize } });
+    ids = (id) => !drawnBy.has(id);
+  } else if (from) {
+    const set = new Set(sale!.find((p) => p.id === from)?.cardIds ?? []);
+    ids = (id) => set.has(id);
+  }
+  const found = pack || from || condition || language || minBits != null || maxBits != null || sort !== "new" || (query.pools && q)
+    ? await searchStock(db, where, { minBits, maxBits, sort, ids, cursor: query.cursor, limit })
+    : null;
   const [rows, counts, total, packs, poolCounts] = await Promise.all([
-    db.siteCopy.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-    }),
+    found
+      ? db.siteCopy.findMany({ where: { id: { in: found.page } } })
+      : db.siteCopy.findMany({
+          where,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: limit + 1,
+          ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+        }),
     db.siteCopy.groupBy({ by: ["status"], where: kind ? { kind } : {}, _count: { _all: true } }),
-    db.siteCopy.count({ where }),
+    found ? found.total : db.siteCopy.count({ where }),
     db.sitePack.findMany({ orderBy: { sortOrder: "asc" } }),
     db.siteCopy.groupBy({ by: ["packId"], where: { status: "POOLED" }, _count: { _all: true } }),
   ]);
-  const page = rows.slice(0, limit);
+  const place = new Map(found?.page.map((id, i) => [id, i]));
+  const page = found ? rows.sort((a, b) => place.get(a.id)! - place.get(b.id)!) : rows.slice(0, limit);
   const prices = new Map(
     (await db.sitePrice.findMany({ where: { printingKey: { in: [...new Set(page.map((r) => priceKey(r.printingKey, r.condition)))] } } })).map((p) => [p.printingKey, p]),
   );
   const byStatus = Object.fromEntries(STOCK_STATUSES.map((s) => [s, counts.find((c) => c.status === s)?._count._all ?? 0])) as Record<string, number>;
-  const next = rows.length > limit ? page[page.length - 1].id : null;
+  const next = found ? found.next : rows.length > limit ? page[page.length - 1].id : null;
   return {
     total,
+    // Price sum of every match, only when a filter, sort or search asked for it.
+    matchBits: found ? found.valueBits : null,
+    // Packs on sale and how many cards each can draw right now (shared-pool packs count what they borrow).
+    ...(sale ? { onSale: sale.map((p) => ({ id: p.id, title: p.title, cards: p.cardIds.length })) } : {}),
     counts: byStatus,
     totals: { all: Object.values(byStatus).reduce((a, b) => a + b, 0) - (byStatus.REMOVED ?? 0), ...byStatus }, // ignore filters but Singles/Slabs/Sealed; All leaves out deleted
     nextCursor: next,
@@ -575,6 +683,7 @@ export async function listStock(db: PrismaClient, query: StockQuery) {
         status: r.status,
         demo: r.demo,
         packId: r.packId,
+        ...(sale && r.status === "POOLED" ? { drawnBy: drawnBy.get(r.id) ?? [] } : {}),
         staged: r.restockId != null, // locked in a pack's pending restock
         autoRestock: r.autoRestock, // sold back, waiting for the hourly automatic restock
         owned: Boolean(r.ownerId),

@@ -157,6 +157,56 @@ describe.skipIf(!url)("stock desk", () => {
     expect((await listStock(db, { status: "POOLED" })).total).toBe(2);
   });
 
+  it("filters by pool, by the packs that can draw a card, price, condition and words, and sorts (Dec 22 2026)", async () => {
+    const one = async (key: string, name: string, bits: number | null, extra: Record<string, unknown> = {}) => {
+      const r = await receiveSiteIntake(db, { ...card(key, 1, name), tcgplayerId: Number(key.split(":")[1]), ...extra, ...(bits ? { priceBits: bits } : {}) });
+      return r.copies[0].id;
+    };
+    const a = await one("flt:901", "Abra", 300);
+    const b = await one("flt:902", "Bulbasaur", 1500, { condition: "Lightly Played" });
+    const c = await one("flt:903", "Caterpie", 800, { language: "Japanese", game: "pokemon-japan" });
+    const d = await one("flt:904", "Drowzee", null);
+    const e = await one("flt:905", "Ekans", 5000);
+    const pool = (ids: string[], packId: string) => db.siteCopy.updateMany({ where: { id: { in: ids } }, data: { status: "POOLED", packId } });
+    await pool([a, b], "cobalt");
+    await pool([c, d], "gold");
+    // "shared" borrows b from cobalt; gold isn't on sale, and only c is drawn by the shared pack.
+    const sale = async () => [{ id: "cobalt", title: "Mystery", cardIds: [a, b] }, { id: "shared", title: "Shared", cardIds: [b, c] }];
+    const ids = async (q: Parameters<typeof listStock>[1]) => (await listStock(db, q, sale)).copies.map((x) => x.id);
+
+    expect(await ids({ pack: "cobalt", sort: "name" })).toEqual([a, b]);
+    expect(await ids({ from: "shared", sort: "name" })).toEqual([b, c]);
+    expect(await ids({ from: "none" })).toEqual([d]); // e is on the market, not in a pool
+    expect(await ids({ pack: "gold", from: "none" })).toEqual([d]);
+    expect(await ids({ pack: "cobalt", status: "FOR_SALE" })).toEqual([]);
+    expect(await ids({ from: "gone" })).toEqual([]);
+    // Price range: both ends count, no price never matches; sorting puts no price last both ways.
+    expect(await ids({ minBits: 800, maxBits: 1500, sort: "low" })).toEqual([c, b]);
+    expect(await ids({ sort: "high" })).toEqual([e, b, c, a, d]);
+    expect(await ids({ sort: "low" })).toEqual([a, c, b, e, d]);
+    expect(await ids({ sort: "old" })).toEqual([a, b, c, d, e]);
+    expect(await ids({ sort: "place" })).toEqual([a, b, c, d, e]);
+    expect(await ids({ condition: "lightly played" })).toEqual([b]);
+    expect(await ids({ language: "Japanese" })).toEqual([c]);
+    expect(await ids({ q: "desk bulba" })).toEqual([b]); // any order, across fields
+    expect(await ids({ q: "desk nothing" })).toEqual([]);
+
+    const p1 = await listStock(db, { sort: "high", limit: 2, pools: true }, sale);
+    expect(p1).toMatchObject({ total: 5, matchBits: 7600, onSale: [{ id: "cobalt", cards: 2 }, { id: "shared", cards: 2 }] });
+    expect(p1.copies.map((x) => (x as { drawnBy?: string[] }).drawnBy)).toEqual([undefined, ["cobalt", "shared"]]);
+    const p2 = await listStock(db, { sort: "high", limit: 2, cursor: p1.next! }, sale);
+    expect(p2.copies.map((x) => x.id)).toEqual([c, a]);
+    // The last card shown left the list: the next page still carries on without skipping one.
+    await db.siteCopy.update({ where: { id: a }, data: { status: "REMOVED" } });
+    const p3 = await listStock(db, { sort: "high", limit: 2, cursor: p2.next! }, sale);
+    expect(p3.copies.map((x) => x.id)).toEqual([d]);
+    expect(p3.next).toBeNull();
+    // Without the new filters nothing extra is worked out.
+    const plain = await listStock(db, {}, sale);
+    expect(plain.matchBits).toBeNull();
+    expect(plain).not.toHaveProperty("onSale");
+  });
+
   it("deletes only unsold Draft/Active copies, frees the pocket, logs it, and hides them from All", async () => {
     const r = await receiveSiteIntake(db, card("del:1", 4, "Bellsprout"));
     const [a, b, c, d] = r.copies.map((x) => x.id);

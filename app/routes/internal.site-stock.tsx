@@ -1,5 +1,7 @@
 // Card Broker "Inventory" tab ↔ site stock. Server-to-server only (pairing secret).
 // GET  ?status=&q=&kind=&cursor=&limit=  or POST {status?, q?, kind? (card|slab|sealed), slot?, after?, limit?} (no intent) → listStock()
+//      Filters (Dec 22 2026): pack (pool it sits in), from (pack on sale that can draw it, or "none"), minBits, maxBits,
+//      condition, language, sort (new|old|high|low|name|place); pools:true adds onSale + drawnBy per pooled copy
 // POST {intent:"price", printingKey, condition, priceBits|null, buybackBits|null}
 //      {intent:"pool", copyIds, packId} | {intent:"unpool", copyIds}   (pools fill from DRAFT and FOR_SALE; unpool → FOR_SALE)
 //      {intent:"activate", copyIds} (DRAFT → FOR_SALE) | {intent:"draft", copyIds} (FOR_SALE → DRAFT)
@@ -51,6 +53,7 @@ import { DeskError, boxSummary, slabBoxSummary, fixPooledCopy, listSealedProduct
 import { RestockError, autoStageDrafts, buildModeOn, emptyPool, packEnded, setBuildMode, publishAllStaged, publishRestock, reshufflePack, runAutoRestock, savePackEv, stagedRestocks, unstageRestock } from "../site/core/restock.server";
 import { rotatePools, rotationSettings, saveRotationSettings } from "../site/core/rotation.server";
 import { applyBrokerPrice, intakePrice, priceKey } from "../site/core/stock.server";
+import { shopCatalog } from "../site/store/store.server";
 import { SpinTableError, saveSiteSpinTier, siteSpinTableView } from "../site/rewards/spin-table.server";
 
 const deny = () => Response.json({ error: "Unavailable." }, { status: 403, headers: { "Cache-Control": "no-store" } });
@@ -66,6 +69,12 @@ export async function loader({ request }: LoaderFunctionArgs) {
     limit: Number(u.searchParams.get("limit")) || undefined,
   });
   return Response.json(data, { headers: { "Cache-Control": "no-store" } });
+}
+
+/** Packs customers can buy now and the copies each draws from: the store's own (cached) catalog, so it always agrees. */
+async function salePools() {
+  const { packViews } = await shopCatalog(db);
+  return packViews.filter((p) => !p.staffTest).map((p) => ({ id: p.id, title: p.title, cardIds: p.cardIds }));
 }
 
 /* Expired packs off the staff Pools list (Trevor, Dec 18 2026: "clear out all of the expired packs, Chase, Collector, and Bit",
@@ -93,6 +102,8 @@ export async function action({ request }: ActionFunctionArgs) {
   const actor = brokerActor(request);
   if (b.intent === undefined || b.intent === "list") {
     const limit = Number(b.limit);
+    const text = (k: string) => (typeof b[k] === "string" ? (b[k] as string) : undefined);
+    const whole = (k: string) => (Number.isInteger(b[k]) ? (b[k] as number) : undefined);
     return Response.json(
       await listStock(db, {
         status: typeof b.status === "string" ? b.status : undefined,
@@ -101,7 +112,15 @@ export async function action({ request }: ActionFunctionArgs) {
         cursor: typeof b.after === "string" ? b.after : typeof b.cursor === "string" ? b.cursor : undefined,
         limit: Number.isInteger(limit) ? Math.min(limit, 100) : 50,
         slot: Number.isInteger(b.slot) ? (b.slot as number) : undefined,
-      }),
+        pack: text("pack"),
+        from: text("from"),
+        minBits: whole("minBits"),
+        maxBits: whole("maxBits"),
+        condition: text("condition"),
+        language: text("language"),
+        sort: text("sort"),
+        pools: b.pools === true,
+      }, salePools),
       { headers: { "Cache-Control": "no-store" } },
     );
   }
