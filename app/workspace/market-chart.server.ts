@@ -2,7 +2,7 @@ import { UNSAFE_decodeViaTurboStream as decode } from "react-router";
 import { site } from "./sources.server";
 import type { ConditionRow } from "./condition-market";
 
-type Printing = { key: string; product: number; game: string; finish: string };
+export type Printing = { key: string; product: number; game: string; finish: string };
 type Prices = [string, number][];
 type CatalogCard = {
   id: string;
@@ -113,17 +113,28 @@ const conditionCache = new Map<string, { expires: number; data: Promise<Conditio
  * Card Broker sends none). Asked only for played copies, once per printing an hour.
  */
 export async function printingConditions(p: Printing): Promise<ConditionRow[]> {
+  try {
+    return (await readConditions(p)) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** The same read for the shared store: null while Card Broker has asked us to wait, and a failed read throws. */
+export async function readConditions(p: Printing): Promise<ConditionRow[] | null> {
   const id = [p.product, p.game, p.finish].join("|");
   const item = conditionCache.get(id);
   if (item && item.expires > Date.now()) return item.data;
+  if (Date.now() < pausedUntil) return null;
   if (conditionCache.size >= 4096) conditionCache.delete(conditionCache.keys().next().value!);
   const data = catalogCard(p, true).then((card) => (Array.isArray(card?.conditions) ? card.conditions : []));
   conditionCache.set(id, { expires: Date.now() + 3600000, data });
   try {
     return await data;
-  } catch {
+  } catch (error) {
     if (conditionCache.get(id)?.data === data) conditionCache.delete(id);
-    return [];
+    if (rateLimited(error)) pause(error);
+    throw error;
   }
 }
 
@@ -231,7 +242,12 @@ let pausedUntil = 0;
 export const chartPause = { until: () => pausedUntil, reset: () => { pausedUntil = 0; } };
 const rateLimited = (e: unknown) => (e as { status?: number } | null)?.status === 429;
 
-async function cachedPrinting(p: Printing) {
+function pause(error: unknown) {
+  const wait = Math.min(300, Math.max(30, Number((error as { retryAfter?: number }).retryAfter) || 0));
+  pausedUntil = Math.max(pausedUntil, Date.now() + wait * 1000);
+}
+
+export async function cachedPrinting(p: Printing) {
   // One entry per printing: held copies in different conditions share the printing's market.
   const id = [p.product, p.game, p.finish].join("|");
   const item = cache.get(id);
@@ -250,8 +266,7 @@ async function cachedPrinting(p: Printing) {
       else cache.delete(id);
     }
     if (rateLimited(error)) {
-      const wait = Math.min(300, Math.max(30, Number((error as { retryAfter?: number }).retryAfter) || 0));
-      pausedUntil = Math.max(pausedUntil, Date.now() + wait * 1000);
+      pause(error);
       if (item) return item.data;
     }
     throw error;

@@ -1,5 +1,7 @@
 import { Prisma, PrismaClient } from "@prisma/client";
-import { catalogMarketNow, marketChartHistory, printingConditions } from "./market-chart.server";
+import db from "../db.server";
+import { cachedPrinting, catalogMarketNow, marketChartHistory, printingConditions, readConditions } from "./market-chart.server";
+import { createMarketStore, marketStoreOn } from "./market-store.server";
 import { conditionPoint, isNearMint, japanesePlayed } from "./condition-market";
 import { marketApproved } from "./market.server";
 
@@ -50,6 +52,15 @@ export async function vaultMarketHistory(
         : (played.push(w), []);
     if (points.length) result[p.key] = points;
   }
+  if (played.length && marketStoreOn()) {
+    const work = played.slice(0, 60);
+    const rows = await store(work.map((w) => "conditions:" + printingId(w)), (id) => readConditions(work.find((w) => "conditions:" + printingId(w) === id)!));
+    for (const w of work) {
+      const points = conditionPoint(w.condition, rows.get("conditions:" + printingId(w)) ?? []);
+      if (points.length) result[w.key] = points;
+    }
+    return result;
+  }
   // English played copies: Card Broker's condition listings, 4 at a time and at most 60 printings per load (each is
   // cached an hour here and stored a day in Card Broker), so a big vault can't use up the Site API rate limit.
   let next = 0;
@@ -65,10 +76,25 @@ export async function vaultMarketHistory(
   return result;
 }
 
+// Every process shares these answers (market-store.server.ts).
+const store = createMarketStore(db);
+const printingId = (p: { product: number; game: string; finish: string }) => [p.product, p.game, p.finish].join("|");
+
+async function storedHistory(wanted: Printing[]): Promise<VaultSeries> {
+  const byId = new Map(wanted.map((p) => ["history:" + printingId(p), p]));
+  const rows = await store([...byId.keys()], (id) => cachedPrinting(byId.get(id)!));
+  const result: VaultSeries = {};
+  for (const p of wanted) {
+    const points = rows.get("history:" + printingId(p));
+    if (points?.length) result[p.key] = points;
+  }
+  return result;
+}
+
 type Printing = Omit<ReturnType<typeof marketPrintings>[number], "condition">;
 
 async function printingHistory(wanted: Printing[]): Promise<VaultSeries | null> {
-  if (!process.env.CARDBIT_MARKET_DATABASE_URL) return marketChartHistory(wanted);
+  if (!process.env.CARDBIT_MARKET_DATABASE_URL) return marketStoreOn() ? storedHistory(wanted) : marketChartHistory(wanted);
   try {
     if (!market) {
       const url = new URL(process.env.CARDBIT_MARKET_DATABASE_URL);

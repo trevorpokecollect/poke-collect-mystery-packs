@@ -1,17 +1,22 @@
 import { afterEach, expect, it, vi } from "vitest";
-vi.mock("./market-chart.server", () => ({
-  catalogMarketNow: vi.fn(async () => ({})),
-  marketChartHistory: vi.fn(async (prints: { key: string }[]) =>
-    Object.fromEntries(prints.map((p) => [p.key, [["2026-12-06", 1000], ["2026-12-07", 2000]]])),
-  ),
-  printingConditions: vi.fn(async (p: { product: number }) =>
+const { conditions } = vi.hoisted(() => ({
+  conditions: async (p: { product: number }) =>
     p.product === 65
       ? [
           { condition: "Lightly Played", medianShipped: "6.10", sampleCount: 5, fetchedAt: new Date().toISOString() },
           { condition: "Damaged", medianShipped: null, sampleCount: 1, fetchedAt: new Date().toISOString() },
         ]
       : [],
+}));
+vi.mock("../db.server", () => ({ default: { appValue: { findMany: async () => [], upsert: async () => null } } }));
+vi.mock("./market-chart.server", () => ({
+  catalogMarketNow: vi.fn(async () => ({})),
+  marketChartHistory: vi.fn(async (prints: { key: string }[]) =>
+    Object.fromEntries(prints.map((p) => [p.key, [["2026-12-06", 1000], ["2026-12-07", 2000]]])),
   ),
+  cachedPrinting: vi.fn(async () => [["2026-12-06", 1000], ["2026-12-07", 2000]]),
+  printingConditions: vi.fn(conditions),
+  readConditions: vi.fn(conditions),
 }));
 import { marketPrintings, vaultMarketHistory } from "./vault-market.server";
 afterEach(() => vi.unstubAllEnvs());
@@ -49,7 +54,8 @@ it("omits history when market display is disabled", async () => {
   expect(await vaultMarketHistory(["65|en|normal|near mint"])).toBeNull();
 });
 
-it("uses each played copy's own condition listings and keeps Near Mint on the market history", async () => {
+it.each(["off", "on"])("uses each played copy's own condition listings and keeps Near Mint on the market history (shared store %s)", async (shared) => {
+  vi.stubEnv("SITE_MARKET_STORE", shared);
   vi.stubEnv("CARDBIT_TCGPLAYER_MARKET_APPROVED", "true");
   vi.stubEnv("CARDBIT_MARKET_DATABASE_URL", "");
   const today = new Date().toISOString().slice(0, 10);

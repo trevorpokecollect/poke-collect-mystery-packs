@@ -8,6 +8,7 @@ import type { PrismaClient } from "@prisma/client";
 import { cardbitDay } from "../../lib/cardbit-levels";
 import { weekWindow } from "../../lib/cardbit-leaderboard.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
+import { memo } from "../core/memo.server";
 import { SITE_SHOP, siteSparksOn } from "../rewards/rewards.server";
 import { boostSparks, sparkBoost } from "./events.server";
 
@@ -25,8 +26,15 @@ export class GoalError extends Error {
 
 const weekKey = (start: Date) => cardbitDay(new Date(start.getTime() + 12 * 3_600_000));
 
-/** Paid openings in [start, end), staff excluded. */
-async function openingsIn(db: PrismaClient, start: Date, end: Date) {
+/** Paid openings in [start, end), staff excluded. Counted over the whole site, so views share one count: 15 seconds for a
+ *  running week, 5 minutes for a finished one. A claim counts again (fresh). */
+function openingsIn(db: PrismaClient, start: Date, end: Date, fresh = false) {
+  const ttlMs = end.getTime() > Date.now() ? 15_000 : 300_000;
+  // Keyed by day: weekWindow keeps the current milliseconds, so its timestamps differ on every call.
+  return memo(`community-goals:${weekKey(start)}`, { ttlMs, fresh }, () => countOpenings(db, start, end));
+}
+
+async function countOpenings(db: PrismaClient, start: Date, end: Date) {
   const rows = await db.siteOpening.groupBy({ by: ["customerId"], where: { demo: false, reversedAt: null, priceBits: { gt: 0 }, createdAt: { gte: start, lt: end } }, _count: { _all: true } });
   if (!rows.length) return { total: 0, by: new Map<string, number>() };
   const staff = new Set((await db.siteCustomer.findMany({ where: { id: { in: rows.map((r) => r.customerId) } }, select: { id: true, email: true } })).filter((c) => promoIneligibleEmail(c.email)).map((c) => c.id));
@@ -39,9 +47,9 @@ export function goalTargets(lastWeek: number) {
   return GOAL_PCT.map((p) => Math.ceil((base * p) / 100 / 50) * 50);
 }
 
-async function weekState(db: PrismaClient, start: Date, viewerId: string | null) {
+async function weekState(db: PrismaClient, start: Date, viewerId: string | null, fresh = false) {
   const end = new Date(start.getTime() + WEEK);
-  const [now, last] = await Promise.all([openingsIn(db, start, end), openingsIn(db, new Date(start.getTime() - WEEK), start)]);
+  const [now, last] = await Promise.all([openingsIn(db, start, end, fresh), openingsIn(db, new Date(start.getTime() - WEEK), start, fresh)]);
   const targets = goalTargets(last.total);
   const key = weekKey(start);
   const claims = viewerId ? await db.siteMissionClaim.findMany({ where: { customerId: viewerId, missionId: { in: targets.map((_, i) => `cgoal-${i + 1}:${key}`) } }, select: { missionId: true } }) : [];
@@ -75,7 +83,7 @@ export async function claimCommunityGoal(db: PrismaClient, customerId: string, w
   const starts = [start, new Date(start.getTime() - WEEK)];
   const s = starts.find((x) => weekKey(x) === week);
   if (!s || !Number.isSafeInteger(n) || n < 1 || n > GOAL_SPARKS.length) throw new GoalError("unknown", "Pick a Goal.");
-  const st = await weekState(db, s, customerId);
+  const st = await weekState(db, s, customerId, true);
   const g = st.goals[n - 1];
   if (!st.eligible) throw new GoalError("not_eligible", "Open a Paid Pack This Week to Share in Community Goals.");
   if (!g.reached) throw new GoalError("not_reached", "The Community Hasn't Reached This Goal Yet.");

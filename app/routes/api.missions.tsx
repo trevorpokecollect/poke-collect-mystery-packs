@@ -34,11 +34,18 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (q.get("first") === "1") return json(await unlockedWindowView(db, customer));
   // topupLocked: one-time rewards wait for the first top-up, so the page shows locked claim buttons (Dec 6 2026).
   // milestones: Collector Milestones card on /rewards (Dec 6 2026), app/site/promos/milestones.server.ts.
-  return json({ ...(await missionsView(db, customer.id)), milestones: await milestoneView(db, customer.id).catch(() => null),
-    // Community tab (Dec 6 2026): Community Goals + Pull of the Week.
-    goals: await communityGoalsView(db, customer.id).catch(() => null), potw: await potwView(db, customer.id).catch(() => null),
-    // xpGuide: every way to earn XP for the How to Earn XP section (Dec 7 2026), app/site/rewards/xp-guide.server.ts.
-    xpGuide: await xpGuide(db).catch(() => null), topupLocked: !(await unlocked(db, customer)), profile: "/collector/" + (customer.profileSlug ?? (await ensureSlug(db, customer.id))) });
+  // goals + potw: Community tab (Dec 6 2026). xpGuide: every way to earn XP for the How to Earn XP section (Dec 7 2026),
+  // app/site/rewards/xp-guide.server.ts. All read at the same time (Dec 21 2026): one after another took over a second.
+  const [view, milestones, goals, potw, guide, open, slug] = await Promise.all([
+    missionsView(db, customer.id),
+    milestoneView(db, customer.id).catch(() => null),
+    communityGoalsView(db, customer.id).catch(() => null),
+    potwView(db, customer.id).catch(() => null),
+    xpGuide(db).catch(() => null),
+    unlocked(db, customer),
+    customer.profileSlug ?? ensureSlug(db, customer.id),
+  ]);
+  return json({ ...view, milestones, goals, potw, xpGuide: guide, topupLocked: !open, profile: "/collector/" + slug });
 }
 
 export async function action({ request }: ActionFunctionArgs) {

@@ -867,8 +867,10 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       // Card Shop single: claim one Active copy, then charge its price (shared by Buy and the F8 Exchange).
       const buySingle = async (singleId: string | undefined, expected: number | undefined, ledgerKey: string, note?: string) => {
         // Pools pull from Active listings too (Trevor, Nov 30 2026), so a copy staged for a restock is not for sale.
-        const forSale = await tx.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null, kind: "card" }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] });
-        const group = forSale.filter((c) => singleKey(c) === singleId);
+        // The id is a hash of the printing and condition, so find its copies on a light read, then load only those.
+        const onSale = { status: "FOR_SALE", restockId: null, kind: "card" };
+        const ids = (await tx.siteCopy.findMany({ where: onSale, select: { id: true, printingKey: true, condition: true } })).filter((c) => singleKey(c) === singleId).map((c) => c.id);
+        const group = ids.length ? await tx.siteCopy.findMany({ where: { ...onSale, id: { in: ids } }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] }) : [];
         if (!group.length) throw new StoreError("sold_out", "This single is no longer available.");
         // Claim one copy before charging. The claim is conditional (still Active, unstaged, unowned), so a pool
         // restock, another buyer or a shipment swap that took a copy a moment ago makes us move to the next one.
