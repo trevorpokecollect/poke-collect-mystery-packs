@@ -501,4 +501,10 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await collectorProfile(db, slug, me.id)).toMatchObject({ own: true, public: false });
     expect((await profileLinks(db, [me.id])).has(me.id)).toBe(false);
   });
+
+  it("Dec 21 2026: Packs Opened on a profile keeps counting past 500", async () => {
+    const now = new Date();
+    await db.siteOpening.createMany({ data: Array.from({ length: 507 }, (_, i) => ({ customerId: me.id, packId: "gold", priceBits: 100, revealedAt: now, ...(i === 0 ? { demo: true } : i === 1 ? { reversedAt: now } : i === 2 ? { revealedAt: null } : {}) })) });
+    expect((await collectorProfile(db, await ensureSlug(db, me.id), null))!.packs).toBe(504);
+  });
 });

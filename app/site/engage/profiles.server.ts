@@ -86,8 +86,13 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     dexView(db, c.id),
     displayNames(db, [c.id]),
   ]);
-  // Best pulls: highest tier first, then newest; from paid openings that weren't reversed. Values are never shown.
-  const openings = await db.siteOpening.findMany({ where: { customerId: c.id, demo: false, reversedAt: null, revealedAt: { not: null } }, select: { id: true, packId: true }, orderBy: { revealedAt: "desc" }, take: 500 });
+  // Best pulls: highest tier first, then newest; from the latest 500 openings that weren't reversed. Values are never shown.
+  // Packs Opened is its own count (Dec 21 2026 fix: it used the 500-row list, so every profile stopped at 500).
+  const opened = { customerId: c.id, demo: false, reversedAt: null, revealedAt: { not: null } };
+  const [packs, openings] = await Promise.all([
+    db.siteOpening.count({ where: opened }),
+    db.siteOpening.findMany({ where: opened, select: { id: true, packId: true }, orderBy: { revealedAt: "desc" }, take: 500 }),
+  ]);
   const pulls = openings.length
     ? await db.siteCopy.findMany({
         where: { openingId: { in: openings.map((o) => o.id) }, demo: false, pulledTier: { in: ["Mythic", "Legendary", "Epic", "Rare"] } },
@@ -132,7 +137,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     rank: rankFor(level.level),
     since: c.createdAt.toISOString(),
     bestStreak: profile?.bestStreak ?? 0,
-    packs: openings.length,
+    packs,
     badges,
     dex: {
       count: dex.count,
