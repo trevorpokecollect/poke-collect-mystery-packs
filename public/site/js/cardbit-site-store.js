@@ -536,7 +536,7 @@
     card.append(row); ov.append(card);
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     document.addEventListener('keydown', onKey);
-    (document.getElementById('cardbit-store') || document.body).append(ov);
+    document.body.append(ov);
     (row.querySelector('.cb-primary') || later).focus();
   }
   /* The vault picker: every slab still in the Golden Ticket Vault (read fresh), most valuable first. The server move is
@@ -548,7 +548,7 @@
     const card = el('div', 'cbxm-card cbxm-wide');
     const h = el('h2', '', 'Pick Your Slab'), note = el('p', 'cbxm-note', 'Loading the Golden Ticket Vault…');
     const grid = el('div', 'cbxm-grid'), x = el('button', 'cbxm-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close');
-    card.append(x, h, note, grid); ov.append(card); (document.getElementById('cardbit-store') || document.body).append(ov);
+    card.append(x, h, note, grid); ov.append(card); document.body.append(ov);
     const close = () => { ov.remove(); pickerOpen = false; document.removeEventListener('keydown', onKey); };
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey); x.addEventListener('click', close);
@@ -700,7 +700,7 @@
       setTimeout(close, reduced() ? 6000 : 7000);
     }));
     // Inside the store root so the site's button styles apply (the overlay is fixed, full screen).
-    (document.getElementById('cardbit-store') || document.body).append(ov);
+    document.body.append(ov);
     box.tabIndex = -1; setTimeout(() => box.focus({ preventScroll: true }), 50); // Tab reaches the presents; no ring until then
   }
   function presentNode(openingId, pres) {

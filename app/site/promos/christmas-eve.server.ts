@@ -44,6 +44,8 @@ export type XmasEveConfig = {
   id: string;
   startsAt: string;
   endsAt: string;
+  /** Optional: staff and test accounts see the bar and roll preview prizes (nothing moves) from this time. */
+  staffFrom: string | null;
   ticket: { count: number; bitsPer: number; vault: string[]; featured: string[]; claimDays: number; maxBits: number } | null;
   drop: { count: number; bitsPer: number; copyIds: string[] } | null;
 };
@@ -75,7 +77,9 @@ export function xmasEveConfig(env: Env = process.env): XmasEveConfig | null {
       drop = { count, bitsPer, copyIds };
     }
     if (!ticket && !drop) throw new Error("no prizes");
-    return { id, startsAt: new Date(s).toISOString(), endsAt: new Date(e).toISOString(), ticket, drop };
+    const sf = v.staffFrom == null ? NaN : Date.parse(v.staffFrom);
+    const staffFrom = Number.isFinite(sf) && sf < s ? new Date(sf).toISOString() : null;
+    return { id, startsAt: new Date(s).toISOString(), endsAt: new Date(e).toISOString(), staffFrom, ticket, drop };
   } catch (err) {
     console.error("[xmas-eve] SITE_XMAS_EVE ignored:", (err as Error).message);
     return null;
@@ -150,7 +154,10 @@ export async function xmasForOpening(tx: Tx, who: Who, openingId: string, pack: 
   const c = xmasEveConfig(env);
   if (!c || !Number.isSafeInteger(pack.priceBits) || pack.priceBits <= 0) return null;
   const t = now.getTime();
-  if (t < Date.parse(c.startsAt) || t >= Date.parse(c.endsAt)) return null;
+  // Staff preview window (staffFrom): staff and test accounts roll before the start, as a preview only.
+  const early = who.staff && !!c.staffFrom && t >= Date.parse(c.staffFrom) && t < Date.parse(c.startsAt);
+  if (!early && (t < Date.parse(c.startsAt) || t >= Date.parse(c.endsAt))) return null;
+  if (early) who = { ...who, preview: true };
   const key = rollKey(c, openingId);
   const done = await tx.appValue.findUnique({ where: { key } });
   if (done) { try { return resultOf(JSON.parse(done.value) as Roll); } catch { return null; } }
@@ -289,9 +296,13 @@ export async function xmasView(db: Db, packs: { id: string; priceBits: number }[
   const mine = customerId && c.ticket ? (await readTickets(db, c, customerId)).filter((x) => !x.void) : [];
   const unused = mine.filter((x) => !x.usedAt).length;
   // Customers see it in the window; staff from 12 hours before; anyone holding an unused ticket until the deadline.
-  if (!(t >= start && t < end) && !(preview && t < end && t >= start - 12 * 3600_000) && !(unused && t < claimEnds(c))) return null;
+  // staffFrom (optional) opens the staff preview earlier than 12 hours.
+  const staffStart = Math.min(start - 12 * 3600_000, c.staffFrom ? Date.parse(c.staffFrom) : Infinity);
+  if (!(t >= start && t < end) && !(preview && t < end && t >= staffStart) && !(unused && t < claimEnds(c))) return null;
   const s = (await readSupply(db, c)) ?? { locked: false, vault: c.ticket?.vault.length ?? 0, drops: c.drop?.copyIds.length ?? 0, tickets: 0, dropped: 0 };
-  const vault = c.ticket ? await vaultCopies(db, c) : [];
+  // Before the prizes are locked (staff preview), show the configured slabs that are still free in Drafts.
+  const vault = !c.ticket ? [] : s.locked ? await vaultCopies(db, c)
+    : (await db.siteCopy.findMany({ where: { id: { in: c.ticket.vault }, status: "DRAFT", ownerId: null }, orderBy: [{ retailBits: "desc" }, { id: "asc" }] })).filter((x) => (x.retailBits ?? 0) <= c.ticket!.maxBits);
   const byId = new Map(vault.map((v) => [v.id, v]));
   const featured = (c.ticket?.featured.length ? c.ticket.featured.map((id) => byId.get(id)).filter((x): x is SiteCopy => !!x) : vault).slice(0, 5);
   return {

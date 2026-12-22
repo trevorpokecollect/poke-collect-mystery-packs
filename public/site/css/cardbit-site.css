@@ -2096,15 +2096,17 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 .cbxm { position:fixed; inset:0; z-index:2147483000; display:grid; place-items:center; padding:16px; background:rgba(4,10,12,.88); font-family:'Cardbit Atkinson',system-ui,sans-serif; animation:cbsk-in .3s ease-out both; overflow-y:auto; }
 .cbxm.is-still { animation:none; }
 .cbxm-card { position:relative; width:min(420px,100%); padding:22px 20px 18px; border-radius:18px; background:#0b1416; border:1px solid #2a4a4d; color:#f2f6f7; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.5); }
-.cbxm-wide { width:min(760px,100%); }
+.cbxm-wide { width:min(760px,100%); max-height:calc(100dvh - 32px); overflow-y:auto; }
 .cbxm-art { display:block; width:min(220px,60vw); height:auto; margin:0 auto 8px; }
 .cbxm h2 { margin:6px 0; font:800 24px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; color:#ffd36b; }
 .cbxm p { margin:4px 0 10px; color:#c9d6d8; font-size:15px; line-height:1.35; }
 .cbxm-also { color:#7ff3ee !important; }
 .cbxm-row { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:8px; }
+/* The overlays sit on <body> (above the phone tab bar), outside #cardbit-store, so they carry their own button look. */
+.cbxm .cb-primary { padding:10px 16px; border-radius:10px; border:1px solid #7ff3ee; background:#00e6e1; color:#041214; font:800 15px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; cursor:pointer; }
 .cbxm .cb-secondary { padding:10px 16px; border-radius:10px; border:1px solid #3a5558; background:transparent; color:#f2f6f7; font:800 15px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; cursor:pointer; }
 .cbxm-x { position:absolute; top:8px; right:10px; width:36px; height:36px; border:0; border-radius:8px; background:transparent; color:#c9d6d8; font-size:26px; cursor:pointer; }
-.cbxm-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; margin-top:8px; text-align:left; }
+.cbxm-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; margin-top:8px; text-align:left; }
 .cbxm-slab { display:flex; flex-direction:column; gap:4px; padding:8px; border-radius:12px; border:1px solid #2a4a4d; background:#0f1d20; color:#f2f6f7; cursor:pointer; font:inherit; }
 .cbxm-slab img { width:100%; aspect-ratio:3/5; object-fit:contain; border-radius:6px; background:#081012; }
 .cbxm-slab b { font:800 14px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
@@ -2118,3 +2120,9 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 .cbi-xmas .cbx-odds summary { cursor:pointer; color:#7ff3ee; font-weight:700; }
 .cbi-xmas .cbx-odds p { margin:4px 0; }
 @media (prefers-reduced-motion: reduce) { .cbxm { animation:none; } }
+/* Christmas Eve Golden Ticket art in the bar (Dec 24 2026): same box as the stocking/present art. */
+#cardbit-store .cbt-burst.cbt-golden{width:86px;height:86px;margin:-11px 0}
+#cardbit-store .cbt-burst.cbt-golden img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #ffc83d55)}
+#cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-golden{width:140px;height:140px}
+
+@media (min-width:900px){ .cbi-xmas .cbx-slab img { width:46px; height:76px; } }

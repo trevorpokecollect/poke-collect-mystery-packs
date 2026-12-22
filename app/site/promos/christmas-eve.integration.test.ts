@@ -91,6 +91,20 @@ describe.skipIf(!url)("christmas eve golden ticket + sealed pack drop", () => {
     expect(await db.siteCopy.count({ where: { id: { in: [p1.id, p2.id] }, ownerId: a, status: "VAULTED" } })).toBe(1);
   });
 
+  it("staffFrom: staff see the bar with the free configured slabs and roll previews before the start; customers get nothing", async () => {
+    const s1 = await copy("slab", 15000), big = await copy("slab", 25000);
+    const later = new Date(Date.now() + 30 * 3600_000), laterEnd = new Date(Date.now() + 38 * 3600_000);
+    env = { SITE_XMAS_EVE: JSON.stringify({ id: "xmas-test", startsAt: later.toISOString(), endsAt: laterEnd.toISOString(), staffFrom: new Date(Date.now() - 60_000).toISOString(), ticket: { count: 5, bitsPer: 750000, vault: [s1.id, big.id], featured: [s1.id] }, drop: { count: 3, bitsPer: 30000, copyIds: ["zzzzzzzz"] } }) };
+    const v = await xmasView(db, [{ id: "xm-pack", priceBits: 1000 }], a, new Date(), env, true);
+    expect(v?.live).toBe(false);
+    expect(v?.ticket?.featured.map((x) => x.id)).toEqual([s1.id]); // big is over $200
+    expect(await xmasView(db, [{ id: "xm-pack", priceBits: 1000 }], a, new Date(), env, false)).toBeNull();
+    const o = await opening();
+    expect((await roll(a, o.id, 1000, { ticket: 0, drop: 0 }, { staff: true }))?.ticket?.preview).toBe(true);
+    const o2 = await opening();
+    expect(await roll(a, o2.id, 1000, { ticket: 0, drop: 0 })).toBeNull();
+    expect((await db.siteCopy.findUnique({ where: { id: s1.id } }))?.restockId).toBeNull();
+  });
   it("after the window: unused packs go back, an unused ticket gets the top slab at the deadline, then the vault is released", async () => {
     const s1 = await copy("slab", 15000), s2 = await copy("slab", 18000), s3 = await copy("slab", 11000), p1 = await copy("sealed", 695);
     setEnv({ ticket: { count: 5, bitsPer: 750000, vault: [s1.id, s2.id, s3.id], claimDays: 3 }, drop: { count: 10, bitsPer: 30000, copyIds: [p1.id] } });
