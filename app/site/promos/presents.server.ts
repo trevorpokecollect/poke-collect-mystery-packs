@@ -109,6 +109,31 @@ export async function pickPresent(tx: Tx, customerId: string, openingId: string,
   return viewOf(next);
 }
 
+/** Most packs one pick can cover: a full multi-buy plus the Free Packs found on the way (MAX * 2 in cardbit-site-multi.js). */
+export const PICK_MANY_MAX = 40;
+
+/**
+ * One pick for several packs (Skip All, the Presents Waiting banner): present `index` opens in each, in one transaction
+ * with the customer lock held. Each pack still pays once and an earlier pick stands. A pack whose present is gone
+ * (expired, reversed, still sealed) is left out; if none can be picked, the last reason is thrown.
+ */
+export async function pickPresents(tx: Tx, customerId: string, openingIds: string[], index: number, now = new Date()): Promise<Record<string, PresentView>> {
+  const ids = [...new Set(openingIds)];
+  if (!ids.length || ids.length > PICK_MANY_MAX || ids.some((id) => typeof id !== "string" || !id || id.length > 300)) throw new PresentError("invalid", "Review these presents again.");
+  const out: Record<string, PresentView> = {};
+  let last: PresentError | null = null;
+  for (const id of ids) {
+    try {
+      out[id] = await pickPresent(tx, customerId, id, index, now);
+    } catch (e) {
+      if (!(e instanceof PresentError)) throw e;
+      last = e;
+    }
+  }
+  if (last && !Object.keys(out).length) throw last;
+  return out;
+}
+
 /** The live Pick a Present event for the bar above the packs (30 s cache), or null. */
 export async function presentView(db: Db, now = new Date()) {
   const ev = await liveEvent(db, "pack_present", now);

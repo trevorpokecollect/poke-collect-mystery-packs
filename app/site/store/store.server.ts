@@ -36,7 +36,7 @@ import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/
 import { holidayShipFor } from "../promos/holiday-ship.server";
 import { holidayForOpening } from "../promos/holiday.server";
 import { stockingForOpening, stockingView } from "../promos/stocking.server";
-import { PresentError, pickPresent, presentView, presentsForOpening } from "../promos/presents.server";
+import { PresentError, pickPresent, pickPresents, presentView, presentsForOpening } from "../promos/presents.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { TicketError, useTicket, xmasForOpening, xmasView } from "../promos/christmas-eve.server";
 import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
@@ -1032,7 +1032,11 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       } else if (a.action === "present-pick") {
         // Pick a Present (Dec 22 2026): amount = which present (0-2). The first pick stands; the result opens all three.
         try {
-          result = { openingId: a.id, present: await pickPresent(tx, customer.id, a.id || "", typeof a.amount === "number" ? a.amount : -1) };
+          // copyIds = the openings of a pick for several packs at once (Skip All, Presents Waiting).
+          const index = typeof a.amount === "number" ? a.amount : -1;
+          result = Array.isArray(a.copyIds)
+            ? { presents: await pickPresents(tx, customer.id, a.copyIds, index) }
+            : { openingId: a.id, present: await pickPresent(tx, customer.id, a.id || "", index) };
         } catch (e) {
           if (e instanceof PresentError) throw new StoreError(e.code, e.message, e.code === "not_found" ? 404 : 400);
           throw e;

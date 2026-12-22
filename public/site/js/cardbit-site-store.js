@@ -342,7 +342,7 @@
     // Stocking Stuffers (Dec 21 2026): the surprise bonus the server already rolled and paid for this paid pack.
     if (stk) { row.append(stockingNode(stk)); if (first) playStocking(stk); }
     // Pick a Present (Dec 22 2026): three hidden presents; the picker opens by itself the first time.
-    if (pres) { row.append(presentNode(openingId, pres)); if (first && pres.picked == null) playPresent(openingId, pres); }
+    if (pres) { row.append(presentNode(openingId, pres)); if (first) playPresent(openingId, pres, true); }
     // Christmas Eve (Dec 24 2026): a Golden Ticket and/or a Sealed Pack Drop this pack won (rolled once on the server).
     if (xm) { for (const n of xmasNodes(xm)) row.append(n); if (first) playXmas(xm); }
     // Holiday Tree (Dec 2026): the ornament this pack hung.
@@ -441,8 +441,13 @@
      choice (which is still random)"). After the cards spread, three wrapped presents drop in. The server filled all three
      when the pack was bought and keeps them hidden; tapping one asks the server to open it (once, under the account
      lock), then the other two open too so you see what they held. Escape or Pick Later leaves it on the pack results.
-     A big multi-buy (4+ packs waiting) gets one picker: the present you tap is opened in every pack. */
+     Skip All goes straight to the combined summary, so the packs still waiting get one picker there: the present you
+     tap is opened in every one (Dec 22 2026: that summary used to say nothing, and the presents sat unseen). */
   const presQueue = []; let presBusy = false;
+  const presKnown = new Map(); // openingId -> the picked present, for pages still holding the opening from before the pick
+  const presLater = new Set(); // Pick Later on this visit: keep the tile, don't open the picker again by itself
+  const presNow = (id, pres) => presKnown.get(String(id)) || pres;
+  const presLive = pres => !!pres && pres.picked == null && Date.parse(pres.expiresAt) > Date.now();
   const PRESENT_ART = '/site/img/events/present.webp';
   function presentVideo(clip) {
     const v = el('video', 'cbgp-vid');
@@ -458,10 +463,10 @@
     const card = el('span', 'cbgp-card is-' + REWARD_ART[kind]);
     const art = el('img'); art.alt = ''; art.src = '/site/img/events/reward-' + REWARD_ART[kind] + '.webp'; art.width = 300; art.height = 400; art.decoding = 'async';
     const plaque = el('span', 'cbgp-plaque');
-    if (kind === 'free_pack') plaque.append(el('b', '', 'Free Pack'), el('small', '', 'Random Pack'));
+    if (kind === 'free_pack') plaque.append(el('b', '', g.count > 1 ? g.count + ' Free Packs' : 'Free Pack'), el('small', '', g.count > 1 ? 'Random Packs' : 'Random Pack'));
     else plaque.append(el('b', '', '+' + fmt(g.amount)), el('small', '', kind === 'sparks' ? 'Bonus Sparks' : kind === 'xp' ? 'Bonus XP' : 'Bonus Cardbits'));
     card.append(art, plaque);
-    card.setAttribute('aria-label', stockingLine(g));
+    card.setAttribute('aria-label', g.count ? sumLine(g) : stockingLine(g));
     return card;
   }
   function playVid(v) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
@@ -475,11 +480,26 @@
     if (atEnd) v.addEventListener('loadedmetadata', () => { v.currentTime = Math.max(0, v.duration - 0.05); }, { once: true });
     if (play) playVid(v);
   }
-  function playPresent(openingId, pres) {
-    if (presQueue.some(q => q.openingId === openingId)) return;
-    presQueue.push({ openingId, pres });
-    if (!presBusy) { presBusy = true; setTimeout(nextPresent, 700); }
+  // auto = the picker opening by itself after the cards spread, not a tap on the tile.
+  function playPresent(openingId, pres, auto) {
+    if (!presLive(presNow(openingId, pres))) return;
+    playPresents([{ openingId: String(openingId), pres }], auto);
   }
+  function playPresents(packs, auto) {
+    if (!packs.length || presQueue.some(q => q.packs.some(p => packs.some(x => x.openingId === p.openingId)))) return;
+    presQueue.push({ packs, auto: !!auto });
+    if (!presBusy) { presBusy = true; setTimeout(nextPresent, auto ? 700 : 0); }
+  }
+  // This account's openings with a present still to pick (all of them, or only `ids`), oldest first.
+  function presentsWaiting(ids) {
+    const want = ids ? new Set(ids.map(String)) : null;
+    let list = [];
+    try { list = window.CardbitStoreContext?.state?.()?.openings || []; } catch { /* */ }
+    return list.filter(o => o && !o.sealed && !o.reversed && (!want || want.has(String(o.id))) && presLive(presNow(o.id, o.rewards?.present)))
+      .map(o => ({ openingId: String(o.id), pres: o.rewards.present })).reverse();
+  }
+  const PICK_MANY_MAX = 40; // server cap per request
+  const pickWaiting = ids => playPresents(presentsWaiting(ids).slice(0, PICK_MANY_MAX));
   function setBalances(state) {
     const a = state?.account; if (!a) return;
     if (a.bits != null) for (const n of document.querySelectorAll('[data-wallet-balance]')) n.textContent = fmt(a.bits);
@@ -586,20 +606,31 @@
     }
   }
   document.addEventListener('click', e => { const t = e.target && e.target.closest && e.target.closest('[data-cb-golden-pick]'); if (t) { e.preventDefault(); openGoldenPicker(); } });
-  async function pickOne(openingId, index) {
-    const body = await action({ action: 'present-pick', id: String(openingId), amount: index, requestId: crypto.randomUUID() });
+  // Opens present `index` in every pack of the picker, in one request. Picking again returns the first pick.
+  async function pickIn(packs, index) {
+    const ids = packs.map(p => p.openingId);
+    const body = await action({ action: 'present-pick', id: ids[0], ...(ids.length > 1 ? { copyIds: ids } : {}), amount: index, requestId: crypto.randomUUID() });
+    const got = body.presents || { [ids[0]]: body.present };
+    for (const [id, pv] of Object.entries(got)) if (pv) presKnown.set(id, pv);
     const ctx = window.CardbitStoreContext;
     if (ctx && body.state) { try { ctx.setState(body.state); } catch { /* */ } }
     lastAccount = body.state?.account || lastAccount;
     setBalances(body.state);
-    // Refresh this pack's results tile in place.
-    for (const n of document.querySelectorAll('[data-cbgp-tile="' + CSS.escape(String(openingId)) + '"]')) n.replaceWith(presentNode(openingId, body.present));
-    return body.present;
+    // Refresh the results tiles, the summary line and the banner in place.
+    for (const [id, pv] of Object.entries(got)) {
+      if (pv) for (const n of document.querySelectorAll('[data-cbgp-tile="' + CSS.escape(id) + '"]')) n.replaceWith(presentNode(id, pv));
+    }
+    paintPresents();
+    return ids.map(id => got[id]).filter(Boolean);
   }
   function nextPresent() {
-    if (!presQueue.length) { presBusy = false; return; }
+    const item = presQueue.shift();
+    if (!item) { presBusy = false; return; }
     presBusy = true;
-    const batch = presQueue.length > 3 ? presQueue.splice(0) : [presQueue.shift()];
+    const batch = item.packs.filter(p => presLive(presNow(p.openingId, p.pres)));
+    // Next Pack or Skip All tapped before the picker came up: don't cover the next opening. The summary offers it.
+    const gone = item.auto && !batch.some(p => document.querySelector('[data-cbgp-tile="' + CSS.escape(p.openingId) + '"],[data-cbgp-group]'));
+    if (!batch.length || gone) { nextPresent(); return; }
     const ov = el('div', 'cbgp' + (reduced() ? ' is-still' : ''));
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'cbgp-h');
     const box = el('div', 'cbgp-box');
@@ -633,6 +664,7 @@
     const close = () => {
       if (done) return; done = true;
       document.removeEventListener('keydown', onKey);
+      if (!opened) for (const p of batch) presLater.add(p.openingId);
       ov.classList.add('is-out');
       setTimeout(() => { ov.remove(); nextPresent(); }, 300);
     };
@@ -654,21 +686,18 @@
       picking = true; ov.classList.add('is-picking'); b.classList.add('is-chosen');
       gifts.forEach(x => { x.disabled = true; });
       later.disabled = true;
-      status.textContent = 'Opening Your Present…';
+      status.textContent = batch.length > 1 ? 'Opening Your Presents…' : 'Opening Your Present…';
       // The open clip starts at once (shake, then burst at ~0.9 s); the prize labels pop when it bursts.
       const vid = b.querySelector('video.cbgp-vid'), t0 = performance.now();
       if (vid) setVid(vid, 'open', true);
-      const results = [];
+      let results = [];
       try {
-        for (const q of batch) results.push(await pickOne(q.openingId, i));
+        results = await pickIn(batch, i);
       } catch (err) {
         if (vid) setVid(vid, 'drop', false, true);
         picking = false; ov.classList.remove('is-picking'); b.classList.remove('is-chosen');
         gifts.forEach(x => { x.disabled = false; }); later.disabled = false;
         status.textContent = (err && err.message) || 'That Present Didn\u2019t Open. Try Again.';
-        // Anything already opened stays opened; take those packs out of this picker.
-        for (let k = results.length - 1; k >= 0; k--) batch.splice(k, 1);
-        if (!batch.length) close();
         return;
       }
       if (vid) { const wait = 1000 - (performance.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait)); }
@@ -685,25 +714,93 @@
           acts.prepend(go);
         }
       } else {
-        // Many packs: the tapped present shows every bonus you got; the other two stay as they were.
-        const pz = b.querySelector('.cbgp-prize'); pz.textContent = '';
-        const ul = el('ul');
-        for (const pv of results) { const g = pv?.gifts?.[pv.picked]; if (g) ul.append(el('li', '', stockingLine(g))); }
-        pz.append(ul);
-        status.textContent = 'You Opened ' + results.length + ' Presents.';
-        if (results.some(pv => pv?.gifts?.[pv.picked]?.kind === 'free_pack')) {
+        // Many packs: one reward card per kind with the total from every pack.
+        const sums = presentSums(results);
+        stage.replaceChildren(...sums.map(rewardCard)); stage.classList.add('is-on', 'is-many');
+        status.textContent = 'You Opened ' + results.length + (results.length === 1 ? ' Present.' : ' Presents.');
+        if (sums.some(g => g.kind === 'free_pack')) {
           const go = el('button', 'cb-primary', 'Open My Free Pack'); go.type = 'button'; go.setAttribute('data-cbw-open', 'topup');
           acts.prepend(go);
         }
       }
       later.textContent = 'Done'; later.disabled = false; later.focus();
-      setTimeout(close, reduced() ? 6000 : 7000);
+      setTimeout(close, batch.length > 1 ? 10000 : reduced() ? 6000 : 7000);
     }));
     // Inside the store root so the site's button styles apply (the overlay is fixed, full screen).
     document.body.append(ov);
     box.tabIndex = -1; setTimeout(() => box.focus({ preventScroll: true }), 50); // Tab reaches the presents; no ring until then
   }
-  function presentNode(openingId, pres) {
+  // Picked presents added up per kind (both Bonus Cardbits sizes together), for one picker over many packs.
+  function presentSums(views) {
+    const by = new Map();
+    for (const pv of views) {
+      const g = pv?.gifts?.[pv.picked]; if (!g) continue;
+      const k = g.kind === 'bits_big' ? 'bits' : g.kind, s = by.get(k) || { kind: g.kind, amount: 0, count: 0 };
+      if (g.kind === 'bits_big') s.kind = g.kind;
+      s.amount += Number(g.amount) || 0; s.count++; by.set(k, s);
+    }
+    return ['free_pack', 'bits', 'sparks', 'xp'].map(k => by.get(k)).filter(Boolean);
+  }
+  const sumLine = g => g.kind === 'free_pack' ? (g.count > 1 ? g.count + ' Free Packs' : 'a Free Pack')
+    : '+' + fmt(g.amount) + (g.kind === 'sparks' ? ' Bonus Sparks' : g.kind === 'xp' ? ' Bonus XP' : ' Bonus Cardbits');
+  // The presents line on the combined summary of a multi-pack opening.
+  function groupNode(ids) {
+    const waiting = presentsWaiting(ids), want = new Set(ids);
+    let list = [];
+    try { list = window.CardbitStoreContext?.state?.()?.openings || []; } catch { /* */ }
+    const picked = list.filter(o => want.has(String(o.id))).map(o => presNow(o.id, o.rewards?.present)).filter(p => p && p.picked != null);
+    if (!waiting.length && !picked.length) return null;
+    const sums = presentSums(picked), free = !waiting.length && sums.some(g => g.kind === 'free_pack');
+    const n = el(waiting.length || free ? 'button' : 'div', 'cbpr-stocking cbpr-present cbgp-group' + (waiting.length ? ' is-waiting' : ''));
+    n.setAttribute('data-cbgp-group', ids.join('.'));
+    if (waiting.length) { n.type = 'button'; n.addEventListener('click', () => pickWaiting(ids)); }
+    else if (free) { n.type = 'button'; n.setAttribute('data-cbw-open', 'topup'); }
+    const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = PRESENT_ART;
+    const text = el('div'), many = waiting.length > 1;
+    text.append(el('small', 'cbpr-stocking-kicker', 'Pick a Present'),
+      el('b', '', waiting.length ? (many ? waiting.length + ' Presents Are Waiting' : 'Your Present Is Waiting') : 'You Got ' + sums.map(sumLine).join(', ')),
+      el('small', '', waiting.length ? (many ? 'Tap to Pick One for All ' + waiting.length + ' Packs.' : 'Three Presents, One Is Yours. Tap to Pick.')
+        : free ? 'Tap to Open Your Free Pack. It Waits in Your Account for 7 Days.' : 'Added to Your Account.'));
+    n.append(icon, text);
+    return n;
+  }
+  // Presents Waiting banner (Home, the pack shelf, My Packs), the saved opening's tile and the summary line.
+  function paintPresents() {
+    for (const n of document.querySelectorAll('[data-cbgp-group]')) { const f = groupNode(n.getAttribute('data-cbgp-group').split('.')); if (f) n.replaceWith(f); else n.remove(); }
+    const root = document.querySelector('#cardbit-store'), main = root?.querySelector('#cb-stage');
+    for (const slot of root?.querySelectorAll('[data-cbgp-slot]') || []) {
+      const id = slot.getAttribute('data-cbgp-slot');
+      let o = null; try { o = (window.CardbitStoreContext?.state?.()?.openings || []).find(x => String(x.id) === id); } catch { /* */ }
+      const pres = presNow(id, o?.rewards?.present);
+      slot.replaceChildren(...(pres ? [presentNode(id, pres)] : []));
+    }
+    const old = root?.querySelector('[data-cbgp-banner]');
+    const waiting = main && /^\/(packs|account\/openings)?\/?$/.test(location.pathname) ? presentsWaiting() : [];
+    if (!waiting.length) { old?.remove(); return; }
+    if (old && old.getAttribute('data-cbgp-banner') === String(waiting.length)) return;
+    old?.remove();
+    const many = waiting.length > 1, by = new Date(Math.min(...waiting.map(w => Date.parse(w.pres.expiresAt))));
+    const box = el('section', 'cbw-pack cbgp-banner'); box.setAttribute('data-cbgp-banner', String(waiting.length)); box.setAttribute('aria-label', 'Presents Waiting');
+    const copy = el('div', 'cbw-pack-copy');
+    copy.append(el('p', 'cbw-pack-kicker', 'Pick a Present'), el('h2', '', many ? waiting.length + ' Presents Are Waiting' : 'Your Present Is Waiting'),
+      el('p', '', (many ? 'Pick One Present and It Opens in All ' + Math.min(waiting.length, PICK_MANY_MAX) + ' Packs.' : 'Three Presents, One Is Yours.') + ' Pick by ' + by.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + '.'));
+    const go = el('button', 'cb-primary', many ? 'Pick My Presents' : 'Pick My Present'); go.type = 'button'; go.addEventListener('click', () => pickWaiting());
+    box.append(copy, go);
+    main.prepend(box);
+  }
+  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(paintPresents));
+  window.CardbitPresents = Object.freeze({
+    // Fills `slot` on the combined summary; the picker opens by itself for packs that never showed theirs.
+    summary(slot, openingIds) {
+      const ids = openingIds.map(String), n = groupNode(ids);
+      if (!n) return;
+      slot.replaceWith(n);
+      const unseen = presentsWaiting(ids).filter(p => !presLater.has(p.openingId));
+      if (unseen.length) playPresents(unseen.slice(0, PICK_MANY_MAX), true);
+    },
+  });
+  function presentNode(openingId, was) {
+    const pres = presNow(openingId, was);
     const picked = pres && pres.picked != null ? pres.gifts?.[pres.picked] : null;
     const free = picked?.kind === 'free_pack';
     const live = !picked && pres && Date.parse(pres.expiresAt) > Date.now();

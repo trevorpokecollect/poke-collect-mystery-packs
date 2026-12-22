@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { PresentError, pickPresent, presentView, presentsFor, presentsForOpening, viewOf } from "./presents.server";
+import { PresentError, pickPresent, pickPresents, presentView, presentsFor, presentsForOpening, viewOf } from "./presents.server";
 import { reverseStockingForOpening, stockingFreeReady } from "./stocking.server";
 import { clearEventCache, createEvent } from "../engage/events.server";
 
@@ -113,5 +113,26 @@ describe.skipIf(!url)("pick a present", () => {
     const [x, y] = await Promise.all([lockPick(0), lockPick(1)]);
     expect(x.picked).toBe(y.picked);
     expect((await db.siteLedger.findMany({ where: { idempotencyKey: `stocking:${o.id}` } })).length).toBeLessThanOrEqual(1);
+  });
+
+  it("one pick opens every waiting pack once, keeps earlier picks and leaves out a pack that can't be picked", async () => {
+    await event();
+    const os: Awaited<ReturnType<typeof opening>>[] = [];
+    for (let i = 0; i < 5; i++) { const o = await opening(); await fill(o); os.push(o); }
+    const before = await pick(os[0], 2);
+    await db.siteOpening.update({ where: { id: os[4].id }, data: { reversedAt: new Date() } });
+    const many = (who = a) => db.$transaction((tx) => pickPresents(tx, who, os.map((o) => o.id), 1));
+    const got = await many();
+    expect(Object.keys(got).sort()).toEqual(os.slice(0, 4).map((o) => o.id).sort());
+    expect(got[os[0].id].picked).toBe(before.picked);
+    expect(os.slice(1, 4).every((o) => got[o.id].picked === 1)).toBe(true);
+    expect(await many()).toEqual(got);
+    for (const o of os.slice(0, 4)) {
+      const g = got[o.id].gifts![got[o.id].picked!];
+      const paid = (await db.siteLedger.findMany({ where: { idempotencyKey: `stocking:${o.id}` } })).reduce((n, r) => n + r.delta, 0);
+      expect(paid).toBe(g.kind === "bits" || g.kind === "bits_big" ? g.amount : 0);
+    }
+    await expect(many(b)).rejects.toMatchObject({ code: "not_found" });
+    await expect(db.$transaction((tx) => pickPresents(tx, a, [], 1))).rejects.toMatchObject({ code: "invalid" });
   });
 });

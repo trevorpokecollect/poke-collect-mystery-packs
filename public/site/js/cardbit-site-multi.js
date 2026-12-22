@@ -255,7 +255,9 @@
   for (const ev of ['DOMContentLoaded', 'load']) window.addEventListener(ev, () => {
     if (scriptsReady) return;
     scriptsReady = true;
-    if (/^\/rip\//.test(location.pathname)) window.CardbitStoreContext?.render?.();
+    // A pack page drawn that early has no quantity picker (Dec 22 2026), so draw it once more.
+    const noPicker = /^\/packs\/[^/]+\/?$/.test(location.pathname) && !store()?.querySelector('[data-cbm-qty]') && !!store()?.querySelector('[data-cb-do="review"][data-action="open"]');
+    if (/^\/rip\//.test(location.pathname) || noPicker) window.CardbitStoreContext?.render?.();
   }, { once: true });
   function mount(host, ctx, opts) {
     window.CardbitMultiPack._ctx = ctx;
@@ -356,6 +358,7 @@
       '<p class="cb-kicker">Back-to-Back Openings</p><h1 id="cbm-sum-h">Your ' + (openings.length > 1 ? openings.length + ' ' : '') + esc(name) + ' Pulls</h1>' +
       '<div class="cbm-stats">' + stat('Packs', fmt(openings.length)) + stat('Cards', fmt(cards.length)) + stat('Total Cardbit Value', bitsHtml(value)) +
       (xp ? stat('XP Earned', '+' + fmt(xp)) : '') + (sparks ? stat('Sparks Earned', '+' + fmt(sparks)) : '') + '</div>' +
+      '<div data-cbm-presents></div>' +
       (sealed.length ? '<p class="cbm-note">' + sealed.length + ' ' + (sealed.length === 1 ? 'Pack Is' : 'Packs Are') + ' Still Sealed. ' + ctx.link('account/openings', 'Open Them From My Packs', 'cb-textlink') + '</p>' : '') +
       (reversedCount ? '<p class="cbm-note">' + reversedCount + ' ' + (reversedCount === 1 ? 'Pack Was' : 'Packs Were') + ' Reversed by Support and Are Not Shown.</p>' : '') +
       (seller ? '<div class="cbm-sellrow"><button type="button" class="cb-secondary cbm-sellall" data-cbm-sellall></button><p class="cbm-sellnote" role="status" aria-live="polite"></p></div>' : '') +
@@ -364,6 +367,7 @@
       (window.CardbitBinders && cards.some(c => c.kind !== 'sealed') ? '<button type="button" class="cb-secondary" data-cbm-binder>Add to Binder</button>' : '') +
       (again ? '<button type="button" class="cb-secondary" data-cbm-again-buy>Buy ' + openings.length + ' More · ' + bitsHtml(openings.length * one.priceBits) + '</button>' : '') +
       ctx.link(one ? 'packs/' + encodeURIComponent(one.id) : 'packs', one ? 'Back to ' + esc(name) : 'Browse Packs', 'cb-secondary') + '</div></section>';
+    window.CardbitPresents?.summary?.(host.querySelector('[data-cbm-presents]'), openings.map(o => o.id));
     fitGrid(host);
     host.querySelectorAll('[data-cbm-inspect]').forEach(b => b.addEventListener('click', () => ctx.go('binder/' + encodeURIComponent(b.dataset.cbmInspect))));
     host.querySelector('[data-cbm-binder]')?.addEventListener('click', () => {
