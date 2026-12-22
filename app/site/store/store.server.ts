@@ -20,6 +20,7 @@ import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.ser
 import { noteShortfall } from "../marketing/klaviyo.server";
 import { priceKey } from "../core/stock.server";
 import { memo } from "../core/memo.server";
+import { shelfCopies } from "./shelf-copies.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
@@ -203,16 +204,12 @@ export function shopCatalog(db: PrismaClient, opts: { fresh?: boolean } = {}) {
 }
 
 async function loadShopCatalog(db: PrismaClient) {
-  const [packs, pooled, forSale] = await Promise.all([
+  const [packs, { pooled, forSale }] = await Promise.all([
     // Staff Test packs (inactive, staffTest) load too; storeState shows them to test accounts only.
     db.sitePack.findMany({ where: { OR: [{ active: true }, { staffTest: true }] }, orderBy: { sortOrder: "asc" } }),
-    db.siteCopy.findMany({ where: { status: "POOLED", packId: { not: null } } }),
-    // Copies staged for a pack restock are spoken for: hidden from the market until the restock publishes or unstages them.
-    // Slabs and sealed are sold only through mystery products, never as Card Shop singles (Trevor, Dec 8 2026).
-    db.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null, kind: "card" }, orderBy: { createdAt: "asc" } }),
+    shelfCopies(db),
   ]);
-  const prices = await pricesFor(db, [...pooled, ...forSale].map(pk));
-  const restocks = await restockHistory(db, packs.map((p) => p.id));
+  const [prices, restocks] = await Promise.all([pricesFor(db, [...pooled, ...forSale].map(pk)), restockHistory(db, packs.map((p) => p.id))]);
   // Slab 360° videos for pooled slabs, so the Demo Opening spins the same video a real opening does (Dec 8 2026).
   const poolSpins = await slabSpins(db, pooled.filter((c) => c.kind === "slab")).catch(() => new Map<string, SlabSpin>());
   // Slab Invasion (Dec 14 2026): the live event, if any (cached 30 s like the other events).

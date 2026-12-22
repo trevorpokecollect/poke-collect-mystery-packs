@@ -3528,26 +3528,34 @@ export function startAutoRestockClock(db: PrismaClient) {
 /** Public restock history per pack (newest first), for pack pages. No staff names. */
 export async function restockHistory(db: Db, packIds: string[], take = 20) {
   if (!packIds.length) return new Map<string, ReturnType<typeof publicVersion>[]>();
-  const rows = await db.siteRestock.findMany({
-    where: { packId: { in: packIds }, status: "LIVE" },
-    orderBy: [{ packId: "asc" }, { version: "desc" }],
-    select: { packId: true, version: true, liveAt: true, addIds: true, removeIds: true, poolHash: true, poolSize: true, tiers: true, note: true, auto: true },
-  });
+  // Only the newest `take` versions of each pack leave the database, with the card lists counted there. Reading every
+  // version (thousands per pack since automatic restocks) added about a second to each shop rebuild, and every buy,
+  // open and Sell Back waits for one (Dec 21 2026).
+  const rows = await db.$queryRaw<PublicRow[]>`
+    SELECT r.* FROM unnest(${[...new Set(packIds)]}::text[]) AS p(id)
+    CROSS JOIN LATERAL (
+      SELECT "packId", "version", "liveAt", jsonb_array_length("addIds") AS "added", jsonb_array_length("removeIds") AS "removed",
+             "poolHash", "poolSize", "tiers", "note", "auto"
+      FROM "SiteRestock" WHERE "packId" = p.id AND "status" = 'LIVE' ORDER BY "version" DESC LIMIT ${take}
+    ) r
+    ORDER BY r."packId", r."version" DESC`;
   const out = new Map<string, ReturnType<typeof publicVersion>[]>();
   for (const r of rows) {
     const list = out.get(r.packId) ?? [];
-    if (list.length < take) list.push(publicVersion(r));
+    list.push(publicVersion(r));
     out.set(r.packId, list);
   }
   return out;
 }
 
-function publicVersion(r: { version: number | null; liveAt: Date | null; addIds: unknown; removeIds: unknown; poolHash: string | null; poolSize: number | null; tiers: unknown; note: string | null; auto?: boolean | null }) {
+type PublicRow = { packId: string; version: number | null; liveAt: Date | null; added: number; removed: number; poolHash: string | null; poolSize: number | null; tiers: unknown; note: string | null; auto?: boolean | null };
+
+function publicVersion(r: Omit<PublicRow, "packId">) {
   return {
     version: r.version!,
     at: r.liveAt?.toISOString() ?? null,
-    added: (r.addIds as string[]).length,
-    removed: (r.removeIds as string[]).length,
+    added: r.added,
+    removed: r.removed,
     poolSize: r.poolSize ?? 0,
     poolHash: r.poolHash!,
     addedTiers: (r.tiers as Record<string, number> | null) ?? {},
@@ -3566,7 +3574,7 @@ export async function poolVersion(db: Db, packId: string, version: number) {
   const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, condition: true } }) : [];
   const byId = new Map(copies.map((c) => [c.id, c]));
   return {
-    ...publicVersion(r),
+    ...publicVersion({ ...r, added: (r.addIds as string[]).length, removed: (r.removeIds as string[]).length }),
     packId,
     addIds: r.addIds as string[],
     removeIds: r.removeIds as string[],
