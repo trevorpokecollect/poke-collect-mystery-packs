@@ -13,6 +13,7 @@ import { ceilingFor, evBand, evBoostPts, exactEvPct, mythicOnlyByRefill, publish
 import { isBlend } from "../store/blend";
 import { slabInvasion } from "./events.server";
 import { invasionKeeps, withPermanentMarker } from "./permanent-slabs.server";
+import { reservedCopyIds } from "./spotlight.server";
 
 const KEY = "site:slab-invasion";
 const ACTOR = "auto:slab-invasion";
@@ -49,11 +50,12 @@ function slabFits(pack: Fit, c: unknown, v: number, asMythic = false) {
   return !ruleBreak(asSlabPack as never, c as never, v);
 }
 
-/** Draft slabs with a finished 360° video, free to pool. */
+/** Draft slabs with a finished 360° video, free to pool. A slab saved for a scheduled chase is not free (Dec 22 2026). */
 export async function waitingSlabs(db: PrismaClient) {
-  const slabs = await db.siteCopy.findMany({
+  const saved = reservedCopyIds();
+  const slabs = (await db.siteCopy.findMany({
     where: { kind: "slab", status: "DRAFT", ownerId: null, orderId: null, restockId: null, demo: false, videoReadyAt: { not: null } },
-  });
+  })).filter((c) => !saved.has(c.id));
   const vals = await retailOf(db, slabs);
   return slabs.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
 }

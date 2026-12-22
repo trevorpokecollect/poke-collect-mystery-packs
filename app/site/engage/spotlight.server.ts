@@ -15,7 +15,7 @@
 //   (public/site/js/cardbit-site-drop.js). SITE_SPOTLIGHT=off turns it off; SITE_SPOTLIGHT=<json> replaces the event.
 import type { PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
-import { ESCAPE_LOCK, ensureBaseline, evBand, evCountedPool, evPct, lockPack, recordVersion, removedTo, retailOf } from "../core/restock.server";
+import { ESCAPE_LOCK, ensureBaseline, evBand, evCountedPool, evPct, lockPack, recordVersion, refreshEvBoost, registerReservedCopies, removedTo, retailOf } from "../core/restock.server";
 import { displayName } from "./social/usernames.server";
 import { boxPicture, sealedCutPicture } from "../core/box-cutout.server";
 
@@ -192,6 +192,7 @@ export const spotlightEvent = (env: Env = process.env): SpotlightEvent | null =>
 /** Copies a scheduled or running spotlight is going to use: automatic slab placement leaves them where they are. */
 export const reservedCopyIds = (now = new Date(), env: Env = process.env) =>
   new Set(spotlightEvents(env).filter((e) => Date.parse(e.endsAt) > now.getTime()).flatMap((e) => [e.copyId, ...(e.altCopyIds ?? [])]));
+registerReservedCopies(() => reservedCopyIds());
 
 export type SpotlightStatus = "LIVE" | "FOUND" | "ENDED" | "CANCELED" | "SKIPPED";
 export type SpotlightState = {
@@ -447,7 +448,13 @@ async function tickOne(db: Db, e: SpotlightEvent, now: Date) {
 export async function spotlightTick(db: Db, now = new Date(), env: Env = process.env) {
   const out: (SpotlightState | null)[] = [];
   for (const e of spotlightEvents(env)) {
-    try { out.push(await tickOne(db, e, now)); } catch (err) { console.error(`[spotlight] ${e.id} tick failed`, (err as Error).message); out.push(null); }
+    try {
+      const was = (await readState(db, e.id))?.status;
+      const s = await tickOne(db, e, now);
+      // A chase just went in or came out: raise or drop its pack's EV range now, before the next automatic Reshuffle.
+      if (s && s.status !== was && (s.status === "LIVE" || was === "LIVE")) await refreshEvBoost(db, true);
+      out.push(s);
+    } catch (err) { console.error(`[spotlight] ${e.id} tick failed`, (err as Error).message); out.push(null); }
   }
   return out[0] ?? null;
 }
@@ -459,6 +466,7 @@ export async function endSpotlightNow(db: Db, now = new Date(), env: Env = proce
     if (id && e.id !== id) continue;
     const s = await readState(db, e.id);
     const r = !s || s.status !== "LIVE" ? s : await finish(db, e, s, now, "staff");
+    if (r !== s) await refreshEvBoost(db, true);
     first ??= r;
   }
   return first;

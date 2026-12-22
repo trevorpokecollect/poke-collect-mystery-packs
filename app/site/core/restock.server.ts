@@ -327,7 +327,14 @@ export const notEscapeLocked = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restoc
 export const SPOTLIGHT_LOCK = ESCAPE_LOCK + "spotlight:";
 export const evCountedPool = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restockId: null }, { NOT: { restockId: { startsWith: ESCAPE_LOCK } } }, { restockId: { startsWith: SPOTLIGHT_LOCK } }] });
 /** Unowned, unstaged copies a pool may take: Drafts and Active market listings. */
-export const unpooledFree = (): Prisma.SiteCopyWhereInput => ({ status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null });
+/** Copies saved for a scheduled chase (Trevor, Dec 22 2026: "Save it for tomorrow", Latios PSA 8). spotlight.server
+ *  registers the list; every automatic fill, refill, Reshuffle and staff stage leaves them where they are. */
+let reservedCopies: () => ReadonlySet<string> = () => new Set();
+export const registerReservedCopies = (fn: () => ReadonlySet<string>) => { reservedCopies = fn; };
+export const unpooledFree = (): Prisma.SiteCopyWhereInput => {
+  const saved = [...reservedCopies()];
+  return { status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null, ...(saved.length ? { AND: [{ id: { notIn: saved } }] } : {}) };
+};
 const isUnpooled = (status: string) => UNPOOLED_STATUSES.includes(status);
 
 /**
@@ -672,7 +679,8 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   const mythicRule = Array.isArray(pack.tierMix) && pack.tierMix.length === MYTHIC_MIX_LEN && pack.topTierMin != null ? mythicRuleFor(packId) : null;
   const before = guardState(pack, beforePool, beforeVals);
   const after = guardState(pack, pool, vals);
-  const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule: meta.event ? null : mythicRule, slack: meta.event ? guardEventSlack() : guardSlack() });
+  // A chase going in or out is checked against the pack's normal range, never the room the chase itself gives.
+  const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule: meta.event ? null : mythicRule, slack: meta.event ? guardEventSlack() - chaseEvPts(pack) : guardSlack() });
   if (!violations.length) return;
   const override = !meta.auto && meta.override ? String(meta.override).trim().slice(0, 200) : null;
   const refused = mode === "on" && !override;
@@ -1344,30 +1352,75 @@ export const targetEvMax = (pack: LoopPack) => (isBox(pack) ? BOX_TARGET_EV_MAX 
 // The state is per process, refreshed from the events table at most every EV_BOOST_TTL_MS by every pool entry point
 // (auto restock, Reshuffle, pool guard, staff Pools view, Slab Invasion, money watch). When it ends, the automatic
 // Reshuffle brings each pool back into its normal band. Staff-saved Targets are never changed.
-let evBoostState: { at: number; pts: number; packs: ReadonlySet<string> } = { at: 0, pts: 0, packs: new Set() };
+let evBoostState: { at: number; pts: number; packs: ReadonlySet<string>; chase: ReadonlyMap<string, number> } = { at: 0, pts: 0, packs: new Set(), chase: new Map() };
 const EV_BOOST_TTL_MS = 30_000;
 /** EV points the live EV Boost adds to this pack (0 when none). */
 export function evBoostPts(pack: unknown) {
   const id = pack && typeof pack === "object" && "id" in pack ? (pack as { id?: unknown }).id : null;
   return typeof id === "string" && evBoostState.packs.has(id) ? evBoostState.pts : 0;
 }
+// ---------- Limited Chase room (Trevor, Dec 21 2026: "put something into a pack that raises the EV up to 3% and only
+// lasts for 2 hours"; Dec 22 2026: "Yes, keep the boost" for the full 2 hours) ----------
+// While a timed chase is in a pack, that pack's Target, band and loop ceiling rise by what the chase added (at most
+// CHASE_EV_MAX points), the same way EV Boost works. Restocks and Reshuffles keep running and keep the pack's other cards
+// at their normal EV; before this, the next automatic Reshuffle took cards out to pay for the chase within a minute.
+// A chase is a pooled copy locked by a spotlight whose id starts with "chase-" (other spotlights get no room). Cards held
+// out for a chase count as part of the normal pool, so the pool is back in its own band when they return at the end.
+export const CHASE_EV_MAX = 3;
+export const CHASE_LOCK = SPOTLIGHT_LOCK + "chase-";
+const CHASE_HOLD_LOCK = ESCAPE_LOCK + "spotlight-hold:chase-";
+/** Points a live chase adds: the pool's EV now, less its EV with the chase out and its held cards back in. 0 to 3. */
+export function chaseLift(evNow: number | null, evWithout: number | null) {
+  if (evNow == null || evWithout == null) return 0;
+  return Math.max(0, Math.min(CHASE_EV_MAX, Math.round((evNow - evWithout) * 100) / 100));
+}
+/** EV points of room the live chase gives this pack (0 when none). */
+export function chaseEvPts(pack: unknown) {
+  const id = pack && typeof pack === "object" && "id" in pack ? (pack as { id?: unknown }).id : null;
+  return typeof id === "string" ? evBoostState.chase.get(id) ?? 0 : 0;
+}
+async function liveChaseRoom(db: Db) {
+  const room = new Map<string, number>();
+  const select = { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } as const;
+  const chases = await db.siteCopy.findMany({ where: { status: "POOLED", ownerId: null, packId: { not: null }, restockId: { startsWith: CHASE_LOCK } }, select });
+  for (const packId of new Set(chases.map((c) => c.packId!))) {
+    const pack = await db.sitePack.findUnique({ where: { id: packId } });
+    if (!pack) continue;
+    const mine = chases.filter((c) => c.packId === packId);
+    const holdLocks = mine.map((c) => CHASE_HOLD_LOCK + c.restockId!.slice(CHASE_LOCK.length));
+    const [pool, held] = await Promise.all([
+      db.siteCopy.findMany({ where: { status: "POOLED", packId, ...evCountedPool() }, select }),
+      db.siteCopy.findMany({ where: { status: "DRAFT", ownerId: null, restockId: { in: holdLocks } }, select }),
+    ]);
+    const all = [...pool, ...held];
+    const vals = await retailOf(db, all);
+    const out = new Set(mine.map((c) => c.id));
+    const ev = (idx: number[]) => exactEvPct(pack, idx.map((i) => all[i]), idx.map((i) => vals[i] ?? 0));
+    const idx = all.map((_, i) => i);
+    const pts = chaseLift(ev(idx.filter((i) => i < pool.length)), ev(idx.filter((i) => !out.has(all[i].id))));
+    if (pts > 0) room.set(packId, pts);
+  }
+  return room;
+}
+
 /** Reload the live EV Boost (cached EV_BOOST_TTL_MS unless `force`). Never throws: a failed read keeps the last state. */
 export async function refreshEvBoost(db: Db, force = false) {
   if (!force && Date.now() - evBoostState.at < EV_BOOST_TTL_MS) return evBoostState;
   try {
     const b = await evBoost(db as PrismaClient);
-    evBoostState = { at: Date.now(), pts: b ? b.pts : 0, packs: new Set(b ? b.packIds : []) };
+    const chase = await liveChaseRoom(db);
+    evBoostState = { at: Date.now(), pts: b ? b.pts : 0, packs: new Set(b ? b.packIds : []), chase };
   } catch (e) {
     console.error("[cardbit-site] ev boost read failed", e);
   }
   return evBoostState;
 }
 /** Test hook. */
-export const setEvBoostForTest = (pts: number, packs: string[]) => { evBoostState = { at: Date.now() + 3_600_000, pts, packs: new Set(packs) }; };
+export const setEvBoostForTest = (pts: number, packs: string[], chase: Map<string, number> = new Map()) => { evBoostState = { at: Date.now() + 3_600_000, pts, packs: new Set(packs), chase }; };
 
 /** The highest EV routing may push this pack to: the loop ceiling, or just above an owner-set Target over it. */
 export function ceilingFor(pack: { targetEvPct: number | null; itemKinds?: unknown }) {
-  const boost = evBoostPts(pack);
+  const boost = evBoostPts(pack) + chaseEvPts(pack);
   const t = pack.targetEvPct == null ? 0 : Math.min(pack.targetEvPct, targetEvMax(pack)) + boost;
   const base = loopCeiling(pack) + boost;
   return t > base ? t + 0.5 : base;
@@ -1385,7 +1438,7 @@ export function evBand(pack: { targetEvPct: number | null; evBandPct: number; it
   // A Target EV saved under an older, higher ceiling (e.g. 105% from the 85% buyback days) works as the highest
   // Target allowed now, so its band stays a real range instead of collapsing onto the ceiling.
   const ceil = ceilingFor(pack);
-  const target = Math.min(pack.targetEvPct, targetEvMax(pack)) + evBoostPts(pack);
+  const target = Math.min(pack.targetEvPct, targetEvMax(pack)) + evBoostPts(pack) + chaseEvPts(pack);
   const hi = Math.min(target + pack.evBandPct, ceil);
   const lo = Math.min(target - pack.evBandPct, hi);
   return { lo, hi, aim: Math.min(target, hi), capped: pack.targetEvPct + pack.evBandPct > ceil };

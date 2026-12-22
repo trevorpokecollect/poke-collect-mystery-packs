@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { spotlightTick, spotlightView, spotlightViews, spotlightEvents, endSpotlightNow, boxHuntEvents, pickAutoHold, type SpotlightEvent } from "./spotlight.server";
-import { poolStates } from "../core/restock.server";
+import { waitingSlabs } from "./slab-invasion.server";
+import { chaseEvPts, evBand, exactPoolEv, poolStates, refreshEvBoost, reshufflePack, unpooledFree } from "../core/restock.server";
 
 // These suites build tiny fixture pools with extreme EVs to test each feature on its own; the pool safety check
 // (pool-guard) has its own suite, pool-guard.integration.test.ts.
@@ -188,6 +189,55 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     expect(await db.siteCopy.findUniqueOrThrow({ where: { id: base.id } })).toMatchObject({ status: "DRAFT", packId: null, restockId: null });
     for (const id of s!.heldIds) expect((await db.siteCopy.findUniqueOrThrow({ where: { id } })).status).toBe("POOLED");
     expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(102);
+  });
+
+  it("Limited Chase keeps its EV boost through a Reshuffle, and the room goes when it ends or is pulled (Dec 22 2026)", async () => {
+    await db.siteCopy.updateMany({ where: { packId: "gold", status: "POOLED" }, data: { status: "DRAFT", packId: null } });
+    const gold = await db.sitePack.update({ where: { id: "gold" }, data: { active: true, limitedUntil: null, targetEvPct: 98, evBandPct: 3, minValueBits: null, maxValueBits: null, tierMix: Prisma.DbNull, topTierMin: null } });
+    const price = gold.priceBits;
+    const pool = 200;
+    for (let i = 0; i < pool; i++) await copy("POOLED", Math.round(price * (i % 10 ? 0.9 : 1.7)), { packId: "gold" });
+    const run = async (id: string, mode: "time" | "pulled") => {
+      const star = await copy("DRAFT", price * 6);
+      const envG = { ...process.env, SITE_SPOTLIGHT: "[]", SITE_BOX_HUNT: JSON.stringify([{ id, packId: "gold", copyIds: [star.id], startsAt: ev.startsAt, endsAt: "2026-12-14T02:00:00.000Z", label: "Chase", rounds: 1, bar: false }]) };
+      await refreshEvBoost(db, true);
+      expect(chaseEvPts(gold)).toBe(0);
+      const before = (await exactPoolEv(db, gold))!;
+      expect(await spotlightTick(db, START, envG)).toMatchObject({ status: "LIVE" });
+      const during = (await exactPoolEv(db, gold))!;
+      expect(during).toBeGreaterThan(98.89); // the normal ceiling: the old code cut cards here
+      expect(chaseEvPts(gold)).toBeCloseTo(during - before, 1);
+      expect(during).toBeLessThanOrEqual(evBand(gold)!.hi);
+      const plan = await reshufflePack(db, "auto-rebalance", "gold", false);
+      expect(plan.inBand).toBe(true);
+      expect(plan.removes).toHaveLength(0);
+      if (mode === "pulled") await db.siteCopy.update({ where: { id: star.id }, data: { status: "VAULTED", packId: null, restockId: null } });
+      await spotlightTick(db, new Date(mode === "time" ? "2026-12-14T02:00:10Z" : "2026-12-14T01:00:00Z"), envG);
+      expect(chaseEvPts(gold)).toBe(0);
+      expect(evBand(gold)!.hi).toBeLessThan(98.9);
+      expect((await exactPoolEv(db, gold))!).toBeCloseTo(before, 1);
+    };
+    await run("chase-time-" + n, "time");
+    await run("chase-pulled-" + n, "pulled");
+  });
+
+  it("a copy saved for a later chase stays out of every automatic fill and the Slab Invasion until its window is over", async () => {
+    const slab = await copy("DRAFT", 81_250, { kind: "slab", videoReadyAt: new Date() });
+    const free = async () => [
+      await db.siteCopy.count({ where: { id: slab.id, ...unpooledFree() } }),
+      (await waitingSlabs(db)).filter((x) => x.c.id === slab.id).length,
+    ];
+    const was = process.env.SITE_BOX_HUNT;
+    const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    try {
+      expect(await free()).toEqual([1, 1]);
+      process.env.SITE_BOX_HUNT = JSON.stringify([{ id: "chase-later", packId: "grail", copyIds: [slab.id], startsAt: at(24), endsAt: at(25), rounds: 1, bar: false }]);
+      expect(await free()).toEqual([0, 0]);
+      process.env.SITE_BOX_HUNT = JSON.stringify([{ id: "chase-over", packId: "grail", copyIds: [slab.id], startsAt: at(-3), endsAt: at(-1), rounds: 1, bar: false }]);
+      expect(await free()).toEqual([1, 1]);
+    } finally {
+      if (was == null) delete process.env.SITE_BOX_HUNT; else process.env.SITE_BOX_HUNT = was;
+    }
   });
 
   it("pickAutoHold spreads across products, respects the share cap and the value range", () => {
