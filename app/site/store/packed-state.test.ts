@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { packCards, packState, packStateShared, packedVersion, stateFor, unpackCards, unpackShared } from "./packed-state";
+import { keepsCatalog, packCards, packState, packStateShared, packedVersion, stateFor, unpackCards, unpackShared, withoutCatalog } from "./packed-state";
 import { readFileSync } from "node:fs";
 
 const card = (id: string, name: string, chance: number, extra: Record<string, unknown> = {}) => ({ id, name, set: "S", photos: ["a", "b"], remaining: 1, chanceInPack: chance, sameCard: name.slice(0, 3), ...extra });
@@ -75,5 +75,15 @@ describe("shared card bodies across packs (v2, Dec 18 2026: Crown + Sapphire pag
     expect(packedVersion(r(""))).toBe(0);
     expect((stateFor(r("?packed=1"), state) as unknown as { packs: Record<string, unknown>[] }).packs[0].cardsPacked).toBeTruthy();
     expect((stateFor(r(""), state))).toBe(state);
+  });
+
+  it("?packed=3 leaves the shop out only for actions that never change Card Shop singles", () => {
+    const r = (q: string) => new Request("https://cardbit.com/api/store/action" + q);
+    for (const a of ["open", "open-many", "reveal", "welcome-open", "buyback", "buyback-many"]) expect(keepsCatalog(r("?packed=3"), a, {})).toBe(true);
+    for (const a of ["buy", "exchange", "ship", "ship-group", undefined]) expect(keepsCatalog(r("?packed=3"), a, {})).toBe(false);
+    expect(keepsCatalog(r("?packed=2"), "open", {})).toBe(false);
+    expect(keepsCatalog(r("?packed=3"), "open", { SITE_KEEP_CATALOG: "off" })).toBe(false);
+    expect(packedVersion(r("?packed=3"))).toBe(2); // everything else on a new page still gets the shared-body shape
+    expect(withoutCatalog({ site: true, account: { id: "a" }, packs: [1], singles: [2] })).toEqual({ site: true, account: { id: "a" }, packs: null, singles: null, catalogKept: true });
   });
 });

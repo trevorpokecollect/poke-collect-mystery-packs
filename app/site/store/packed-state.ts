@@ -116,9 +116,24 @@ export function unpackShared(bodies: Card[], k: SharedPacked): Card[] {
 
 /** ?packed=1 or ?packed=2 on the request (0 = full shape). */
 export const packedVersion = (request: Request): 0 | 1 | 2 => {
-  try { const v = new URL(request.url).searchParams.get("packed"); return v === "2" ? 2 : v === "1" ? 1 : 0; } catch { return 0; }
+  try { const v = new URL(request.url).searchParams.get("packed"); return v === "2" || v === "3" ? 2 : v === "1" ? 1 : 0; } catch { return 0; }
 };
 export const wantsPacked = (request: Request) => packedVersion(request) > 0;
+/**
+ * Kept catalog (Dec 21 2026, Trevor: "We need to ensure the entire process is fast"): a paid opening or Sell Back used to
+ * wait while the whole shop (~4.6 MB: every pool, odds and single) was rebuilt, packed, compressed and parsed again on the
+ * phone before the pack could open. A page that already holds the shop asks with ?packed=3; the reply then carries only
+ * this customer's part, marked `catalogKept`, and cardbit-site-store.js puts the shop it holds back in, then loads the
+ * new pools a few seconds later. Only for actions that never change Card Shop singles. SITE_KEEP_CATALOG=off = full replies.
+ */
+const KEEPS_CATALOG = new Set(["open", "open-many", "reveal", "present-pick", "welcome-open", "topup-spin-open", "buyback", "buyback-many", "want-add", "want-remove"]);
+export function keepsCatalog(request: Request, action: unknown, env: NodeJS.ProcessEnv = process.env) {
+  if (String(env.SITE_KEEP_CATALOG ?? "").trim().toLowerCase() === "off") return false;
+  if (typeof action !== "string" || !KEEPS_CATALOG.has(action)) return false;
+  try { return new URL(request.url).searchParams.get("packed") === "3"; } catch { return false; }
+}
+export const withoutCatalog = <T extends { packs?: unknown; singles?: unknown }>(state: T) => ({ ...state, packs: null, singles: null, catalogKept: true });
+
 /** The state in the shape the request asked for. */
 export function stateFor<T extends { packs?: unknown }>(request: Request, state: T): T {
   const v = packedVersion(request);

@@ -11,7 +11,7 @@ import { siteShippingDeps } from "../site/shipping/wire.server";
 import { staffEmails } from "../site/shipping/staff.server";
 import { GuardRefused, assertRate, assertShipAllowed } from "../site/core/guard.server";
 import { gateApi } from "../site/waitlist/gate.server";
-import { stateFor } from "../site/store/packed-state";
+import { keepsCatalog, stateFor, withoutCatalog } from "../site/store/packed-state";
 
 // ?packed=1 (the storefront, Dec 14 2026): each pack's repeated card bodies sent once (packed-state.ts).
 const packIf = <T extends { packs?: unknown }>(request: Request, state: T) => stateFor(request, state);
@@ -99,6 +99,8 @@ export async function action({ request }: ActionFunctionArgs) {
     const result = await storeAction(db, customer, input);
     if (input?.action === "welcome-open") console.info("[welcome-open] opened");
     const fresh = await db.siteCustomer.findUnique({ where: { id: customer.id } });
+    // The page keeps the shop it already has: no catalog rebuild before the answer (packed-state.ts, Dec 21 2026).
+    if (keepsCatalog(request, input?.action)) return json({ ...result, state: withoutCatalog(await storeState(db, fresh)) });
     return json({ ...result, state: packIf(request, await storeState(db, fresh, { fresh: true })) });
   } catch (e) {
     logRefusal(input?.action, e);

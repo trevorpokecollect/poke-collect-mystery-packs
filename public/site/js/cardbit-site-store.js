@@ -147,11 +147,39 @@
     const { cardsShared, cardIdsFromCards, ...rest } = p;
     return cardIdsFromCards ? { ...rest, cards, cardIds: cards.map(c => c.id) } : { ...rest, cards };
   }
-  const stateEndpoint = endpoint => endpoint === 'state' || endpoint === 'action' || endpoint === 'logout' ? endpoint + '?packed=2' : endpoint;
+  /* Kept catalog (Dec 21 2026): after a pack opening or Sell Back the server sends only this collector's part (packs: null,
+     catalogKept) and the page keeps the shop it already holds, so the pack opens without waiting for ~4.6 MB of pools and
+     odds. The new pools load a few seconds later (freshenCatalog). lastBody = the newest full reply, still packed. */
+  let lastBody = null, catalogTimer = 0, actionSeq = 0, savedAt = 0;
+  const expanded = new WeakMap(); // packed packs array -> the packs as the storefront reads them
+  const CATALOG_AFTER_MS = 6000;
+  const fullBody = b => !!b && Array.isArray(b.packs) && Array.isArray(b.singles) && !!b.account;
+  function freshenCatalog(wait = CATALOG_AFTER_MS) {
+    clearTimeout(catalogTimer);
+    catalogTimer = setTimeout(async () => {
+      const ctx = window.CardbitStoreContext;
+      if (document.hidden || ctx?.busy?.()) { freshenCatalog(2000); return; }
+      const seq = actionSeq;
+      try {
+        const body = await call('state');
+        // Another purchase started meanwhile: this reply may miss it, and that purchase loads the shop again itself.
+        if (seq !== actionSeq || ctx?.busy?.()) { freshenCatalog(2000); return; }
+        window.__cbStateAt = Date.now();
+        keepSnap(body);
+        window.CardbitStoreContext?.setState?.(shape(body)); // no redraw under the collector; the next page draws it
+      } catch (e) { /* the next page load reads it */ }
+    }, wait);
+  }
+  const stateEndpoint = endpoint => endpoint === 'action' && fullBody(lastBody) ? 'action?packed=3' : endpoint === 'state' || endpoint === 'action' || endpoint === 'logout' ? endpoint + '?packed=2' : endpoint;
 
   function shape(state) {
     if (!state || typeof state !== 'object') throw codeError('CONNECTION', 'Cardbit could not load your account. Try again.');
-    if (Array.isArray(state.packs) && Array.isArray(state.cardBodies)) { const { cardBodies, ...rest } = state; state = { ...rest, packs: state.packs.map(p => unpackShared(cardBodies, p)) }; }
+    if (Array.isArray(state.packs) && Array.isArray(state.cardBodies)) {
+      const { cardBodies, ...rest } = state;
+      let packs = expanded.get(state.packs);
+      if (!packs) { packs = state.packs.map(p => unpackShared(cardBodies, p)); expanded.set(state.packs, packs); }
+      state = { ...rest, packs: packs.map(p => ({ ...p })) };
+    }
     if (Array.isArray(state.packs) && state.packs.some(p => p && p.cardsPacked)) state = { ...state, packs: state.packs.map(unpackCards) };
     lastAccount = state.account || null;
     // Only N Left / Just Restocked chips on pack tiles (cardbit-site-events.js), from the same live pool counts.
@@ -197,6 +225,20 @@
       if (Array.isArray(body.fields)) error.fields = body.fields.map(String);
       if (Array.isArray(body.unavailable)) error.unavailable = body.unavailable.map(String);
       throw error;
+    }
+    if (endpoint === 'state') lastBody = fullBody(body) ? body : null;
+    else if (endpoint === 'logout') lastBody = null;
+    else if (endpoint === 'action' && body.state) {
+      if (body.state.catalogKept) {
+        const { catalogKept, ...own } = body.state;
+        // Same collector: put the shop back. Anything else (signed in as someone else in another tab): read it whole.
+        if (fullBody(lastBody) && String(lastBody.account.id) === String(own.account?.id)) {
+          body.state = { ...own, packs: lastBody.packs, singles: lastBody.singles, ...(lastBody.cardBodies ? { cardBodies: lastBody.cardBodies } : {}) };
+          lastBody = body.state;
+          savedAt = Date.now();
+          freshenCatalog();
+        } else body.state = await call('state');
+      } else if (fullBody(body.state)) lastBody = body.state;
     }
     return body;
   }
@@ -613,7 +655,9 @@
     const forget = () => { inFlight.delete(key); try { sessionStorage.removeItem(key); } catch {} };
     try {
       const before = lastAccount;
+      actionSeq++;
       const body = await call('action', original);
+      actionSeq++;
       forget();
       if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards && (body.rewards.xp || body.rewards.sparks))
       { fresh.set(body.openingId, { level: before?.level || null }); if (before?.sparks != null) heldSparks = before.sparks; }
@@ -828,6 +872,7 @@
           ctx.refresh();
         };
         live.then(redraw, () => redraw());
+        if (fullBody(snap)) lastBody = snap;
         return shape(snap);
       }
     }
@@ -839,6 +884,8 @@
     requestKey: () => crypto.randomUUID(),
     state: readState,
     action,
+    // True for a few seconds after a kept-catalog reply: this collector's part is current, the pools load on their own.
+    justSaved: () => Date.now() - savedAt < CATALOG_AFTER_MS,
     login: () => {
       if (window.CardbitSiteAuth) window.CardbitSiteAuth.signIn();
       else location.assign(window.CardbitSite.signInURL());

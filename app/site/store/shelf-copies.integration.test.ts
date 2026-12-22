@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { restockHistory } from "../core/restock.server";
-import { resetShelfCopies, shelfCopies } from "./shelf-copies.server";
+import { pooledIn, resetShelfCopies, shelfCopies } from "./shelf-copies.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ log: [{ emit: "event", level: "query" }], datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -91,5 +91,26 @@ describe.skipIf(!url)("shelf copies", () => {
     expect(list[0]).toEqual({ version: 25, at: at.toISOString(), added: 25, removed: 1, poolSize: 10, poolHash: "h25", addedTiers: { Common: 25 }, starting: false, note: null, auto: false });
     expect((await restockHistory(db, [packId], 200)).get(packId)).toHaveLength(25);
     expect((await restockHistory(db, [`${tag}-none`])).size).toBe(0);
+  });
+
+  it("the draw's pool read matches a plain read, before and after changes, inside a transaction too", async () => {
+    const other = `${tag}-other`;
+    const plain = (ids: string[]) => db.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED" }, orderBy: { id: "asc" } });
+    const [a, b] = [await make(20), await make(21), await make(22, { packId: other }), await make(23, { status: "FOR_SALE", packId: null })];
+    expect(await pooledIn(db, [packId])).toEqual(await plain([packId]));
+    await shelfCopies(db);
+    expect(await pooledIn(db, [packId, other])).toEqual(await plain([packId, other]));
+    await db.siteCopy.update({ where: { id: a.id }, data: { status: "VAULTED", packId: null } });
+    await db.siteCopy.update({ where: { id: b.id }, data: { packId: other } });
+    expect((await pooledIn(db, [packId])).map((r) => r.id)).toEqual([]);
+    expect(await pooledIn(db, [other])).toEqual(await plain([other]));
+    // A change that is rolled back must not be remembered.
+    await db.$transaction(async (tx) => {
+      await tx.siteCopy.update({ where: { id: b.id }, data: { retailBits: 9_999 } });
+      expect((await pooledIn(tx, [other])).find((r) => r.id === b.id)?.retailBits).toBe(9_999);
+      throw new Error("roll back");
+    }).catch(() => {});
+    expect((await pooledIn(db, [other])).find((r) => r.id === b.id)?.retailBits).toBe(100);
+    expect(await pooledIn(db, [other])).toEqual(await plain([other]));
   });
 });

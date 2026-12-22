@@ -3061,6 +3061,10 @@
     syncCollectorState(readRoute());
   }
   async function syncCollectorState(path) {
+    /* SITE (Dec 21 2026): straight after a purchase or Sell Back the server's own reply is already on screen, and a pack being
+       opened shows a saved result that never changes. Reading the whole shop again here made phones load and compare it twice
+       at the exact moment the pack should appear, and could redraw the opening. cardbit-site-store.js reads the new pools shortly after. */
+    if(site() && (window.CardbitStore?.justSaved?.() || (/^openings\/[^/]+\/reveal$/.test(path) && known(state?.openings,decodeURIComponent(path.split('/')[1]))))) return;
     if(!state || working || dialog || !/^(account|orders|cardbits|openings|chase|ship-together|shipments|vault|binder|welcome)(?:\/|$)/.test(path))return;
     const ticket=++version;
     try{

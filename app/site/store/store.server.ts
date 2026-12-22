@@ -20,7 +20,7 @@ import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.ser
 import { noteShortfall } from "../marketing/klaviyo.server";
 import { priceKey } from "../core/stock.server";
 import { memo } from "../core/memo.server";
-import { shelfCopies } from "./shelf-copies.server";
+import { pooledIn, shelfCopies } from "./shelf-copies.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
@@ -716,7 +716,7 @@ export async function openOnePack(
     data: { customerId, packId: pack.id, priceBits: pack.priceBits, sealed: openLater, revealedAt: openLater ? null : new Date() },
   });
   await debit(pack.priceBits, opening.id, `${pack.title}`);
-  const prices = await pricesFor(tx, pool.map(pk));
+  const prices = await txPrices(tx, pool.map(pk));
   const value = (c: SiteCopy) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0;
   // The published pool version this draw comes from (records the starting pool on first use).
   const poolVersion = await currentPoolVersion(tx, pack.id);
@@ -777,7 +777,7 @@ export async function assertUnderHardStop(
   pool: SiteCopy[],
 ) {
   if (isBlend(pack.id)) return;
-  const prices = await pricesFor(tx, pool.map(pk));
+  const prices = await txPrices(tx, pool.map(pk));
   const hit = overHardStop({ ...pack, priceBits: pack.listPriceBits ?? pack.priceBits }, pool, pool.map((c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0));
   if (!hit) return;
   console.warn(`[cardbit-site] ev hard stop ${pack.id}: exact EV ${hit.ev}% > ${hit.stop}%, openings paused`);
@@ -788,18 +788,37 @@ export async function assertUnderHardStop(
  * Lock a pack and read its pool for a paid opening. A shared-pool pack (Dec 14 2026) locks itself and every source pack
  * (sorted, the same order every multi-pack lock uses) and draws from the live union; paused (SITE_BLEND_PAUSE=on and EV outside the band) = empty.
  */
+/**
+ * Prices for one opening transaction, read once (Dec 21 2026). The pool's prices were read again for the shared-pool rule,
+ * the EV stop, the draw and then every pack of a multi-pack order: ~2,000 printings each time, with the pack locks held.
+ */
+const txPriceRows = new WeakMap<object, Map<string, Price | null>>();
+async function txPrices(tx: Tx, keys: string[]): Promise<Prices> {
+  if ("$transaction" in tx && tx.$transaction) return pricesFor(tx, keys); // the plain client, not a transaction: never kept
+  let seen = txPriceRows.get(tx);
+  if (!seen) txPriceRows.set(tx, (seen = new Map()));
+  const want = [...new Set(keys)], missing = want.filter((k) => !seen.has(k));
+  if (missing.length) {
+    const rows = await pricesFor(tx, missing);
+    for (const k of missing) seen.set(k, rows.get(k) ?? null);
+  }
+  const out: Prices = new Map();
+  for (const k of want) { const p = seen.get(k); if (p) out.set(k, p); }
+  return out;
+}
+
 async function lockedPool(tx: Tx, pack: { id: string; priceBits: number; cardsPerPack: number; active?: boolean }): Promise<SiteCopy[]> {
   if (!isBlend(pack.id)) {
     await lockKey(tx, `site-pack:${pack.id}`);
-    return tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+    return pooledIn(tx, [pack.id]);
   }
   const ids = blendLockIds(pack.id);
   for (const id of ids) await lockKey(tx, `site-pack:${id}`);
   const [rows, sources] = await Promise.all([
-    tx.siteCopy.findMany({ where: { packId: { in: ids }, status: "POOLED" }, orderBy: { id: "asc" } }),
+    pooledIn(tx, ids),
     tx.sitePack.findMany({ where: { id: { in: ids.filter((id) => id !== pack.id) } } }),
   ]);
-  const prices = await pricesFor(tx, rows.map(pk));
+  const prices = await txPrices(tx, rows.map(pk));
   // Price list price, not the sale price: the band is about the pool, a Pack Sale is a separate decision.
   const listPrice = (await tx.sitePack.findUnique({ where: { id: pack.id }, select: { priceBits: true } }))?.priceBits ?? pack.priceBits;
   const st = blendState({ ...pack, priceBits: listPrice }, sources, rows, (c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0, packsLeft);

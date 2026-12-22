@@ -10,7 +10,7 @@
  * their own rows. SITE_CACHE=off (and Vitest unless SITE_CACHE=on) goes back to reading every row.
  * The returned rows are shared between reads: never mutate them.
  */
-import type { PrismaClient, SiteCopy } from "@prisma/client";
+import { Prisma, type PrismaClient, type SiteCopy } from "@prisma/client";
 import { cacheOn } from "../core/memo.server";
 
 type Kept = { v: string; row: SiteCopy };
@@ -55,6 +55,38 @@ export async function shelfCopies(db: PrismaClient): Promise<{ pooled: SiteCopy[
   }
   kept = next;
   return { pooled, forSale };
+}
+
+/**
+ * The pooled copies of these packs, lowest id first: exactly `findMany({ packId in, status POOLED }, orderBy id)`, but rows
+ * this process already holds at their current version aren't sent again. A paid opening calls it inside its own transaction
+ * after taking every pack's lock, so the versions are read from the database at that moment; the draw still claims its
+ * copies with a conditional update.
+ */
+export async function pooledIn(tx: PrismaClient | Prisma.TransactionClient, packIds: string[]): Promise<SiteCopy[]> {
+  if (!packIds.length) return [];
+  if (!cacheOn()) return tx.siteCopy.findMany({ where: { packId: { in: packIds }, status: "POOLED" }, orderBy: { id: "asc" } });
+  const versions = await tx.$queryRaw<{ id: string; v: string }[]>`
+    SELECT "id", xmin::text || ':' || extract(epoch FROM "updatedAt")::text AS v FROM "SiteCopy"
+    WHERE "status" = 'POOLED' AND "packId" IN (${Prisma.join(packIds)})
+    ORDER BY "id" ASC`;
+  const known = kept;
+  const changed = versions.filter((x) => known.get(x.id)?.v !== x.v).map((x) => x.id);
+  const rows = !changed.length ? []
+    : changed.length > BY_ID_MAX ? await tx.siteCopy.findMany({ where: { packId: { in: packIds }, status: "POOLED" } })
+    : await tx.siteCopy.findMany({ where: { id: { in: changed } } });
+  const loaded = new Map(rows.map((r) => [r.id, r]));
+  const wanted = new Set(packIds);
+  const out: SiteCopy[] = [];
+  for (const { id, v } of versions) {
+    const old = known.get(id);
+    const row = old?.v === v ? old.row : loaded.get(id);
+    // A row loaded in the second read may have left the pool since the first.
+    if (!row || row.status !== "POOLED" || !row.packId || !wanted.has(row.packId)) continue;
+    if (row !== old?.row) known.set(id, { v, row });
+    out.push(row);
+  }
+  return out;
 }
 
 /** Test helper. */
