@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "./stock.server";
-import { blendFillTo, blendKeeperMinutes, blendKeeperOn, blendRebalanceEv, keepBlendsInBand } from "./restock.server";
+import { blendFillTo, blendKeeperMinutes, blendKeeperOn, blendRebalanceEv, keepBlendsInBand, stageRestock } from "./restock.server";
 import { DEFAULT_MIX } from "../store/tiers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -114,6 +114,53 @@ describe.skipIf(!url)("Shared-pool keeper (Dec 20 2026)", () => {
     expect(await ev()).toBeGreaterThanOrEqual(95);
     // The left-out Japanese copies were not moved.
     expect(await db.siteCopy.count({ where: { packId: "bk-blend", status: "POOLED", name: "OwnJp" } })).toBe(6);
+  });
+
+  it("staff cards staged on the pack and its lender don't stop the fix, and stay staged and unpublished (Dec 21 2026)", async () => {
+    // Dec 21 2026: an Auto-Pick left staged for 37 minutes kept every lender out, and Sapphire fell to 79%.
+    await put("bk-src", "Src", 300, 300);
+    await put("bk-blend", "OwnChase", 8, 3000);
+    for (let i = 0; i < 12; i++) await put("bk-lend", `LendPair${i}`, 2, 1500 + i * 100);
+    for (const name of ["StagedLend", "StagedBlend"]) {
+      await put("bk-lend", name, 1, 1000);
+      await db.siteCopy.updateMany({ where: { name }, data: { status: "DRAFT", packId: null } });
+    }
+    const id = async (name: string) => (await db.siteCopy.findFirstOrThrow({ where: { name } })).id;
+    const [addLend, addBlend, outLend] = [await id("StagedLend"), await id("StagedBlend"), await id("LendPair11")];
+    expect((await stageRestock(db, "staff:t", "bk-lend", [addLend], "add")).staged).toBe(1);
+    expect((await stageRestock(db, "staff:t", "bk-lend", [outLend], "remove")).staged).toBe(1);
+    expect((await stageRestock(db, "staff:t", "bk-blend", [addBlend], "add")).staged).toBe(1);
+    const staged = await db.siteRestock.findMany({ where: { status: "STAGED" }, orderBy: { id: "asc" } });
+    expect(await ev()).toBeLessThan(95);
+    const run = await keepBlendsInBand(db);
+    expect(run[0]?.borrowed).toBeGreaterThan(0);
+    expect(await ev()).toBeGreaterThanOrEqual(95);
+    expect(await ev()).toBeLessThanOrEqual(98.89);
+    // Exactly what staff staged is still waiting for them.
+    expect(await db.siteRestock.findMany({ where: { status: "STAGED" }, orderBy: { id: "asc" } })).toEqual(staged);
+    const byPack = (packId: string) => staged.find((r) => r.packId === packId)!.id;
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: addLend } })).toMatchObject({ status: "DRAFT", packId: null, restockId: byPack("bk-lend") });
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: addBlend } })).toMatchObject({ status: "DRAFT", packId: null, restockId: byPack("bk-blend") });
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: outLend } })).toMatchObject({ status: "POOLED", packId: "bk-lend", restockId: byPack("bk-lend") });
+    expect(await db.siteCopy.count({ where: { restockId: { not: null } } })).toBe(3);
+    // Each loan is one version on each side.
+    const live = await db.siteRestock.findMany({ where: { status: "LIVE", actor: "auto-restock", note: { not: "Starting Pool" } } });
+    expect(live.map((r) => r.note).sort()).toEqual(["Borrowed From Lender", "Lent To Blend"]);
+  });
+
+  it("over the band with staff cards staged: the Reshuffle still brings it down and leaves the staged cards", async () => {
+    await put("bk-src", "Src", 300, 370);
+    await put("bk-blend", "OwnHigh", 10, 2000);
+    const own = await db.siteCopy.findMany({ where: { name: "OwnHigh" }, take: 2 });
+    expect((await stageRestock(db, "staff:t", "bk-blend", own.map((c) => c.id), "remove")).staged).toBe(2);
+    expect(await ev()).toBeGreaterThan(98.89);
+    await keepBlendsInBand(db);
+    expect(await ev()).toBeLessThanOrEqual(98.89);
+    expect(await ev()).toBeGreaterThanOrEqual(95);
+    // Staff's two staged removals are still in the pool, still staged.
+    const after = await db.siteCopy.findMany({ where: { id: { in: own.map((c) => c.id) } } });
+    for (const c of after) expect(c).toMatchObject({ status: "POOLED", packId: "bk-blend" });
+    expect(after.every((c) => c.restockId != null)).toBe(true);
   });
 
   it("an inactive blend is left alone", async () => {

@@ -1032,31 +1032,31 @@ describe.skipIf(!url)("verified restocks", () => {
     }
   });
 
-  it("each automatic run reshuffles Auto-Fill packs outside their EV band, never one with staff-staged cards (Dec 6 2026)", async () => {
+  it("each automatic run reshuffles Auto-Fill packs outside their EV band and leaves staff-staged cards staged (Dec 6 / Dec 21 2026)", async () => {
     await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 3 });
     await savePackEv(db, "cobalt", { autoDrafts: true });
     const pool = [...(await stock("RbBase", 7, 950)), ...(await stock("RbMid", 2, 1_150)), ...(await stock("RbTop", 1, 1_250))]; // EV 102
     await stageRestock(db, "t", "cobalt", pool.map((c) => c.id), "add");
     await publishRestock(db, "t", "cobalt");
     expect((await stagedRestocks(db)).find((p) => p.packId === "cobalt")!.now.evPct!).toBeGreaterThan(EV_CEILING);
-    // Staff have a card staged for this pack: the automatic run leaves the pack alone.
+    // Staff have a card staged for this pack: the run fixes the EV anyway (Dec 21 2026) and never publishes or uses that card.
     const held = await stock("RbStaged", 1, 950);
     await db.siteCopy.updateMany({ where: { id: held[0].id }, data: { createdAt: new Date() } });
     await stageRestock(db, "t", "cobalt", [held[0].id], "add");
-    const first = await runAutoRestock(db);
-    expect(first.rebalanced).toEqual([]);
-    await unstageRestock(db, "t", [held[0].id]);
-    await db.siteCopy.update({ where: { id: held[0].id }, data: { status: "DRAFT", autoRestock: false, demo: true } }); // out of the way
-    // Next run (10 minutes later by default): the pack is reshuffled back under the ceiling as its own version.
-    const run = await runAutoRestock(db, { now: new Date(Date.now() + 11 * 60_000) });
+    const open = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", status: "STAGED" } });
+    const run = await runAutoRestock(db);
     expect(run.rebalanced).toHaveLength(1);
     expect(run.rebalanced[0]).toMatchObject({ packId: "cobalt" });
     const latest = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", status: "LIVE" }, orderBy: { version: "desc" } });
     expect(latest).toMatchObject({ actor: "auto-rebalance", note: "Reshuffle" });
     const v = (await stagedRestocks(db)).find((p) => p.packId === "cobalt")!;
     expect(v.now.evPct!).toBeLessThanOrEqual(EV_CEILING);
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: held[0].id } })).toMatchObject({ packId: null, restockId: open.id });
+    expect(await db.siteRestock.findUniqueOrThrow({ where: { id: open.id } })).toMatchObject({ status: "STAGED" });
+    // Staff publish their card afterwards as usual, on top of the fix (or the safety check refuses it: nothing is lost).
+    await unstageRestock(db, "t", [held[0].id]);
     // Inside the window nothing runs again.
-    expect((await runAutoRestock(db, { now: new Date(Date.now() + 15 * 60_000) })).ran).toBe(false);
+    expect((await runAutoRestock(db, { now: new Date(Date.now() + 5 * 60_000) })).ran).toBe(false);
   });
 
   it("flags pools outside their EV band and suggests Draft cards that bring them back", async () => {

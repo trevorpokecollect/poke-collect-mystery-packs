@@ -1831,15 +1831,11 @@ export function pickMythicWithRoom<T extends { c: SiteCopy; v: number }>(
  * Extra copies (the lender's pool keeps at least one of the printing + condition) in other card packs' pools that could
  * be a Mythic elsewhere: value from `min` to `max`, below the lender's own Mythic floor, not held by an event. Any card
  * pack may lend (Trevor, Dec 17 2026: "any pool can pull from other pools"; was Gold/Grail/Collector only), except the
- * Booster Mystery Box, prize pools, shared-pool packs and a pack with a staff restock staged (publishing the loan would
- * publish staff's staged changes too).
+ * Booster Mystery Box, prize pools and shared-pool packs. Cards staff staged to leave a pool are never lent.
  */
 async function lendableMythics(db: PrismaClient, min: number, max: number, exclude: string) {
-  const busy = new Set<string>();
-  for (const r of await db.siteRestock.findMany({ where: { status: "STAGED" }, select: { id: true, packId: true } }))
-    if (await db.siteCopy.count({ where: { restockId: r.id } })) busy.add(r.packId);
   const all = await db.sitePack.findMany({ select: { id: true, kind: true, limitedEnds: true, limitedUntil: true } });
-  const lenders = all.filter((p) => p.id !== "booster-box" && p.id !== exclude && !isPrizePool(p) && !isBlend(p.id) && !restockEnded(p) && !busy.has(p.id)).map((p) => p.id);
+  const lenders = all.filter((p) => p.id !== "booster-box" && p.id !== exclude && !isPrizePool(p) && !isBlend(p.id) && !restockEnded(p)).map((p) => p.id);
   if (!lenders.length || max < min) return [] as { c: SiteCopy; v: number; from: string }[];
   const packs = await db.sitePack.findMany({ where: { id: { in: lenders } }, select: { id: true, topTierMin: true } });
   const floor = new Map(packs.map((p) => [p.id, p.topTierMin ?? Infinity]));
@@ -2148,8 +2144,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   for (const [packId, { c, from }] of mythicRoomPicks) {
     if (mythicRoomed.some((r) => r.packId === packId && r.version != null)) continue;
     const lend = async (back: boolean) => {
-      await stageRestock(db, "auto-restock", from!, [c.id], back ? "add" : "remove");
-      await publishRestock(db, "auto-restock", from!, back ? `Mythic loan to ${packId} undone` : `Mythic lent to ${packId}`);
+      await moveCopies(db, from!, [c.id], back ? "add" : "remove", back ? `Mythic loan to ${packId} undone` : `Mythic lent to ${packId}`);
     };
     try {
       if (from) await lend(false);
@@ -2169,6 +2164,46 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   const rebalanced = autoRebalanceOn() ? await autoRebalance(db) : [];
   const blendBorrowed = await blendBorrowChases(db).catch((e) => (console.error("[auto-restock] blend chase borrow failed", e), []));
   return { ran: true, routed, held, drafts, listed, versions, retiered, loopFixed: fixed, buildMode: build, borrowed, poolBorrow, prioritySwapped, rebalanced, blendBorrowed };
+}
+
+/**
+ * Automatic adds or removes saved as their own pool version, without going through the pack's staged restock (Dec 21 2026):
+ * publishing a staged restock would also publish whatever staff have staged there. Copies already staged or gone are skipped.
+ */
+async function moveCopies(db: PrismaClient, packId: string, ids: string[], mode: "add" | "remove", note: string) {
+  const pack = await packOrThrow(db, packId);
+  return db.$transaction(
+    async (tx) => {
+      await lockPack(tx, packId);
+      const prev = await ensureBaseline(tx, packId, "auto-restock");
+      const rows = await tx.siteCopy.findMany({ where: { id: { in: ids }, ...(mode === "add" ? unpooledFree() : { status: "POOLED", packId, ownerId: null, restockId: null }) } });
+      const out = rows.length ? await applyRestock(tx, pack, prev, rows, null, { actor: "auto-restock", note, auto: false }) : null;
+      if (!out) throw new RestockError("None of these cards can be moved. Refresh and try again.");
+      return out;
+    },
+    { timeout: 20_000 },
+  );
+}
+
+/** One loan between two pools in one transaction: both versions are saved or neither. `swapOut` = the borrower's own cards that leave to make room. */
+async function lendCopies(db: PrismaClient, from: Parameters<typeof applyRestock>[1], to: Parameters<typeof applyRestock>[1], ids: string[], notes: { lent: string; borrowed: string }, swapOut: string[] = []) {
+  return db.$transaction(
+    async (tx) => {
+      for (const id of [from.id, to.id].sort(cmp)) await lockPack(tx, id);
+      const fPrev = await ensureBaseline(tx, from.id, "auto-restock");
+      const tPrev = await ensureBaseline(tx, to.id, "auto-restock");
+      const rows = await tx.siteCopy.findMany({ where: { id: { in: ids }, status: "POOLED", packId: from.id, ownerId: null, restockId: null } });
+      const lv = rows.length ? await applyRestock(tx, from, fPrev, rows, null, { actor: "auto-restock", note: notes.lent, auto: false }, "DRAFT") : null;
+      if (!lv) return null;
+      const moves = await tx.siteCopy.findMany({
+        where: { OR: [{ id: { in: lv.removeIds as string[] }, ...unpooledFree() }, { id: { in: swapOut }, status: "POOLED", packId: to.id, ownerId: null, restockId: null }] },
+      });
+      const bv = await applyRestock(tx, to, tPrev, moves, null, { actor: "auto-restock", note: notes.borrowed, auto: false });
+      if (!bv || (bv.addIds as string[]).length !== (lv.removeIds as string[]).length) throw new Error("borrow: pool refused lent cards");
+      return [lv.version!, bv.version!] as [number, number];
+    },
+    { timeout: 20_000 },
+  );
 }
 
 /** Most own chases one shared-pool pack borrows in one run, and how often it may borrow. */
@@ -2320,11 +2355,8 @@ export const blendFillTo = (band: { aim: number; hi: number }) => Math.round(((b
 async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {}) {
   const out: { packId: string; from: string; copies: number; evBefore: number; evAfter: number; returned?: number }[] = [];
   const packs = await db.sitePack.findMany();
-  const busy = new Set<string>();
-  for (const r of await db.siteRestock.findMany({ where: { status: "STAGED" }, select: { id: true, packId: true } }))
-    if (await db.siteCopy.count({ where: { restockId: r.id } })) busy.add(r.packId);
   for (const p of packs) {
-    if (!isBlend(p.id) || !p.active || restockEnded(p) || busy.has(p.id)) continue;
+    if (!isBlend(p.id) || !p.active || restockEnded(p)) continue;
     if (opts.only && !opts.only.includes(p.id)) continue;
     const band = evBand(blendPlanPack(p));
     if (!band) continue;
@@ -2345,7 +2377,7 @@ async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {
     const hi = p.topTierMin ?? Infinity;
     const sources = new Set(blendSources(p.id));
     const lenders = packs.filter(
-      (l) => l.id !== p.id && l.id !== "booster-box" && !sources.has(l.id) && !isBlend(l.id) && !isPrizePool(l) && l.cardsPerPack === 1 && !busy.has(l.id) && l.kind === "pack",
+      (l) => l.id !== p.id && l.id !== "booster-box" && !sources.has(l.id) && !isBlend(l.id) && !isPrizePool(l) && l.cardsPerPack === 1 && l.kind === "pack",
     );
     if (!lenders.length) continue;
     const copies = await db.siteCopy.findMany({ where: { packId: { in: lenders.map((l) => l.id) }, status: "POOLED", restockId: null, ownerId: null, demo: false, kind: "card" } });
@@ -2420,24 +2452,14 @@ async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {
     let first = true;
     for (const [from, cs] of picks) {
       try {
-        await stageRestock(db, "auto-restock", from, cs.map((c) => c.id), "remove");
-        await publishRestock(db, "auto-restock", from, `Lent To ${p.title}`);
-        await stageRestock(db, "auto-restock", p.id, cs.map((c) => c.id), "add");
         // The pack's own over-share cards made room for these (EV-neutral tier swap) go to the Card Shop with the first batch.
-        if (first && plan.removes.length) await stageRestock(db, "auto-restock", p.id, plan.removes.map((c) => c.id), "remove");
-        await publishRestock(db, "auto-restock", p.id, first && plan.removes.length ? `Borrowed From ${byId.get(from)!.title} (Tier Swap)` : `Borrowed From ${byId.get(from)!.title}`);
+        const swap = first ? plan.removes.map((c) => c.id) : [];
+        const note = `Borrowed From ${byId.get(from)!.title}${swap.length ? " (Tier Swap)" : ""}`;
+        if (!(await lendCopies(db, byId.get(from)!, p, cs.map((c) => c.id), { lent: `Lent To ${p.title}`, borrowed: note }, swap))) continue;
         out.push({ packId: p.id, from, copies: cs.length, evBefore: plan.evBefore!, evAfter: plan.evAfter!, ...(first && plan.removes.length ? { returned: plan.removes.length } : {}) });
         first = false;
       } catch (e) {
         console.error(`[auto-restock] blend borrow ${from} -> ${p.id} failed`, e);
-        // A half-staged blend restock (adds and room removals) is cleared so the pack is never left busy.
-        await unstageRestock(db, "auto-restock", [...cs.map((c) => c.id), ...(first ? plan.removes.map((c) => c.id) : [])]).catch(() => null);
-        // Anything that left the lender but didn't reach the blend goes back.
-        const loose = await db.siteCopy.findMany({ where: { id: { in: cs.map((c) => c.id) }, ...unpooledFree() }, select: { id: true } });
-        if (loose.length) {
-          await stageRestock(db, "auto-restock", from, loose.map((c) => c.id), "add").catch(() => null);
-          await publishRestock(db, "auto-restock", from, `Loan to ${p.title} undone`).catch(() => null);
-        }
         break;
       }
     }
@@ -2472,9 +2494,6 @@ export async function keepBlendsInBand(db: PrismaClient) {
     const before = await blendRebalanceEv(db, p);
     if (!band || !before) continue;
     if (before.evPct >= band.lo && before.evPct <= band.hi) continue;
-    // A staff member's half-built restock for this pack is left alone (same rule as the automatic Reshuffle).
-    const open = await db.siteRestock.findFirst({ where: { packId: p.id, status: "STAGED" }, select: { id: true } });
-    if (open && (await db.siteCopy.count({ where: { restockId: open.id } }))) continue;
     const row: (typeof out)[number] = { packId: p.id, evBefore: before.evPct, evAfter: before.evPct };
     try {
       const r = await reshufflePack(db, "auto-rebalance", p.id, true);
@@ -2521,8 +2540,8 @@ async function fitPlanToGuard(db: PrismaClient, states: Map<string, { pack: Para
 /**
  * Automatic Reshuffle (Trevor, Dec 6 2026: staff were reshuffling every few minutes to keep EVs in line). After each
  * automatic run, every Auto-Fill pack whose live EV sits outside its band gets the staff Reshuffle (adds first,
- * removals only when adding can't fix it; loop margin kept). Packs with cards staged by staff are left alone so a
- * half-built restock is never published. Removed cards go to the Card Shop like a staff Reshuffle.
+ * removals only when adding can't fix it; loop margin kept). Cards staff have staged for a pack stay staged and are
+ * never published by this; the fix works around them (Dec 21 2026). Removed cards go to the Card Shop like a staff Reshuffle.
  */
 /** The copies one opening of this pack really draws from, Grail Escape riders left out: a shared-pool pack's own counted
  *  chases + every source still lending, else its own pool (Grail Escape cap + top chase, Dec 20 2026). */
@@ -2566,8 +2585,6 @@ async function autoRebalance(db: PrismaClient) {
     if (!band || ev == null) continue;
     const inBand = ev >= band.lo && ev <= band.hi;
     if (inBand && !sealedOnly(p)) continue;
-    const open = await db.siteRestock.findFirst({ where: { packId: p.id, status: "STAGED" }, select: { id: true } });
-    if (open && (await db.siteCopy.count({ where: { restockId: open.id } }))) continue;
     try {
       // Sealed boxes in band still get the Reshuffle when its variety swaps would even out the products (Dec 9 2026).
       if (inBand) {
@@ -3277,6 +3294,10 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
   const blend = isBlend(packId);
   if (pack.targetEvPct == null && !blend) throw new RestockError("Set a Target EV for this pack first.");
   const planPack = blend ? blendPlanPack(pack) : pack;
+  // Automatic runs work around a staff restock that is staged but not published yet (Trevor, Dec 21 2026: an Auto-Pick left
+  // staged for 37 minutes switched off every EV fix; Sapphire fell to 79% and Booster rose to 107%). The staged cards are
+  // neither moved nor published: staged adds don't count yet, staged removals are still in the pool and stay there.
+  const auto = actor === "auto-rebalance" || actor === "auto-restock";
   const run = async (tx: Db) => {
     const restock = await tx.siteRestock.findFirst({ where: { packId, status: "STAGED" } });
     const u = blend ? await blendUnion(tx, pack) : null;
@@ -3288,7 +3309,7 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
           { packId, status: "POOLED", restockId: null },
           // Box Hunt boxes / spotlight items count in the EV but are kept (never removed), Dec 15 2026.
           { packId, status: "POOLED", restockId: { startsWith: SPOTLIGHT_LOCK } },
-          ...(restock ? [{ restockId: restock.id, status: { in: UNPOOLED_STATUSES } }] : []),
+          ...(restock ? [auto ? { packId, status: "POOLED" as const, restockId: restock.id } : { restockId: restock.id, status: { in: UNPOOLED_STATUSES } }] : []),
           // Mythic refill with room (Dec 17 2026): this copy joins the pool and the plan makes room for it.
           ...(opts.forceAdd ? [{ id: opts.forceAdd, ...unpooledFree() }] : []),
         ],
@@ -3296,7 +3317,7 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
     });
     // A shared-pool pack plans only on its own copies the draw counts (Dec 20 2026): live copies its Japanese cap or value
     // floor leaves out are neither counted nor moved. Staged and incoming copies stay in the plan.
-    const pool = u ? pool0.filter((c) => !(c.status === "POOLED" && c.packId === packId && c.restockId == null) || u.ownIn.has(c.id)) : pool0;
+    const pool = u ? pool0.filter((c) => !(c.status === "POOLED" && c.packId === packId && (c.restockId == null || c.restockId === restock?.id)) || u.ownIn.has(c.id)) : pool0;
     if (opts.forceAdd && !pool.some((c) => c.id === opts.forceAdd)) throw new RestockError("That copy is no longer free.");
     const drafts = (await tx.siteCopy.findMany({ where: { ...unpooledFree(), demo: false }, orderBy: { createdAt: "asc" }, take: 3000 })).filter((c) => c.id !== opts.forceAdd);
     const [poolVals, draftVals, lentVals] = await Promise.all([retailOf(tx, pool), retailOf(tx, drafts), retailOf(tx, lent)]);
@@ -3312,7 +3333,6 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
     const cards = [...pool.map((c, i) => rebalanceCard(c, poolVals[i])), ...lent.map((c, i) => rebalanceCard(c, lentVals[i]))];
     const draftCards = drafts.map((c, i) => rebalanceCard(c, draftVals[i]));
     // Multi-item packs: exact-EV checked plan, removals spread over high-quantity printings, automatic run capped (Dec 16 2026).
-    const auto = actor === "auto-rebalance" || actor === "auto-restock";
     let plan = blend
       ? blendReshufflePlan(pack, planPack, pool, poolVals, cards, draftCards, keep)
       : verifiedRebalance(planPack, cards, draftCards, { allowRemove: true, keep, auto });
@@ -3376,13 +3396,29 @@ export async function reshufflePack(db: PrismaClient, actor: string, packId: str
         const band = evBand(planPack);
         if (!band || plan.after == null || plan.after > band.hi + guardSlack()) throw new RestockError(`No room for the Mythic yet (${plan.after}% EV after).`);
       } else if (!plan.adds.length && !plan.removes.length) throw new RestockError(plan.inBand ? "This pack is already on target." : "No Draft card or pooled card would move this pack's EV closer to target.");
-      const restock = await stagedRestock(tx, packId);
-      if (opts.forceAdd) await tx.siteCopy.updateMany({ where: { id: opts.forceAdd, ...unpooledFree() }, data: { restockId: restock.id, autoRestock: false } });
-      // Conditional updates: a card another pack or staff member took meanwhile is just skipped.
-      for (const c of plan.adds) await tx.siteCopy.updateMany({ where: { id: c.id, ...unpooledFree() }, data: { restockId: restock.id, autoRestock: false } });
-      for (const c of plan.removes) await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId, ownerId: null, restockId: null }, data: { restockId: restock.id } });
-      const staged = await tx.siteCopy.findMany({ where: { restockId: restock.id } });
-      const out = await applyRestock(tx, pack, prev, staged, restock.id, { actor, note: opts.forceAdd ? "Mythic Refill" : "Reshuffle", auto: !!opts.forceAdd });
+      const meta = { actor, note: opts.forceAdd ? "Mythic Refill" : "Reshuffle", auto: !!opts.forceAdd };
+      let out: Awaited<ReturnType<typeof applyRestock>>;
+      if (auto) {
+        // Straight into its own version, so a staff restock staged for this pack isn't published with it.
+        const addIds = [...plan.adds.map((c) => c.id), ...(opts.forceAdd ? [opts.forceAdd] : [])];
+        const moves = await tx.siteCopy.findMany({
+          where: {
+            OR: [
+              { id: { in: addIds }, ...unpooledFree() },
+              { id: { in: plan.removes.map((c) => c.id) }, status: "POOLED", packId, ownerId: null, restockId: null },
+            ],
+          },
+        });
+        out = await applyRestock(tx, pack, prev, moves, null, meta);
+      } else {
+        const restock = await stagedRestock(tx, packId);
+        if (opts.forceAdd) await tx.siteCopy.updateMany({ where: { id: opts.forceAdd, ...unpooledFree() }, data: { restockId: restock.id, autoRestock: false } });
+        // Conditional updates: a card another pack or staff member took meanwhile is just skipped.
+        for (const c of plan.adds) await tx.siteCopy.updateMany({ where: { id: c.id, ...unpooledFree() }, data: { restockId: restock.id, autoRestock: false } });
+        for (const c of plan.removes) await tx.siteCopy.updateMany({ where: { id: c.id, status: "POOLED", packId, ownerId: null, restockId: null }, data: { restockId: restock.id } });
+        const staged = await tx.siteCopy.findMany({ where: { restockId: restock.id } });
+        out = await applyRestock(tx, pack, prev, staged, restock.id, meta);
+      }
       if (!out) throw new RestockError("None of the cards could be applied. Refresh and try again.");
       // A shared-pool pack's saved version EV covers only its own chase cards (read 900-1,900% in the logs, Dec 16 2026);
       // its real EV is the union's, which the plan computed.
