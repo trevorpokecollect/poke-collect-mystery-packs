@@ -21,6 +21,7 @@ import leaderboardOut from "./partials/leaderboard-out.html?raw";
 import { FAVICON_TAGS } from "./core/favicon";
 import { withPullReactCopy } from "./play/pull-react.server";
 import { seasonOn, withSeasonCopy } from "./core/season.server";
+import { newYearLive, withNewYearCopy } from "./promos/new-year-mode";
 import { withWelcomeCopy } from "./promos/welcome-pack.server";
 
 // Official Rules body (Trevor approved showing it, Nov 24 2026). Source: the rules thread's
@@ -69,7 +70,7 @@ export function officialRulesPage(spinPrizes = "", giveaway: { effective: string
   if (!officialRules) return null;
   // Site header and footer around the Policies page's legal type, so the rules read like the approved legal pages.
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}
-<div class="cbp" id="cbp"><main class="cbp-frame cbp-legal" id="cbp-main" tabindex="-1"><p class="cbp-crumb"><a href="/policies">All Policies</a></p><h1>Official Rules</h1><div class="cbp-legal-body">${officialRules.replace("<!--spin-prizes-->", spinPrizes).replace("<!--PRIZE_SCHEDULE-->", giveaway?.schedule ?? "").replaceAll("[EFFECTIVE DATE]", giveaway?.effective ?? "the date posted on this page")}</div></main></div>
+<div class="cbp" id="cbp"><main class="cbp-frame cbp-legal" id="cbp-main" tabindex="-1"><p class="cbp-crumb"><a href="/policies">All Policies</a></p><h1>Official Rules</h1><div class="cbp-legal-body">${withNewYearCopy(officialRules).replace("<!--spin-prizes-->", spinPrizes).replace("<!--PRIZE_SCHEDULE-->", giveaway?.schedule ?? "").replaceAll("[EFFECTIVE DATE]", giveaway?.effective ?? "the date posted on this page")}</div></main></div>
 ${siteFooter()}</div>${walletScript}`;
   return page("Official Rules", "Official Rules for Cardbit's Daily Giveaway, Daily Spinner and Weekly Leaderboard.", body, [...STYLES, "cardbit-policy-page.css"], "/official-rules");
 }
@@ -93,7 +94,7 @@ const DISCORD_LINK = '<div class="cb-foot-socials"><a class="cb-foot-social" hre
  *  footer() in cardbit-storefront.js (scripts/site/patches/ui-polish.json). */
 export function siteFooter(): string {
   return `<footer class="cb-footer"><div class="cb-wrap"><div class="cb-foot-main"><div><img alt="cardbit" width="135" height="27" loading="lazy" src="${fastUrl("brand-lockup.webp")}"><p>Hosted by Poke-Collect</p></div>` +
-    `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/gift-cards">Gift Cards</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a><a href="/bitbots">BitBots</a><a href="/holiday">Holiday Event</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
+    `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/gift-cards">Gift Cards</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a><a href="/bitbots">BitBots</a>${newYearLive() ? '<a href="/new-year">New Year Countdown</a>' : '<a href="/holiday">Holiday Event</a>'}</div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
     `<div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>${DISCORD_LINK}</div></div></footer>`;
 }
 // Fills the header wallet from the signed-in account (0 when signed out).

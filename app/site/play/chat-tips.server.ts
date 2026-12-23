@@ -11,6 +11,7 @@
 // - Tips are stored as staff-authored messages (customerId "staff:tips:<tip id>", badge "bot"), so they can't be
 //   reported or muted and never link to a profile. Staff can delete one like any message.
 // - SITE_CHAT_TIPS=off stops it. Production only, and only while chat is on.
+import { newYearLive } from "../promos/new-year-mode";
 import type { PrismaClient } from "@prisma/client";
 import { featureOn } from "../../lib/cardbit-flags.server";
 import { SITE_SHOP, siteLeaderboardOn, siteSparksOn } from "../rewards/rewards.server";
@@ -32,7 +33,7 @@ const MAX_LEN = 280; // chat.server.ts MAX_LEN
 const GIVEAWAY_SHOP = "cardbit-site"; // promos.server.ts SITE_GIVEAWAY_SHOP
 const chatOn = (env: Env) => env.SITE_CHAT === "on";
 
-type Ctx = { env: Env; giveawayOn: boolean; adventOn?: boolean; megaOn?: boolean; dealOn?: boolean };
+type Ctx = { env: Env; giveawayOn: boolean; adventOn?: boolean; megaOn?: boolean; dealOn?: boolean; newYearOn?: boolean };
 export type Tip = { id: string; body: string; cta: string; link: string; on?: (c: Ctx) => boolean };
 
 // Copy rules: truthful for the live site, "Cardbits" wording, Title Case buttons, no card values or odds numbers.
@@ -134,6 +135,13 @@ export const TIPS: readonly Tip[] = [
     on: (c) => c.adventOn === true,
   },
   {
+    id: "new-year",
+    body: "The New Year Countdown is on! Launch one rocket a day through Dec 31 for Bonus Cardbits or Sparks. Launch 5 of the 6 and, if you've bought Cardbits, the 2027 rocket on New Year's Day gives you 500 Bonus Cardbits.",
+    cta: "Launch Today's Rocket",
+    link: "/new-year",
+    on: (c) => c.newYearOn === true,
+  },
+  {
     id: "twelve-days",
     body: "It's the 12 Days of Cardbit: a new deal every day through Dec 25, like Free Shipping Day, Double XP and Bonus Cardbits back on packs. Check today's deal before you open.",
     cta: "See Today's Deal",
@@ -190,6 +198,7 @@ export async function postTipIfDue(db: Db, env: Env = process.env, now = Date.no
   const dealOn = (await db.siteEvent.count({ where: { series: "12days-2026", startsAt: { lte: at }, endsAt: { gt: at } } }).catch(() => 0)) > 0;
   const ctx: Ctx = {
     env, giveawayOn, dealOn,
+    newYearOn: newYearLive(now, env),
     adventOn: hol.advent === true && at >= new Date("2026-12-07T06:00:00Z") && at < new Date("2026-12-26T06:00:00Z"),
     megaOn: hol.mega === true && at >= new Date("2026-12-07T06:00:00Z") && at < new Date("2026-12-25T02:00:00Z"),
   };

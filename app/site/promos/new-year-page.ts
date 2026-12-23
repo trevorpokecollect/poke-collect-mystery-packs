@@ -1,12 +1,14 @@
 // The New Year Countdown page body (Trevor, Dec 23 2026: "another promotion similar to the advent calendar of the new
 // year countdown. Something that makes you want to log in every day"). Seven firework rockets, one a day, Dec 26 to
-// Jan 1. Pure markup: the route passes in the stored state, so this file can't pay anything. PREVIEW ONLY for now: no
-// route serves it until Trevor approves the design and rewards.
+// Jan 1. Pure markup: the route (app/routes/new-year.tsx) passes in the stored state, so this file can't pay anything.
+import { NEW_YEAR_UTC } from "./new-year-mode";
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]!);
 
 export type RocketState = "launched" | "missed" | "open" | "locked";
 export type RocketReward = { bits?: number; sparks?: number };
-export type Rocket = { left: number; day: string; reward: RocketReward; state: RocketState };
+/** need: what the locked New Year's Day rocket still waits for. launched: how many of the first six are done. */
+export type Rocket = { left: number; day: string; reward: RocketReward; state: RocketState; need?: "rockets" | "purchase"; launched?: number };
 
 /** Days left until 2027 → that day's fixed reward, the same for everyone. Jan 1 = 500 Bonus Cardbits (Trevor, Dec 23 2026). */
 export const ROCKETS: readonly Omit<Rocket, "state">[] = [
@@ -20,15 +22,15 @@ export const ROCKETS: readonly Omit<Rocket, "state">[] = [
 ];
 /** Rockets to launch Dec 26-31 for the New Year's Day 500 Cardbits. */
 export const FINAL_MIN_ROCKETS = 5;
-/** Midnight Central, Jan 1 2027. */
-export const NEW_YEAR_UTC = Date.UTC(2027, 0, 1, 6);
 
 const num = (n: number) => n.toLocaleString("en-US");
+export const rewardText = (r: RocketReward) => (r.bits ? `${num(r.bits)} Bonus Cardbits` : `${num(r.sparks ?? 0)} Sparks`);
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const COLORS = ["cyan", "violet", "rose"] as const;
 
 export type CountdownPage = {
-  rockets: Rocket[]; signedIn: boolean; now: number; path: string;
+  rockets: Rocket[]; signedIn: boolean; bought: boolean; now: number; skew?: number; path: string; next?: string; // skew: how far a staff preview's clock is from the real one
+  // next: where the reveal's Continue goes
   art: (name: string) => string; // ChatGPT-made art in img/new-year/
   sheets: string[]; // firework footage, the same sprite sheets as the home banner
   bits: string; sparks: string; rig: string; // real brand art
@@ -77,6 +79,9 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny-day.final{background:radial-gradient(240px 200px at 50% 30%,rgba(255,210,122,.26),transparent 72%),#15180f;border-color:rgba(255,210,122,.55)}
 .ny-day.final .ny-when,.ny-day.final .ny-get{color:var(--gold)}
 .ny-day.final .ny-num{font-size:1.3rem}
+.ny-pv{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;margin:0 0 14px;padding:10px 12px;border:1px dashed #5b7076;border-radius:14px;color:#c3d0d2;font-size:.9rem}
+.ny-pv span{display:flex;flex-wrap:wrap;gap:6px}.ny-pv span a{display:grid;place-items:center;min-width:40px;min-height:40px;padding:0 8px;border:1px solid #36525a;border-radius:10px;color:#fff;font-weight:700;text-decoration:none}.ny-pv span a[aria-current]{background:#00e6e1;border-color:#00e6e1;color:#06181c}.ny-pv .t{display:grid;place-items:center;min-height:40px}
+@media(max-width:560px){.ny-pv{padding:10px 6px}.ny-pv span{gap:4px;flex-wrap:nowrap}.ny-pv span a{min-width:34px;padding:0 6px}}
 .ny-fine{margin:26px 0 0;border-radius:14px;background:#0d1416;border:1px solid #233236}
 .ny-fine summary{cursor:pointer;padding:14px 16px;font:800 1rem 'Cardbit Outfit',sans-serif}
 .ny-fine ul{margin:0;padding:0 20px 16px 34px;color:var(--mut);line-height:1.5}
@@ -109,12 +114,17 @@ const launchForm = (r: Rocket, p: CountdownPage, label: string, size = "") =>
   p.signedIn ? `<form method="post" class="ny-launch${size}"><input type="hidden" name="op" value="launch"><input type="hidden" name="left" value="${r.left}"><button class="ny-go">${label}</button></form>`
   : `<a class="ny-go${size}" href="/sign-in?return_to=${encodeURIComponent(p.path)}">${size ? "Sign In to Launch" : "Sign In"}</a>`;
 
+const finalFoot = (r: Rocket) =>
+  r.need === "purchase" ? `<button type="button" class="ny-go" data-cb-buy-cardbits>Buy Cardbits to Unlock</button>`
+  : r.launched ? (r.launched >= FINAL_MIN_ROCKETS ? "✓ Ready for New Year's Day" : `${r.launched} of ${FINAL_MIN_ROCKETS} Launched`)
+  : `Launch ${FINAL_MIN_ROCKETS} of 6 to Unlock`;
+
 function tile(r: Rocket, i: number, p: CountdownPage) {
   const final = r.left === 0, d = new Date(r.day + "T12:00:00Z");
   const when = final ? "New Year's Day" : `${WD[d.getUTCDay()]}, Dec ${d.getUTCDate()}`;
   const pic = r.state === "launched" ? p.art("burst-badge") : r.state === "missed" ? p.art("rocket-used") : p.art(final ? "rocket-gold" : `rocket-${COLORS[i % 3]}`);
   const label = final ? "2027" : String(r.left);
-  const foot = r.state === "launched" ? "✓ Launched" : r.state === "missed" ? "Missed" : r.state === "locked" ? (final ? `Launch ${FINAL_MIN_ROCKETS} of 6 to Unlock` : "Locked")
+  const foot = r.state === "launched" ? "✓ Launched" : r.state === "missed" ? "Missed" : r.state === "locked" ? (final ? finalFoot(r) : "Locked")
     : launchForm(r, p, "Launch");
   return `<li class="ny-day ${r.state}${final ? " final" : ""}"><div class="ny-pic"><img src="${pic}" alt="" width="265" height="420" decoding="async"${r.state === "open" ? "" : ` loading="lazy"`}>${r.state === "launched" ? "" : `<span class="ny-num">${label}</span>`}</div><span class="ny-when">${esc(when)}</span>${rewardChip(r.reward, p)}<div class="ny-foot">${foot}</div></li>`;
 }
@@ -127,20 +137,27 @@ export function countdownHtml(p: CountdownPage) {
   // While today's rocket waits, the banner's own button launches it; the clock to the next one shows once it's launched.
   const r = p.revealed, open = p.rockets.find((x) => x.state === "open");
   const reveal = r ? `<div class="ny-reveal" id="ny-reveal" role="dialog" aria-modal="true" aria-labelledby="ny-won"><video muted playsinline preload="auto" src="${p.art("rocket-launch").replace(".webp", ".mp4")}"></video><button type="button" class="ny-skip">Skip</button>
-    <div class="ny-win"><img src="${r.reward.bits ? p.bits : p.sparks}" alt=""><h2 id="ny-won">${r.reward.bits ? `+${num(r.reward.bits)} Cardbits` : `+${num(r.reward.sparks ?? 0)} Sparks`}</h2><a class="ny-go" href="${p.path}">Continue</a></div></div>` : "";
+    <div class="ny-win"><img src="${r.reward.bits ? p.bits : p.sparks}" alt=""><h2 id="ny-won">${r.reward.bits ? `+${num(r.reward.bits)} Cardbits` : `+${num(r.reward.sparks ?? 0)} Sparks`}</h2><a class="ny-go" href="${p.next ?? p.path}">Continue</a></div></div>` : "";
   return `<style>${COUNTDOWN_CSS}</style><div class="ny">
   <section class="ny-hero" data-ny-hero="${esc(JSON.stringify({ rig: p.rig, rocket: p.art(days ? `rocket-${COLORS[(6 - Math.min(6, days)) % 3]}` : "rocket-gold"), label: days ? String(Math.min(6, days)) : "2027", sheets: p.sheets, finale: !days }))}"><canvas class="ny-sky" aria-hidden="true"></canvas>
-    <div class="txt"><h1>${days ? `${days} ${days === 1 ? "Day" : "Days"} <em>to 2027</em>` : `Happy <em>New Year</em>`}</h1>${open ? launchForm(open, p, open.left ? "Launch Today's Rocket" : "Launch the 2027 Rocket", " big") : ""}${days && !open ? `<p class="ny-next">Next Rocket In</p>` : ""}<ul class="ny-clock"${days && !open ? "" : " hidden"} data-until="${next}" aria-label="Time until the next rocket">${parts.map(([l, n]) => `<li><b>${String(n).padStart(2, "0")}</b><span>${l}</span></li>`).join("")}</ul></div>
+    <div class="txt"><h1>${days ? `${days} ${days === 1 ? "Day" : "Days"} <em>to 2027</em>` : `Happy <em>New Year</em>`}</h1>${open ? launchForm(open, p, open.left ? "Launch Today's Rocket" : "Launch the 2027 Rocket", " big") : ""}${days && !open ? `<p class="ny-next">Next Rocket In</p>` : ""}<ul class="ny-clock"${days && !open ? "" : " hidden"} data-until="${next - (p.skew ?? 0)}" aria-label="Time until the next rocket">${parts.map(([l, n]) => `<li><b>${String(n).padStart(2, "0")}</b><span>${l}</span></li>`).join("")}</ul></div>
     <div class="ny-stage" aria-hidden="true"></div></section>
   <h2><img src="${p.art("icon-countdown")}" alt="">New Year Countdown</h2>
-  <p class="ny-sub">A new rocket is ready at midnight Central. Launch ${FINAL_MIN_ROCKETS} of the first 6 and get 500 Bonus Cardbits on New Year's Day.</p>
+  <p class="ny-sub">A new rocket is ready at midnight Central. Launch ${FINAL_MIN_ROCKETS} of the first 6 and get ${rewardText(ROCKETS[6].reward)} on New Year's Day${p.bought ? "" : ", for collectors who've bought Cardbits"}.</p>
   <ul class="ny-row">${p.rockets.map((x, i) => tile(x, i, p)).join("")}</ul>
   <details class="ny-fine"><summary>Rules &amp; Fine Print</summary><ul>
     <li>For signed-in collectors 18+ in the US. One account per person, 3 accounts per internet connection.</li>
     <li>Each rocket is ready from 12:00 AM to 11:59 PM Central on its day. A missed rocket can't be launched later.</li>
-    <li>Rewards are fixed. The New Year's Day 500 Cardbits are for collectors who launched ${FINAL_MIN_ROCKETS} or more rockets Dec 26–31 and have bought Cardbits. A free mail-in postcard also qualifies, no purchase needed.</li>
+    <li>Rewards are fixed. The New Year's Day 500 Cardbits are for collectors who launched ${FINAL_MIN_ROCKETS} or more rockets Dec 26–31 and have bought Cardbits (a top-up or a paid Pack Pass month). A free mail-in postcard also qualifies, no purchase needed.</li>
+    <li>Bonus Cardbits have no cash value and show as a bonus in your history. Rockets still launch during a cool-off; self-exclusion pauses them.</li>
+    <li><a href="/official-rules#new-year">Official Rules</a> · <a href="/help#hiw-new-year">How It Works</a> · <a href="/policies">Policies</a></li>
   </ul></details>${reveal}</div>`;
 }
+
+/** Staff preview: every earlier rocket launched, the previewed day's waiting (or launched), nothing read or saved. */
+export const previewRockets = (day: number, done: boolean): Rocket[] =>
+  ROCKETS.map((r) => ({ ...r, state: r.left > day ? "launched" : r.left < day ? "locked" : done ? "launched" : "open", ...(r.left === 0 ? { launched: 6 - Math.max(day, 1) + (done || !day ? 1 : 0) } : {}) }));
+export const previewBar = (path: string, day: number) => `<nav class="ny-pv" aria-label="Staff preview"><b>Staff Preview: Nothing Is Paid</b><span>${ROCKETS.map((r) => `<a href="${path}?day=${r.left}"${r.left === day ? ' aria-current="page"' : ""}>${r.left || "2027"}</a>`).join("")}</span><a class="t" href="/">See the Home Page</a><a class="t" href="${path}?preview=off">Turn Off Preview</a></nav>`;
 
 /** Clock and launch (the banner itself is cardbit-new-year-hero.js). Cosmetic only: the reward is already stored before the launch plays. */
 export const COUNTDOWN_SCRIPT = `(function(){

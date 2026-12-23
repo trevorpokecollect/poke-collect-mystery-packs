@@ -66,7 +66,8 @@
     d.lineTo(w, h); d.closePath(); d.fill();
   }
   /* ---- Fireworks ---- */
-  const FW = window.cardbitSeason.fx === 'fireworks';
+  // Staff preview (Dec 23 2026): a device that opened the /new-year preview shows the fireworks early.
+  const FW = window.cardbitSeason.fx === 'fireworks' || /(?:^|;\s*)cb_ny=[0-6]/.test(document.cookie);
   /* Each sheet is one filmed burst (its light is the alpha, so black is clear on the see-through phone canvas): COLS x ROWS frames, sampled closer together at the start (EASE) where the
      burst moves fastest. Two neighboring frames are blended, so 30 frames play smoothly at any frame rate. */
   const SHEETS = ['violet', 'gold', 'cyan', 'ice'], COLS = 6, ROWS = 5, FRAMES = COLS * ROWS, EASE = 1.6, LIFE = 2.8;
@@ -75,7 +76,7 @@
   function loadSheets() { // phones hold two smaller sheets (-m), desktop four
     const n = lite() ? 2 : SHEETS.length;
     for (let i = sheets.length; i < n; i++) {
-      const im = new Image(); im.decoding = 'async'; im.onload = () => { if (calm() && ++loaded === n) document.dispatchEvent(new Event('cardbit:sky')); }; im.src = `/site/img/events/firework-${SHEETS[i]}${lite() ? '-m' : ''}.webp?v=2`; sheets.push(im);
+      const im = new Image(); im.decoding = 'async'; im.onload = () => { if (calm() && ++loaded === n) document.dispatchEvent(new Event('cardbit:sky')); }; im.src = `/site/img/events/firework-${SHEETS[i]}${lite() ? '-m' : ''}.webp?v=3`; sheets.push(im);
     }
   }
   const ready = (im) => im && im.complete && im.naturalWidth > 0;

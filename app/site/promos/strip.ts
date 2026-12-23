@@ -14,6 +14,7 @@
 import manifest from "../assets-manifest.json";
 import { fastUrl } from "../fast-assets";
 import { NEW_PACKS } from "../engage/new-packs";
+import { newYearLive } from "./new-year-mode";
 
 const WELCOME_ART = `/site/assets/cardbit-bits-card-emblem.png?v=${(manifest as Record<string, string>)["cardbit-bits-card-emblem.png"]}`;
 const WHATNOT_ART = `/site/assets/cardbit-giveaway-whatnot.png?v=${(manifest as Record<string, string>)["cardbit-giveaway-whatnot.png"]}`;
@@ -38,6 +39,7 @@ export const HOLIDAY_PATH = "/holiday";
 export const PROMO_ART = {
   gift: "/site/img/promos/gift.webp?v=560df0495e",
   holiday: "/site/img/holiday/v2/gift-pile.webp?v=46dee570e0", // ChatGPT art (Dec 7 2026, icon rule)
+  newYear: "/site/img/new-year/icon-countdown.webp?v=5d7f2254f3", // ChatGPT art (Dec 23 2026)
 };
 
 export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: string = HOLIDAY_PATH, now: Date = new Date()): Promo[] {
@@ -93,7 +95,19 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
       cta: "Claim Bonus",
       art: WHATNOT_ART,
     });
-  if (env.SITE_PROMO_HOLIDAY !== "off")
+  // The New Year Countdown takes the Holiday Event's tile while it runs (Dec 26 - Jan 1).
+  if (newYearLive(now.getTime(), env))
+    list.push({
+      kind: "newyear",
+      kicker: "Dec 26 to Jan 1",
+      title: "New Year Countdown",
+      short: "New Year Countdown",
+      text: "Launch a rocket every day.",
+      href: "/new-year",
+      cta: "Launch Now",
+      art: PROMO_ART.newYear,
+    });
+  else if (env.SITE_PROMO_HOLIDAY !== "off")
     list.push({
       kind: "holiday",
       kicker: holidayPath ? "Dec 7 to Christmas" : "This December",

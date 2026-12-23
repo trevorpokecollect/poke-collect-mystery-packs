@@ -14,6 +14,9 @@ import { CURRENT_TERMS, REFERRAL_TERMS, referralsOn } from "../engage/referrals.
 import { milestonesOn } from "../promos/milestones.server";
 import { welcomePackOn } from "../promos/welcome-pack.server";
 import { ADVENT_CARD_MIN_DOORS, LEVELS, MEGA_MAIL_IN_ENTRIES, adventMax } from "../promos/holiday.server";
+import { newYearMode } from "../promos/new-year-mode";
+import { FINAL_MIN_ROCKETS, ROCKETS, rewardText } from "../promos/new-year-page";
+import { NEW_YEAR_ACCOUNTS_PER_IP } from "../promos/new-year.server";
 import { EMOTES, sourceLabel } from "../play/emotes";
 import { pullReactOn } from "../play/pull-react.server";
 import type { PrismaClient } from "@prisma/client";
@@ -260,6 +263,15 @@ export function siteFacts(plansOpen: boolean): string {
     `- Door 25 (Dec 25): a real card worth $${HL.card.minBits / 100}-$${HL.card.maxBits / 100} goes to My Vault for anyone who opened at least ${ADVENT_CARD_MIN_DOORS} doors Dec 7-24 (the Bonus Door counts as one) AND has bought Cardbits (a credited top-up, not a gift card, or a paid Pack Pass month) by the time they open Door 25 (rule added Dec 10 2026), or who sent an "Holiday Advent Calendar" mail-in postcard received by Dec 23. Which card is random. Without 10 doors, without a Cardbits purchase (and no postcard), or if the card pool runs out, Door 25 gives ${n(HL.card.fallbackBits)} Bonus Cardbits. Limit 3 accounts per internet connection per door; doors still open during a cool-off; self-exclusion pauses them. Most a collector can earn: ${n(adventMax("standard").bits)} Bonus Cardbits, ${n(adventMax("standard").sparks)} Sparks, ${n(adventMax("standard").xp)} XP and a card.`,
     "- 12 Days of Cardbit (Dec 14-25): one deal a day, shown on cardbit.com/holiday and the site bar: Dec 14 Free Shipping Day (one free ship request per collector, only for accounts that have bought Cardbits with a top-up or paid Pack Pass month; free-only accounts pay the normal fee), Dec 15 Double XP, Dec 16 Double Sparks, Dec 17 Spark Shop 20% Off, Dec 18 5% Bonus Cardbits back on paid packs (max 500 per person), Dec 19 Triple XP, Dec 20 +25 Sparks per Daily Spin and Double Sparks, Dec 21 5% back on Booster Packs (max 500), Dec 22 +10 Mega Giveaway entries per paid pack, Dec 23 Double XP + Double Sparks, Dec 24 +25 Mega entries per paid pack until 8 PM CT, Dec 25 5% back on all paid packs (max 1,000). Deals run 12:00 AM-11:59 PM Central and never change pack odds, prices, top-up bonuses or Sell Back offers. Bonus Cardbits back are taken back if a pack is reversed.",
     `- Christmas Eve Mega Giveaway: join once on cardbit.com/holiday (state + 18+). Entries Dec 7 - Dec 24 7:59 PM CT: 10 per Advent door (20 on Dec 24), 1 per 100 purchased Cardbits topped up (bonus Cardbits never count), the Dec 22/Dec 24 deals, and free mail-in postcards marked "Mega Giveaway" worth ${MEGA_MAIL_IN_ENTRIES} entry each (one per day received, Dec 7-22). Drawing Dec 24 at 8 PM CT: 1st place ${n(HL.mega[0])} Cardbits, 10 runners-up ${n(HL.mega[1])} each. Staff can't win. Official Rules Parts E and F (cardbit.com/official-rules#mega).`,
+    ...(newYearMode() === "on" // nothing about it until it's switched on for customers
+      ? [
+          "",
+          "## New Year Countdown, Dec 26 2026 - Jan 1 2027 (cardbit.com/new-year)",
+          `- Signed in, launch one rocket a day; each is ready 12:00 AM to 11:59 PM Central on its own day and can't be launched later. Fixed rewards, the same for everyone: ${ROCKETS.filter((r) => r.left).map((r) => `Dec ${Number(r.day.slice(8))} ${rewardText(r.reward)}`).join("; ")}.`,
+          `- New Year's Day (Jan 1): the 2027 rocket gives ${rewardText(ROCKETS[6].reward)} to anyone who launched at least ${FINAL_MIN_ROCKETS} of the 6 rockets Dec 26-31 AND has bought Cardbits (a credited top-up, not a gift card, or a paid Pack Pass month) by the time they launch it, or who sent a "New Year Countdown" mail-in postcard received Dec 24-29 (no purchase needed). It must be launched on Jan 1.`,
+          `- Up to ${NEW_YEAR_ACCOUNTS_PER_IP} accounts per internet connection per rocket. Rockets still work during a cool-off; self-exclusion pauses them. It's not a drawing and there is no chance in it. Official Rules Part G.`,
+        ]
+      : []),
     "",
     "## Verified Shuffle (cardbit.com/verified-shuffle)",
     htmlToText(SHUFFLE_HOW),

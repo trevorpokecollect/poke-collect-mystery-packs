@@ -7,6 +7,7 @@
 // The mode lives in AppValue "cardbit-site:season". Every copy of the site re-reads it every 30 s, so a staff change
 // reaches all copies within about half a minute. storefrontShell is synchronous, so the shell reads the cached value.
 import type { PrismaClient } from "@prisma/client";
+import { NEW_YEAR_START_UTC, newYearMode, withNewYearCopy } from "../promos/new-year-mode";
 
 export const SEASON = {
   id: "winter",
@@ -18,14 +19,15 @@ export const SEASON = {
 
 /**
  * Home banner effect (Trevor, Dec 23 2026: "a banner change to have fireworks instead of the snow" for New Year's): snow
- * until Christmas Day ends, then fireworks until the theme ends. SITE_SEASON_FX=snow|fireworks forces one of them.
+ * until Christmas Day ends, then fireworks until the theme ends, once SITE_NEW_YEAR=on (new-year-mode.ts). Until then
+ * only staff devices with the /new-year preview show them. SITE_SEASON_FX=snow|fireworks forces one of them.
  */
-export const FIREWORKS_FROM_UTC = Date.UTC(2026, 11, 26, 6); // Sat Dec 26, 12:00 AM CT
+export const FIREWORKS_FROM_UTC = NEW_YEAR_START_UTC; // Sat Dec 26, 12:00 AM CT
 export type SeasonFx = "snow" | "fireworks";
 export function seasonFx(now = Date.now(), env: NodeJS.ProcessEnv = process.env): SeasonFx {
   const forced = String(env.SITE_SEASON_FX ?? "").trim().toLowerCase();
   if (forced === "snow" || forced === "fireworks") return forced;
-  return now >= FIREWORKS_FROM_UTC ? "fireworks" : "snow";
+  return now >= FIREWORKS_FROM_UTC && newYearMode(env) === "on" ? "fireworks" : "snow";
 }
 
 export type SeasonMode = "auto" | "on" | "off";
@@ -85,7 +87,8 @@ export const seasonClientJson = (now = Date.now()) => JSON.stringify({ id: SEASO
 /** How It Works / Policies copy between <!--season:start--> and <!--season:end--> shows only while the theme is on. */
 const SEASON_BLOCK = /<!--season:start-->[\s\S]*?<!--season:end-->/g;
 export function withSeasonCopy(html: string, on: boolean) {
-  return on ? html.replace(/<!--season:(start|end)-->/g, "") : html.replace(SEASON_BLOCK, "");
+  const shown = on ? html.replace(/<!--season:(start|end)-->/g, "") : html.replace(SEASON_BLOCK, "");
+  return withNewYearCopy(shown); // the New Year Countdown's own blocks follow its switch
 }
 
 /** For tests only. */

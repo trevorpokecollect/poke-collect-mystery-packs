@@ -8,6 +8,8 @@ import { memo } from "../site/core/memo.server";
 import { eventsView } from "../site/engage/events.server";
 import { doorReward, holidaySettings, openDoorsOn } from "../site/promos/holiday.server";
 import { cardbitDay } from "../lib/cardbit-levels";
+import { daysTo2027, newYearLive, newYearMode, previewDay } from "../site/promos/new-year-mode";
+import { isTestEmail } from "../site/core/test-accounts.server";
 import { NEW_PACKS, freshPacks } from "../site/engage/new-packs";
 import { currentCustomer } from "../site/core/auth.server";
 import { loadStaffPreviewStarts, staffPreviewAt } from "../site/engage/staff-preview.server";
@@ -33,8 +35,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // Staff preview (Trevor, Dec 16 2026): a signed-in staff account sees tonight's events as already live (startsAt = now)
   // from noon CT until 6 PM. Only requests that carry a session cookie are looked up; everyone else gets the shared list.
   let shown = events;
+  // New Year Countdown ribbon (Dec 26 - Jan 1). Before it opens, only a staff account on a device that opened the
+  // /new-year preview gets it, for the day being previewed (it stands in for the Holiday ribbon there).
+  let countdown = newYearLive(now.getTime()) ? { left: daysTo2027(now.getTime()) } : null, hol = holiday;
+  const pv = countdown || newYearMode() === "off" ? null : previewDay(request.headers.get("cookie"));
   if (/(^|;\s*)cb_site=/.test(request.headers.get("cookie") || "")) {
     const c = await currentCustomer(db, request).catch(() => null);
+    if (pv != null && isTestEmail(c?.email)) { countdown = { left: pv }; hol = null; }
     if (c) await loadStaffPreviewStarts(db, now);
     const at = staffPreviewAt(c?.email, now);
     if (at) {
@@ -44,5 +51,5 @@ export async function loader({ request }: LoaderFunctionArgs) {
       shown = [...rows.map((e) => (Date.parse(e.startsAt) <= at.getTime() && Date.parse(e.startsAt) > now.getTime() ? { ...e, live: true, startsAt: now.toISOString() } : e)), ...events.filter((e) => !ids.has(e.id))];
     }
   }
-  return json({ now: now.toISOString(), barsPaused: await barsPaused(db), events: shown, limited, holiday, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
+  return json({ now: now.toISOString(), barsPaused: await barsPaused(db), events: shown, limited, holiday: hol, countdown, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
 }
