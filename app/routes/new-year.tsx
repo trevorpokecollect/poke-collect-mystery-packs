@@ -83,7 +83,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (v.kind === "live") return live(request, v.customer);
   // Staff preview: any day, nothing saved. The same clock time, moved to the day being previewed.
   const q = new URL(request.url).searchParams;
-  if (q.get("preview") === "off") return go("/", { "Set-Cookie": cookie(null) });
+  if (q.get("stop") === "1") return go("/", { "Set-Cookie": cookie(null) });
   const day = digit(q.get("day")) ?? previewDay(request.headers.get("cookie")) ?? 3;
   const launched = digit(q.get("launched")), done = launched === day || q.get("done") === "1";
   const now = NEW_YEAR_UTC - day * 86_400_000 + ((Date.now() - 6 * 3_600_000) % 86_400_000);

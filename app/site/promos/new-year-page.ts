@@ -72,7 +72,8 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 @keyframes ny-shine{0%,62%{transform:translateX(0) skewX(-20deg)}100%{transform:translateX(475%) skewX(-20deg)}}
 .ny-day.open{border-color:var(--cy);background:radial-gradient(160px 150px at 50% 36%,rgba(95,233,255,.3),transparent 72%),#0d1c21;box-shadow:0 0 0 1px var(--cy),0 12px 34px rgba(95,233,255,.2)}
 .ny-day.open .ny-when{color:var(--cy)}
-.ny-day.open .ny-pic>img{animation:ny-ready 2.6s ease-in-out infinite;transform-origin:50% 95%}
+/* The rocket and its number wiggle as one, on their own layer: redrawing the shadow each cycle froze the page for 0.3 s. */
+.ny-day.open .ny-pic{animation:ny-ready 2.6s ease-in-out infinite;transform-origin:50% 95%;will-change:transform}
 @keyframes ny-ready{0%,70%,100%{transform:none}76%{transform:translate(-1px,-2px) rotate(-1.6deg)}82%{transform:translate(1px,-4px) rotate(1.6deg)}88%{transform:translate(-1px,-3px) rotate(-1deg)}94%{transform:translateY(-1px)}}
 .ny-day.launched .ny-foot{color:#8ff0c0}
 .ny-day.missed{opacity:.62}
@@ -104,7 +105,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
   .ny-launch.big .ny-go,.ny-go.big{width:100%;max-width:300px;margin:0 auto}.ny-stage{min-height:242px}
   .ny h2{margin-top:26px}.ny-row{gap:8px}.ny-day{padding:10px 6px}.ny-pic{height:128px}.ny-num{font-size:1.35rem}.ny-get{font-size:.78rem;gap:3px;white-space:nowrap}.ny-get img{width:16px;height:16px}.ny-when{font-size:.82rem}
 }
-@media (prefers-reduced-motion:reduce){.ny-day.open .ny-pic>img,.ny-go::after{animation:none!important}.ny-reveal.shown .ny-win{transition:none}}
+@media (prefers-reduced-motion:reduce){.ny-day.open .ny-pic,.ny-go::after{animation:none!important}.ny-reveal.shown .ny-win{transition:none}}
 `;
 
 const rewardChip = (r: RocketReward, p: CountdownPage) =>
@@ -158,7 +159,7 @@ export function countdownHtml(p: CountdownPage) {
 /** Staff preview: every earlier rocket launched, the previewed day's waiting (or launched), nothing read or saved. */
 export const previewRockets = (day: number, done: boolean): Rocket[] =>
   ROCKETS.map((r) => ({ ...r, state: r.left > day ? "launched" : r.left < day ? "locked" : done ? "launched" : "open", ...(r.left === 0 ? { launched: 6 - Math.max(day, 1) + (done || !day ? 1 : 0) } : {}) }));
-export const previewBar = (path: string, day: number) => `<nav class="ny-pv" aria-label="Staff preview"><b>Staff Preview: Nothing Is Paid</b><span>${ROCKETS.map((r) => `<a href="${path}?day=${r.left}"${r.left === day ? ' aria-current="page"' : ""}>${r.left || "2027"}</a>`).join("")}</span><a class="t" href="/">See the Home Page</a><a class="t" href="${path}?preview=off">Turn Off Preview</a></nav>`;
+export const previewBar = (path: string, day: number) => `<nav class="ny-pv" aria-label="Staff preview"><b>Staff Preview: Nothing Is Paid</b><span>${ROCKETS.map((r) => `<a href="${path}?day=${r.left}"${r.left === day ? ' aria-current="page"' : ""}>${r.left || "2027"}</a>`).join("")}</span><a class="t" href="/">See the Home Page</a><a class="t" href="${path}?stop=1">Turn Off Preview</a></nav>`;
 
 /** Clock and launch (the banner itself is cardbit-new-year-hero.js). Cosmetic only: the reward is already stored before the launch plays. */
 export const COUNTDOWN_SCRIPT = `(function(){

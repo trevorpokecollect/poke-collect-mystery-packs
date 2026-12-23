@@ -232,7 +232,7 @@ html.cb-bars-paused .cbe-bar, html.cb-bars-paused .cbi-bar, html.cb-bars-paused 
 .cbe-ny .cbe-rkt i::after { content:''; position:absolute; left:3px; top:27px; width:17px; height:40px; opacity:0; transform-origin:50% 0; background:url(/site/img/new-year/flame-mini.webp) 0 0/100% 100% no-repeat; }
 /* Every 7 s the fuse catches, the rocket trembles and climbs out of the ribbon with its flame, and the next one slides up. Transform and opacity only. */
 @media (prefers-reduced-motion:no-preference) {
-  .cbe-ny .cbe-rkt i { animation:cbe-launch 7s ease-in-out infinite; }
+  .cbe-ny .cbe-rkt i { animation:cbe-launch 7s ease-in-out infinite; will-change:transform; }
   .cbe-ny .cbe-rkt i::after { animation:cbe-flame 7s ease-in-out infinite; }
 }
 @keyframes cbe-launch { 0%,60% { transform:none; } 61.2% { transform:rotate(-1.5deg); } 62.4% { transform:rotate(1.5deg); } 63.6% { transform:rotate(-2deg); } 64.8% { transform:rotate(2deg); } 66% { transform:rotate(-1.5deg); } 67.5% { transform:translateY(2px); animation-timing-function:cubic-bezier(.55,0,.9,.55); } 78% { transform:translateY(-88px); animation-timing-function:step-end; } 82% { transform:translateY(46px); animation-timing-function:cubic-bezier(.16,.8,.3,1); } 93%,100% { transform:none; } }
