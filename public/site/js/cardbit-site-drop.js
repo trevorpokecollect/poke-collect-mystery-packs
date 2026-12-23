@@ -444,6 +444,8 @@
 
   window.CardbitDrop = Object.freeze({
     reload: load,
+    /** Tonight's timed chases as last read (every 30 s): the Chase Frenzy bar marks a pulled one from this. */
+    spotlights() { return data && Array.isArray(data.spotlights) ? data.spotlights : []; },
     /** Draw sample data (design preview). state: 'live' | 'found' | 'escaped'. Replays the intro (or ending) each call. */
     previewSpotlight(sp) { preview = true; data = { ...(data || {}), spotlight: sp, spotlights: Array.isArray(sp) ? sp : [sp] }; spot(); },
     preview(d) { preview = true; shown.clear(); data = { drop: d }; document.querySelector('.cbdr-toast')?.remove(); draw(); },
