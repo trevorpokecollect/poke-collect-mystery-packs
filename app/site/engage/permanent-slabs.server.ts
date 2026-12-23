@@ -10,6 +10,8 @@
    takes these out (SLAB_ALWAYS marker in SitePack.itemKinds, autoBreak in restock.server.ts).
    Config: SITE_PERMANENT_SLABS="grail=13,gold=10,crown=5". "dry:grail=13,..." logs the plan and changes nothing. A pack
    left out (or set to 0) sends its permanent slabs back to Drafts. Unset = nothing in any pack.
+   Slabs left over from a Slab Invasion (more than the pack's number, under its Epic tier) go back to Drafts here too, in
+   the largest batches that keep EV in band: the event's own clean-up is all or nothing, once (Dec 22 2026, 77 stuck in Grail).
    Once a night slab-swap.server.ts trades these slabs for different ones.
    State: AppValue "site:permanent-slabs". */
 import type { PrismaClient } from "@prisma/client";
@@ -116,6 +118,47 @@ export function planPermanentSlabs(pool: PlanCard[], slabs: PlanCard[], want: nu
     }
   }
   return { adds, swaps, evBefore, evAfter: ev };
+}
+
+/** Fewest left-over slabs worth a new pool version, unless they are the last ones. */
+export const TRIM_MIN = 3;
+/**
+ * Which left-over slabs can leave now (pure): biggest first, since each one worth less than the pack's average card lifts
+ * EV when it goes. As many as leave EV at or under `cap`; the rest wait for cheaper cards to come in.
+ */
+export function planTrim(pool: PlanCard[], extras: PlanCard[], most: number, cap: number, evOf: (cards: PlanCard[]) => number | null) {
+  let cur = [...pool];
+  let ok = 0;
+  const list = [...extras].sort((a, b) => b.v - a.v).slice(0, Math.max(0, most));
+  for (const [i, x] of list.entries()) {
+    cur = cur.filter((c) => c.id !== x.id);
+    const e = evOf(cur);
+    if (e != null && e <= cap) ok = i + 1;
+  }
+  return ok >= Math.min(TRIM_MIN, list.length) ? list.slice(0, ok).map((x) => x.id) : [];
+}
+
+async function trimExtras(db: PrismaClient, pack: PackRow, want: number) {
+  const all = await db.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED", ownerId: null, ...notEscapeLocked() } });
+  const vals = await retailOf(db, all);
+  const pool = all.map((c, i): PlanCard => ({ id: c.id, v: vals[i] ?? 0, printingKey: c.printingKey, language: c.language, kind: c.kind, fixed: c.restockId != null }));
+  const slabs = pool.filter((c) => c.kind === "slab");
+  const chases = reservedCopyIds();
+  const extras = slabs.filter((c) => !c.fixed && c.v > 0 && !isHit(pack, c.v) && !chases.has(c.id));
+  const evOf = (cards: PlanCard[]) => exactEvPct(pack, cards, cards.map((c) => c.v));
+  const ids = planTrim(pool, extras, slabs.length - want, capOf(pack) - 0.05, evOf);
+  if (!ids.length) return [];
+  try {
+    const st = await stageRestock(db, ACTOR, pack.id, ids, "remove");
+    if (!st.staged) return [];
+    await publishRestock(db, ACTOR, pack.id, "Slab Invasion ended: slabs back to Drafts");
+    console.info(`[permanent-slabs] ${pack.id}: ${st.staged} left-over slabs back to Drafts, ${extras.length - st.staged} still in`);
+    return ids;
+  } catch (e) {
+    console.error("[permanent-slabs] left-over slabs stay", pack.id, (e as Error).message);
+    await unstageRestock(db, ACTOR, ids).catch(() => null);
+    return null; // refused: retry later
+  }
 }
 
 type Waiting = Awaited<ReturnType<typeof waitingSlabs>>;
@@ -244,6 +287,15 @@ export async function syncPermanentSlabs(db: PrismaClient, now = new Date()) {
       // Also while no slab is waiting: the marker is what keeps the pooled ones in.
       if (!hasPermanentSlabs(pack) && !kindsOf(pack.itemKinds).includes("slab")) await db.sitePack.update({ where: { id: pack.id }, data: { itemKinds: withMarker(pack.itemKinds) } });
       state.ids[pack.id] = [...pooledIds];
+    }
+    if (have > want && !cfg.dry && !isBlend(pack.id) && (state.retryAt?.[pack.id] ?? "") <= now.toISOString()) {
+      const open = await db.siteRestock.findFirst({ where: { packId: pack.id, status: "STAGED" }, select: { id: true } });
+      if (!open || !(await db.siteCopy.count({ where: { restockId: open.id } }))) {
+        const gone = await trimExtras(db, pack, want);
+        if (gone) state.ids[pack.id] = state.ids[pack.id].filter((id) => !gone.includes(id));
+        else state.retryAt = { ...(state.retryAt ?? {}), [pack.id]: new Date(now.getTime() + RETRY_HOURS * 3_600_000).toISOString() };
+        await writeState(db, state);
+      }
     }
     if (have >= want || !left.length) continue;
     if (!cfg.dry) {

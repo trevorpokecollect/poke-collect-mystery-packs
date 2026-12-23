@@ -6,7 +6,7 @@ import { allowedKinds, blendRebalanceEv, exactEvPct, reshufflePack, retailOf, ro
 import { rotatePools } from "../core/rotation.server";
 import { freeSpinKind } from "../promos/welcome-pack.server";
 import { syncSlabInvasion } from "./slab-invasion.server";
-import { permanentSlabConfig, planPermanentSlabs, syncPermanentSlabs, type PlanCard } from "./permanent-slabs.server";
+import { permanentSlabConfig, planPermanentSlabs, planTrim, syncPermanentSlabs, type PlanCard } from "./permanent-slabs.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -47,6 +47,17 @@ describe("planPermanentSlabs", () => {
     const pool = Array.from({ length: 100 }, (_, i) => c(`p${i}`, 980));
     expect(planPermanentSlabs(pool, [c("s1", 5000, "slab")], 1, 98.6, evOf)).toMatchObject({ adds: [], swaps: [] });
     expect(planPermanentSlabs(pool, [c("s1", 1500, "slab"), c("s2", 1500, "slab")], 1, 110, evOf).adds).toEqual(["s1"]);
+  });
+  it("left-over slabs leave biggest first and stop at the cap", () => {
+    const pool = [...Array.from({ length: 90 }, (_, i) => c(`p${i}`, 1000)), ...Array.from({ length: 10 }, (_, i) => c(`s${i}`, 500 + i * 10, "slab"))];
+    const extras = pool.filter((x) => x.kind === "slab");
+    expect(planTrim(pool, extras, 10, 200, evOf)).toHaveLength(10);
+    expect(planTrim(pool, extras, 4, 200, evOf)).toEqual(["s9", "s8", "s7", "s6"]);
+    const some = planTrim(pool, extras, 10, 97.6, evOf);
+    expect(some.length).toBeGreaterThanOrEqual(3);
+    expect(some.length).toBeLessThan(10);
+    expect(evOf(pool.filter((x) => !some.includes(x.id)))!).toBeLessThanOrEqual(97.6);
+    expect(planTrim(pool, extras, 10, 95, evOf)).toEqual([]);
   });
   it("reads the config, dry run included", () => {
     expect(permanentSlabConfig({ SITE_PERMANENT_SLABS: "dry:grail=13, gold=10,x=0,bad" })).toEqual({ dry: true, counts: new Map([["grail", 13], ["gold", 10]]) });
@@ -103,6 +114,29 @@ describe.skipIf(!url)("Permanent slabs", () => {
     const more = await slab(4600);
     await syncPermanentSlabs(db, NOW);
     expect(await get(more.id)).toMatchObject({ status: "POOLED", packId: "ps-big" });
+  });
+
+  it("slabs a Slab Invasion left behind go back in batches that keep EV in band", async () => {
+    for (const v of [5000, 4800, 4500]) await slab(v);
+    await syncPermanentSlabs(db, NOW);
+    const own = (await slabsIn("ps-big")).map((c) => c.id).sort();
+    // 40 cheap slabs whose exit in one go would push EV over the band.
+    const cheap = [];
+    for (let i = 0; i < 40; i++) cheap.push(await slab(300 + i * 5, { status: "POOLED", packId: "ps-big" }));
+    // EV back up to the top of the band with a few more hits.
+    while ((await ev("ps-big")) < 97) await copy("POOLED", 2000, { packId: "ps-big" });
+    const without = await db.siteCopy.findMany({ where: { packId: "ps-big", status: "POOLED", id: { notIn: cheap.map((c) => c.id) } } });
+    expect(exactEvPct(await packRow("ps-big"), without, without.map((c) => c.retailBits ?? 0))!).toBeGreaterThan(98.89);
+    await syncPermanentSlabs(db, NOW);
+    const mid = await slabsIn("ps-big");
+    expect(mid.length).toBeLessThan(43);
+    expect(mid.length).toBeGreaterThan(3);
+    expect(await ev("ps-big")).toBeLessThanOrEqual(98.89);
+    // Cheaper cards arrive: the rest leave, the pack's own slabs stay.
+    for (let i = 0; i < 60; i++) await copy("POOLED", 400, { packId: "ps-big" });
+    await syncPermanentSlabs(db, NOW);
+    expect((await slabsIn("ps-big")).map((c) => c.id).sort()).toEqual(own);
+    expect((await get(cheap[0].id)).status).toBe("DRAFT");
   });
 
   it("dry run writes nothing", async () => {
