@@ -35,6 +35,7 @@
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
+import { retailOf } from "../core/restock.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -115,25 +116,51 @@ const writeSupply = (tx: Tx, c: XmasEveConfig, s: Supply) => tx.appValue.update(
 /** Tickets the event can still issue (clamped to the slabs really locked, minus tickets already out). */
 const ticketCap = (c: XmasEveConfig, s: Supply) => Math.min(c.ticket?.count ?? 0, s.vault);
 const dropCap = (c: XmasEveConfig, s: Supply) => Math.min(c.drop?.count ?? 0, s.drops);
+/** What the bar shows: the real supply once it's locked (0 when nothing locked), the configured count before that. */
+const shownTotal = (cap: number, count: number, s: Supply) => (s.locked ? cap : count);
+
+type Valued = { copy: SiteCopy; bits: number | null };
+/**
+ * Copies with their Cardbit price. A copy's own `retailBits` is normally empty: prices live in SitePrice by printing
+ * and condition, so never filter or sort on `retailBits` in the query (Dec 23 2026: that locked no slabs at all).
+ */
+async function valued(db: Db, copies: SiteCopy[]): Promise<Valued[]> {
+  const bits = await retailOf(db, copies);
+  return copies.map((copy, i) => ({ copy, bits: bits[i] }));
+}
+const byValue = (a: Valued, b: Valued) => (b.bits ?? 0) - (a.bits ?? 0) || (a.copy.id < b.copy.id ? -1 : 1);
 
 /**
  * Lock the prizes (idempotent). Runs from the tick from 6 hours before the window. Moves each listed copy that is
- * free (DRAFT, unowned, not pooled or staged) to the event's lock, then records how many were really locked.
+ * free (DRAFT, unowned, not pooled or staged) to the event's lock, then records how many were really locked. Until the
+ * window starts, each tick checks again, so a prize that reaches Drafts late or a changed list still counts; once it
+ * starts, the supply is fixed.
  */
-export async function lockPrizes(db: PrismaClient, c: XmasEveConfig) {
+export async function lockPrizes(db: PrismaClient, c: XmasEveConfig, now = new Date()) {
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`INSERT INTO "AppValue" (key, value, "updatedAt") VALUES (${supplyKey(c)}, ${JSON.stringify({ locked: false, vault: 0, drops: 0, tickets: 0, dropped: 0 })}, now()) ON CONFLICT (key) DO NOTHING`;
     const s = (await lockSupply(tx, c))!;
-    if (s.locked) return s;
+    if (s.locked && now.getTime() >= Date.parse(c.startsAt)) return s;
     const lockAll = async (want: string[], lock: string, kind: string, maxBits?: number) => {
+      // The list changed since the last tick: a prize that's no longer on it goes back to Drafts.
+      await tx.siteCopy.updateMany({ where: { id: { notIn: want }, restockId: lock, status: "DRAFT", ownerId: null }, data: { restockId: null } });
       if (!want.length) return 0;
-      // Vault slabs: only slabs worth maxBits or less (Trevor, Dec 22 2026: "slabs up to $200").
-      await tx.siteCopy.updateMany({ where: { id: { in: want }, kind, status: "DRAFT", ownerId: null, packId: null, orderId: null, restockId: null, demo: false, ...(maxBits ? { retailBits: { lte: maxBits } } : {}) }, data: { restockId: lock } });
+      const free = { id: { in: want }, kind, status: "DRAFT", ownerId: null, packId: null, orderId: null, restockId: null, demo: false };
+      let ok = want;
+      if (maxBits) {
+        // Vault slabs: only priced slabs worth maxBits or less (Trevor, Dec 22 2026: "slabs up to $200").
+        const slabs = await valued(tx, await tx.siteCopy.findMany({ where: free }));
+        ok = slabs.filter((x) => x.bits != null && x.bits <= maxBits).map((x) => x.copy.id);
+      }
+      await tx.siteCopy.updateMany({ where: { ...free, id: { in: ok } }, data: { restockId: lock } });
       return tx.siteCopy.count({ where: { id: { in: want }, status: "DRAFT", ownerId: null, restockId: lock } });
     };
     const next: Supply = { ...s, locked: true, vault: await lockAll(c.ticket?.vault ?? [], vaultLock(c), "slab", c.ticket?.maxBits), drops: await lockAll(c.drop?.copyIds ?? [], dropLock(c), "sealed") };
+    if (s.locked && next.vault === s.vault && next.drops === s.drops) return s;
     await writeSupply(tx, c, next);
-    console.log(`[xmas-eve] ${c.id} locked ${next.vault}/${c.ticket?.vault.length ?? 0} vault slabs, ${next.drops}/${c.drop?.copyIds.length ?? 0} drop packs`);
+    const line = `[xmas-eve] ${c.id} locked ${next.vault}/${c.ticket?.vault.length ?? 0} vault slabs, ${next.drops}/${c.drop?.copyIds.length ?? 0} drop packs`;
+    if ((c.ticket && !next.vault) || (c.drop && !next.drops)) console.error(line + " (a prize has NO supply)");
+    else console.log(line);
     return next;
   });
 }
@@ -250,7 +277,8 @@ export async function useTicket(tx: Tx, customerId: string, copyId: string, now 
   t.copyId = slab.id;
   if (auto) t.auto = true;
   await tx.appValue.update({ where: { key: ticketsKey(c, customerId) }, data: { value: JSON.stringify(list) } });
-  return { n: t.n, copy: { id: slab.id, title: slab.title, image: slab.renderFront ?? slab.image, valueBits: slab.retailBits ?? 0 } };
+  const [bits] = await retailOf(tx, [slab]);
+  return { n: t.n, copy: { id: slab.id, title: slab.title, image: slab.renderFront ?? slab.image, valueBits: bits ?? 0 } };
 }
 
 /** Staff pack reversal: take the drop pack back, cancel an unused ticket, and return a used ticket's slab. */
@@ -280,10 +308,10 @@ export async function reverseXmasForOpening(tx: Tx, openingId: string, customerI
 }
 
 /** The vault the picker shows: slabs still locked, most valuable first. */
-async function vaultCopies(db: Db, c: XmasEveConfig): Promise<SiteCopy[]> {
-  return db.siteCopy.findMany({ where: { restockId: vaultLock(c), status: "DRAFT", ownerId: null }, orderBy: [{ retailBits: "desc" }, { id: "asc" }] });
+async function vaultCopies(db: Db, c: XmasEveConfig): Promise<Valued[]> {
+  return (await valued(db, await db.siteCopy.findMany({ where: { restockId: vaultLock(c), status: "DRAFT", ownerId: null } }))).sort(byValue);
 }
-const slabView = (s: SiteCopy) => ({ id: s.id, title: s.title, name: s.name, grade: [s.grader, s.grade].filter(Boolean).join(" "), image: s.renderFront?.replace(/\/still\.png$/, "/still.webp") ?? s.image, valueBits: s.retailBits ?? 0 });
+const slabView = ({ copy: s, bits }: Valued) => ({ id: s.id, title: s.title, name: s.name, grade: [s.grader, s.grade].filter(Boolean).join(" "), image: s.renderFront?.replace(/\/still\.png$/, "/still.webp") ?? s.image, valueBits: bits ?? 0 });
 
 /**
  * The bar above the packs and the ticket picker. Odds are per pack and match the server's roll exactly (priceBits /
@@ -302,17 +330,17 @@ export async function xmasView(db: Db, packs: { id: string; priceBits: number }[
   const s = (await readSupply(db, c)) ?? { locked: false, vault: c.ticket?.vault.length ?? 0, drops: c.drop?.copyIds.length ?? 0, tickets: 0, dropped: 0 };
   // Before the prizes are locked (staff preview), show the configured slabs that are still free in Drafts.
   const vault = !c.ticket ? [] : s.locked ? await vaultCopies(db, c)
-    : (await db.siteCopy.findMany({ where: { id: { in: c.ticket.vault }, status: "DRAFT", ownerId: null }, orderBy: [{ retailBits: "desc" }, { id: "asc" }] })).filter((x) => (x.retailBits ?? 0) <= c.ticket!.maxBits);
-  const byId = new Map(vault.map((v) => [v.id, v]));
-  const featured = (c.ticket?.featured.length ? c.ticket.featured.map((id) => byId.get(id)).filter((x): x is SiteCopy => !!x) : vault).slice(0, 5);
+    : (await valued(db, await db.siteCopy.findMany({ where: { id: { in: c.ticket.vault }, status: "DRAFT", ownerId: null } }))).filter((x) => x.bits != null && x.bits <= c.ticket!.maxBits).sort(byValue);
+  const byId = new Map(vault.map((v) => [v.copy.id, v]));
+  const featured = (c.ticket?.featured.length ? c.ticket.featured.map((id) => byId.get(id)).filter((x): x is Valued => !!x) : vault).slice(0, 5);
   return {
     id: c.id,
     startsAt: c.startsAt,
     endsAt: c.endsAt,
     live: t >= start && t < end,
     ticket: c.ticket ? {
-      total: ticketCap(c, s) || c.ticket.count,
-      left: Math.max(0, (ticketCap(c, s) || c.ticket.count) - s.tickets),
+      total: shownTotal(ticketCap(c, s), c.ticket.count, s),
+      left: Math.max(0, shownTotal(ticketCap(c, s), c.ticket.count, s) - s.tickets),
       odds: packs.map((p) => ({ packId: p.id, oneIn: oneIn(c.ticket!.bitsPer, p.priceBits) })),
       featured: featured.map(slabView),
       vaultCount: vault.length,
@@ -322,8 +350,8 @@ export async function xmasView(db: Db, packs: { id: string; priceBits: number }[
       ...(unused ? { vault: vault.map(slabView) } : {}),
     } : null,
     drop: c.drop ? {
-      total: dropCap(c, s) || c.drop.count,
-      left: Math.max(0, (dropCap(c, s) || c.drop.count) - s.dropped),
+      total: shownTotal(dropCap(c, s), c.drop.count, s),
+      left: Math.max(0, shownTotal(dropCap(c, s), c.drop.count, s) - s.dropped),
       odds: packs.map((p) => ({ packId: p.id, oneIn: oneIn(c.drop!.bitsPer, p.priceBits) })),
     } : null,
   };
@@ -339,7 +367,7 @@ export async function xmasTick(db: PrismaClient, now = new Date(), env: Env = pr
   const t = now.getTime(), start = Date.parse(c.startsAt), end = Date.parse(c.endsAt);
   if (t < start - 6 * 3600_000) return null;
   let s = (await readSupply(db, c)) ?? null;
-  if (!s?.locked && t < end) s = await lockPrizes(db, c);
+  if (t < end && (!s?.locked || t < start)) s = await lockPrizes(db, c, now);
   if (!s) return null;
   if (t >= end && !s.released) {
     await release(db, c, "drop");
@@ -358,7 +386,7 @@ export async function xmasTick(db: PrismaClient, now = new Date(), env: Env = pr
         await db.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT id FROM "SiteCustomer" WHERE id = ${customerId} FOR UPDATE`;
           const best = (await vaultCopies(tx, c))[0];
-          if (best) await useTicket(tx, customerId, best.id, now, env, true).catch((e) => console.error("[xmas-eve] auto pick failed", customerId, (e as Error).message));
+          if (best) await useTicket(tx, customerId, best.copy.id, now, env, true).catch((e) => console.error("[xmas-eve] auto pick failed", customerId, (e as Error).message));
         });
       }
     }
