@@ -1198,9 +1198,9 @@
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     const cap=Number(t.capBits)>0?'Up to '+Number(t.capBits).toLocaleString('en-US')+' Bonus Cardbits Per Top-Up.':'No Cap.';
     // Big bonus days (Trevor, Dec 20 2026: "make it stand out more than other banners ... yellow/gold border and text"):
-    // 15%+ gets the gold, full-size bar with the ChatGPT coin-burst art and a worked example.
+    // 15%+ gets the gold, full-size bar with the ChatGPT Cardbit-burst art and a worked example. Cardbits are never drawn as coins (Trevor, Dec 23 2026).
     const big=pct>=15&&!(Number(t.minDollars)>0);
-    const art=big?'<span class="cbt-burst"><img alt="" src="/site/img/events/topup-coins.webp" width="512" height="512" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>'
+    const art=big?'<span class="cbt-burst"><img alt="" src="/site/img/events/topup-cardbits.webp" width="512" height="512" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>'
       :'<span class="cbt-coin"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>';
     const ex=big&&!(Number(t.capBits)>0)?' <span class="cbt-ex">Top Up $100 = <b>'+(10000+Math.floor(10000*pct/100)).toLocaleString('en-US')+' Cardbits</b></span>':'';
     return '<section class="cbi-bar cbi-topup'+(big?' cbi-gold':'')+'" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
