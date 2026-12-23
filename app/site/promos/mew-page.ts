@@ -30,9 +30,10 @@ export const MEW_CSS = `
 main{max-width:1100px!important;padding:0!important;margin-top:0!important;border:0!important;background:none!important;box-shadow:none!important}
 .mw{--g:#3ef09b;--mut:#b5c9c5;--ln:#21403a;--pn:#0c1918;color:#f6faf9}
 .mw h1,.mw h2,.mw h3{font-family:'Cardbit Outfit',sans-serif;font-weight:800}
+body:has(.mw){overflow-x:clip}
 .mw-hero{position:relative;isolation:isolate;width:100vw;margin-left:calc(50% - 50vw);overflow:hidden}
-.mw-scene{position:absolute;z-index:-1;bottom:-3.2vw;left:50%;width:min(100vw,1560px);aspect-ratio:2/1;transform:translateX(-50%)}
-.mw-scene>picture img{display:block;width:100%;height:100%;object-fit:cover;-webkit-mask:linear-gradient(90deg,transparent,#000 12%,#000 90%,transparent),linear-gradient(transparent,#000 9%,#000 80%,transparent 96%);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 12%,#000 90%,transparent),linear-gradient(transparent,#000 9%,#000 80%,transparent 96%);mask-composite:intersect}
+.mw-scene{position:absolute;z-index:-1;bottom:calc(-.032*min(100vw,1560px));left:50%;width:min(100vw,1560px);aspect-ratio:2/1;transform:translateX(-50%)}
+.mw-scene>picture img{display:block;width:100%;height:100%;object-fit:cover;-webkit-mask:linear-gradient(90deg,transparent,#000 12%,#000 90%,transparent),linear-gradient(transparent 6.5%,#000 18%,#000 80%,transparent 96%);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 12%,#000 90%,transparent),linear-gradient(transparent 6.5%,#000 18%,#000 80%,transparent 96%);mask-composite:intersect}
 .mw-card{position:absolute;left:78.2%;top:42.5%;width:18.4%;transform:translate(-50%,-50%);perspective:900px}
 .mw-card::before{content:"";position:absolute;inset:-34%;border-radius:50%;background:radial-gradient(closest-side,rgba(130,255,190,.62),rgba(62,240,155,.2) 55%,transparent);animation:mw-glow 3.6s ease-in-out infinite}
 .mw-tilt{position:relative;display:block;animation:mw-float 6.5s ease-in-out infinite}
@@ -42,7 +43,7 @@ main{max-width:1100px!important;padding:0!important;margin-top:0!important;borde
 @keyframes mw-float{0%,100%{transform:translateY(5px) rotate(-1.6deg)}50%{transform:translateY(-9px) rotate(1.2deg)}}
 @keyframes mw-glow{50%{opacity:.55;transform:scale(.93)}}
 @keyframes mw-shine{0%,55%{transform:translateX(-60%)}85%,100%{transform:translateX(60%)}}
-.mw-copy{box-sizing:border-box;width:min(1100px,100vw - 32px);min-height:min(43.5vw,640px);margin:0 auto;padding:40px 0 74px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.mw-copy{box-sizing:border-box;width:min(1100px,100vw - 32px);min-height:min(43.5vw,679px);margin:0 auto;padding:40px 0 74px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .mw-copy>*{max-width:560px}
 .mw-kick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .mw-chip{padding:5px 13px;border-radius:99px;background:rgba(62,240,155,.15);border:1px solid rgba(62,240,155,.5);color:#a8ffd3;font:800 .9rem 'Cardbit Outfit',sans-serif}
