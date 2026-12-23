@@ -138,6 +138,20 @@ export function planTrim(pool: PlanCard[], extras: PlanCard[], most: number, cap
   return ok >= Math.min(TRIM_MIN, list.length) ? list.slice(0, ok).map((x) => x.id) : [];
 }
 
+/** Slabs a refused Slab Invasion clean-up left staged to leave: released, so the trim can move them. A restock with
+ *  anything else in it (staff work) is left alone. */
+async function freeRefused(db: PrismaClient, packId: string) {
+  const open = await db.siteRestock.findFirst({ where: { packId, status: "STAGED" }, select: { id: true } });
+  if (!open) return;
+  const staged = await db.siteCopy.findMany({ where: { restockId: open.id }, select: { id: true, kind: true, status: true } });
+  if (!staged.length || staged.some((c) => c.kind !== "slab" || c.status !== "POOLED")) return;
+  const ids = staged.map((c) => c.id);
+  const last = await db.siteCopyEvent.findMany({ where: { copyId: { in: ids } }, orderBy: [{ createdAt: "desc" }], distinct: ["copyId"], select: { actor: true } });
+  if (last.length !== ids.length || last.some((e) => e.actor !== "auto:slab-invasion")) return;
+  await unstageRestock(db, ACTOR, ids);
+  console.info(`[permanent-slabs] ${packId}: ${ids.length} slabs released from a refused Slab Invasion clean-up`);
+}
+
 async function trimExtras(db: PrismaClient, pack: PackRow, want: number) {
   const all = await db.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED", ownerId: null, ...notEscapeLocked() } });
   const vals = await retailOf(db, all);
@@ -289,6 +303,7 @@ export async function syncPermanentSlabs(db: PrismaClient, now = new Date()) {
       state.ids[pack.id] = [...pooledIds];
     }
     if (have > want && !cfg.dry && !isBlend(pack.id) && (state.retryAt?.[pack.id] ?? "") <= now.toISOString()) {
+      await freeRefused(db, pack.id).catch((e) => console.error("[permanent-slabs] release failed", pack.id, (e as Error).message));
       const open = await db.siteRestock.findFirst({ where: { packId: pack.id, status: "STAGED" }, select: { id: true } });
       if (!open || !(await db.siteCopy.count({ where: { restockId: open.id } }))) {
         const gone = await trimExtras(db, pack, want);

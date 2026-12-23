@@ -2,10 +2,10 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { allowedKinds, blendRebalanceEv, exactEvPct, reshufflePack, retailOf, routeCard, runAutoRestock, poolStates, SLAB_ALWAYS } from "../core/restock.server";
+import { allowedKinds, blendRebalanceEv, exactEvPct, reshufflePack, retailOf, routeCard, runAutoRestock, poolStates, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
 import { rotatePools } from "../core/rotation.server";
 import { freeSpinKind } from "../promos/welcome-pack.server";
-import { syncSlabInvasion } from "./slab-invasion.server";
+import { returnSlabs, syncSlabInvasion } from "./slab-invasion.server";
 import { permanentSlabConfig, planPermanentSlabs, planTrim, syncPermanentSlabs, type PlanCard } from "./permanent-slabs.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -127,6 +127,15 @@ describe.skipIf(!url)("Permanent slabs", () => {
     while ((await ev("ps-big")) < 97) await copy("POOLED", 2000, { packId: "ps-big" });
     const without = await db.siteCopy.findMany({ where: { packId: "ps-big", status: "POOLED", id: { notIn: cheap.map((c) => c.id) } } });
     expect(exactEvPct(await packRow("ps-big"), without, without.map((c) => c.retailBits ?? 0))!).toBeGreaterThan(98.89);
+    // The event's own clean-up is refused and must not leave them staged.
+    await expect(returnSlabs(db, "ps-big", new Set(own))).rejects.toThrow();
+    expect(await db.siteCopy.count({ where: { packId: "ps-big", restockId: { not: null } } })).toBe(0);
+    // Slabs staff staged to leave are not released; ones an older clean-up left staged are.
+    await stageRestock(db, "staff", "ps-big", cheap.map((c) => c.id), "remove");
+    await syncPermanentSlabs(db, NOW);
+    expect(await slabsIn("ps-big")).toHaveLength(43);
+    await unstageRestock(db, "staff", cheap.map((c) => c.id));
+    await stageRestock(db, "auto:slab-invasion", "ps-big", cheap.map((c) => c.id), "remove");
     await syncPermanentSlabs(db, NOW);
     const mid = await slabsIn("ps-big");
     expect(mid.length).toBeLessThan(43);

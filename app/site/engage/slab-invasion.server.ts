@@ -245,7 +245,14 @@ export async function returnSlabs(db: PrismaClient, packId: string, keep: Readon
   if (!slabs.length) return 0;
   const st = await stageRestock(db, as.actor, packId, slabs.map((c) => c.id), "remove");
   if (!st.staged) return 0;
-  await publishRestock(db, as.actor, packId, as.note);
+  try {
+    await publishRestock(db, as.actor, packId, as.note);
+  } catch (e) {
+    // Refused (pool safety check): don't leave the slabs staged, or nothing can move them (Dec 22 2026, Grail). A pack
+    // with permanent slabs then sends its extras back in smaller batches (permanent-slabs.server.ts).
+    await unstageRestock(db, as.actor, slabs.map((c) => c.id)).catch(() => null);
+    throw e;
+  }
   return st.staged;
 }
 
