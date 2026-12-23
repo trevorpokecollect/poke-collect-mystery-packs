@@ -525,7 +525,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           hero: hero("cb-hero-pack.jpg", "Latch holds up a sealed Cardbit pack.", `${base}/vault`),
           kicker: "Pack Receipt",
           heading: count === 1 ? "Your Pack Is Ready" : "Your Packs Are Ready",
-          intro: `Every pack holds real cards that are already set aside for you. Open ${count === 1 ? "it" : "them"} whenever you like.`,
+          intro: `The cards in every pack are already set aside for you. Open ${count === 1 ? "it" : "them"} whenever you like.`,
           body: table(
             d.lines.map((l) => row(esc(`${l.quantity} × ${l.name}`), esc(bits(l.bits)))).join("") +
               row("Total", esc(bits(d.totalBits))) +
@@ -674,8 +674,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           panels: [
             {
               title: "Ready For Your Next Rip?",
-              sub: "Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back.",
-              body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-row.jpg")}" width="536" alt="Ready For Your Next Rip? Fresh packs are waiting. Every card you pull is real, and you can keep it, ship it or sell it back." style="width:100%;max-width:536px;border-radius:16px"></a>`,
+              sub: "Fresh packs are waiting. Every card you pull is yours to keep, ship or sell back.",
+              body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-row.jpg")}" width="536" alt="Ready For Your Next Rip? Fresh packs are waiting. Every card you pull is yours to keep, ship or sell back." style="width:100%;max-width:536px;border-radius:16px"></a>`,
               cta: { label: "Open A Pack", href: `${base}/packs` },
               base,
               bakedTitle: true,
@@ -1091,7 +1091,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           kicker: "Gift Card",
           heading: `${bits(d.bits)} For You`,
           headingHtml: `${accent(bits(d.bits))} For You`,
-          intro: `${esc(hi)}${esc(d.fromName)} sent you a Cardbits gift card. Use it to open mystery packs of real Pokémon cards on Cardbit, keep the cards you pull in your Vault, or have them shipped to you.`,
+          intro: `${esc(hi)}${esc(d.fromName)} sent you a Cardbits gift card. Use it to open mystery packs of Pokémon cards on Cardbit, keep the cards you pull in your Vault, or have them shipped to you.`,
           body:
             note +
             `<div style="font-family:${H};font-weight:800;font-size:13px;letter-spacing:.3px;color:${BRAND.label};margin-bottom:6px">Your Gift Card Code</div>` +
@@ -1108,7 +1108,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     case "pack_gift": {
       const d = data as EmailData["pack_gift"];
       const hi = d.recipientName ? `${d.recipientName}, ` : "";
-      const preheader = `${d.fromName} sent you a ${d.packName} of real Pokémon cards to open on Cardbit.`;
+      const preheader = `${d.fromName} sent you a ${d.packName} of Pokémon cards to open on Cardbit.`;
       const note = d.message
         ? `<div style="margin:0 0 18px;padding:16px 18px;border-left:3px solid ${BRAND.apricot};background:${BRAND.chip};border-radius:12px;font-family:${B};font-size:16px;line-height:25px;color:#ffffff"><p style="margin:0;font-family:${B};font-size:16px;line-height:25px;color:#ffffff">&ldquo;${esc(d.message)}&rdquo;</p><div style="margin-top:8px;font-family:${H};font-weight:800;font-size:14px;color:${BRAND.navy}">${esc(d.fromName)}</div></div>`
         : "";
@@ -1121,7 +1121,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           hero: { src: img(base, `cb-gift-${esc(d.slug)}.jpg`), alt: d.packName, href: d.link },
           kicker: "Gift Pack",
           heading: `A ${d.packName} For You`,
-          intro: `${esc(hi)}${esc(d.fromName)} bought you a ${esc(d.packName)} on Cardbit. Open it online to see what real Pokémon ${d.slug === "booster" ? "cards" : d.slug.endsWith("box") ? "items" : "card"} you get. Keep what you pull in your Vault, sell it back for Cardbits, or have it shipped to you.`,
+          intro: `${esc(hi)}${esc(d.fromName)} bought you a ${esc(d.packName)} on Cardbit. Open it online to see what Pokémon ${d.slug === "booster" ? "cards" : d.slug.endsWith("box") ? "items" : "card"} you get. Keep what you pull in your Vault, sell it back for Cardbits, or have it shipped to you.`,
           body:
             note +
             small(`Tap Open My Gift Pack, then sign in or create a free account. It's already paid for. Open it within ${d.days} days; after that the Cardbits go back to ${esc(d.fromName)}. Keep this email private: anyone with the link can open the pack.`),

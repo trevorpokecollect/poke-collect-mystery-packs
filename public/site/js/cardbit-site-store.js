@@ -528,7 +528,7 @@
       const n = el('a', 'cbpr-stocking cbpr-drop'); n.href = '/vault';
       const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = xm.drop.image || DROP_ART;
       const text = el('div');
-      text.append(el('small', 'cbpr-stocking-kicker', 'Sealed Pack Drop'), el('b', '', xm.drop.title), el('small', '', xm.drop.preview ? 'Staff Preview: Nothing Was Moved.' : 'A Real Sealed Pack, Added to Your Vault.'));
+      text.append(el('small', 'cbpr-stocking-kicker', 'Sealed Pack Drop'), el('b', '', xm.drop.title), el('small', '', xm.drop.preview ? 'Staff Preview: Nothing Was Moved.' : 'A Sealed Booster Pack, Added to Your Vault.'));
       n.append(icon, text); out.push(n);
     }
     return out;

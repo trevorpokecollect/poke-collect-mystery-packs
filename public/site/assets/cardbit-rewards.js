@@ -426,7 +426,7 @@
   }
   function oddsList(t) {
     const amt = (o) => (o.max ? fmt(o.amount) + '–' + fmt(o.max) : fmt(o.amount));
-    const label = (o) => (o.kind === 'card' ? 'A Real Card' : o.kind === 'sparks' ? amt(o) + ' Sparks' : amt(o) + ' XP');
+    const label = (o) => (o.kind === 'card' ? 'A Pokémon Card' : o.kind === 'sparks' ? amt(o) + ' Sparks' : amt(o) + ' XP');
     $('[data-rw-odds]').replaceChildren(...t.odds.map((o) => { const li = el('li', 'is-' + o.kind); li.append(el('span', null, label(o)), el('b', null, o.percent + '%')); return li; }));
     const box = $('[data-rw-contents]');
     box.replaceChildren(...t.cards.slice(0, 18).map((c) => { const f = el('figure'); if (c.imageUrl) f.append(img(c.imageUrl, 72, 100)); f.append(el('figcaption', null, c.title)); return f; }));

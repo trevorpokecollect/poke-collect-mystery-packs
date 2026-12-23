@@ -406,17 +406,17 @@ export function sparkShopPage(v: SparkShopView): string {
     ? `<div class="sx-bal">${spark(34)}<div><b>${fmtN(v.balance)}</b><span>Your Sparks</span></div></div>`
     : v.signedIn ? "" : `<a class="sx-btn" href="/sign-in?return_to=${encodeURIComponent("/sparks")}">Sign In</a>`;
   const list = !v.open
-    ? `<div class="sx-empty"><p><b>The Spark Shop Opens Soon.</b></p><p>Keep earning Sparks. You'll be able to spend them here on real cards.</p></div>`
+    ? `<div class="sx-empty"><p><b>The Spark Shop Opens Soon.</b></p><p>Keep earning Sparks. You'll be able to spend them here on cards.</p></div>`
     : v.cards.length
       ? `<ul class="sx-grid">${v.cards.map(card).join("")}</ul>`
       : `<div class="sx-empty"><p><b>The Spark Shop Is Restocking.</b></p><p>New cards are added regularly. Your Sparks stay in your account until you spend them.</p></div>`;
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main class="sx" id="cbp-main" tabindex="-1">
-<section class="sx-hero"><div><h1>${spark(40)}Spark Shop</h1><p>Trade your Sparks for real cards. Prices are about <b>500 Sparks for every $1</b> of card value, and each card ships from our vault like any other.</p></div>${balance}</section>
+<section class="sx-hero"><div><h1>${spark(40)}Spark Shop</h1><p>Trade your Sparks for cards. Prices are about <b>500 Sparks for every $1</b> of card value, and each card ships from our vault like any other.</p></div>${balance}</section>
 <ul class="sx-earn"><li><b>Low Pulls Earn Sparks</b>When a paid pack's cards are worth less than you paid, you get ${SPARK_RATE_PERCENT}% of the difference.</li><li><b>Daily Spins</b>Free spins on the <a href="/rewards">Rewards</a> page can land on Sparks.</li><li><b>Pack Pass Bonus</b><a href="/pass">Pack Pass</a> members earn extra Sparks on paid packs.</li></ul>
 ${notice}${confirm}
 <div class="sx-head"><h2>Cards Available</h2><span>${v.open ? fmtN(v.cards.reduce((a, c) => a + c.left, 0)) + " Cards" : ""}</span></div>
 ${list}
 <p class="sx-fine">Sparks have no cash value, can't be transferred and are spent only here. Prices follow each card's current Cardbit price, so they can change; you always see the price before you redeem. A redeemed card goes to My Vault, where you can keep it, ship it or sell it back like any other card. <a href="/help#hiw-sparks">How Sparks Work</a> · <a href="/policies">Policies</a></p>
 </main>${siteFooter()}</div>${walletScript}`;
-  return page("Spark Shop", "Spend Sparks on real trading cards in the Cardbit Spark Shop. About 500 Sparks for every $1 of card value.", SPARK_CSS + body, STYLES, "/sparks");
+  return page("Spark Shop", "Spend Sparks on trading cards in the Cardbit Spark Shop. About 500 Sparks for every $1 of card value.", SPARK_CSS + body, STYLES, "/sparks");
 }

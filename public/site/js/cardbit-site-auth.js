@@ -1391,7 +1391,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     }
     if (!added) { setBusy(button, false); setError(problem || 'That Didn’t Save. Please Try Again.'); return; }
     open('Cardbits Added',
-      head('Welcome to Cardbit', num(added) + ' Cardbits Added', (problem ? esc(problem) + ' ' : '') + 'Pick a Pack and Rip It. Every Card Is Real.') +
+      head('Welcome to Cardbit', num(added) + ' Cardbits Added', (problem ? esc(problem) + ' ' : '') + 'Pick a Pack and Rip It. Every Card Is Yours.') +
       '<a class="cb-primary cbx-wide" href="/packs" data-cbx="claim-done" data-cbx-focus>Open a Pack</a>', 'cbx-claim-win cbx-done');
   }
 

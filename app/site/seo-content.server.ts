@@ -62,7 +62,7 @@ const packItem = (p: PackView) =>
   `<li><a href="/packs/${esc(packSlug(p.id))}">${esc(packName(p))}</a>: ${esc(packLine(p))}. ${n(p.priceBits)} Cardbits (${dollars(p.priceBits)}).${p.limited ? " Limited time." : ""}</li>`;
 
 const NAV = `<nav aria-label="Cardbit"><a href="/">Home</a> · <a href="/packs">Packs</a> · <a href="/chase">Chase Cards</a> · <a href="/shop">Card Shop</a> · <a href="/help">How It Works</a> · <a href="/pass">Pack Pass</a> · <a href="/rewards">Rewards</a> · <a href="/policies">Policies</a></nav>`;
-const HOW = `<p>How it works: buy Cardbits (100 Cardbits = $1), open a pack online and see your card right away. Every card you pull is a real, physical Pokémon card. Keep it in your vault, ship it to your door (US only) or sell it back for Cardbits. <a href="/help">Read How It Works</a>.</p>`;
+const HOW = `<p>How it works: buy Cardbits (100 Cardbits = $1), open a pack online and see your card right away. Every card you pull is a physical Pokémon card. Keep it in your vault, ship it to your door (US only) or sell it back for Cardbits. <a href="/help">Read How It Works</a>.</p>`;
 
 export type PageSeo = { html: string; title?: string; description?: string };
 
@@ -76,13 +76,13 @@ export async function pageSeo(db: PrismaClient, path: string): Promise<PageSeo> 
       if (base === "packs" && parts[1]) return packPage(packs, parts[1]);
       const list = packs.length ? `<ul>${packs.map(packItem).join("")}</ul>` : "";
       if (base === "")
-        return { html: `<h1>Open Real Pokémon Packs Online</h1><p>Cardbit is an online Pokémon pack opening site where every pull is a real card. Pick a pack, open it online and keep, ship or sell back what you pull.</p><h2>Pokémon Packs</h2>${list}${HOW}${NAV}` };
-      return { html: `<h1>Shop Pokémon Packs</h1><p>Open real Pokémon card packs online. Every pack holds real, physical cards from our inventory, with the odds for every tier shown on each pack page.</p>${list}${HOW}${NAV}` };
+        return { html: `<h1>Open Pokémon Packs Online</h1><p>Cardbit is an online Pokémon pack opening site where every pull is a card you own. Pick a pack, open it online and keep, ship or sell back what you pull.</p><h2>Pokémon Packs</h2>${list}${HOW}${NAV}` };
+      return { html: `<h1>Shop Pokémon Packs</h1><p>Open Pokémon card packs online. Every pack holds physical cards from our inventory, with the odds for every tier shown on each pack page.</p>${list}${HOW}${NAV}` };
     }
     if (base === "shop" && !parts[1]) {
       const { singles } = await shopCatalog(db);
       const names = cardNames(singles as CardLike[], 40);
-      return { html: `<h1>Shop Pokémon Singles</h1><p>Buy real Pokémon singles with Cardbits. Each card goes straight to your vault, ready to ship.</p>${names.length ? `<h2>Cards in the Card Shop</h2><ul>${names.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${HOW}${NAV}` };
+      return { html: `<h1>Shop Pokémon Singles</h1><p>Buy Pokémon singles with Cardbits. Each card goes straight to your vault, ready to ship.</p>${names.length ? `<h2>Cards in the Card Shop</h2><ul>${names.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${HOW}${NAV}` };
     }
     if (base === "chase") return { html: `<h1>Chase Cards</h1><p>See the biggest chase cards in every Cardbit pack before you open.</p>${HOW}${NAV}` };
   } catch {
@@ -97,10 +97,10 @@ function packPage(packs: PackView[], slug: string): PageSeo {
   if (!p) return { html: "" };
   const name = packName(p);
   const names = cardNames(p.cards as CardLike[], 24);
-  const description = `${packLine(p)}. Open the ${packNoun(p)} online on Cardbit for ${n(p.priceBits)} Cardbits (${dollars(p.priceBits)}), then keep, ship or sell back the real Pokémon card${p.cardsPerPack > 1 ? "s" : ""} you pull.`;
+  const description = `${packLine(p)}. Open the ${packNoun(p)} online on Cardbit for ${n(p.priceBits)} Cardbits (${dollars(p.priceBits)}), then keep, ship or sell back the Pokémon card${p.cardsPerPack > 1 ? "s" : ""} you pull.`;
   const others = packs.filter((x) => x.id !== p.id);
   return {
-    title: `${packNoun(p)}: Open Real Pokémon Cards Online · cardbit`,
+    title: `${packNoun(p)}: Open Pokémon Cards Online · cardbit`,
     description,
     html:
       `<h1>${esc(name)}</h1><p>${esc(description)}</p>` +

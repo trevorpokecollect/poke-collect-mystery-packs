@@ -396,8 +396,8 @@
     };
     const badges = badge('referral-1', 'Recruiter') + badge('referral-5', 'Ambassador');
     const msg = fpct
-      ? 'Open real Pokémon card packs on Cardbit. Sign up with my link and get ' + friendGift + ' Bonus Cardbits on your first top-up of ' + usd + '+: ' + v.link
-      : 'Open real Pokémon card packs on Cardbit. Sign up with my link and we both get ' + fmt(v.bits) + ' bonus Cardbits: ' + v.link;
+      ? 'Open Pokémon card packs on Cardbit. Sign up with my link and get ' + friendGift + ' Bonus Cardbits on your first top-up of ' + usd + '+: ' + v.link
+      : 'Open Pokémon card packs on Cardbit. Sign up with my link and we both get ' + fmt(v.bits) + ' bonus Cardbits: ' + v.link;
     let by = '';
     if (v.invitedBy) {
       if (v.invitedTerms === 1) by = v.invitedBy === 'PAID' ? 'Your Referral Bonus Was Paid.' : v.invitedBy === 'VOID' ? 'That Invite Didn’t Qualify.' : 'Your Bonus Pays After Your First $10+ Top-Up Clears the Hold.';
@@ -411,7 +411,7 @@
       '<button type="button" class="cb-primary" data-invite-copy>Copy Link</button></div>' +
       '<div class="cbiv-share">' + (navigator.share ? '<button type="button" class="cb-secondary" data-invite-share>Share</button>' : '') +
       '<a class="cb-secondary" href="sms:?&amp;body=' + encodeURIComponent(msg) + '">Text</a>' +
-      '<a class="cb-secondary" href="mailto:?subject=' + encodeURIComponent('Open real Pokémon packs with me on Cardbit') + '&amp;body=' + encodeURIComponent(msg) + '">Email</a></div>' +
+      '<a class="cb-secondary" href="mailto:?subject=' + encodeURIComponent('Open Pokémon packs with me on Cardbit') + '&amp;body=' + encodeURIComponent(msg) + '">Email</a></div>' +
       '<p role="status" class="cbms-status" data-invite-status>' + esc(note || '') + '</p></div>' +
       '<div class="cbiv-stats" role="list">' +
       '<div role="listitem"><b>' + fmt(v.joined ?? (v.paid + v.waiting)) + '</b><span>Friends Joined</span></div>' +
@@ -439,7 +439,7 @@
         try { await navigator.clipboard.writeText(v.link); st.textContent = 'Link Copied.'; const b = e.target.closest('[data-invite-copy]'); b.textContent = '✓ Copied'; setTimeout(() => { b.textContent = 'Copy Link'; }, 2000); } catch (err) { const i = sec.querySelector('#cbms-link'); i.select(); st.textContent = 'Press Copy on Your Keyboard to Copy the Link.'; }
       } else if (e.target.closest('[data-invite-share]')) {
         const fp = Number(v.friendPct) || 0, tot = fp + (Number(v.firstTopupPct) || 0);
-        const text = fp ? 'Open real Pokémon card packs on Cardbit. Sign up with my link and get +' + tot + '% Bonus Cardbits on your first top-up of $' + fmt(v.minTopupBits / 100) + '+:' : 'Open real Pokémon card packs on Cardbit. We both get ' + v.bits + ' bonus Cardbits:';
+        const text = fp ? 'Open Pokémon card packs on Cardbit. Sign up with my link and get +' + tot + '% Bonus Cardbits on your first top-up of $' + fmt(v.minTopupBits / 100) + '+:' : 'Open Pokémon card packs on Cardbit. We both get ' + v.bits + ' bonus Cardbits:';
         try { await navigator.share({ title: 'Cardbit', text, url: v.link }); } catch (err) { /* closed */ }
       }
     });

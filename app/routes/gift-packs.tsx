@@ -120,7 +120,7 @@ async function page(customer: Customer | null, opts: { flash?: Flash; prior?: Re
     <header class="hero">
       <p class="kicker">Gift a Pack</p>
       <h1 class="title">Send a Friend a Pack</h1>
-      <p class="sub">Pick a pack, pick who it's for and pay with your Cardbits. A friend on Cardbit gets it right in their account. Anyone else gets a link to make a free account and open it. The real cards they pull are theirs to keep, sell back or ship.</p>
+      <p class="sub">Pick a pack, pick who it's for and pay with your Cardbits. A friend on Cardbit gets it right in their account. Anyone else gets a link to make a free account and open it. The cards they pull are theirs to keep, sell back or ship.</p>
       <ol class="steps"><li><span>1</span>Pick a Pack</li><li><span>2</span>Pick Who It's For</li><li><span>3</span>Send It</li></ol>
     </header>${msg}${sent}
     ${packs.length ? `<form method="post" id="gpform" class="grid" novalidate>
@@ -143,7 +143,7 @@ async function page(customer: Customer | null, opts: { flash?: Flash; prior?: Re
     ${customer ? mineBox(mine, nameOf) : ""}
     ${walletScript}${SHARE_JS}${FORM_JS}`,
     siteChromeHead() + appNavTags() + passTag(),
-    { chrome: siteHeader("gift-packs"), footer: siteFooter(), index: PATH, description: "Gift a pack of real Pokémon cards: pay with Cardbits and send your friend a link to open it on Cardbit." },
+    { chrome: siteHeader("gift-packs"), footer: siteFooter(), index: PATH, description: "Gift a pack of Pokémon cards: pay with Cardbits and send your friend a link to open it on Cardbit." },
   );
 }
 

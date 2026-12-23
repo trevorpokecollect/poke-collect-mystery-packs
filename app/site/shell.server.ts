@@ -439,8 +439,8 @@ export function rewardIcons(): string {
 /** Link previews (Open Graph / X cards). Banners: public/site/share/, made by scripts/site/share-banners.mjs. */
 export type Share = { title: string; description: string; image?: string; path?: string };
 export const HOME_SHARE: Share = {
-  title: "cardbit · Digital Packs, Real Pokémon Cards",
-  description: "Open Pokémon packs online. Every pull is a real card you can keep in your vault, ship to your door or sell back for Cardbits.",
+  title: "cardbit · Digital Packs, Pokémon Cards You Own",
+  description: "Open Pokémon packs online. Every pull is a card you can keep in your vault, ship to your door or sell back for Cardbits.",
   image: "cardbit-share.png",
   path: "/",
 };

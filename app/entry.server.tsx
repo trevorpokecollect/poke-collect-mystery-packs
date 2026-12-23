@@ -33,7 +33,7 @@ export default async function handleRequest(
     if (!gatePass(request)) return waitlistResponse();
     // Search: page text, pack links and Organization data for crawlers (Dec 11 2026, seo-content.server.ts).
     const seo = await pageSeo(db, "");
-    return htmlResponse(storefrontShell({ title: "cardbit · Open Real Pokémon Packs Online", indexPath: "/", seo: seoBlock(seo.html), head: homeJsonLd() }));
+    return htmlResponse(storefrontShell({ title: "cardbit · Open Pokémon Packs Online", indexPath: "/", seo: seoBlock(seo.html), head: homeJsonLd() }));
   }
   addDocumentResponseHeaders(request, responseHeaders);
   const userAgent = request.headers.get("user-agent");

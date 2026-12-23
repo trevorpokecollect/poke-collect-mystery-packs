@@ -23,7 +23,7 @@ describe("holiday tables", () => {
     expect(adventMax("standard")).toEqual({ bits: 650, sparks: 875, xp: 150, entries: 200 });
     expect(LEVELS.standard.mega.reduce((a, b) => a + b, 0)).toBe(50_000);
     expect(doorRewardText(doorReward("standard", 12))).toBe("75 Bonus Cardbits + 100 Sparks + 10 Mega Giveaway entries");
-    expect(doorRewardText(doorReward("standard", 25))).toMatch(/real Pokémon card/);
+    expect(doorRewardText(doorReward("standard", 25))).toMatch(/A Pokémon card if/);
   });
   it("plans 12 deals Dec 14-25 with no top-up bonuses", () => {
     expect(TWELVE_DAYS_PLAN.map((p) => p.day)).toEqual([14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);

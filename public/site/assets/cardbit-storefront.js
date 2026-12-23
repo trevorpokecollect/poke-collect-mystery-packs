@@ -26,7 +26,7 @@
     /* SITE: Slab Pack (Trevor, Dec 8 2026): one graded slab per pack; the reveal spins the slab in 3D. */
     slab: { name: 'Slab Edition', slug: 'slab', hue: '#8fd8ff', line: 'One Graded Slab', detail: 'Latch Holds Up a Graded Slab on Icy Silver Foil.' },
     /* SITE: Booster Mystery Box (Trevor, Dec 8 2026): five different sealed booster packs per box. */
-    'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Real Sealed Booster Packs.' }
+    'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Sealed Booster Packs.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -582,7 +582,7 @@
       '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
       /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
       '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+
-      '<p class="cb-feature-lead">Five different real booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
+      '<p class="cb-feature-lead">Five different booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
       '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
       (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+(chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
@@ -1464,14 +1464,14 @@
       ? '<button type="button" class="cb-primary" data-giveaway-open aria-controls="cb-daily-giveaway" aria-expanded="false">Enter Now'+icon('arrow',17)+'</button>' : '';
     const title = root.dataset.headline?.trim();
     const custom = title && !['meet your next pull.', 'digital packs. real cards.', 'digital packs real cards'].includes(title.toLowerCase());
-    const headline = custom ? esc(displayTitle(title)) : 'Digital Packs<br><em>Real Cards</em>';
+    const headline = custom ? esc(displayTitle(title)) : 'Digital Packs<br><em>Cards You Own</em>';
     const howURL = (root.dataset.howUrl || '').trim();
     const external = /^https:\/\//i.test(howURL);
     const rewards = root.dataset.rewardsView ? '<a class="cb-primary" href="'+esc(root.dataset.rewardsView)+'">See Your Level'+icon('arrow',17)+'</a>' : '';
     const step = (n, label, short) => '<button type="button" class="cbh-how-step" data-how-step aria-pressed="'+(n===1)+'"><b>'+n+'</b><span>'+label+'</span><span class="cbh-how-short" aria-hidden="true">'+short+'</span></button>';
     return [
       /* SITE (Trevor, Dec 14 2026 5:05 PM CT: first banner) */...invasionSlide(),
-      {name:'Digital Packs, Real Cards', kind:'packs', html:
+      {name:'Digital Packs, Cards You Own', kind:'packs', html:
         '<div class="cbh-copy"><h1>'+headline+'</h1><p>Ship Your Favorites or Sell Eligible Cards for Cardbits.</p>'+
         '<div class="cb-actions"><a class="cb-primary" href="#cb-pack-counter">Explore Packs'+icon('arrow',17)+'</a></div></div>'},
       /* SITE */...(site() && root.dataset.whatnotBonus ? [{name:'Whatnot Welcome Bonus', kind:'whatnot', html:
@@ -3096,7 +3096,7 @@
   function tourDemo(){try{return !!(site()&&sessionStorage.getItem('cbt-back'));}catch{return false;}}
   // End of an opening (Trevor, Nov 29): Open Another uses the normal purchase confirmation (Cardbits shown before
   // anything is spent); hidden once the edition sells out. Demo Openings start only from the pack page (Dec 11 2026).
-  // After a Demo Opening, "Open a Real Pack" never buys on one tap (Dec 11 2026 fix): like the home buttons it goes to
+  // After a Demo Opening, "Open a Pack" never buys on one tap (Dec 11 2026 fix): like the home buttons it goes to
   // the pack page (or Buy Cardbits when short), where Buy shows the price first.
   function nextOpening(p,sample,o){
     const live=known(state?.packs,p?.id);

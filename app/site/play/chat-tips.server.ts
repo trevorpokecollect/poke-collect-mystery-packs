@@ -76,20 +76,20 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "spins",
-    body: "Your Daily Spins are free every Cardbit day, and leveling up unlocks more of them. Prizes can be real cards, Sparks or XP.",
+    body: "Your Daily Spins are free every Cardbit day, and leveling up unlocks more of them. Prizes can be cards, Sparks or XP.",
     cta: "Spin Now",
     link: "/rewards",
     on: (c) => featureOn("CARDBIT_SPINNER", SITE_SHOP, null, c.env),
   },
   {
     id: "vault",
-    body: "Every card you pull is a real card we hold for you in My Vault. Keep it, sell it back for Cardbits, or request shipping to your door.",
+    body: "We hold every card you pull for you in My Vault. Keep it, sell it back for Cardbits, or request shipping to your door.",
     cta: "Open My Vault",
     link: "/vault",
   },
   {
     id: "sparks",
-    body: "Low pull? When a paid pack comes in under what you paid, you earn Sparks. Spend them on real cards in the Spark Shop.",
+    body: "Low pull? When a paid pack comes in under what you paid, you earn Sparks. Spend them on cards in the Spark Shop.",
     cta: "Visit the Spark Shop",
     link: "/sparks",
     on: (c) => siteSparksOn(c.env),
@@ -130,7 +130,7 @@ export const TIPS: readonly Tip[] = [
   // a 12 Days deal live today).
   {
     id: "advent",
-    body: "Holiday Advent Calendar is open! A new door unlocks every day through Dec 25 with Bonus Cardbits, Sparks or XP. Skip a day and that door locks. Open 10 doors and buy Cardbits by Christmas to unlock a real card behind Door 25.",
+    body: "Holiday Advent Calendar is open! A new door unlocks every day through Dec 25 with Bonus Cardbits, Sparks or XP. Skip a day and that door locks. Open 10 doors and buy Cardbits by Christmas to unlock a Pokémon card behind Door 25.",
     cta: "Open Today's Door",
     link: "/holiday",
     on: (c) => c.adventOn === true,

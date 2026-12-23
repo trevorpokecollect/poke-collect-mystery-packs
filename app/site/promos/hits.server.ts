@@ -156,7 +156,7 @@ export function hitsPage(tiles: HitTile[]): string {
     <div>
       <p class="cbsh-kick">Mail Day</p>
       <h1 id="cbsh-h1">Shipped <em>Hits</em></h1>
-      <p class="cbsh-lede">Real cards, pulled on Cardbit and shipped home. Every photo here comes from a collector's own mail day.</p>
+      <p class="cbsh-lede">Cards pulled on Cardbit and shipped home. Every photo here comes from a collector's own mail day.</p>
     </div>
     <a class="cbsh-btn" href="/mailday">Send Yours, Get ${n(MAILDAY_BITS)} Cardbits</a>
   </section>
@@ -165,5 +165,5 @@ export function hitsPage(tiles: HitTile[]): string {
 </main>
 <dialog id="cbsh-view" aria-label="Shipped hit photo"><button type="button" class="cbsh-x" aria-label="Close">×</button><figure><img alt=""><figcaption></figcaption></figure></dialog>
 ${siteFooter()}</div>${walletScript}${tiles.some((t) => t.collector?.ring || t.collector?.tier) ? passTag() : ""}${SCRIPT}`;
-  return page("Shipped Hits", "Real Pokémon cards Cardbit collectors pulled and had shipped home, in their own Mail Day photos.", body, STYLES, "/hits");
+  return page("Shipped Hits", "Pokémon cards Cardbit collectors pulled and had shipped home, in their own Mail Day photos.", body, STYLES, "/hits");
 }

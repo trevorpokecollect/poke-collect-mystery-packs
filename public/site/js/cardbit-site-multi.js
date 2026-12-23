@@ -453,7 +453,7 @@
       const box = document.createElement('section');
       box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.setAttribute('aria-label', 'Free Pack');
       box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">' + (tr.source === 'present' ? 'Pick a Present' : tr.source === 'stocking' ? 'Stocking Stuffer' : 'Top-Up Bonus') + '</p><h2>' + (Number(tr.left) > 1 ? 'Your ' + Number(tr.left) + ' Free Packs Are Ready' : 'Your Free Pack Is Ready') + '</h2>' +
-        '<p>' + (tr.source === 'present' ? 'Your Present Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Are Real and Go Straight to Your Vault.</p></div>' +
+        '<p>' + (tr.source === 'present' ? 'Your Present Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Go Straight to Your Vault.</p></div>' +
         '<button type="button" class="cb-primary" data-cbw-open="topup">Get My Free Pack</button>';
       main.prepend(box);
       return;
@@ -467,7 +467,7 @@
       const box = document.createElement('section');
       box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'guest'); box.setAttribute('aria-label', 'Free Welcome Pack');
       box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Open a Free Pokémon Pack When You Join</h2>' +
-        '<p>Create Your Account, Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. Real Cards, Straight to Your Vault. No Purchase Needed.</p></div>' +
+        '<p>Create Your Account, Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. The Cards Go Straight to Your Vault. No Purchase Needed.</p></div>' +
         '<a class="cb-primary" href="/sign-in?return_to=' + encodeURIComponent('/packs?free-pack=1') + '" data-cbw-join>Join and Get My Free Pack</a>' +
         '<button type="button" class="cbw-pack-x" data-cbw-hide aria-label="Hide Free Pack Banner" title="Hide">×</button>';
       main.prepend(box);
@@ -480,7 +480,7 @@
     const box = document.createElement('section');
     box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', ''); box.setAttribute('aria-label', 'Free Welcome Pack');
     box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Your Free Pack Is Waiting</h2>' +
-      '<p>Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. The Reel Lands on a Random Pack From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Are Real and Go Straight to Your Vault.</p>' +
+      '<p>Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. The Reel Lands on a Random Pack From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Go Straight to Your Vault.</p>' +
       '<p class="cbw-pack-err" role="status" data-cbw-err></p></div>' +
       '<button type="button" class="cb-primary" data-cbw-open>Spin For My Free Pack</button>' +
       '<button type="button" class="cbw-pack-x" data-cbw-hide aria-label="Hide Free Pack Banner" title="Hide">×</button>';
