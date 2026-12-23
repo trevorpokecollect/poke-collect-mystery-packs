@@ -88,6 +88,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny-reveal{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;background:#050C0E}
 .ny-reveal video{position:absolute;left:50%;top:50%;width:min(100vw,100vh);height:min(100vw,100vh);transform:translate(-50%,-50%);object-fit:cover;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 14%,#000 93%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 14%,#000 93%,transparent);mask-composite:intersect}
 .ny-win{position:relative;display:grid;justify-items:center;gap:14px;padding:20px;text-align:center;opacity:0;transform:scale(.7)}
+.ny-reveal.cut video{display:none}
 .ny-reveal.shown .ny-win{opacity:1;transform:none;transition:opacity .25s,transform .45s cubic-bezier(.2,1.5,.4,1)}
 .ny-win img{width:min(210px,50vw);height:auto;filter:drop-shadow(0 0 34px rgba(95,233,255,.55))}
 .ny-win h2{margin:0;font-size:clamp(1.9rem,6vw,2.8rem)}
@@ -165,7 +166,7 @@ var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 var ck=document.querySelector('.ny-clock');
 if(ck){var bs=ck.querySelectorAll('b'),until=+ck.dataset.until;setInterval(function(){var s=Math.max(0,Math.floor((until-Date.now())/1000)),v=[Math.floor(s/3600),Math.floor(s/60)%60,s%60];bs.forEach(function(b,i){var t=String(v[i]).padStart(2,'0');if(b.textContent!==t)b.textContent=t})},1000)}
 var rv=document.getElementById('ny-reveal');
-if(rv){var v=rv.querySelector('video'),end=function(){if(rv.classList.contains('shown'))return;rv.classList.add('shown');rv.querySelector('.ny-win a').focus()};
+if(rv){var v=rv.querySelector('video'),end=function(){if(rv.classList.contains('shown'))return;if(v.currentTime<1.8){v.pause();rv.classList.add('cut')}rv.classList.add('shown');rv.querySelector('.ny-win a').focus()};
   rv.querySelector('.ny-skip').addEventListener('click',end);addEventListener('keydown',function(e){if(e.key==='Escape')end()});v.addEventListener('error',end);
   v.addEventListener('timeupdate',function(){if(v.currentTime>1.9)end()});if(rm)end();else{var p=v.play();if(p)p.catch(end);setTimeout(end,6000)}}
 })();`;
