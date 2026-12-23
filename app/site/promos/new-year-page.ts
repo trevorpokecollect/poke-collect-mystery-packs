@@ -76,7 +76,8 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny-day.open .ny-when{color:var(--cy)}
 /* The rocket and its number wiggle as one, on their own layer: redrawing the shadow each cycle froze the page for 0.3 s. */
 .ny-day.open .ny-pic{animation:ny-ready 2.6s ease-in-out infinite;transform-origin:50% 95%;will-change:transform}
-@keyframes ny-ready{0%,70%,100%{transform:none}76%{transform:translate(-1px,-2px) rotate(-1.6deg)}82%{transform:translate(1px,-4px) rotate(1.6deg)}88%{transform:translate(-1px,-3px) rotate(-1deg)}94%{transform:translateY(-1px)}}
+/* Never exactly upright: Chrome on Windows can stall about 0.25 s each time a layer goes from no turn to a turn. */
+@keyframes ny-ready{0%,70%,100%{transform:rotate(.02deg)}76%{transform:translate(-1px,-2px) rotate(-1.6deg)}82%{transform:translate(1px,-4px) rotate(1.6deg)}88%{transform:translate(-1px,-3px) rotate(-1deg)}94%{transform:translateY(-1px) rotate(.02deg)}}
 .ny-day.launched .ny-foot{color:#8ff0c0}
 .ny-day.missed{opacity:.62}
 .ny-day.final{background:radial-gradient(240px 200px at 50% 30%,rgba(255,210,122,.26),transparent 72%),#15180f;border-color:rgba(255,210,122,.55)}
