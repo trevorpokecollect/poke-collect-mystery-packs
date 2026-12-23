@@ -86,7 +86,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny-fine summary{cursor:pointer;padding:14px 16px;font:800 1rem 'Cardbit Outfit',sans-serif}
 .ny-fine ul{margin:0;padding:0 20px 16px 34px;color:var(--mut);line-height:1.5}
 .ny-reveal{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;background:#050C0E}
-.ny-reveal video{position:absolute;left:50%;top:50%;width:min(100vw,100vh);height:min(100vw,100vh);transform:translate(-50%,-50%);object-fit:cover;-webkit-mask:radial-gradient(closest-side,#000 84%,transparent);mask:radial-gradient(closest-side,#000 84%,transparent)}
+.ny-reveal video{position:absolute;left:50%;top:50%;width:min(100vw,100vh);height:min(100vw,100vh);transform:translate(-50%,-50%);object-fit:cover;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 14%,#000 93%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent),linear-gradient(transparent,#000 14%,#000 93%,transparent);mask-composite:intersect}
 .ny-win{position:relative;display:grid;justify-items:center;gap:14px;padding:20px;text-align:center;opacity:0;transform:scale(.7)}
 .ny-reveal.shown .ny-win{opacity:1;transform:none;transition:opacity .25s,transform .45s cubic-bezier(.2,1.5,.4,1)}
 .ny-win img{width:min(210px,50vw);height:auto;filter:drop-shadow(0 0 34px rgba(95,233,255,.55))}

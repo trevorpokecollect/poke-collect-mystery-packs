@@ -260,7 +260,7 @@
         const v = clamp((t - T_GO) / (T_BOOM - T_GO)), e = Math.pow(v, 2.1), px = rocket.x, py = rocket.y, end = lay.boom;
         rocket.sc = 1 / (1 + 4.6 * Math.pow(v, 3.4)); const cy = floor - (floor - end[1]) * 1.02, i = 1 - e;
         rocket.x = i * i * rx + 2 * i * e * rx + e * e * end[0]; rocket.y = i * i * (floor + 3) + 2 * i * e * mix(floor, cy, .72) + e * e * (end[1] + rh * .5 * rocket.sc); rocket.fly = v;
-        rocket.rot = mix(rocket.rot, clamp(Math.atan2(rocket.x - px, Math.max(.5, py - rocket.y)), -.55, .55), Math.min(1, dt * 10));
+        rocket.rot = mix(rocket.rot, clamp(Math.atan2(rocket.x - px, Math.max(.5, py - rocket.y)), -.55, .55) * smooth(.12, .4, v), Math.min(1, dt * 10));
         if (dt) trail.push([rocket.x, rocket.y - 34 * u * rocket.sc, rocket.sc, t]);
         if (v < 1) {
           if (Math.random() < dt * (lite ? 30 : 60) * (1 - v * .6)) add({ x: rocket.x, y: rocket.y, vx: (Math.random() - .5) * 2.2 * rocket.sc, vy: 1 + Math.random() * 2.2 * rocket.sc, gy: .05, max: .3 + Math.random() * .35, s: .8 + 1.5 * rocket.sc, c: Math.random() < .5 ? '#ffd27a' : '#fff3c4' });
