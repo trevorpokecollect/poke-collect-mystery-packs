@@ -16,6 +16,18 @@ export const SEASON = {
   endUtc: Date.UTC(2027, 0, 6, 6),
 } as const;
 
+/**
+ * Home banner effect (Trevor, Dec 23 2026: "a banner change to have fireworks instead of the snow" for New Year's): snow
+ * until Christmas Day ends, then fireworks until the theme ends. SITE_SEASON_FX=snow|fireworks forces one of them.
+ */
+export const FIREWORKS_FROM_UTC = Date.UTC(2026, 11, 26, 6); // Sat Dec 26, 12:00 AM CT
+export type SeasonFx = "snow" | "fireworks";
+export function seasonFx(now = Date.now(), env: NodeJS.ProcessEnv = process.env): SeasonFx {
+  const forced = String(env.SITE_SEASON_FX ?? "").trim().toLowerCase();
+  if (forced === "snow" || forced === "fireworks") return forced;
+  return now >= FIREWORKS_FROM_UTC ? "fireworks" : "snow";
+}
+
 export type SeasonMode = "auto" | "on" | "off";
 const KEY = "cardbit-site:season";
 const MODES: readonly string[] = ["auto", "on", "off"];
@@ -68,7 +80,7 @@ export async function setSeasonMode(db: Db, mode: SeasonMode) {
 }
 
 /** Browser config (window.cardbitSeason) — only sent while the theme is on. */
-export const seasonClientJson = () => JSON.stringify({ id: SEASON.id, name: SEASON.name, frame: "winter" });
+export const seasonClientJson = (now = Date.now()) => JSON.stringify({ id: SEASON.id, name: SEASON.name, frame: "winter", fx: seasonFx(now) });
 
 /** How It Works / Policies copy between <!--season:start--> and <!--season:end--> shows only while the theme is on. */
 const SEASON_BLOCK = /<!--season:start-->[\s\S]*?<!--season:end-->/g;

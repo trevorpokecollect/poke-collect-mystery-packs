@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { SEASON, seasonActive, isSeasonMode } from "./season.server";
+import { FIREWORKS_FROM_UTC, SEASON, seasonActive, seasonClientJson, seasonFx, isSeasonMode } from "./season.server";
 import { passClientJson } from "../play/pass-icons";
 
 // Seasonal theme switch (Dec 5 2026): auto by date, staff on/off, SITE_SEASON=off kill switch.
@@ -19,6 +19,14 @@ describe("seasonal theme", () => {
     expect(seasonActive("on", Date.UTC(2026, 11, 25), { SITE_SEASON: "off" } as NodeJS.ProcessEnv)).toBe(false);
     expect(isSeasonMode("auto") && isSeasonMode("on") && isSeasonMode("off")).toBe(true);
     expect(isSeasonMode("winter")).toBe(false);
+  });
+  it("snows through Christmas Day, then shows fireworks until the theme ends", () => {
+    expect(seasonFx(FIREWORKS_FROM_UTC - 1, env)).toBe("snow"); // Dec 25, 11:59 PM CT
+    expect(seasonFx(FIREWORKS_FROM_UTC, env)).toBe("fireworks");
+    expect(FIREWORKS_FROM_UTC).toBeLessThan(SEASON.endUtc);
+    expect(seasonFx(FIREWORKS_FROM_UTC, { SITE_SEASON_FX: "snow" } as NodeJS.ProcessEnv)).toBe("snow");
+    expect(seasonFx(0, { SITE_SEASON_FX: "Fireworks" } as NodeJS.ProcessEnv)).toBe("fireworks");
+    expect(JSON.parse(seasonClientJson(FIREWORKS_FROM_UTC)).fx).toBe("fireworks");
   });
   it("sends the Winter Scarf frame to browsers only in season", () => {
     expect(JSON.parse(passClientJson(false)).frames.winter).toBeUndefined();
