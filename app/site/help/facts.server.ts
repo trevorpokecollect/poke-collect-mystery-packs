@@ -267,9 +267,9 @@ export function siteFacts(plansOpen: boolean): string {
       ? [
           "",
           "## New Year Countdown, Dec 26 2026 - Jan 1 2027 (cardbit.com/new-year)",
-          `- Signed in, launch one rocket a day; each is ready 12:00 AM to 11:59 PM Central on its own day and can't be launched later. Fixed rewards, the same for everyone: ${ROCKETS.filter((r) => r.left).map((r) => `Dec ${Number(r.day.slice(8))} ${rewardText(r.reward)}`).join("; ")}.`,
-          `- New Year's Day (Jan 1): the 2027 rocket gives ${rewardText(ROCKETS[6].reward)} to anyone who launched at least ${FINAL_MIN_ROCKETS} of the 6 rockets Dec 26-31 AND has bought Cardbits (a credited top-up, not a gift card, or a paid Pack Pass month) by the time they launch it, or who sent a "New Year Countdown" mail-in postcard received Dec 24-29 (no purchase needed). It must be launched on Jan 1.`,
-          `- Up to ${NEW_YEAR_ACCOUNTS_PER_IP} accounts per internet connection per rocket. Rockets still work during a cool-off; self-exclusion pauses them. It's not a drawing and there is no chance in it. Official Rules Part G.`,
+          `- Only for accounts that have bought Cardbits (a credited top-up, not a gift card, or a paid Pack Pass month, at any time). Everyone else sees the page with a Buy Cardbits to Unlock button; the first top-up unlocks today's rocket right away. There is no mail-in for it. Launch one rocket a day; each is ready 12:00 AM to 11:59 PM Central on its own day and can't be launched later. Fixed rewards: ${ROCKETS.filter((r) => r.left).map((r) => `Dec ${Number(r.day.slice(8))} ${rewardText(r.reward)}`).join("; ")}.`,
+          `- New Year's Day (Jan 1): the 2027 rocket gives ${rewardText(ROCKETS[6].reward)} to anyone who launched at least ${FINAL_MIN_ROCKETS} of the 6 rockets Dec 26-31. It must be launched on Jan 1.`,
+          `- Up to ${NEW_YEAR_ACCOUNTS_PER_IP} accounts per internet connection per rocket. Rockets still work during a cool-off; self-exclusion pauses them. It's not a drawing and there is no chance in it.`,
         ]
       : []),
     "",

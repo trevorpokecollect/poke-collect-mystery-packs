@@ -21,7 +21,7 @@ import leaderboardOut from "./partials/leaderboard-out.html?raw";
 import { FAVICON_TAGS } from "./core/favicon";
 import { withPullReactCopy } from "./play/pull-react.server";
 import { seasonOn, withSeasonCopy } from "./core/season.server";
-import { newYearLive, withNewYearCopy } from "./promos/new-year-mode";
+import { newYearLive } from "./promos/new-year-mode";
 import { withWelcomeCopy } from "./promos/welcome-pack.server";
 
 // Official Rules body (Trevor approved showing it, Nov 24 2026). Source: the rules thread's
@@ -70,7 +70,7 @@ export function officialRulesPage(spinPrizes = "", giveaway: { effective: string
   if (!officialRules) return null;
   // Site header and footer around the Policies page's legal type, so the rules read like the approved legal pages.
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}
-<div class="cbp" id="cbp"><main class="cbp-frame cbp-legal" id="cbp-main" tabindex="-1"><p class="cbp-crumb"><a href="/policies">All Policies</a></p><h1>Official Rules</h1><div class="cbp-legal-body">${withNewYearCopy(officialRules).replace("<!--spin-prizes-->", spinPrizes).replace("<!--PRIZE_SCHEDULE-->", giveaway?.schedule ?? "").replaceAll("[EFFECTIVE DATE]", giveaway?.effective ?? "the date posted on this page")}</div></main></div>
+<div class="cbp" id="cbp"><main class="cbp-frame cbp-legal" id="cbp-main" tabindex="-1"><p class="cbp-crumb"><a href="/policies">All Policies</a></p><h1>Official Rules</h1><div class="cbp-legal-body">${officialRules.replace("<!--spin-prizes-->", spinPrizes).replace("<!--PRIZE_SCHEDULE-->", giveaway?.schedule ?? "").replaceAll("[EFFECTIVE DATE]", giveaway?.effective ?? "the date posted on this page")}</div></main></div>
 ${siteFooter()}</div>${walletScript}`;
   return page("Official Rules", "Official Rules for Cardbit's Daily Giveaway, Daily Spinner and Weekly Leaderboard.", body, [...STYLES, "cardbit-policy-page.css"], "/official-rules");
 }

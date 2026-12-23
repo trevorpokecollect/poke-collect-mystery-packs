@@ -1,8 +1,11 @@
 // New Year Countdown engine (Trevor, Dec 23 2026: "another promotion similar to the advent calendar of the new year
 // countdown. Something that makes you want to log in every day"; 500 Cardbits on Jan 1 picked on the decision card).
-// Seven rockets, one a day, Dec 26 to Jan 1. Every reward is FIXED and the same for everyone, so there is no chance in
-// it. A rocket not launched on its day is gone. The New Year's Day rocket (left = 0) needs FINAL_MIN_ROCKETS of the
-// first six plus a Cardbits purchase (the Advent card's rule), or an accepted mail-in postcard.
+// Seven rockets, one a day, Dec 26 to Jan 1. A rocket not launched on its day is gone. The New Year's Day rocket
+// (left = 0) needs FINAL_MIN_ROCKETS of the first six.
+//
+// Every rocket is for accounts that have bought Cardbits (Trevor, Dec 23 2026: "this should only be accessible for
+// people who have paid"): a credited top-up that isn't a gift card, or a paid Pack Pass month. Every reward is FIXED and
+// the same for each of them, so nothing here is chance: it isn't an Official Rules promotion and takes no mail-in entry.
 //
 // Same money rules as the Advent Calendar (holiday.server.ts), and the same table: SiteAdventClaim under its own event
 // id with door = days left, unique per collector and rocket, so a double tap or a refresh never pays twice. Cardbits
@@ -33,29 +36,22 @@ export class NewYearError extends Error {
   }
 }
 
-/** What the New Year's Day rocket still needs. */
-async function finalStatus(db: Db, customerId: string) {
-  const [launched, mailIn] = await Promise.all([
-    db.siteAdventClaim.count({ where: { event: NEW_YEAR_EVENT, customerId, door: { gt: 0 } } }),
-    db.cardbitMailIn.count({ where: { shop: SITE_REWARDS_SHOP, promo: "newyear", period: NEW_YEAR_EVENT, customerId, status: "accepted" } }),
-  ]);
-  const bought = await hasFirstPurchase(db, customerId);
-  return { launched, bought, mailIn: mailIn > 0, ok: mailIn > 0 || (launched >= FINAL_MIN_ROCKETS && bought) };
-}
+/** Rockets launched Dec 26-31, which the New Year's Day rocket counts. */
+const launchedCount = (db: Db, customerId: string) => db.siteAdventClaim.count({ where: { event: NEW_YEAR_EVENT, customerId, door: { gt: 0 } } });
 
 /** The seven rockets for one collector, or for a visitor when customerId is null. */
 export async function newYearView(db: PrismaClient, customerId: string | null, now = new Date()) {
   const today = cardbitDay(now);
   const claims = customerId ? await db.siteAdventClaim.findMany({ where: { event: NEW_YEAR_EVENT, customerId }, select: { door: true } }) : [];
-  const done = new Set(claims.map((c) => c.door));
-  const fin = customerId ? await finalStatus(db, customerId) : null;
+  const done = new Set(claims.map((c) => c.door)), launched = [...done].filter((left) => left > 0).length;
+  const bought = !!customerId && (await hasFirstPurchase(db, customerId));
   const rockets: Rocket[] = ROCKETS.map((r) => {
     if (done.has(r.left)) return { ...r, state: "launched" };
     if (r.day < today) return { ...r, state: "missed" };
-    if (r.left === 0 && fin && !fin.ok) return { ...r, state: "locked", need: fin.launched >= FINAL_MIN_ROCKETS ? "purchase" : "rockets", launched: fin.launched };
-    return { ...r, state: r.day === today ? "open" : "locked", ...(r.left === 0 && fin ? { launched: fin.launched } : {}) };
+    const short = r.left === 0 && !!customerId && launched < FINAL_MIN_ROCKETS;
+    return { ...r, state: r.day === today && !short ? "open" : "locked", ...(r.left === 0 && customerId ? { launched } : {}) };
   });
-  return { rockets, bought: !!fin && (fin.bought || fin.mailIn) };
+  return { rockets, bought };
 }
 
 async function addSparks(tx: Tx, customerId: string, eventKey: string, amount: number, source: string, note: string) {
@@ -78,6 +74,7 @@ export async function launchRocket(db: PrismaClient, customer: Pick<SiteCustomer
   if (existing) return { claim: existing, replay: true };
   const day = cardbitDay(now);
   if (rocket.day !== day) throw new NewYearError(rocket.day < day ? "This rocket could only be launched on its own day." : "This rocket isn't ready yet. Come back on its day.");
+  if (!(await hasFirstPurchase(db, customerId))) throw new NewYearError("Rockets are for collectors who have bought Cardbits. Buy Cardbits to launch today's rocket.", 403);
   await assertNotExcluded(db, customerId, now); // a cool-off keeps free rewards; self-exclusion pauses them
   const ipKey = spinIpKey(opts.ip);
   return db.$transaction(
@@ -86,8 +83,8 @@ export async function launchRocket(db: PrismaClient, customer: Pick<SiteCustomer
       const again = await tx.siteAdventClaim.findUnique({ where });
       if (again) return { claim: again, replay: true };
       if (n === 0) {
-        const f = await finalStatus(tx, customerId);
-        if (!f.ok) throw new NewYearError(f.launched >= FINAL_MIN_ROCKETS ? "The 2027 rocket is for collectors who have bought Cardbits." : `The 2027 rocket needs ${FINAL_MIN_ROCKETS} launches. You launched ${f.launched}.`);
+        const launched = await launchedCount(tx, customerId);
+        if (launched < FINAL_MIN_ROCKETS) throw new NewYearError(`The 2027 rocket needs ${FINAL_MIN_ROCKETS} launches. You launched ${launched}.`);
       }
       if (ipKey) {
         await advisoryLock(tx, "site-newyear-ip:" + n + ":" + ipKey);
@@ -106,7 +103,8 @@ export async function launchRocket(db: PrismaClient, customer: Pick<SiteCustomer
   );
 }
 
-/** One bell notice a day while the countdown runs and today's rocket is waiting; launching it marks the notice read. */
+/** One bell notice a day while the countdown runs and today's rocket is waiting for a collector who can launch it;
+ *  launching it marks the notice read. */
 export async function ensureNewYearNotice(db: PrismaClient, customerId: string, now = new Date()) {
   if (!newYearLive(now.getTime())) return null;
   const rocket = ROCKETS.find((r) => r.day === cardbitDay(now));
@@ -117,7 +115,7 @@ export async function ensureNewYearNotice(db: PrismaClient, customerId: string, 
     await db.siteNotice.updateMany({ where: { customerId, dedupeKey: `${customerId}:${dedupeKey}`, readAt: null }, data: { readAt: now } });
     return null;
   }
-  if (rocket.left === 0 && !(await finalStatus(db, customerId)).ok) return null; // don't ring for a rocket they can't launch
+  if (!(await hasFirstPurchase(db, customerId)) || (rocket.left === 0 && (await launchedCount(db, customerId)) < FINAL_MIN_ROCKETS)) return null;
   return addNotice(db, customerId, {
     kind: "newyear",
     title: rocket.left ? `${rocket.left} ${rocket.left === 1 ? "Day" : "Days"} to 2027` : "Happy New Year!",

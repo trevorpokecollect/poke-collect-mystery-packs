@@ -101,8 +101,9 @@
       place('lower', ELBOW, a.el, a.la, lit);
       const claw = fn => { g.save(); g.translate(a.wr[0], a.wr[1]); g.rotate(a.wa); g.translate(-68, -380); fn(); g.restore(); };
       claw(() => { g.fillStyle = '#24292c'; g.beginPath(); g.ellipse(68, 383, 28, 14, 0, 0, TAU); g.fill(); });
-      if (held && !side) { const c = Math.cos(a.wa), n = Math.sin(a.wa); g.save(); g.translate(a.wr[0] + 18 * c - 52 * n, a.wr[1] + 18 * n + 52 * c); g.rotate(-p.lean); held(g, 1 / s); g.restore(); }
       claw(() => { place('jawA', [68, 380], [68, 380], a.op, lit); place('jawB', [72, 380], [72, 380], -a.op, lit); });
+      // The rocket goes over the whole hand (Trevor, Dec 23 2026: the hand "should be behind it to hold it").
+      if (held && !side) { const c = Math.cos(a.wa), n = Math.sin(a.wa); g.save(); g.translate(a.wr[0] + 18 * c - 52 * n, a.wr[1] + 18 * n + 52 * c); g.rotate(-p.lean); held(g, 1 / s); g.restore(); }
     });
     // Knees: the legs shorten under the body as it crouches; the toes drop a little in the air.
     for (let side = 0; side < 2; side++) mirrored(side, () => {

@@ -23,17 +23,12 @@ import { siteRates } from "../../giveaway/site-rates.server";
 import { periodBoost } from "./giveaway-boost.server";
 import { MEGA_DAY, MEGA_MAIL_IN_ENTRIES, MEGA_MAIL_IN_LAST_RECEIVED, MEGA_SHOP, holidaySettings, megaPost } from "./holiday.server";
 import { advisoryLock } from "../core/lock-wait.server";
-import { NEW_YEAR_EVENT } from "./new-year.server";
-import { newYearMode } from "./new-year-mode";
 /** Official Rules B3 (Trevor, Dec 6 2026). Shown in the rules only, never on the giveaway window. */
 export const DAILY_MAIL_IN_ENTRIES = 250;
 /** From the Dec 9 2026 drawing a postcard is worth 100 entries (Trevor, Dec 8 2026); see siteRates. */
 
 
 const ADVENT_MAIL_IN_LAST_RECEIVED = "2026-12-23";
-/** New Year Countdown postcards (Official Rules G3): one per person, received Dec 24-29, 2026. Card Broker's Mail-In
- *  form has no choice for it, so staff log it as Holiday Advent Calendar: those dates tell the two apart. */
-const NEW_YEAR_MAIL_IN = ["2026-12-24", "2026-12-29"] as const;
 
 /** Rows for every promotion live under the site's giveaway shop key ("cardbit-site"). */
 export const MAIL_IN_SHOP = SITE_REWARDS_SHOP;
@@ -44,8 +39,8 @@ export const MAIL_IN = {
   lastPostmark: "2027-06-25",
   lastReceived: "2027-06-27",
 } as const;
-export type MailInPromo = "giveaway" | "leaderboard" | "spin" | "mega" | "advent" | "newyear";
-const PROMOS: MailInPromo[] = ["giveaway", "leaderboard", "spin", "mega", "advent", "newyear"];
+export type MailInPromo = "giveaway" | "leaderboard" | "spin" | "mega" | "advent";
+const PROMOS: MailInPromo[] = ["giveaway", "leaderboard", "spin", "mega", "advent"];
 /** Same list as Card Broker's Mail-In tab. */
 export const REJECT_REASONS = [
   "Missing required information",
@@ -99,10 +94,9 @@ async function accountFor(db: PrismaClient, email: unknown) {
  */
 export async function logMailIn(db: PrismaClient, actor: string, input: Input, now = new Date()) {
   const shop = MAIL_IN_SHOP;
+  const promo = String(input.promo) as MailInPromo;
   const ref = String(input.ref ?? "").trim().toUpperCase();
   const receivedOn = String(input.receivedOn ?? "");
-  const asked = String(input.promo) as MailInPromo;
-  const promo: MailInPromo = asked === "advent" && newYearMode() === "on" && receivedOn >= NEW_YEAR_MAIL_IN[0] && receivedOn <= NEW_YEAR_MAIL_IN[1] ? "newyear" : asked;
   const postmarkedOn = input.postmarkedOn ? String(input.postmarkedOn) : null;
   const region = String(input.region ?? "").trim().toUpperCase().slice(0, 2);
   const rejected = input.reject ? String(input.reject) : "";
@@ -140,7 +134,7 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
               : "");
   const base = { shop, ref, customerId, promo, receivedOn, postmarkedOn, region: region || null, actor, createdAt: now };
   const periodFor = () =>
-    promo === "mega" ? MEGA_DAY : promo === "advent" ? "advent-2026" : promo === "newyear" ? NEW_YEAR_EVENT : promo === "giveaway" ? drawWindow(now).day : promo === "leaderboard" ? weekWindow(now).start.toISOString() : cardbitDay(now);
+    promo === "mega" ? MEGA_DAY : promo === "advent" ? "advent-2026" : promo === "giveaway" ? drawWindow(now).day : promo === "leaderboard" ? weekWindow(now).start.toISOString() : cardbitDay(now);
 
   if (reason) return db.cardbitMailIn.create({ data: { ...base, period: periodFor(), status: "rejected", reason } });
   const id = customerId as string;
@@ -194,13 +188,6 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
     const used = await db.cardbitMailIn.count({ where: { shop, promo, customerId: id, status: "accepted" } });
     const why = late ? "Received after the promotion ended" : used ? "Over the limit for this period" : null;
     return db.cardbitMailIn.create({ data: { ...base, period: "advent-2026", status: why ? "rejected" : "accepted", reason: why, value: why ? 0 : 1 } });
-  }
-
-  if (promo === "newyear") {
-    const late = receivedOn < NEW_YEAR_MAIL_IN[0] || receivedOn > NEW_YEAR_MAIL_IN[1];
-    const used = await db.cardbitMailIn.count({ where: { shop, promo, period: NEW_YEAR_EVENT, customerId: id, status: "accepted" } });
-    const why = late ? "Received after the promotion ended" : used ? "Over the limit for this period" : null;
-    return db.cardbitMailIn.create({ data: { ...base, period: NEW_YEAR_EVENT, status: why ? "rejected" : "accepted", reason: why, value: why ? 0 : 1 } });
   }
 
   if (promo === "leaderboard") {

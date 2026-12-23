@@ -29,7 +29,7 @@ export function previewDay(cookie: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** How It Works, Policies and Official Rules copy between <!--newyear:start--> and <!--newyear:end--> shows once the
+/** How It Works and Policies copy between <!--newyear:start--> and <!--newyear:end--> shows once the
  *  countdown is switched on (from then on, so collectors can still read how it worked). */
 const BLOCK = /<!--newyear:start-->[\s\S]*?<!--newyear:end-->/g;
 export const withNewYearCopy = (html: string, on = newYearMode() === "on") => (on ? html.replace(/<!--newyear:(start|end)-->/g, "") : html.replace(BLOCK, ""));

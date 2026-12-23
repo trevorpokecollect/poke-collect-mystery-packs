@@ -5,7 +5,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { selfExclude } from "../play/limits.server";
 import { siteFacts } from "../help/facts.server";
 import { homePromos } from "./strip";
-import { logMailIn } from "./mail-in.server";
 import { NEW_YEAR_EVENT, NewYearError, ensureNewYearNotice, launchRocket, newYearView } from "./new-year.server";
 import { NEW_YEAR_END_UTC, NEW_YEAR_START_UTC, daysTo2027, newYearLive, newYearMode, previewDay, withNewYearCopy } from "./new-year-mode";
 import { ROCKETS, countdownHtml, previewRockets, rewardText } from "./new-year-page";
@@ -29,9 +28,9 @@ describe("New Year Countdown switch, dates and copy", () => {
     expect(["cb_ny=3", "a=1; cb_ny=0; b=2", "cb_ny=7", "xcb_ny=3", "cb_ny=33", "", null].map(previewDay)).toEqual([3, 0, null, null, null, null, null]);
   });
   it("keeps every mention off customer pages, the promo strip and Ask Latch until it's on", () => {
-    for (const f of ["how-it-works", "policies", "official-rules"]) {
+    for (const f of ["how-it-works", "policies"]) {
       const html = readFileSync(new URL(`../partials/${f}.html`, import.meta.url), "utf8");
-      expect(withNewYearCopy(html, false)).not.toMatch(/new.?year|2027 rocket|rocket \(|Part G/i);
+      expect(withNewYearCopy(html, false)).not.toMatch(/new.?year|2027 rocket/i);
       expect(withNewYearCopy(html, true)).toMatch(/New Year Countdown/);
       expect(withNewYearCopy(html, true)).not.toContain("newyear:");
     }
@@ -45,13 +44,9 @@ describe("New Year Countdown switch, dates and copy", () => {
     expect(siteFacts(true)).toMatch(/2027 rocket gives 500 Bonus Cardbits/);
     vi.unstubAllEnvs();
   });
-  it("states the same rewards in the rules, How It Works and the page", () => {
-    const rules = withNewYearCopy(readFileSync(new URL("../partials/official-rules.html", import.meta.url), "utf8"), true);
+  it("states the same rewards in How It Works and the page", () => {
     const hiw = withNewYearCopy(readFileSync(new URL("../partials/how-it-works.html", import.meta.url), "utf8"), true);
-    for (const r of ROCKETS) {
-      expect(rules).toContain(`<tr><td>${r.left || 2027} (${r.left ? "December " + r.day.slice(8) : "New Year's Day"})</td><td>${rewardText(r.reward)}`);
-      expect(hiw).toContain(r.left ? `<strong>${rewardText(r.reward)}</strong> on Dec ${r.day.slice(8)}` : `<strong>${rewardText(r.reward)}</strong>`);
-    }
+    for (const r of ROCKETS) expect(hiw).toContain(r.left ? `<strong>${rewardText(r.reward)}</strong> on Dec ${r.day.slice(8)}` : `<strong>${rewardText(r.reward)}</strong>`);
   });
   it("draws every staff preview day with one Launch button, or none once launched", () => {
     const base = { signedIn: true, bought: true, path: "/new-year", art: (n: string) => n, sheets: ["a"], bits: "b", sparks: "s", rig: "r" };
@@ -60,6 +55,14 @@ describe("New Year Countdown switch, dates and copy", () => {
       expect(html(false).match(/name="left" value="(\d)"/g)?.every((m) => m.includes(`"${left}"`))).toBe(true);
       expect(html(true)).not.toContain('name="left"');
     }
+  });
+  it("shows a Buy button instead of Launch to anyone signed in who hasn't bought Cardbits", () => {
+    const base = { path: "/new-year", art: (n: string) => n, sheets: ["a"], bits: "b", sparks: "s", rig: "r", now: day(3).getTime(), rockets: previewRockets(3, false, false) };
+    const locked = countdownHtml({ ...base, signedIn: true, bought: false });
+    expect(locked).not.toContain('name="left"');
+    expect(locked.match(/data-cb-buy-cardbits/g)).toHaveLength(2); // the banner and today's rocket
+    expect(locked).toContain("for collectors who've bought Cardbits");
+    expect(countdownHtml({ ...base, signedIn: false, bought: false })).toContain("Sign In to Launch");
   });
 });
 
@@ -79,7 +82,6 @@ describe.skipIf(!url)("New Year Countdown rockets", () => {
   const wipe = async () => {
     const mine = { customerId: { in: ids } };
     await db.siteAdventClaim.deleteMany({ where: { event: NEW_YEAR_EVENT } });
-    await db.cardbitMailIn.deleteMany({ where: { promo: { in: ["newyear", "advent"] } } });
     for (const t of [db.siteNotice, db.siteTopup, db.siteLedger, db.siteWallet, db.cardbitSparkTxn, db.cardbitSparkWallet] as unknown as { deleteMany: (a: unknown) => Promise<unknown> }[]) await t.deleteMany({ where: mine });
   };
 
@@ -93,6 +95,8 @@ describe.skipIf(!url)("New Year Countdown rockets", () => {
     a = await make("a");
     b = await make("b");
     await wipe();
+    await buy(a);
+    await buy(b);
   });
   afterAll(async () => {
     vi.unstubAllEnvs();
@@ -124,11 +128,27 @@ describe.skipIf(!url)("New Year Countdown rockets", () => {
     expect(await db.siteAdventClaim.count({ where: { event: NEW_YEAR_EVENT } })).toBe(0);
   });
 
-  it("gives 500 Cardbits on New Year's Day for 5 launches plus a purchase", async () => {
+  it("only launches for an account that has bought Cardbits", async () => {
+    const free = await make("free");
+    const refused = { status: 403, message: expect.stringMatching(/bought Cardbits/) };
+    for (const left of [6, 0]) await expect(launch(free, left)).rejects.toMatchObject(refused);
+    const t = await db.siteTopup.create({ data: { customerId: free, baseBits: 1000, bonusBits: 0, cents: 1000, status: "CREDITED", kind: "GIFT", billingState: "TX", billingZip: "75001" } });
+    await expect(launch(free, 6)).rejects.toMatchObject(refused); // a gift card for someone else doesn't count
+    expect((await newYearView(db, free, day(6))).bought).toBe(false);
+    expect(await ensureNewYearNotice(db, free, day(6))).toBeNull();
+    expect([await bal(free), await db.siteAdventClaim.count({ where: { event: NEW_YEAR_EVENT } })]).toEqual([0, 0]);
+    await db.siteTopup.update({ where: { id: t.id }, data: { kind: "CARDBITS" } });
+    expect((await newYearView(db, free, day(6))).bought).toBe(true);
+    await launch(free, 6); // the first top-up unlocks today's rocket right away
+    expect(await bal(free)).toBe(25);
+    await db.siteTopup.update({ where: { id: t.id }, data: { status: "REFUNDED" } });
+    await expect(launch(free, 5)).rejects.toMatchObject(refused);
+  });
+
+  it("gives 500 Cardbits on New Year's Day for 5 launches", async () => {
     for (const left of [6, 5, 4, 3]) await launch(a, left);
-    await buy(a);
     await expect(launch(a, 0)).rejects.toThrow("needs 5 launches. You launched 4.");
-    expect((await newYearView(db, a, day(0))).rockets[6]).toMatchObject({ state: "locked", need: "rockets", launched: 4 });
+    expect((await newYearView(db, a, day(0))).rockets[6]).toMatchObject({ state: "locked", launched: 4 });
     await launch(a, 1);
     expect(await bal(a)).toBe(25 + 50 + 100);
     expect(await sparks(a)).toBe(250);
@@ -136,26 +156,10 @@ describe.skipIf(!url)("New Year Countdown rockets", () => {
     const both = await Promise.all([launch(a, 0), launch(a, 0)]);
     expect(both.filter((x) => !x.replay)).toHaveLength(1);
     expect(await bal(a)).toBe(175 + 500);
-    // Same launches without a purchase: locked, and the page says to buy Cardbits.
-    for (const left of [6, 5, 4, 3, 2, 1]) await launch(b, left);
-    await expect(launch(b, 0)).rejects.toThrow(/bought Cardbits/);
-    expect((await newYearView(db, b, day(0))).rockets[6]).toMatchObject({ state: "locked", need: "purchase" });
-    expect(await bal(b)).toBe(225);
-  });
-
-  it("lets a free postcard qualify for New Year's Day, one per person, in its window", async () => {
-    let n = 0;
-    const post = (receivedOn: string, promo = "advent") => logMailIn(db, "staff", { promo, ref: "MI-20261228-" + String(++n).padStart(3, "0"), receivedOn, account: "b@newyear.test", region: "AL", adult: true }, at("2026-12-29T18:00:00Z"));
-    expect(await post("2026-12-23")).toMatchObject({ promo: "advent", status: "accepted" }); // still an Advent card
-    expect(await post("2026-12-30", "newyear").catch((e) => e)).toBeTruthy();
-    expect(await post("2026-12-24")).toMatchObject({ promo: "newyear", period: NEW_YEAR_EVENT, status: "accepted" });
-    expect(await post("2026-12-28")).toMatchObject({ promo: "newyear", status: "rejected", reason: "Over the limit for this period" });
-    await launch(b, 0);
-    expect(await bal(b)).toBe(500);
   });
 
   it("allows three accounts per connection per rocket, and pauses for self-exclusion", async () => {
-    for (const n of ["c1", "c2", "c3"]) await launch(await make(n), 4);
+    for (const n of ["c1", "c2", "c3"]) { const c = await make(n); await buy(c); await launch(c, 4); }
     await expect(launch(a, 4)).rejects.toMatchObject({ status: 429 });
     await launch(a, 4, day(4), "9.9.9.9");
     expect(await bal(a)).toBe(50);

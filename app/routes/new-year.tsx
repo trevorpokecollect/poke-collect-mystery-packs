@@ -14,7 +14,6 @@ import { appNavTags, assetUrl, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
 import { PlayPaused } from "../site/play/limits.server";
-import { spinLockOn, unlocked } from "../site/promos/unlock.server";
 import { NewYearError, launchRocket, newYearView } from "../site/promos/new-year.server";
 import { NEW_YEAR_START_UTC, NEW_YEAR_UTC, PREVIEW_COOKIE, newYearMode, previewDay } from "../site/promos/new-year-mode";
 import { COUNTDOWN_SCRIPT, countdownHtml, previewBar, previewRockets } from "../site/promos/new-year-page";
@@ -85,10 +84,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const q = new URL(request.url).searchParams;
   if (q.get("stop") === "1") return go("/", { "Set-Cookie": cookie(null) });
   const day = digit(q.get("day")) ?? previewDay(request.headers.get("cookie")) ?? 3;
-  const launched = digit(q.get("launched")), done = launched === day || q.get("done") === "1";
+  const launched = digit(q.get("launched")), done = launched === day || q.get("done") === "1", bought = q.get("bought") !== "0";
   const now = NEW_YEAR_UTC - day * 86_400_000 + ((Date.now() - 6 * 3_600_000) % 86_400_000);
   const base = `${PATH}?day=${day}`;
-  return page({ rockets: previewRockets(day, done), bought: true, signedIn: true, now, skew: now - Date.now(), path: base, next: `${base}&done=1`, launched }, previewBar(PATH, day), undefined, 200, { "Set-Cookie": cookie(day) });
+  return page({ rockets: previewRockets(day, done, bought), bought, signedIn: true, now, skew: now - Date.now(), path: base, next: `${base}&done=1`, launched }, previewBar(PATH, day, bought), undefined, 200, { "Set-Cookie": cookie(day) });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -105,7 +104,6 @@ export async function action({ request }: ActionFunctionArgs) {
   if (!(await takeToken(`newyear:c:${customer.id}`, { perMinute: 10, perHour: 60 })) || !(await takeToken(`newyear:ip:${ip ?? "?"}`, { perMinute: 30, perHour: 300 })))
     return live(request, customer, "Too Many Tries. Wait a Minute and Try Again.", 429);
   try {
-    if (spinLockOn() && !(await unlocked(db, customer))) return live(request, customer, "Rockets Unlock With Your First Top-Up. Buy Cardbits to Launch Today's Rocket.", 403);
     const { claim } = await launchRocket(db, customer, left, { ip });
     return go(`${PATH}?launched=${claim.door}`);
   } catch (e) {

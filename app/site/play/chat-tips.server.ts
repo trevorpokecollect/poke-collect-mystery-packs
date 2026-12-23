@@ -136,7 +136,7 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "new-year",
-    body: "The New Year Countdown is on! Launch one rocket a day through Dec 31 for Bonus Cardbits or Sparks. Launch 5 of the 6 and, if you've bought Cardbits, the 2027 rocket on New Year's Day gives you 500 Bonus Cardbits.",
+    body: "The New Year Countdown is on! If you've bought Cardbits, launch one rocket a day through Dec 31 for Bonus Cardbits or Sparks. Launch 5 of the 6 and the 2027 rocket on New Year's Day gives you 500 Bonus Cardbits.",
     cta: "Launch Today's Rocket",
     link: "/new-year",
     on: (c) => c.newYearOn === true,
