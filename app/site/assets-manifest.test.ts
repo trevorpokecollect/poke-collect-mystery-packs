@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import manifest from "./assets-manifest.json";
 
 // Asset URLs carry ?v=<hash> from this manifest, so a stale hash leaves browsers on an old cached file.
@@ -9,5 +9,22 @@ describe("site asset manifest", () => {
     const stale = Object.entries(manifest as Record<string, string>).filter(([name, hash]) =>
       createHash("sha256").update(readFileSync(new URL(`../../public/site/assets/${name}`, import.meta.url))).digest("hex").slice(0, 10) !== hash);
     expect(stale.map(([name]) => name)).toEqual([]);
+  });
+
+  // window.cardbitAssets drops the "cardbit-" prefix. asset('cardbit-…') misses the map and falls back to /assets/, a 404
+  // (Share This Pull lost its Latch pictures this way).
+  it("has every picture the scripts ask for by name", () => {
+    // The old home film (.cb-workshop): no page draws it any more, so its file was never brought over.
+    const unused = ["latch-home-960.mp4"];
+    const missing = ["assets", "js"].flatMap((dir) => {
+      const folder = new URL(`../../public/site/${dir}/`, import.meta.url);
+      return readdirSync(folder).filter((file) => file.endsWith(".js")).flatMap((file) =>
+        [...readFileSync(new URL(file, folder), "utf8").matchAll(/\basset\((['"])([^'"]+\.(?:webp|png|jpe?g|svg|mp4|wav))\1\)/g)]
+          .map((match) => match[2])
+          .filter((name) => !unused.includes(name))
+          .filter((name) => name.startsWith("cardbit-") || !((`cardbit-${name}` in manifest) || name in manifest))
+          .map((name) => `${file}: ${name}`));
+    });
+    expect(missing).toEqual([]);
   });
 });
