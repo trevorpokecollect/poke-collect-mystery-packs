@@ -137,7 +137,7 @@
     const dialog=ctx.dialog();dialog.classList.add('cb-share-dialog');dialog.setAttribute('aria-label','Share This Pull');
     const stage=dialog.querySelector('[data-poster]'),note=dialog.querySelector('[data-export-note]'),save=dialog.querySelector('[data-save]'),send=dialog.querySelector('[data-send]');
     let index=best,token=0,file=null,pictures=null,ref=null,mode='code';
-    const fetchPictures=()=>Promise.all([fontsReady()].concat([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo('/site/assets/cardbit-brand-lockup.webp').then(im=>im||photo(ctx.asset('brand-lockup.webp'))),photo(ctx.asset('cardbit-latch-share-present.webp')),photo(ctx.asset('brand-emblem.png')),photo(ctx.asset('cardbit-latch-share-cheer.webp'))])).then(r=>r.slice(1));
+    const fetchPictures=()=>Promise.all([fontsReady()].concat([Promise.all(cards.map(c=>photo(c.src))),photo(wrapper),photo('/site/assets/cardbit-brand-lockup.webp').then(im=>im||photo(ctx.asset('brand-lockup.webp'))),photo(ctx.asset('latch-share-present.webp')),photo(ctx.asset('brand-emblem.png')),photo(ctx.asset('latch-share-cheer.webp'))])).then(r=>r.slice(1));
     async function draw() {
       const id=++token;file=null;save.disabled=true;send.hidden=true;stage.setAttribute('aria-busy','true');
       try{
