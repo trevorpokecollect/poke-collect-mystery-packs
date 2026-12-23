@@ -30,6 +30,11 @@
 // POST {op:"holiday-set", advent?, mega?, level?}                            → saves the switches (level locks after the first claim)
 // POST {op:"holiday-12days-load"}                                            → creates the 12 Days of Cardbit deals once
 // POST {op:"mega-hold", customerId, held}                                    → hold or release one Mega Giveaway entrant
+// POST {op:"mew"}                                                            → Mew Giveaway entrants, entries, card state, who is in line
+// POST {op:"mew-hold", customerId|email, held}                               → hold or release one Mew entrant
+// POST {op:"mew-draw"}                                                       → runs the Mew drawing if it's due (also runs on its own)
+// POST {op:"mew-award", customerId}                                          → the confirmed winner gets the held Mew in their Vault
+// POST {op:"mew-next", customerId, reason}                                   → passes the person in line; the next backup is up
 // POST {op:"mega-settle"}                                                    → runs the Mega drawing if it's due (also runs on its own)
 // POST {op:"grail-escape"}                                                   → Grail Escape: on/off, tonight, last night, override, planned pack, card choices
 // POST {op:"grail-escape-set", day?, packId?, copyId?, skip?}                → staff pick for a night (empty clears it; skip = no Grail Escape that night)
@@ -55,6 +60,7 @@ import { EmailTaskError, approveTask, listTasks, rejectTask } from "../site/supp
 import { WhatnotClaimError, approveClaim, billClaims, denyClaim, listClaims, suggestClaim } from "../site/promos/whatnot-bonus.server";
 import { HolidayError, adventStats, holdMegaEntrant, holidaySettings, megaStats, setHolidaySettings, settleMega } from "../site/promos/holiday.server";
 import { loadTwelveDays, seriesView } from "../site/engage/events.server";
+import { MewError, awardMew, holdMewEntrant, mewStats, nextMewWinner, settleMew } from "../site/promos/mew.server";
 import { barsStaffView, setBarsPaused } from "../site/engage/bars-pause.server";
 import { endSpotlightNow, spotlightStaffView } from "../site/engage/spotlight.server";
 import { EscapeError, endEscapeNow, escapeStaffView, setEscapeOverride, startEscape } from "../site/engage/grail-escape.server";
@@ -144,6 +150,16 @@ export async function action({ request }: ActionFunctionArgs) {
         return ok(await holdMegaEntrant(db, actor, String(b.customerId ?? ""), b.held === true));
       case "mega-settle":
         return ok({ drawn: await settleMega(db), mega: await megaStats(db) });
+      case "mew":
+        return ok(await mewStats(db));
+      case "mew-hold":
+        return ok(await holdMewEntrant(db, actor, String(b.customerId ?? ""), b.held === true));
+      case "mew-draw":
+        return ok({ ran: await settleMew(db), ...(await mewStats(db)) });
+      case "mew-award":
+        return ok(await awardMew(db, actor, b.customerId));
+      case "mew-next":
+        return ok(await nextMewWinner(db, actor, b.customerId, b.reason));
       case "bars":
         return ok(await barsStaffView(db));
       case "bars-set":
@@ -175,7 +191,7 @@ export async function action({ request }: ActionFunctionArgs) {
     if (e instanceof EventError) return Response.json({ error: e.message }, { status: 422, headers });
     if (e instanceof EmailTaskError) return Response.json({ error: e.message }, { status: e.status, headers });
     if (e instanceof WhatnotClaimError) return Response.json({ error: e.message }, { status: e.status, headers });
-    if (e instanceof HolidayError) return Response.json({ error: e.message }, { status: e.status, headers });
+    if (e instanceof HolidayError || e instanceof MewError) return Response.json({ error: e.message }, { status: e.status, headers });
     if (e instanceof EscapeError) return Response.json({ error: e.message }, { status: e.status, headers });
     throw e;
   }

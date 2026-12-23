@@ -1646,7 +1646,7 @@
     list = (Array.isArray(list) ? list : []).filter(p => p && p.title).slice(0, 4);
     /* SITE: Daily Giveaway bar under the promo bar (Trevor, Dec 9 2026): today's prize card floating like the giveaway
        window, the collector's entries and the draw countdown. cardbit-giveaway-entry.js fills it and opens the window. */
-    const gw = document.querySelector('dialog[data-cbg-dialog]') ? giveawayBar() : '';
+    const gw = mewBar()+(document.querySelector('dialog[data-cbg-dialog]') ? giveawayBar() : '');
     if (!list.length && !gw) return '';
     if (!list.length) return '<section class="cbx-promos" aria-label="Promotions">'+gw+'</section>';
     return '<section class="cbx-promos" aria-label="Promotions"><ul class="cbx-promo-list" style="--cbx-count:'+list.length+'">'+list.map(p => {
@@ -1825,6 +1825,21 @@
     if (!next) { old.remove(); return; }
     if (paused) { next.classList.add('is-paused'); const b = next.querySelector('[data-cbcr-pause]'); b.setAttribute('aria-pressed','true'); b.setAttribute('aria-label','Play Big Chases'); b.innerHTML = icon('play',14); }
     old.replaceWith(next);
+  }
+  /* SITE: Green RGB Mew Giveaway bar above the Daily Giveaway bar (Dec 23 2026): the same bar in green, linking to /mew.
+     state.mew comes only while the giveaway is public, or on a staff device previewing it (app/site/promos/mew.server.ts). */
+  function mewBar() {
+    const m=state?.mew;
+    if (!m) return '';
+    const open=m.phase==='open', left=Math.max(0,Date.parse(open?m.closesAt:m.drawAt)-Date.now()), hrs=Math.ceil(left/3600000), days=Math.floor(left/86400000);
+    const when=!left?'Done':days>1?days+' Days':hrs+(hrs===1?' Hour':' Hours'), two=open&&m.boost>1;
+    const cta=m.phase==='draw'?'See the Result':!open?'See the Drawing':m.claimed?'\u2713 Claimed':'Enter Free';
+    return '<div class="cbx-gw cbx-gw-mew"'+(open&&m.claimed?' data-entered':'')+'><a class="cbx-gw-in" href="/mew">'+
+      '<span class="cbx-gw-stage" aria-hidden="true"><span class="cbx-gw-float"><img src="https://product-images.tcgplayer.com/fit-in/400x400/717608.jpg" alt="" decoding="async" data-item="card"></span></span>'+
+      '<span class="cbx-gw-copy"><em>'+(m.preview?'Staff Preview':two?'Double Entry Day':'Mew Giveaway')+'</em><strong>Win a Green <span class="cbx-gw-long">RGB </span>Mew</strong><small>'+(two?'Every $1 of Cardbits = '+m.per100*m.boost+' Entries Today':open?m.daily+' Free Entries Every Day':'Live Drawing Fri, Jan 29 at 8 PM CT')+'</small></span>'+
+      '<span class="cbx-gw-stats"><span class="cbx-gw-stat"><small>Your Entries</small><b>'+(state.account?Number(m.entries).toLocaleString('en-US'):'\u2014')+'</b></span>'+
+      '<span class="cbx-gw-stat cbx-gw-clock"><small>'+(open?'Closes In':'Draw In')+'</small><b>'+when+'</b></span></span>'+
+      '<span class="cbx-gw-go">'+cta+'</span></a></div>';
   }
   function giveawayBar() {
     return '<div class="cbx-gw" data-cbx-gw><button type="button" class="cbx-gw-in" data-giveaway-open aria-controls="cb-daily-giveaway">'+

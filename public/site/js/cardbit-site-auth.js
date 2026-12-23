@@ -380,6 +380,9 @@
   const milestoneBoost = () => { try { return window.CardbitStoreContext?.state?.()?.account?.milestoneBoost || null; } catch { return null; } };
   const boostBonus = bits => { const m = milestoneBoost(); return m && bits > 0 ? Math.min(Number(m.maxBits) || 0, Math.floor(bits * Number(m.pct) / 100)) : 0; };
   const boostLine = () => { const m = milestoneBoost(); return m ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent cbx-boostline"><b class="cbx-ft-head">Top-Up Boost: +' + Number(m.pct) + '% on This Top-Up</b><span class="cbx-ft-sub">Your Collector Milestone Reward. Up to ' + num(m.maxBits) + ' Bonus Cardbits, Added When Your Payment Goes Through.</span></span>' : ''; };
+  // Green RGB Mew Giveaway (Dec 26 - Jan 28): entries this purchase adds, counted on the purchased Cardbits only, like the
+  // server does when the payment is credited (mew.server.ts). state.mew is absent until the giveaway is public.
+  const mewLine = bits => { try { const m = window.CardbitStoreContext?.state?.()?.mew; return m && m.phase === 'open' && Date.parse(m.closesAt) > Date.now() && bits >= 100 ? '+' + num(Math.floor(bits / 100) * m.per100 * m.boost) + ' Mew Giveaway Entries' + (m.boost > 1 ? ' (' + m.boost + '× Today)' : '') : ''; } catch { return ''; } };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
     lastBuyOpts = opts;
@@ -420,7 +423,7 @@
       (pack ? packHead(pack, start, need) : '<p class="cbs-bal">' + (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Balance: <b>' + num(bal) + '</b>' : '') : Number.isFinite(bal) ? 'Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + '</p>') +
       '<button type="button" class="cbs-amount" data-cbx="keypad" aria-label="Amount. Tap to Type a Different Amount"><span data-cbs-dollars></span></button>' +
       '<div class="cbs-sum" aria-live="polite"><span>You Pay <b data-cbs-pay-total></b></span><span class="cbs-get">You Get ' + (window.cardbitValueIcon ? '<img alt="" width="18" height="20" src="' + esc(window.cardbitValueIcon) + '">' : '') + '<b data-cbs-bits></b></span></div>' +
-      '<p class="cbs-opens" data-cbs-opens></p>' +
+      '<p class="cbs-opens" data-cbs-opens></p><p class="cbx-mewline" data-cbs-mew hidden></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
 eventLine() + spinLine() + boostLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount') +
       '<div class="cbs-promo" data-cbs-promo></div>' + (pack ? '' : passLine()) +
@@ -494,6 +497,9 @@ eventLine() + spinLine() + boostLine() + firstTopupLine(pack ? 'Added to This Pu
       ? (S.amount > TOPUP_MAX ? 'The Most You Can Add at Once Is ' + usd(TOPUP_MAX) + '.' : S.pack && validCustom(S.amount) ? 'Enter ' + usd(coverFor(S.need)) + ' or More to Cover the Pack.' : 'Enter ' + usd(TOPUP_MIN) + ' or More.')
       : un.signup + un.sell > 0 ? '<em>' + parts.join(' + ') + '</em>'
       : (parts.length ? '<em>Includes ' + parts.join(' + ') + '</em>' : S.amount < BONUS_FROM && S.amount >= 25000 ? '<em class="cbs-hint">5% Bonus From ' + usd(BONUS_FROM) + '</em>' : '');
+    const mewEl = q('[data-cbs-mew]');
+    mewEl.textContent = ok ? mewLine(S.amount) : '';
+    mewEl.hidden = !mewEl.textContent;
     const taxEl = q('[data-cbs-tax]');
     taxEl.hidden = !tax;
     if (tax) taxEl.innerHTML = '<span>' + esc(S.pay.taxLabel || 'Sales Tax') + ' <b>$' + (S.pay.taxCents / 100).toFixed(2) + '</b></span><span>Cardbits <b>$' + (S.pay.subtotalCents / 100).toFixed(2) + '</b></span>';
@@ -874,7 +880,7 @@ eventLine() + spinLine() + boostLine() + firstTopupLine(pack ? 'Added to This Pu
     const ev = eventBonus(p.bits), ft = firstTopupBonus(p.bits), mb = boostBonus(p.bits), parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], ev ? [num(ev) + ' Tonight’s Bonus'] : [], ft ? [num(ft) + ' First Top-Up Bonus'] : [], mb ? [num(mb) + ' Top-Up Boost'] : []);
     const unlock = ft ? lockedOf(firstTopup()) : 0;
     el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus + ev + ft + mb) + ' Cardbits</b>' + (parts.length > 1 ? ' <small>(' + parts.join(' + ') + ')</small>' : '') +
-      (unlock ? ' <small class="cbx-unlock-line">Plus Your ' + num(unlock) + ' Locked Cardbits Unlock</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
+      (unlock ? ' <small class="cbx-unlock-line">Plus Your ' + num(unlock) + ' Locked Cardbits Unlock</small>' : '') + (mewLine(p.bits) ? '<small class="cbx-mewline">' + mewLine(p.bits) + '</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
     taxNote();
   }
   // Sales tax (Alabama only, Dec 4 2026): the server lists taxed states in <meta name="cb-tax-states">. The exact

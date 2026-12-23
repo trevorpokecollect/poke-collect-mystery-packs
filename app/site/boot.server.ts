@@ -71,6 +71,9 @@ startXmasEveClock(db);
 // SITE_PRIZE_HOLD=off returns it to Drafts.
 import { startPrizeHoldClock } from "./promos/prize-hold.server";
 startPrizeHoldClock(db);
+// The green Mew's drawing (Fri Jan 29 2027, 8 PM CT). Does nothing before then or while SITE_MEW isn't "on".
+import { startMewClock } from "./promos/mew.server";
+startMewClock(db);
 
 // Founding Collector bonuses due to accounts that already topped up (Dec 3 2026: waitlist phones earn the
 // text bonus without confirming). Every 10 minutes; SITE_FOUNDING_BACKFILL=off disables it.

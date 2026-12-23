@@ -12,6 +12,8 @@
 //   received by Dec 22, 2026. The postcard also joins the person to the drawing (state + 18+ from the card).
 // - Holiday Advent Calendar card (Official Rules E): one postcard per person, received by Dec 23, 2026, qualifies for the
 //   Dec 25 card without opening ADVENT_CARD_MIN_DOORS doors (the person still opens Door 25 online on Dec 25).
+// - Green RGB Mew Giveaway (Official Rules G): MEW_MAIL_IN entries per postcard (twice that when received on a Double
+//   Entry Day, like purchases), one per person per day received, received Dec 26, 2026 to Jan 28, 2027. Joins the person too.
 import type { PrismaClient } from "@prisma/client";
 import { cardbitDay, levelProgress, SPINNER_TIERS } from "../../lib/cardbit-levels";
 import { leaderboardEnabled, weekWindow } from "../../lib/cardbit-leaderboard.server";
@@ -22,6 +24,8 @@ import { drawWindow, giveawayRegionOk } from "../../giveaway/rules";
 import { siteRates } from "../../giveaway/site-rates.server";
 import { periodBoost } from "./giveaway-boost.server";
 import { MEGA_DAY, MEGA_MAIL_IN_ENTRIES, MEGA_MAIL_IN_LAST_RECEIVED, MEGA_SHOP, holidaySettings, megaPost } from "./holiday.server";
+import { MEW_DAY, mewMode } from "./mew-mode";
+import { mewMailIn, mewMailInWindow } from "./mew.server";
 import { advisoryLock } from "../core/lock-wait.server";
 /** Official Rules B3 (Trevor, Dec 6 2026). Shown in the rules only, never on the giveaway window. */
 export const DAILY_MAIL_IN_ENTRIES = 250;
@@ -39,8 +43,8 @@ export const MAIL_IN = {
   lastPostmark: "2027-06-25",
   lastReceived: "2027-06-27",
 } as const;
-export type MailInPromo = "giveaway" | "leaderboard" | "spin" | "mega" | "advent";
-const PROMOS: MailInPromo[] = ["giveaway", "leaderboard", "spin", "mega", "advent"];
+export type MailInPromo = "giveaway" | "leaderboard" | "spin" | "mega" | "advent" | "mew";
+const PROMOS: MailInPromo[] = ["giveaway", "leaderboard", "spin", "mega", "advent", "mew"];
 /** Same list as Card Broker's Mail-In tab. */
 export const REJECT_REASONS = [
   "Missing required information",
@@ -134,7 +138,7 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
               : "");
   const base = { shop, ref, customerId, promo, receivedOn, postmarkedOn, region: region || null, actor, createdAt: now };
   const periodFor = () =>
-    promo === "mega" ? MEGA_DAY : promo === "advent" ? "advent-2026" : promo === "giveaway" ? drawWindow(now).day : promo === "leaderboard" ? weekWindow(now).start.toISOString() : cardbitDay(now);
+    promo === "mega" ? MEGA_DAY : promo === "mew" ? MEW_DAY : promo === "advent" ? "advent-2026" : promo === "giveaway" ? drawWindow(now).day : promo === "leaderboard" ? weekWindow(now).start.toISOString() : cardbitDay(now);
 
   if (reason) return db.cardbitMailIn.create({ data: { ...base, period: periodFor(), status: "rejected", reason } });
   const id = customerId as string;
@@ -180,6 +184,21 @@ export async function logMailIn(db: PrismaClient, actor: string, input: Input, n
       if (!person) await tx.cardbitGiveawayPerson.create({ data: { shop: MEGA_SHOP, customerId: id, region, ageConfirmedAt: now } });
       await megaPost(tx, { customerId: id, key: "mail:" + ref, kind: "mail-in", entries: MEGA_MAIL_IN_ENTRIES, actor, note: "Postcard " + ref + " received " + receivedOn });
       return tx.cardbitMailIn.create({ data: { ...base, period: MEGA_DAY, status: "accepted", value: MEGA_MAIL_IN_ENTRIES } });
+    });
+  }
+
+  if (promo === "mew") {
+    if (mewMode() !== "on") throw new MailInError("The Mew Giveaway isn't open. Hold the postcard.");
+    const reject = (reason: string) => ({ ...base, period: MEW_DAY, status: "rejected", reason });
+    if (!mewMailInWindow(receivedOn)) return db.cardbitMailIn.create({ data: reject("Received after the promotion ended") });
+    return db.$transaction(async (tx) => {
+      await advisoryLock(tx, shop + "/mail-in-mew/" + id);
+      const again = await tx.cardbitMailIn.findUnique({ where: { shop_ref: { shop, ref } } });
+      if (again) return again;
+      const used = await tx.cardbitMailIn.count({ where: { shop, promo, customerId: id, receivedOn, status: "accepted" } });
+      if (used >= 1) return tx.cardbitMailIn.create({ data: reject("Over the limit for this period") });
+      const r = await mewMailIn(tx, { customerId: id, ref, receivedOn, region, actor, now });
+      return tx.cardbitMailIn.create({ data: r.reason ? reject(r.reason) : { ...base, period: MEW_DAY, status: "accepted", value: r.entries } });
     });
   }
 

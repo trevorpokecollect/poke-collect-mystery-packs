@@ -1,0 +1,56 @@
+// Green RGB Mew Giveaway switch, dates and rates (Trevor, Dec 23 2026: "Hold it for the giveaway"). No imports, so the
+// page copy, the home bar, the Buy Cardbits window and the Official Rules can all read the same numbers.
+//
+// SITE_MEW (Railway):
+//   staff (default)  customers see nothing at all and nothing earns entries. Staff accounts can open /mew as a preview
+//                    that never saves anything, and that device then also shows the home bar and the Buy window line.
+//   on               opens by itself for everyone at 12:00 AM CT on Dec 26, rules and help copy included (staff can still
+//                    preview before that).
+//   off              gone for everyone, staff included. Entries already earned stay stored.
+export type MewMode = "off" | "staff" | "on";
+export function mewMode(env: NodeJS.ProcessEnv = process.env): MewMode {
+  const v = String(env.SITE_MEW ?? "").trim().toLowerCase();
+  return v === "on" || v === "off" ? v : "staff";
+}
+
+export const MEW_DAY = "2027-01-29"; // the drawing's day key
+export const MEW_FIRST_DAY = "2026-12-26";
+export const MEW_LAST_DAY = "2027-01-28"; // last day entries are earned and postcards received (Central)
+export const MEW_OPENS_UTC = Date.UTC(2026, 11, 26, 6); // Sat Dec 26, 12:00 AM CT
+export const MEW_CLOSES_UTC = Date.UTC(2027, 0, 29, 6); // end of Thu Jan 28, CT
+export const MEW_DRAW_UTC = Date.UTC(2027, 0, 30, 2); // Fri Jan 29, 8:00 PM CT
+/** The home bar goes away two days after the drawing; /mew stays up with the result. */
+export const MEW_BAR_ENDS_UTC = MEW_DRAW_UTC + 2 * 86_400_000;
+
+/** Entries. A postcard equals a $10 (1,000 Cardbits) purchase. */
+export const MEW_PER_100 = 10; // per 100 purchased Cardbits ($1)
+export const MEW_DAILY = 50;
+export const MEW_MAIL_IN = 100;
+/** Double Entry Days (Central): purchases and postcards count twice. The free daily entries don't change. */
+export const MEW_DOUBLE_DAYS: readonly string[] = ["2026-12-26", "2027-01-15", "2027-01-28"];
+/** Entry multiplier for purchases made and postcards received on one Central day. */
+export const mewBoost = (day: string) => (MEW_DOUBLE_DAYS.includes(day) ? 2 : 1);
+export const MEW_BACKUPS = 5;
+/** Approximate retail value in Cardbits (Official Rules G), the Card Shop price on Dec 23 2026. */
+export const MEW_ARV_BITS = 264_600;
+
+export type MewPhase = "soon" | "open" | "closed" | "draw";
+export function mewPhase(now = Date.now()): MewPhase {
+  return now < MEW_OPENS_UTC ? "soon" : now < MEW_CLOSES_UTC ? "open" : now < MEW_DRAW_UTC ? "closed" : "draw";
+}
+/** Public at all: switched on and past the opening time (it stays public after the drawing, with the result). */
+export const mewPublic = (now = Date.now(), env: NodeJS.ProcessEnv = process.env) => mewMode(env) === "on" && now >= MEW_OPENS_UTC;
+/** Entries are being earned right now. */
+export const mewLive = (now = Date.now(), env: NodeJS.ProcessEnv = process.env) => mewMode(env) === "on" && mewPhase(now) === "open";
+
+/** Staff preview marker on one device, set by /mew for staff only. It changes what that browser draws, nothing else. */
+export const MEW_COOKIE = "cb_mew";
+export const mewPreviewCookie = (cookie: string | null | undefined) => /(?:^|;\s*)cb_mew=1(?:;|$)/.test(cookie ?? "");
+
+/** Copy between <!--mew:start--> and <!--mew:end--> (How It Works, Policies, Official Rules) shows from the
+ *  opening time on, never before, and stays after the drawing. <!--mewoff:start-->…<!--mewoff:end--> is the wording it
+ *  replaces. */
+const block = (name: string) => new RegExp(`<!--${name}:start-->[\\s\\S]*?<!--${name}:end-->`, "g");
+const marks = (name: string) => new RegExp(`<!--${name}:(?:start|end)-->`, "g");
+export const withMewCopy = (html: string, on = mewPublic()) =>
+  html.replace(block(on ? "mewoff" : "mew"), "").replace(marks(on ? "mew" : "mewoff"), "");

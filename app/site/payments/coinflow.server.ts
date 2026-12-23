@@ -10,6 +10,7 @@ import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
 import { clawUnlocks, releaseLocked } from "../promos/unlock.server";
 import { settleWelcome, siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
+import { mewFundEntries, voidMewFundEntries } from "../promos/mew.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
 import { awardFirstTopup, clawFirstTopup } from "../promos/first-topup.server";
 import { awardReferralFriend, clawReferralFriend } from "../engage/referrals.server";
@@ -247,6 +248,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
         await applyLedger(tx, { customerId: t.customerId, delta: eventBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:event`, ref: d.id, note: `Top-Up Bonus Event (+${t.baseBits > 0 ? Math.round((eventBits * 100) / t.baseBits) : 0}%)` });
       await siteFundEntries(tx, t.customerId, t.id, t.baseBits); // Daily Giveaway: 1 entry per 100 paid Cardbits
       await megaFundEntries(tx, t.customerId, t.id, t.baseBits); // Christmas Eve Mega Giveaway (Dec 7-24 only)
+      await mewFundEntries(tx, t.customerId, t.id, t.baseBits); // Green RGB Mew Giveaway (Dec 26 - Jan 28, SITE_MEW=on)
       await settleFounding(tx, t.customerId, { topupId: t.id }); // Founding Collector bonus unlocks with the first top-up
       await settleWelcome(tx, t.customerId, t.id); // Signup Lock: Welcome Rewards (200 email + 300 texts) unlock with the first top-up
       await releaseLocked(tx, t.customerId, t.id); // Locked Cardbits from Sell Back before the first top-up
@@ -304,6 +306,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await clawUnlocks(tx, t, "REFUND"); // sign-up rewards + Locked Cardbits that this first top-up released
       await voidSiteFundEntries(tx, t.id);
       await voidMegaFundEntries(tx, t.id);
+      await voidMewFundEntries(tx, t.id);
       // Spent already: take unshipped vault cards back to cover what's owed (Trevor, Dec 2).
       const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key, kind: "REFUND", ref: t.id, label: "Top-up refund" }) : null;
       const recovered = back?.recoveredBits ?? 0;
@@ -340,6 +343,7 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       if (r.replay) return "replay";
       await voidSiteFundEntries(tx, t.id);
       await voidMegaFundEntries(tx, t.id);
+      await voidMewFundEntries(tx, t.id);
       await clawFounding(tx, t, "CHARGEBACK");
       await clawFirstTopup(tx, t, "CHARGEBACK");
       await clawReferralFriend(tx, t, "CHARGEBACK");

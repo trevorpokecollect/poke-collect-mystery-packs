@@ -6,6 +6,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { balanceOf } from "../site/core/ledger.server";
+import { mewBar } from "../site/promos/mew.server";
 import { siteProgress } from "../site/rewards/rewards.server";
 import { storeState } from "../site/store/store.server";
 import { json, siteOn } from "../site/store/http.server";
@@ -22,6 +23,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     return json({ site: true, lite: true, account: { id: customer.id, bits, sparks: progress.sparks, level: progress.level } });
   }
   // ?packed=1 (the storefront, Dec 14 2026): each pack's repeated card bodies sent once (packed-state.ts).
-  const state = await storeState(db, customer);
+  // state.mew: the Mew Giveaway home bar (Dec 26 - Jan 31; staff preview by cookie), read beside the store state.
+  const [store, mew] = await Promise.all([storeState(db, customer), mewBar(db, customer, request.headers.get("cookie")).catch((e) => { console.error("[mew] bar", (e as Error).message); return null; })]);
+  const state = { ...store, mew };
   return json(stateFor(request, state));
 }
