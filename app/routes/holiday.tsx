@@ -388,7 +388,7 @@ const latch = () => `<div class="hd-latch"><img alt="" src="${assetUrl("cardbit-
 
 /** Reward chips for a door: icon + amount + word, and the Mega entries in gold. */
 const rewardChips = (r: DoorReward) => {
-  if (r.card) return `<span class="hd-chip g">${ico("card")} Real Card</span>`;
+  if (r.card) return `<span class="hd-chip g">${ico("card")} Pokémon Card</span>`;
   const c: string[] = [];
   if (r.bits) c.push(`<span class="hd-chip g">${ico("coins")} ${num(r.bits)} Cardbits</span>`);
   if (r.sparks) c.push(`<span class="hd-chip">${ico("sparks")} ${num(r.sparks)} Sparks</span>`);
@@ -403,7 +403,7 @@ function gotList(d: DoorView) {
   let i = 0;
   const row = (cls: string, icon: string, n: number, label: string) =>
     `<li class="${cls}" style="--i:${i++}">${ico(icon, "", 88)}<div><b data-n="${n}">+${num(n)}</b><span>${label}</span></div></li>`;
-  if (g.card) li.push(`<li class="c" style="--i:${i++}">${g.card.imageUrl ? `<img class="cardimg" alt="" src="${esc(g.card.imageUrl)}" width="150">` : ico("card", "", 88)}<div><b>${esc(g.card.title)}</b><span>A real card, now in your Vault</span></div></li>`);
+  if (g.card) li.push(`<li class="c" style="--i:${i++}">${g.card.imageUrl ? `<img class="cardimg" alt="" src="${esc(g.card.imageUrl)}" width="150">` : ico("card", "", 88)}<div><b>${esc(g.card.title)}</b><span>Now in Your Vault</span></div></li>`);
   if (g.bits) li.push(row("", "coins", g.bits, "Bonus Cardbits"));
   if (g.sparks) li.push(row("", "sparks", g.sparks, "Sparks"));
   if (g.xp) li.push(row("", "xp", g.xp, "XP"));
@@ -502,13 +502,13 @@ async function render(request: Request, err?: string, status = 200) {
 
   const need = Math.max(0, ADVENT_CARD_MIN_DOORS - advent.opened);
   const prog = customer
-    ? `<div class="hd-prog${advent.cardQualified ? " done" : ""}"><div><div class="row"><b>${advent.opened} ${advent.opened === 1 ? "Door" : "Doors"} Opened</b><span>${advent.cardQualified ? "Christmas Day Card Unlocked!" : advent.cardNeedsPurchase ? `<button type="button" data-cb-buy-cardbits style="all:unset;cursor:pointer;text-decoration:underline">Buy Cardbits to Unlock Your Card</button>` : `${need} More for a Real Card`}</span></div><div class="bar" role="progressbar" aria-label="Doors toward the Christmas Day card" aria-valuemin="0" aria-valuemax="${ADVENT_CARD_MIN_DOORS}" aria-valuenow="${Math.min(advent.opened, ADVENT_CARD_MIN_DOORS)}"><i style="width:${Math.max(3, Math.min(100, (advent.opened / ADVENT_CARD_MIN_DOORS) * 100))}%"></i></div></div>
+    ? `<div class="hd-prog${advent.cardQualified ? " done" : ""}"><div><div class="row"><b>${advent.opened} ${advent.opened === 1 ? "Door" : "Doors"} Opened</b><span>${advent.cardQualified ? "Christmas Day Card Unlocked!" : advent.cardNeedsPurchase ? `<button type="button" data-cb-buy-cardbits style="all:unset;cursor:pointer;text-decoration:underline">Buy Cardbits to Unlock Your Card</button>` : `${need} More for Your Card`}</span></div><div class="bar" role="progressbar" aria-label="Doors toward the Christmas Day card" aria-valuemin="0" aria-valuemax="${ADVENT_CARD_MIN_DOORS}" aria-valuenow="${Math.min(advent.opened, ADVENT_CARD_MIN_DOORS)}"><i style="width:${Math.max(3, Math.min(100, (advent.opened / ADVENT_CARD_MIN_DOORS) * 100))}%"></i></div></div>
        ${mega.on ? `<a class="ents" href="#mega" style="text-decoration:none;color:inherit">${ico("ticket")}<div><b>${num(fromDoors)}</b><small>Mega Entries From Doors</small></div></a>` : ""}</div>`
     : "";
   const how = `<ol class="hd-how" aria-label="How the Advent Calendar works">
     <li>${ico("gift", "", 128)}<div><b>Open a Door Every Day</b><span>Each door has Cardbits, Sparks or XP.</span></div></li>
     ${mega.on ? `<li class="ent">${ico("ticket", "", 128)}<div><b>Every Door = +${perDoor} Entries</b><span>Into the Christmas Eve Mega Giveaway for ${num(mega.prizes[0] ?? 0)} Cardbits.</span></div></li>` : ""}
-    <li>${ico("card", "", 128)}<div><b>Open ${ADVENT_CARD_MIN_DOORS}, Get a Real Card</b><span>For collectors who've bought Cardbits. Latch leaves it in your Vault on Christmas Day.</span></div></li>
+    <li>${ico("card", "", 128)}<div><b>Open ${ADVENT_CARD_MIN_DOORS}, Get a Pokémon Card</b><span>For collectors who've bought Cardbits. Latch leaves it in your Vault on Christmas Day.</span></div></li>
   </ol>`;
   const adventSec = `<section class="hd-sec" id="advent" aria-labelledby="hd-advent">
     <h2 id="hd-advent">${ico("gift")} Holiday Advent Calendar</h2>

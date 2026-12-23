@@ -60,7 +60,7 @@ async function view(token: string, customer: Customer | null, error?: string) {
     return shell(head(g.packId, g.status === "CANCELED" ? "This Gift Was Canceled" : "This Gift Expired", g.status === "CANCELED" ? `${esc(g.fromName)} canceled this gift.` : `Gifts can be opened for 30 days. This one wasn't, so the Cardbits went back to ${esc(g.fromName)}.`) + `<a class="btn" href="/packs">Browse Packs</a>` + tail);
 
   const title = `${esc(g.fromName)} Sent You a ${esc(name)}!`;
-  const sub = `It's already paid for. Open it to see which real Pokémon ${g.packId === "prism" ? "cards" : "card"} you get, then keep ${g.packId === "prism" ? "them" : "it"} in your Vault, sell ${g.packId === "prism" ? "them" : "it"} back for Cardbits, or have ${g.packId === "prism" ? "them" : "it"} shipped to you.`;
+  const sub = `It's already paid for. Open it to see which Pokémon ${g.packId === "prism" ? "cards" : "card"} you get, then keep ${g.packId === "prism" ? "them" : "it"} in your Vault, sell ${g.packId === "prism" ? "them" : "it"} back for Cardbits, or have ${g.packId === "prism" ? "them" : "it"} shipped to you.`;
   // Sent to a Cardbit friend (Dec 13 2026): only that account can open it.
   if (g.recipientId && !customer) {
     const back = encodeURIComponent(self);

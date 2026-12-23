@@ -236,7 +236,7 @@ export async function adventView(db: PrismaClient, customerId: string | null, no
 /** Plain words for a door's reward, for the bell ("75 Bonus Cardbits + 100 Sparks + 10 Mega Giveaway entries"). */
 export function doorRewardText(r: DoorReward) {
   const n = (x: number) => x.toLocaleString("en-US");
-  if (r.card) return "A real Pokémon card if you opened 10+ doors and have bought Cardbits (otherwise 50 Bonus Cardbits)";
+  if (r.card) return "A Pokémon card if you opened 10+ doors and have bought Cardbits (otherwise 50 Bonus Cardbits)";
   return [r.bits && `${n(r.bits)} Bonus Cardbits`, r.sparks && `${n(r.sparks)} Sparks`, r.xp && `${n(r.xp)} XP`, r.entries && `${n(r.entries)} Mega Giveaway entries`].filter(Boolean).join(" + ");
 }
 

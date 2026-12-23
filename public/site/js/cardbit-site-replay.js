@@ -201,7 +201,7 @@
         }
         const y = 260 + rows * (h + gap) + 70;
         g.globalAlpha = k;
-        text('Real Pokémon Cards.', W / 2, y, font(H, 46), TXT);
+        text('Pokémon Packs.', W / 2, y, font(H, 46), TXT);
         text('Opened Online. Shipped to Your Door.', W / 2, y + 50, font(B, 28), MUTED, W - 80);
         g.fillStyle = CY; roundRect(W / 2 - 210, y + 90, 420, 84, 42); g.fill();
         text('cardbit.com', W / 2, y + 146, font(H, 42), '#092022');
@@ -412,8 +412,8 @@
       const y = top + rows * (h + gap) + 70, ta = clamp((t - .35) / .5), offer = opts.offer && opts.offer.title ? opts.offer : null;
       g.save(); g.globalAlpha = ta; g.textAlign = 'center';
       if (best.rank >= 2) { g.fillStyle = tierColor(best.tier); g.font = font(H, 30); g.fillText(fit(String(best.tier).toUpperCase() + ' · ' + best.name, W - 80), W / 2, y - 18); }
-      g.fillStyle = TXT; g.font = font(H, 48); g.fillText('Rip Real Pokémon Packs', W / 2, y + 44);
-      g.fillStyle = MUTED; g.font = font(B, 27); g.fillText('Real Cards. Shipped to Your Door.', W / 2, y + 88);
+      g.fillStyle = TXT; g.font = font(H, 48); g.fillText('Rip Pokémon Packs Online', W / 2, y + 44);
+      g.fillStyle = MUTED; g.font = font(B, 27); g.fillText('Shipped to Your Door.', W / 2, y + 88);
       let py = y + 122;
       if (offer) {
         const oa = clamp((t - .9) / .5); g.globalAlpha = ta * oa;

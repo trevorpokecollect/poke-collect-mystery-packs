@@ -2,11 +2,11 @@ import { HOME_SHARE, type Share } from "./shell.server";
 
 // Link-preview text per page (banners in public/site/share/). Pages not listed use the home preview.
 const SHARE: Record<string, string> = {
-  packs: "Five Cardbit editions of real Pokémon cards. Open a pack online and keep, ship or sell back every pull.",
+  packs: "Five Cardbit editions of Pokémon cards. Open a pack online and keep, ship or sell back every pull.",
   chase: "See the chase cards in every Cardbit pack before you open.",
-  shop: "Buy real Pokémon singles with Cardbits. They go straight to your vault, ready to ship.",
+  shop: "Buy Pokémon singles with Cardbits. They go straight to your vault, ready to ship.",
   "ship-together": "Ship your Cardbit vault cards together in one package.",
-  help: "How Cardbit works: buy Cardbits, open packs online, then vault, ship or sell back your real Pokémon cards.",
+  help: "How Cardbit works: buy Cardbits, open packs online, then vault, ship or sell back your Pokémon cards.",
   welcome: "Join Cardbit email news and text alerts to earn up to 500 free Cardbits.",
 };
 export const PACK_SHARE: Record<string, { name: string; line: string }> = {
@@ -25,7 +25,7 @@ export const PACK_SHARE: Record<string, { name: string; line: string }> = {
   vintage: { name: "Vintage", line: "One vintage Pokémon card per pack, from the WOTC era through Black & White" },
   "holiday-box": { name: "Holiday Mystery Box", line: "One graded slab, sealed product or Pokémon card per box, for a limited time" },
   slab: { name: "Slab Pack", line: "One graded Pokémon slab per pack, spinning in 3D when you open it" },
-  "booster-box": { name: "Booster Mystery Box", line: "Five different real sealed Pokémon booster packs per box" },
+  "booster-box": { name: "Booster Mystery Box", line: "Five different sealed Pokémon booster packs per box" },
 };
 export const PACK_SLUGS: Record<string, string> = { mystery: "cobalt", booster: "prism", japanese: "ember", wildcard: "amethyst" };
 export function shareFor(path: string, title: string): Share {

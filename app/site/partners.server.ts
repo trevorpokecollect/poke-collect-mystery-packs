@@ -233,7 +233,7 @@ ${bonus}
     <a class="cbpt-pcwn" href="https://www.whatnot.com/user/${pc.handle}"${NEW_TAB}>${avatar(pc)}<div><h3>${pc.name}</h3><p class="cbpt-handle">@${pc.handle}</p>${stats(pc)}</div><span class="cbpt-btn cbpt-btn--pc">Shop the Marketplace ${ext}</span>${tags(pc.tags)}${sr("opens whatnot.com in a new tab")}</a>
 
     <h3 class="cbpt-sub" id="trusted-sellers">Poke-Collect's Trusted Sellers</h3>
-    <p class="cbpt-subp">Independent Whatnot shops Poke-Collect personally trusts for fair breaks, fast shipping and real product.</p>
+    <p class="cbpt-subp">Independent Whatnot shops Poke-Collect personally trusts for fair breaks and fast shipping.</p>
     <ul class="cbpt-sellers">${SELLERS.map(sellerCard).join("")}</ul>
 
     <div class="cbpt-know"><h3>Good to Know</h3><ul>

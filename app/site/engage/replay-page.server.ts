@@ -52,7 +52,7 @@ export function replayPage(v: ReplayView | null, viewer: { own: boolean; signedI
     const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}<main id="cbp-main" class="cb-wrap cbrp cbrp-missing" tabindex="-1">` +
       `<p class="cb-kicker">Rip Replay</p><h1>This Replay Isn’t Available</h1><p class="cbrp-sub">The collector may have stopped sharing it, or the link is mistyped.</p>` +
       `<p class="cbrp-acts"><a class="cb-primary" href="/packs">Browse Packs</a> <a class="cb-secondary" href="/">See Live Pulls</a></p></main>${siteFooter()}</div>${walletScript}${replayTag()}`;
-    return `<!doctype html>\n<html lang="en">\n  <head>\n    ${head("Rip Replay · cardbit", "Open real Pokémon packs online on Cardbit.", "cardbit-share.png", "/r")}\n  </head>\n  <body>${body}</body>\n</html>`;
+    return `<!doctype html>\n<html lang="en">\n  <head>\n    ${head("Rip Replay · cardbit", "Open Pokémon packs online on Cardbit.", "cardbit-share.png", "/r")}\n  </head>\n  <body>${body}</body>\n</html>`;
   }
   const art = wrapperArt(v.pack.slug);
   const unit = unitWord(v);
@@ -61,7 +61,7 @@ export function replayPage(v: ReplayView | null, viewer: { own: boolean; signedI
   const when = new Date(v.openedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
   const who = v.by.name;
   const title = hit ? `${who} Pulled ${hit.name} · cardbit` : `${who}’s ${v.pack.name} Rip · cardbit`;
-  const description = `Watch the replay of a real ${v.pack.name} opening on Cardbit: ${v.cards.length} ${unit.toLowerCase()}${hit ? `, best pull ${hit.tier} ${hit.name}` : ""}. Every pull is a real Pokémon card you can keep, ship or sell back.`;
+  const description = `Watch the replay of a ${v.pack.name} opening on Cardbit: ${v.cards.length} ${unit.toLowerCase()}${hit ? `, best pull ${hit.tier} ${hit.name}` : ""}. Every pull is a Pokémon card you can keep, ship or sell back.`;
   const image = PACK_HUE[v.pack.id] ? `cardbit-share-${v.pack.id}.png` : "cardbit-share.png";
   const open = v.pack.active ? `/packs/${encodeURIComponent(v.pack.slug)}` : "/packs";
   const openLabel = v.pack.active ? `Open Your Own ${v.pack.name}` : "Open Your Own Pack";
@@ -82,14 +82,14 @@ export function replayPage(v: ReplayView | null, viewer: { own: boolean; signedI
     `<section class="cbrp-poster" data-replay-poster aria-labelledby="cbrp-title"><div class="cb-wrap cbrp-grid">` +
     `<div class="cbrp-art">${art.thumb ? `<img src="${esc(art.thumb)}" alt="${esc(v.pack.name)} pack" width="240" height="433" decoding="async" fetchpriority="high">` : ""}</div>` +
     `<div class="cbrp-copy"><p class="cb-kicker">Rip Replay</p><h1 id="cbrp-title">${byHtml} Opened a ${esc(v.pack.name)}</h1>` +
-    `<p class="cbrp-sub">${esc(when)} · ${v.cards.length} ${esc(unit)} · Real Cards From a Real Pack</p>` +
+    `<p class="cbrp-sub">${esc(when)} · ${v.cards.length} ${esc(unit)} · Opened on Cardbit</p>` +
     `<p class="cbrp-acts"><button type="button" class="cb-primary cbrp-play" data-replay-play><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>Watch the Rip</button>` +
     `<a class="cb-secondary" href="${esc(open)}">${esc(openLabel)}</a></p>` +
     `<p class="cbrp-note">A replay plays the cards this pack already gave. Watching it never changes or adds a card.</p>${ownBox}</div>` +
     `</div></section>` +
     `<section class="cbrp-theater" data-replay-stage aria-label="Rip Replay" hidden></section>` +
     `<section class="cb-wrap cbrp-after" data-replay-after hidden aria-label="Share and Open">` +
-    `<div class="cbrp-cta"><div><h2>Rip Your Own</h2><p>Open packs online, then keep every real card in your vault, ship it to your door or sell it back for Cardbits.</p></div><a class="cb-primary" href="${esc(open)}">${esc(openLabel)}</a></div>` +
+    `<div class="cbrp-cta"><div><h2>Rip Your Own</h2><p>Open packs online, then keep every card in your vault, ship it to your door or sell it back for Cardbits.</p></div><a class="cb-primary" href="${esc(open)}">${esc(openLabel)}</a></div>` +
     `<div class="cbrp-share"><h2>Share This Replay</h2><div class="cbrp-share-row"><button type="button" class="cb-secondary" data-replay-share>Share Link</button><button type="button" class="cb-secondary" data-replay-copy>Copy Link</button><button type="button" class="cb-secondary" data-replay-video>Save Video</button></div><p role="status" class="cbrp-status" data-replay-status></p></div>` +
     `</section></main>${siteFooter()}</div>` +
     `${walletScript}<script>window.cardbitReplay=${data}</script>${openingPlayerTags()}${replayTag()}`;

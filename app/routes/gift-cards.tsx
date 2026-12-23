@@ -134,7 +134,7 @@ async function page(customer: Customer | null, flash?: Flash, prior?: Record<str
     ${customer ? mineBox(mine) : ""}
     ${walletScript}${customer && ready ? PAY_IN_PAGE : ""}${FORM_JS}`,
     siteChromeHead() + appNavTags() + passTag(),
-    { chrome: siteHeader("gift-cards"), footer: siteFooter(), index: "/gift-cards", description: "Cardbits gift cards: give the fun of opening real Pokémon packs online. Pick a design and amount and we email the code." },
+    { chrome: siteHeader("gift-cards"), footer: siteFooter(), index: "/gift-cards", description: "Cardbits gift cards: give the fun of opening Pokémon packs online. Pick a design and amount and we email the code." },
   );
 }
 

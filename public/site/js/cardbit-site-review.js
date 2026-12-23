@@ -212,7 +212,7 @@
       el.setAttribute('aria-labelledby', 'cbrv-strip-h');
       el.innerHTML = '<div class="cb-wrap cbrv-strip-in">' +
         '<div class="cbrv-strip-bar" hidden><div class="cbrv-strip-head"><h2 id="cbrv-strip-h"><span class="cbrv-strip-dot" aria-hidden="true"></span>Mail Day Hits</h2>' +
-        '<p>Real cards collectors got in the mail</p>' +
+        '<p>Cards collectors got in the mail</p>' +
         '<div class="cbrv-strip-acts"><a href="/hits">See All</a><button type="button" class="cbrv-strip-pause" aria-pressed="false">Pause</button></div></div>' +
         '<div class="cbrv-strip-view"><ul class="cbrv-strip-track" aria-label="Shipped hits from collectors, newest first"></ul></div></div>' +
         '<div class="cbrv-strip-tp"></div></div>';

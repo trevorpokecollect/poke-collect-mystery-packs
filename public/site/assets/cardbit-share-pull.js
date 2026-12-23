@@ -113,14 +113,14 @@
       type(String(ref.code),kx+kw-36,ky+kh/2+28,80,800,TEXT,kw-300,FONT,'right');spaced(0);
       type('at cardbit.com  ·  New Accounts',540,ky+kh+52,30,700,MUTED,pw-80,BODY,'center');
     }else{
-      // Brand bar: emblem, "Open Real Pokémon Packs", cardbit.com.
+      // Brand bar: emblem, "Open Pokémon Packs Online", cardbit.com.
       const by=Math.max(y+10,H-70-190),bh=H-70-by,bx=70,bw=W-140;
       g.fillStyle=PANEL;frame(bx,by,bw,bh,36);g.fill();
       g.lineWidth=3;g.strokeStyle=LINE;frame(bx,by,bw,bh,36);g.stroke();
       const es=Math.min(bh-48,118);
       if(emblem)image(emblem,bx+40,by+(bh-es)/2,es*.85,es);
       const tx=bx+40+es*.85+34,tw=bx+bw-40-tx;
-      type('Open Real Pokémon Packs',tx,by+bh/2-6,44,800,TEXT,tw);
+      type('Open Pokémon Packs Online',tx,by+bh/2-6,44,800,TEXT,tw);
       type('cardbit.com',tx,by+bh/2+44,40,800,CYAN,tw);
     }
     return canvas;
