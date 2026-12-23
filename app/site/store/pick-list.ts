@@ -1,0 +1,221 @@
+// List packs (Trevor, Dec 23 2026: "one giant pool, packs only being a ruleset of which cards to display in their
+// pools"; "Yes, Collector first").
+//
+// A list pack has no pool of its own. Its rules pick a list of copies from every single-card pool: the value range and
+// tier mix, the EV aim, the Japanese cap, one copy per card, how many cards must be new each day, and how many packs may
+// hold the same copy at once. An opening draws only from the published list. Copies never move: each one stays in its
+// home pool (its packId) until somebody pulls it from any pack that can draw it, so a card can never be sold twice.
+// pick-list.server.ts reads the cards, publishes each list as a numbered version and keeps it topped up.
+//
+// SITE_LIST_PACKS (Railway) = "collector:staff" (staff accounts only) or "collector:on" (everyone); unset = no list packs.
+// Pure data and helpers, no database.
+
+type Env = Record<string, string | undefined>;
+export type ListMode = "off" | "staff" | "on";
+
+export type ListTier = { name: string; pct: number; min: number };
+export type ListRule = {
+  /** Cards on the list. */
+  size: number;
+  /** EV the list is steered to (% of the list price), and the range it must stay inside. Internal only. */
+  aimPct: number;
+  loPct: number;
+  hiPct: number;
+  /** Card values (Cardbits) the list takes. */
+  minBits: number;
+  maxBits: number;
+  /** Tiers, lowest first: each one's share (%) of the list and its lowest card value. */
+  tiers: ListTier[];
+  /** At most this share (%) of the list is Japanese. */
+  maxJapanesePct: number;
+  /** Every morning this share (%) of the list should be cards that weren't on it the morning before, as far as stock allows. */
+  newPerDayPct: number;
+  /** At most this many packs on sale can hold the same copy at once, this one included. */
+  maxPacks: number;
+};
+
+export const LIST_RULES: Record<string, ListRule> = {
+  collector: {
+    size: 300, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 600, maxBits: 40_000,
+    tiers: [
+      { name: "Common", pct: 50, min: 0 },
+      { name: "Uncommon", pct: 30, min: 1150 },
+      { name: "Rare", pct: 9, min: 1700 },
+      { name: "Epic", pct: 9, min: 2300 },
+      { name: "Legendary", pct: 2, min: 4000 },
+    ],
+    maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
+  },
+};
+
+export function listMode(packId: string | null | undefined, env: Env = process.env): ListMode {
+  if (!packId || !LIST_RULES[packId]) return "off";
+  for (const part of (env.SITE_LIST_PACKS ?? "").split(/[;,]/)) {
+    const [id, mode] = part.split(":").map((s) => s.trim().toLowerCase());
+    if (id === packId) return mode === "on" || mode === "staff" ? mode : "off";
+  }
+  return "off";
+}
+/** Does this buyer draw the pack from its list? Staff-only packs stay on their own pool for everybody else. */
+export const drawsFromList = (packId: string | null | undefined, staff: boolean, env: Env = process.env) => {
+  const m = listMode(packId, env);
+  return m === "on" || (m === "staff" && staff);
+};
+/** Pack ids with a list to keep (staff preview or live). */
+export const listPackIds = (env: Env = process.env) => Object.keys(LIST_RULES).filter((id) => listMode(id, env) !== "off");
+/** Is any pack drawing from a list for everyone? Switches the wording between <!--list:start--> and <!--list:end-->. */
+export const listsLive = (env: Env = process.env) => Object.keys(LIST_RULES).some((id) => listMode(id, env) === "on");
+export const withListCopy = (html: string, on = listsLive()) =>
+  on ? html.replace(/<!--list:(start|end)-->/g, "") : html.replace(/<!--list:start-->[\s\S]*?<!--list:end-->/g, "");
+/** List versions live beside the pool versions under their own name, so a home pool keeps its own numbering. */
+export const listVersionId = (packId: string) => `list:${packId}`;
+
+export type ListCard = {
+  id: string;
+  /** Printing (same card = same key, any copy). */
+  key: string;
+  /** Card value in Cardbits. */
+  v: number;
+  jp: boolean;
+  /** Other packs on sale that can draw this copy right now. */
+  others: number;
+};
+
+export type PickInput = {
+  rule: ListRule;
+  /** List price of the pack. */
+  priceBits: number;
+  /** Every pooled copy the list could take. */
+  cards: readonly ListCard[];
+  /** The list in force (ids; pulled copies simply aren't in `cards` any more). */
+  current: readonly string[];
+  /** When each printing was last on the list (ms). Missing = never. */
+  seen: ReadonlyMap<string, number>;
+  /** Printings on the list at the last morning change; null = not the morning change, only top up and steer. */
+  yesterday: ReadonlySet<string> | null;
+  now: number;
+  /** Steer only when the EV is further than this from the aim (points). */
+  driftPct?: number;
+  rand?: () => number;
+};
+export type PickResult = { ids: string[]; added: string[]; removed: string[]; evPct: number | null; newPct: number | null; jpPct: number; tiers: Record<string, number> };
+
+const HOUR = 3600_000;
+/** The tier cutoffs shown and frozen on pulls. */
+export const listTierRules = (rule: ListRule) => rule.tiers.map(({ name, min }) => ({ name, min }));
+
+export function listEvPct(cards: readonly { v: number }[], priceBits: number) {
+  return cards.length && priceBits > 0 ? (100 * cards.reduce((s, c) => s + c.v, 0)) / (cards.length * priceBits) : null;
+}
+
+/** Pick the list: keep what still fits, make room for new cards in the morning, fill each tier, then steer the EV. */
+export function pickList(input: PickInput): PickResult {
+  const { rule, priceBits, seen, now } = input;
+  const { tiers } = rule;
+  const rand = input.rand ?? Math.random;
+  const tierOf = (v: number) => { let t = 0; for (let i = 1; i < tiers.length; i++) if (v >= tiers[i].min) t = i; return t; };
+  const fits = input.cards.filter((c) => c.v >= rule.minBits && c.v <= rule.maxBits && c.others < rule.maxPacks);
+  const byId = new Map(fits.map((c) => [c.id, c]));
+  const jitter = new Map(fits.map((c) => [c.id, rand()]));
+  const maxJp = Math.floor((rule.size * rule.maxJapanesePct) / 100);
+
+  const list = new Map<string, ListCard>(); // printing -> copy
+  let jp = 0;
+  const put = (c: ListCard) => { list.set(c.key, c); if (c.jp) jp++; };
+  const drop = (c: ListCard) => { list.delete(c.key); if (c.jp) jp--; };
+  const free = (c: ListCard) => !list.has(c.key) && (!c.jp || jp < maxJp);
+  for (const id of input.current) {
+    const c = byId.get(id);
+    if (c && free(c) && list.size < rule.size) put(c);
+  }
+  const before = new Set(input.current);
+
+  // Hours since the printing was last on the list; a card that was never on it is the freshest.
+  const rest = (c: ListCard) => { const s = seen.get(c.key); return s == null ? Infinity : (now - s) / HOUR; };
+  const isNew = (c: ListCard) => !input.yesterday || !input.yesterday.has(c.key);
+
+  // Morning: cards that were here yesterday leave until enough of the list can be new, as long as others can replace them.
+  if (input.yesterday) {
+    const quota = Math.ceil((rule.size * rule.newPerDayPct) / 100);
+    const stay = rule.size - quota;
+    tiers.forEach((t, i) => {
+      const old = [...list.values()].filter((c) => tierOf(c.v) === i && !isNew(c));
+      const keep = Math.round((stay * t.pct) / 100);
+      const spare = fits.filter((c) => tierOf(c.v) === i && !list.has(c.key) && isNew(c)).length;
+      old.sort((a, b) => jitter.get(a.id)! - jitter.get(b.id)!).slice(0, Math.max(0, Math.min(old.length - keep, spare))).forEach(drop);
+    });
+  }
+
+  // Fill each tier with the cards that have been away longest. A tier that runs short is made up from its neighbours.
+  const queues = tiers.map((_, i) =>
+    fits.filter((c) => tierOf(c.v) === i).sort((a, b) => {
+      const ra = rest(a), rb = rest(b);
+      // Anything away for a week counts as new again; the order among those is random, so mornings don't repeat.
+      const da = ra >= 168 ? 168 : Math.floor(ra / 6) * 6, db = rb >= 168 ? 168 : Math.floor(rb / 6) * 6;
+      return db - da || jitter.get(a.id)! - jitter.get(b.id)!;
+    }),
+  );
+  const count = (i: number) => [...list.values()].filter((c) => tierOf(c.v) === i).length;
+  const take = (i: number) => { const c = queues[i].find(free); if (c) put(c); return !!c; };
+  const want = tiers.map((t) => Math.round((rule.size * t.pct) / 100));
+  for (let i = tiers.length - 1; i >= 0; i--) for (let n = count(i); n < want[i] && list.size < rule.size; n++) if (!take(i)) break;
+  const mid = tiers.map((t, i) => (i + 1 < tiers.length ? (Math.max(t.min, rule.minBits) + tiers[i + 1].min) / 2 : t.min * 1.6));
+  while (list.size < rule.size) {
+    const sum = [...list.values()].reduce((s, c) => s + c.v, 0);
+    const need = ((rule.aimPct / 100) * priceBits * rule.size - sum) / (rule.size - list.size);
+    const order = tiers.map((_, i) => i).sort((a, b) => Math.abs(mid[a] - need) - Math.abs(mid[b] - need));
+    if (!order.some(take)) break;
+  }
+
+  // Steer the EV to the aim with the fewest swaps, inside a tier first. Freshly added cards are swapped before older ones.
+  const tol = 0.25;
+  const ev = listEvPct([...list.values()], priceBits);
+  const steer = ev != null && Math.abs(ev - rule.aimPct) > (input.driftPct ?? tol);
+  for (let step = 0; steer && step < 300 && list.size; step++) {
+    const on = [...list.values()];
+    const delta = (rule.aimPct / 100) * priceBits * on.length - on.reduce((s, c) => s + c.v, 0);
+    if (Math.abs(delta) <= (tol / 100) * priceBits * on.length) break;
+    const scale = priceBits;
+    let best: { x: ListCard; y: ListCard; score: number } | undefined;
+    const pool = fits.filter((c) => !list.has(c.key));
+    for (const sameTier of [true, false]) {
+      for (const x of on) {
+        const tx = tierOf(x.v);
+        const cost = before.has(x.id) ? 0.35 : 0;
+        for (const y of pool) {
+          const dv = y.v - x.v;
+          if (Math.sign(dv) !== Math.sign(delta)) continue;
+          const ty = tierOf(y.v);
+          if (sameTier ? ty !== tx : Math.abs(ty - tx) !== 1) continue;
+          if (y.jp && !x.jp && jp >= maxJp) continue;
+          const left = Math.abs(delta - dv);
+          if (left >= Math.abs(delta)) continue;
+          const r = rest(y);
+          const stale = r >= 72 ? 0 : r >= 24 ? 0.2 : 0.6;
+          const score = left / scale + cost + stale + (input.yesterday && isNew(x) && !isNew(y) ? 3 : 0);
+          if (!best || score < best.score) best = { x, y, score };
+        }
+      }
+      if (best) break;
+    }
+    const swap = best as { x: ListCard; y: ListCard } | undefined; // TypeScript can't see the loops assign it
+    if (!swap) break;
+    drop(swap.x);
+    put(swap.y);
+  }
+
+  const final = [...list.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const ids = final.map((c) => c.id);
+  const chosen = new Set(ids);
+  const counts: Record<string, number> = {};
+  for (const c of final) { const n = tiers[tierOf(c.v)].name; counts[n] = (counts[n] ?? 0) + 1; }
+  return {
+    ids,
+    added: ids.filter((id) => !before.has(id)),
+    removed: [...before].filter((id) => !chosen.has(id)),
+    evPct: listEvPct(final, priceBits),
+    newPct: input.yesterday && final.length ? (100 * final.filter(isNew).length) / final.length : null,
+    jpPct: final.length ? (100 * jp) / final.length : 0,
+    tiers: counts,
+  };
+}

@@ -1,6 +1,7 @@
 // Ask Latch "site facts": numbers and rules taken straight from the code that runs the site, so answers about
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
+import { LIST_RULES, listMode } from "../store/pick-list";
 import { shareHitConfig } from "../engage/share-hit.server";
 import { replayOn } from "../engage/replay.server";
 import { SITE_GIVEAWAY_SHOP, rotatingFrom, shareEntriesFor, siteRates } from "../../giveaway/site-rates.server";
@@ -53,6 +54,7 @@ function lineupFacts(): string[] {
   const out: string[] = [];
   if (joinedLineup("collector")) out.push("- The Collector Pack is back since Dec 26 2026 as a regular pack with no end date: 1,500 Cardbits, ONE English or Japanese single, Modern or Vintage, in any condition. It was away from Dec 18 to Dec 25.");
   if (leftLineup("amethyst")) out.push("- The Wildcard Pack left the Packs page on Dec 26 2026 and can't be bought. Cards already pulled from it are unaffected. Its remaining cards can now be pulled from the Pixel Pack and the Sapphire Pack.");
+  if (listMode("collector") === "on") out.push(`- The Collector Pack draws from a published list of up to ${LIST_RULES.collector.size} cards picked from Cardbit's pools: every card on it is a different card, at most ${LIST_RULES.collector.maxJapanesePct}% are Japanese, and many of them change every morning. Cards pulled during the day are replaced. Only cards on the list can be pulled from it. Its pack page shows the whole list with live odds, and each change is a numbered version in its restock history that Verified Shuffle checks. Its tiers use fixed values: ${LIST_RULES.collector.tiers.map((t) => `${t.name} ${t.min ? `from ${n(t.min)}` : `under ${n(LIST_RULES.collector.tiers[1].min)}`}`).join(", ")} Cardbits.`);
   out.push(
     joinedLineup("grail")
       ? "- The Grail Pack is back since Monday Dec 28 2026 as a regular pack with no end date."

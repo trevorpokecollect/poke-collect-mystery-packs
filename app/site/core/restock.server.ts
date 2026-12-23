@@ -19,6 +19,8 @@ import { autoTierRules, DEFAULT_MIX, DEMAND_WINDOW_HOURS, floorLadder, floorTier
 import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
 import { distinctOdds, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { applyBlendRules, blendBand, blendConfig, blendRules, blendSources, blendState, isBlend, isRetiredSource } from "../store/blend";
+import { listedCopies, listedFrom, readList } from "../store/list-read.server";
+import { LIST_RULES, listMode, listTierRules } from "../store/pick-list";
 import { isPriority, priorityRule, priorityWhere, ruleOn, runPrioritySwaps } from "./priority.server";
 import { evBoost } from "../engage/events.server";
 import { advisoryLock } from "./lock-wait.server";
@@ -297,7 +299,9 @@ export async function recomputeTiers(tx: Tx, packId: string) {
   const rowVals = await retailOf(tx, rows);
   const valOf = new Map(rows.map((r, i) => [r.id, rowVals[i] ?? 0]));
   const pool = isBlend(packId) ? applyBlendRules([...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), blendRules(packId), (c) => valOf.get(c.id) ?? 0).pool : rows;
-  const auto = autoTierRules(pool.map((c) => valOf.get(c.id) ?? null), tierMix(pack.tierMix), pack.topTierMin);
+  const ranked = autoTierRules(pool.map((c) => valOf.get(c.id) ?? null), tierMix(pack.tierMix), pack.topTierMin);
+  // A list pack's tiers are fixed by its rules (Dec 23 2026), whatever sits in its home pool.
+  const auto = listMode(packId) === "on" ? { ...ranked, rules: listTierRules(LIST_RULES[packId]) } : ranked;
   if (!auto.cards) return { ...auto, rules: tierRules(pack.tierRules), pack }; // empty or unpriced pool: keep the last cutoffs
   const oldRules = tierRules(pack.tierRules);
   const openings = await tx.siteOpening.findMany({ where: { packId }, select: { id: true } });
@@ -2608,6 +2612,7 @@ async function fitPlanToGuard(db: PrismaClient, states: Map<string, { pack: Para
 /** The copies one opening of this pack really draws from, Grail Escape riders left out: a shared-pool pack's own counted
  *  chases + every source still lending, else its own pool (Grail Escape cap + top chase, Dec 20 2026). */
 export async function drawnPool(db: PrismaClient, p: { id: string; priceBits: number; cardsPerPack: number }) {
+  if (listMode(p.id) === "on") return (await listedCopies(db, p.id)).filter((c) => !isEscapeLock(c.restockId));
   if (!isBlend(p.id)) return db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } });
   const u = await blendUnion(db, p);
   const own = (await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...notEscapeLocked() } })).filter((c) => u.ownIn.has(c.id));
@@ -3668,6 +3673,15 @@ async function blendStaffView(
   return { sources: [...ids].filter((id) => id !== p.id), lending: st.lending, resting: st.resting, poolIds: new Set(st.pool.map((c) => c.id)), leftOut: st.leftOut, cards: st.pool.length, evPct: st.evPct == null ? null : Math.round(st.evPct * 100) / 100, outOfBand: st.outOfBand, paused: st.paused };
 }
 
+/** The same view for a list pack: the pools its listed cards sit in, how many there are and their EV (internal). */
+async function listStaffView(db: Db, p: { id: string; priceBits: number; cardsPerPack: number }, pooled: readonly { id: string; packId: string | null; kind: string; restockId: string | null; printingKey: string; condition: string; retailBits: number | null }[]) {
+  const pool = listedFrom(await readList(db, p.id), p.id, pooled);
+  const ev = evPct(await retailSum(db, pool), pool.length, p);
+  const sources = [...new Set(pool.map((c) => c.packId!))].filter((id) => id !== p.id).sort();
+  const rule = LIST_RULES[p.id];
+  return { sources, lending: sources, resting: [] as string[], poolIds: new Set(pool.map((c) => c.id)), leftOut: 0, cards: pool.length, evPct: ev == null ? null : Math.round(ev * 100) / 100, outOfBand: ev == null || ev < rule.loPct || ev > rule.hiPct, paused: false };
+}
+
 /** Staff view of every pack's staged restock with tier odds and internal EV now vs. after publish. */
 export async function stagedRestocks(db: PrismaClient) {
   await refreshDrawFactors(db);
@@ -3703,12 +3717,14 @@ export async function stagedRestocks(db: PrismaClient) {
         return { cards: cards.length, packs: Math.floor(cards.length / p.cardsPerPack), tiers: counts, retailBits: retail, evPct: evPct(retail, cards.length, p) };
       };
       // Shared-pool pack (Dec 14 2026): its own pool is only chases, so staff see the live union it really draws from.
-      const blend = isBlend(p.id) ? await blendStaffView(db, p, packs, pooled) : null;
+      // List pack (Dec 23 2026): its published list, shown the same way (every home pool it lists cards from is a source).
+      const blend = listMode(p.id) === "on" ? await listStaffView(db, p, pooled) : isBlend(p.id) ? await blendStaffView(db, p, packs, pooled) : null;
       // Card Broker's Pools row for a shared-pool pack (Trevor, Dec 15 2026: "make sure it stays in the EV range"): Cards,
       // Packs, tier counts and EV now/after cover the whole union (its chases + every source still lending), not just
       // its own chase cards, and the row is flagged when that EV leaves the band (the pack then shows Sold Out).
       const lent = blend ? pooled.filter((c) => c.packId != null && c.packId !== p.id && blend.poolIds.has(c.id)) : [];
-      const nowOdds = await odds(blend ? [...now, ...lent] : now);
+      const drawnNow = blend && listMode(p.id) === "on" ? now.filter((c) => blend.poolIds.has(c.id)) : now;
+      const nowOdds = await odds(blend ? [...drawnNow, ...lent] : now);
       const nowVals = await retailOf(db, now);
       // Pooled cards the pack's Pool Rules now block (rules changed after they were pooled). Reshuffle takes them out.
       const breakers = isPrizePool(p) ? [] : now.filter((c, i) => (nowVals[i] ?? 0) > 0 && ruleBreak(p, c, nowVals[i]));
@@ -3720,7 +3736,7 @@ export async function stagedRestocks(db: PrismaClient) {
         ? targets.map((t) => ({ ...t, have: nowValues.filter((v) => v != null && inRange(v, t)).length }))
         : null;
       const band = evBand(p);
-      const afterOdds = blend ? await odds([...after, ...lent]) : await odds(after, projected.cards ? projected.rules : rules);
+      const afterOdds = blend ? await odds([...(listMode(p.id) === "on" ? drawnNow : after), ...lent]) : await odds(after, projected.cards ? projected.rules : rules);
       const needsRestock = blend ? blend.outOfBand : Boolean(band && nowOdds.evPct != null && (nowOdds.evPct < band.lo || nowOdds.evPct > band.hi));
       const addOnly =
         needsRestock && !prize && !blend

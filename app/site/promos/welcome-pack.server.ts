@@ -13,10 +13,12 @@
 //
 // One per person: once per account, and once per browser (Dec 6 2026; see sameBrowserClaimed).
 import { blendLockIds, blendState, isBlend } from "../store/blend";
+import { listedCopies } from "../store/list-read.server";
+import { listMode } from "../store/pick-list";
 import { smsJoined } from "./sms-consent";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { notEscapeLocked, packEnded, SLAB_ALWAYS } from "../core/restock.server";
+import { isEscapeLock, notEscapeLocked, packEnded, SLAB_ALWAYS } from "../core/restock.server";
 import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { priceKey } from "../core/stock.server";
 import { distinctPacks, maxDistinctPacks } from "../play/fair.server";
@@ -175,7 +177,7 @@ export async function welcomeCandidates(db: Db) {
   const blendsOn = (process.env.SITE_WELCOME_BLENDS ?? "on").trim().toLowerCase() !== "off";
   const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && rawOnly(p) && (blendsOn || !isBlend(p.id)));
   if (!live.length) return [];
-  const blends = live.filter((p) => isBlend(p.id));
+  const blends = live.filter((p) => isBlend(p.id) && listMode(p.id) !== "on");
   const sourceIds = [...new Set(blends.flatMap((p) => blendLockIds(p.id)).filter((id) => !live.some((p) => p.id === id)))];
   const sources = sourceIds.length ? await db.sitePack.findMany({ where: { id: { in: sourceIds } } }) : [];
   const readIds = [...new Set([...live.map((p) => p.id), ...sourceIds])];
@@ -193,6 +195,17 @@ export async function welcomeCandidates(db: Db) {
     const v = c.retailBits ?? priceOf.get(keyOf(c)) ?? null;
     if (v != null) { b.sum += v; b.valued++; }
     byPack.set(c.packId!, b);
+  }
+  // List packs (Dec 23 2026): the singles on their published list, not their home pool.
+  for (const p of live.filter((x) => listMode(x.id) === "on")) {
+    const b = { n: 0, sum: 0, valued: 0, printings: new Map<string, number>() };
+    for (const c of (await listedCopies(db as never, p.id)).filter((x) => x.kind === "card" && !isEscapeLock(x.restockId))) {
+      const v = c.retailBits ?? priceOf.get(keyOf(c)) ?? null;
+      b.n++;
+      b.printings.set(c.printingKey, (b.printings.get(c.printingKey) ?? 0) + 1);
+      if (v != null) { b.sum += v; b.valued++; }
+    }
+    byPack.set(p.id, b);
   }
   // Blends: the union's average value and whether it can fill a pack (same lending rules as the paid draw).
   const allPacks = [...packs, ...sources];

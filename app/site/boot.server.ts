@@ -71,6 +71,10 @@ startXmasEveClock(db);
 import { startLineupClock } from "./core/lineup.server";
 startLineupClock(db);
 
+// List packs (Dec 23 2026): the rules pick each pack's card list and keep it fresh. SITE_LIST_PACKS unset = nothing.
+import { startPickListClock } from "./core/pick-list.server";
+startPickListClock(db);
+
 // Headline giveaway prize hold (Trevor, Dec 23 2026: the green Mew): keeps it out of the Card Shop and every pack.
 // SITE_PRIZE_HOLD=off returns it to Drafts.
 import { startPrizeHoldClock } from "./promos/prize-hold.server";

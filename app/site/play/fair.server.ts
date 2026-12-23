@@ -25,6 +25,7 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { advisoryLock } from "../core/lock-wait.server";
+import { listMode, listVersionId } from "../store/pick-list";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -363,13 +364,15 @@ export async function fairView(db: Db, customerId: string, take = 50, packId?: s
 export async function packProof(db: Db, packId: string) {
   const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { id: true, title: true, cardsPerPack: true, kind: true } });
   if (!pack || pack.kind !== "pack") return null;
+  // A list pack's published versions are its lists (Dec 23 2026).
+  const from = listMode(packId) === "on" ? listVersionId(packId) : packId;
   const [latest, versions, openings] = await Promise.all([
     db.siteRestock.findFirst({
-      where: { packId, status: "LIVE" },
+      where: { packId: from, status: "LIVE" },
       orderBy: { version: "desc" },
       select: { version: true, liveAt: true, poolHash: true, poolSize: true },
     }),
-    db.siteRestock.count({ where: { packId, status: "LIVE" } }),
+    db.siteRestock.count({ where: { packId: from, status: "LIVE" } }),
     db.siteOpeningFair.count({ where: { opening: { packId } } }),
   ]);
   return {

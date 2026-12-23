@@ -13,6 +13,8 @@ import { onceAcrossCopies } from "./lease.server";
 import { sendEmail, type EmailDeps } from "../email/outbox.server";
 import { liveEvent } from "../engage/events.server";
 import { isBlend, blendBand } from "../store/blend";
+import { listedCopies } from "../store/list-read.server";
+import { LIST_RULES, listEvPct, listMode } from "../store/pick-list";
 import {
   GUARD_LOOP_SHARE,
   blendRebalanceEv,
@@ -90,7 +92,11 @@ export async function moneyLines(db: PrismaClient, now = new Date()): Promise<Mo
     if (isPrizePool(p) || packEnded(p, now)) continue;
     let ev: number | null = null;
     let band: { hi: number } | null = null;
-    if (isBlend(p.id)) {
+    if (listMode(p.id) === "on") {
+      const pool = await listedCopies(db, p.id);
+      band = { hi: LIST_RULES[p.id].hiPct + evBoostPts(p) };
+      if (pool.length) ev = listEvPct((await retailOf(db, pool)).map((v) => ({ v: v ?? 0 })), p.priceBits);
+    } else if (isBlend(p.id)) {
       ev = (await blendRebalanceEv(db, p))?.evPct ?? null;
       band = { hi: blendBand().max + evBoostPts(p) };
     } else {

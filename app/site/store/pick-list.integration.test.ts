@@ -1,0 +1,167 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { postLedger } from "../core/ledger.server";
+import { receiveSiteIntake } from "../core/stock.server";
+import { confirmAge } from "../../lib/cardbit-age.server";
+import { forget } from "../core/memo.server";
+import { refreshList } from "../core/pick-list.server";
+import { drawnPool, poolHashOf, poolVersion, stagedRestocks } from "../core/restock.server";
+import { listedCopies, readList } from "./list-read.server";
+import { LIST_RULES } from "./pick-list";
+import { CATALOG_KEY, storeAction, storeState } from "./store.server";
+
+const url = process.env.TEST_DATABASE_URL;
+const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
+const PACKS = ["collector", "gold", "cobalt", "crown"];
+const wipe = async () => {
+  await db.siteRequest.deleteMany();
+  await db.siteOpeningFair.deleteMany();
+  await db.siteFairSeed.deleteMany();
+  await db.siteOpening.deleteMany();
+  await db.sitePrice.deleteMany();
+  await db.siteCopyEvent.deleteMany();
+  await db.siteRestock.deleteMany();
+  await db.siteCopy.deleteMany();
+  await db.siteIntakeReceipt.deleteMany();
+  await db.siteLedger.deleteMany();
+  await db.siteWallet.deleteMany();
+  await db.appValue.deleteMany({ where: { key: { startsWith: "cardbit-site:list" } } });
+  await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
+  await db.siteCustomer.deleteMany({ where: { OR: [{ email: { endsWith: "@list.test" } }, { email: { endsWith: "@cardbit.com" } }] } });
+  await db.sitePack.deleteMany({ where: { id: { in: PACKS } } });
+};
+let seq = 0;
+async function pool(packId: string, values: number[], language = "English") {
+  for (const v of values) {
+    const n = ++seq;
+    await receiveSiteIntake(db, { eventKey: `pl:${n}`, quantity: 1, title: `Card ${n} - ${n}/9999`, game: "pokemon", setName: "List Set", number: `${n}/9999`, name: `Card ${n}`, finish: "Holofoil", language, condition: "Near Mint" } as never);
+    await db.siteCopy.updateMany({ where: { retailBits: null, ownerId: null }, data: { status: "POOLED", packId, retailBits: v, language } });
+  }
+}
+const spread = (n: number, lo: number, hi: number) => Array.from({ length: n }, (_, i) => Math.round(lo + ((hi - lo) * i) / n));
+
+describe.skipIf(!url)("list pack", () => {
+  const size = LIST_RULES.collector.size;
+  beforeAll(() => {
+    execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
+    LIST_RULES.collector.size = 50;
+  });
+  beforeEach(async () => {
+    await wipe();
+    vi.stubEnv("SITE_LIST_PACKS", "collector:on");
+    vi.stubEnv("SITE_BLEND_PACKS", "crown=gold|min1000|lendmax8000");
+    forget(CATALOG_KEY);
+    await db.sitePack.createMany({
+      data: [
+        { id: "collector", title: "Collector Pack", priceBits: 1500, cardsPerPack: 1, active: true, kind: "pack", sortOrder: 1 },
+        { id: "gold", title: "Gold Pack", priceBits: 3500, cardsPerPack: 1, active: true, kind: "pack", sortOrder: 2 },
+        { id: "cobalt", title: "Mystery Pack", priceBits: 1000, cardsPerPack: 1, active: true, kind: "pack", sortOrder: 3 },
+        { id: "crown", title: "Crown Pack", priceBits: 2500, cardsPerPack: 1, active: true, kind: "pack", sortOrder: 4 },
+      ],
+    });
+    await pool("collector", [...spread(20, 620, 1100), ...spread(15, 1150, 1690)]);
+    await pool("cobalt", [...spread(25, 610, 1140), ...spread(8, 1700, 2290), ...spread(10, 2300, 3900)]);
+    await pool("gold", [...spread(30, 1500, 7900), 9000, 12000, 15000, 21000]);
+  }, 60_000);
+  afterAll(async () => {
+    LIST_RULES.collector.size = size;
+    vi.unstubAllEnvs();
+    await wipe();
+    await db.$disconnect();
+  });
+  const buyer = async (email: string, bits = 100_000) => {
+    const c = await db.siteCustomer.create({ data: { email } });
+    await postLedger(db, { customerId: c.id, delta: bits, kind: "ADJUST", idempotencyKey: `seed:${c.id}` });
+    await confirmAge(db, "cardbit-site", c.id, "signup");
+    return c;
+  };
+  const open = (c: Awaited<ReturnType<typeof buyer>>, id = "collector") => storeAction(db, c, { action: "open", requestId: randomUUID(), id });
+
+  it("publishes a list from every pool, and the shop, the odds and the staff view all show exactly that list", async () => {
+    const run = await refreshList(db, "collector");
+    expect(run).toMatchObject({ version: 1, why: "first", size: 50 });
+    expect(run!.evPct!).toBeGreaterThan(95);
+    expect(run!.evPct!).toBeLessThan(98.9);
+    const list = (await readList(db, "collector"))!;
+    const cards = await listedCopies(db, "collector");
+    expect(cards.map((c) => c.id)).toEqual(list.ids);
+    expect(new Set(cards.map((c) => c.packId)).size).toBe(3); // cards stay in their home pools
+    // Gold cards the Crown Pack also draws (1,000 to 8,000) are already in two packs.
+    expect(cards.some((c) => c.packId === "gold" && c.retailBits! < 8000)).toBe(false);
+    // The published version anyone can recheck.
+    const v = (await poolVersion(db, "list:collector", 1))!;
+    expect(v.poolIds).toEqual(list.ids);
+    expect(v.poolHash).toBe(poolHashOf(list.ids));
+
+    const state = await storeState(db, await buyer("a@list.test"));
+    const view = state.packs.find((p) => p.id === "collector")!;
+    expect([...view.cardIds].sort()).toEqual([...list.ids].sort());
+    expect(view.remaining).toBe(50);
+    expect(view.blend).toMatchObject({ sources: ["cobalt", "gold"], maxJapanesePct: 40 });
+    expect(view.cards.reduce((s, x) => s + x.chanceInPack, 0)).toBeCloseTo(1, 6);
+    expect(Object.values(view.tierChance).reduce((a, b) => a + (b as number), 0)).toBeCloseTo(1, 6);
+    expect(view.restocks[0]).toMatchObject({ version: 1, poolSize: 50 });
+    // The home pools still show and sell their own cards.
+    expect(state.packs.find((p) => p.id === "cobalt")!.remaining).toBe(43);
+    const staff = (await stagedRestocks(db)).find((p) => p.packId === "collector")!;
+    expect(staff.now.cards).toBe(50);
+    expect(staff.now.evPct!).toBeCloseTo(run!.evPct!, 1);
+    expect(staff.ev.needsRestock).toBe(false);
+    expect((await drawnPool(db, { id: "collector", priceBits: 1500, cardsPerPack: 1 })).length).toBe(50);
+  }, 30_000);
+
+  it("draws only from the list, records the list version, and refills after pulls", async () => {
+    await refreshList(db, "collector");
+    const c = await buyer("b@list.test");
+    const list = (await readList(db, "collector"))!;
+    const res = (await open(c)) as { openingId: string };
+    const pulled = await db.siteCopy.findFirstOrThrow({ where: { openingId: res.openingId } });
+    expect(list.ids).toContain(pulled.id);
+    expect(pulled).toMatchObject({ status: "VAULTED", ownerId: c.id, packId: null });
+    const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: res.openingId } });
+    expect(fair.poolIds).toEqual(list.ids);
+    expect((fair.poolVersions as { packId: string; version: number }[])[0]).toEqual({ packId: "list:collector", version: 1 });
+    await storeAction(db, c, { action: "open-many", requestId: randomUUID(), id: "collector", quantity: 5, amount: 7500 });
+    expect((await listedCopies(db, "collector")).length).toBe(44);
+    const run = await refreshList(db, "collector");
+    expect(run).toMatchObject({ version: 2, size: 50 });
+    expect(run!.evPct!).toBeGreaterThan(95);
+    expect((await readList(db, "collector"))!.ids).not.toContain(pulled.id);
+    expect(await refreshList(db, "collector")).toBeNull(); // nothing changed since
+  }, 30_000);
+
+  it("never sells a card twice when the list and the home packs race for it", async () => {
+    await refreshList(db, "collector");
+    const buyers = await Promise.all(Array.from({ length: 6 }, (_, i) => buyer(`r${i}@list.test`)));
+    const out = await Promise.all(buyers.flatMap((b, i) => Array.from({ length: 4 }, () => open(b, ["collector", "cobalt", "gold"][i % 3]).then(() => "ok", (e) => String(e.code ?? e)))));
+    expect(out.filter((x) => x !== "ok")).toEqual([]);
+    const vaulted = await db.siteCopy.findMany({ where: { status: "VAULTED" } });
+    expect(new Set(vaulted.map((v) => v.openingId)).size).toBe(24);
+    expect(vaulted).toHaveLength(24);
+  }, 30_000);
+
+  it("staff preview: staff see and open the list, customers see no change", async () => {
+    vi.stubEnv("SITE_LIST_PACKS", "collector:staff");
+    await db.sitePack.update({ where: { id: "collector" }, data: { active: false, limitedEnds: true, limitedUntil: new Date(Date.now() - 1000) } });
+    await refreshList(db, "collector");
+    forget(CATALOG_KEY);
+    const customer = await buyer("c@list.test"), staff = await buyer("preview@cardbit.com");
+    expect((await storeState(db, customer)).packs.some((p) => p.id === "collector")).toBe(false);
+    await expect(open(customer)).rejects.toMatchObject({ code: "not_found" });
+    const seen = (await storeState(db, staff)).packs.filter((p) => p.id === "collector");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ remaining: 50, staffTest: true, listPreview: true });
+    const res = (await open(staff)) as { openingId: string };
+    expect((await db.siteCopy.findFirstOrThrow({ where: { openingId: res.openingId } })).ownerId).toBe(staff.id);
+
+    // Collector on sale with its own pool: customers draw from that pool, staff from the list.
+    await db.sitePack.update({ where: { id: "collector" }, data: { active: true, limitedEnds: false } });
+    forget(CATALOG_KEY);
+    expect((await storeState(db, customer)).packs.find((p) => p.id === "collector")!.remaining).toBe(await db.siteCopy.count({ where: { packId: "collector", status: "POOLED" } }));
+    const own = (await open(customer)) as { openingId: string };
+    const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: own.openingId } });
+    expect(fair.poolVersions).toBeNull();
+  }, 30_000);
+});

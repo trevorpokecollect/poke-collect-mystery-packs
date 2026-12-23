@@ -23,6 +23,8 @@
 // - The link carries the buyer's invite code: a new friend who later tops up $20+ is a normal referral (the referral
 //   checks, holds and linked-account rules all still apply).
 import { isBlend } from "../store/blend";
+import { listedCopies } from "../store/list-read.server";
+import { drawsFromList, listMode } from "../store/pick-list";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SitePackGift } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.server";
@@ -31,7 +33,7 @@ import { packEnded } from "../core/restock.server";
 import { forget } from "../core/memo.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from "../play/limits.server";
-import { CATALOG_KEY, SITE_SHOP_KEY, StoreError, anyPack, assertUnderHardStop, lockKey, openOnePack, openablePack } from "../store/store.server";
+import { CATALOG_KEY, SITE_SHOP_KEY, StoreError, anyPack, assertUnderHardStop, lockKey, lockedPool, openOnePack, openablePack } from "../store/store.server";
 import { activeTier } from "../play/subscriptions.server";
 import { staffEmails } from "../shipping/staff.server";
 import { hasFirstPurchase } from "./promos.server";
@@ -153,10 +155,10 @@ export async function sendPackGift(db: PrismaClient, buyer: Buyer, g: PackGiftIn
       const friend = g.sendTo === "friend" ? await giftFriend(tx, buyer.id, g.friendId) : null;
       const pack = await openablePack(tx, g.packId, buyer.email);
       // Shared-pool packs (Dec 14 2026) aren't giftable yet: a gift opens later from one pool, a blend draws from several.
-      if (!pack || pack.kind !== "pack" || !pack.active || isBlend(pack.id)) throw new PackGiftError("not_found", "This Pack Can't Be Gifted Right Now.", 404);
+      if (!pack || pack.kind !== "pack" || !pack.active || (isBlend(pack.id) && listMode(pack.id) !== "on")) throw new PackGiftError("not_found", "This Pack Can't Be Gifted Right Now.", 404);
       if (packEnded(pack, now)) throw new PackGiftError("pack_ended", "This Limited Pack Has Ended.", 410);
       if (pack.priceBits !== g.priceBits) throw new PackGiftError("catalog_changed", "The Pack Price Changed. Review It Again.");
-      const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, select: { printingKey: true, language: true } });
+      const pool = await giftPool(tx, pack.id);
       if (!anyPack(pool, pack)) throw new PackGiftError("sold_out", "This Pack Has Sold Out. Choose Another One.");
       const open = await tx.sitePackGift.count({ where: { buyerId: buyer.id, status: "ACTIVE" } });
       if (open >= MAX_OPEN) throw new PackGiftError("too_many", `You Have ${MAX_OPEN} Gifts Waiting to Be Opened. Cancel One or Wait for Your Friends to Open Them.`);
@@ -229,13 +231,17 @@ export async function previewPackGift(db: PrismaClient, token: unknown) {
   return { gift: g, pack };
 }
 
+/** The cards a gifted pack would draw from now: its own pool, or its published list. */
+const giftPool = async (db: Tx | PrismaClient, packId: string) =>
+  listMode(packId) === "on" ? listedCopies(db, packId) : db.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { printingKey: true, language: true } });
+
 /** Packs the friend may open instead when the gifted one is gone: on sale, in stock, at or under the gift's price. */
 export async function giftSwapChoices(db: PrismaClient, priceBits: number, now = new Date()) {
   const packs = await db.sitePack.findMany({ where: { active: true, kind: "pack", priceBits: { gt: 0, lte: priceBits } }, orderBy: { sortOrder: "asc" } });
   const out: typeof packs = [];
   for (const p of packs) {
-    if (packEnded(p, now) || isBlend(p.id)) continue;
-    const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { printingKey: true, language: true } });
+    if (packEnded(p, now) || (isBlend(p.id) && listMode(p.id) !== "on")) continue;
+    const pool = await giftPool(db, p.id);
     if (anyPack(pool, p)) out.push(p);
   }
   return out;
@@ -245,8 +251,7 @@ export async function giftSwapChoices(db: PrismaClient, priceBits: number, now =
 export async function giftedPackOpen(db: PrismaClient, packId: string, now = new Date()) {
   const p = await db.sitePack.findFirst({ where: { id: packId, active: true } });
   if (!p || packEnded(p, now)) return false;
-  const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { printingKey: true, language: true } });
-  return anyPack(pool, p);
+  return anyPack(await giftPool(db, p.id), p);
 }
 
 type Opener = { id: string; email: string; frozenAt: Date | null; closedAt: Date | null };
@@ -277,13 +282,13 @@ export async function openPackGift(db: PrismaClient, opener: Opener, token: unkn
       await lockKey(tx, `site-customer:${opener.id}`);
       await guardPlay(() => assertNotPaused(tx, opener.id));
       const packId = choice && choice !== g.packId ? choice : g.packId;
-      const pack = await tx.sitePack.findFirst({ where: { id: packId, active: true, kind: "pack" } });
+      const row = await tx.sitePack.findFirst({ where: { id: packId, active: true, kind: "pack" } });
+      const pack = row && { ...row, list: drawsFromList(row.id, false) }; // list packs (Dec 23 2026) draw from their published list
       if (!pack || packEnded(pack, now)) throw new PackGiftError(packId === g.packId ? "gift_pack_gone" : "not_found", packId === g.packId ? "This Pack Isn't on Sale Right Now. Pick Another Pack Below." : "That Pack Isn't Available. Pick Another One.");
       // The gifted pack is honored even if its price went up; another pack must fit in what the buyer paid.
       if (packId !== g.packId && pack.priceBits > g.priceBits) throw new PackGiftError("too_pricey", "Pick a Pack at or Under the Gift's Price.");
       const valueBits = Math.min(pack.priceBits, g.priceBits);
-      await lockKey(tx, `site-pack:${pack.id}`);
-      const pool = await tx.siteCopy.findMany({ where: { packId: pack.id, status: "POOLED" }, orderBy: { id: "asc" } });
+      const pool = await lockedPool(tx, pack);
       if (!anyPack(pool, pack)) throw new PackGiftError(packId === g.packId ? "gift_pack_gone" : "sold_out", packId === g.packId ? "This Pack Just Sold Out. Pick Another Pack Below." : "That Pack Just Sold Out. Pick Another One.");
       // EV hard stop (Dec 16 2026): the gift waits (nothing is used up) while the pack restocks.
       try {
