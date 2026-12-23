@@ -23,7 +23,7 @@ export type MewPage = {
   path: string; card: string; bits: string;
 };
 
-const ART_V = 3; // bump when the hero art changes
+const ART_V = 4; // bump when the hero art changes
 const ART = (name: string) => `/site/img/mew/${name}.webp?v=${ART_V}`;
 
 export const MEW_CSS = `
