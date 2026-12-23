@@ -3055,7 +3055,7 @@
   // the pack page (or Buy Cardbits when short), where Buy shows the price first.
   function nextOpening(p,sample,o){
     const live=known(state?.packs,p?.id);
-    const fb=sample&&state?.account?.offerPreview!=='first'?null:firstBuyPack(p,sample?{welcome:true}:o); // staff preview of the offer: after a Demo Opening
+    const fb=sample&&!/^(first|double)$/.test(state?.account?.offerPreview||'')?null:firstBuyPack(p,sample?{welcome:true}:o); // staff preview of the offer: after a Demo Opening
     if(!live||!(Number(live.remaining)>0))return fb?{firstBuy:fb}:{};
     return {onOpenAnother:()=>sample?homeOpen(live.id):review('open',live.id),openAnotherBits:live.priceBits,...(fb?{firstBuy:fb}:{})};
   }

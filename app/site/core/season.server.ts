@@ -8,6 +8,7 @@
 // reaches all copies within about half a minute. storefrontShell is synchronous, so the shell reads the cached value.
 import type { PrismaClient } from "@prisma/client";
 import { withOfferCopy } from "../promos/buyer-offers";
+import { withDoubleCopy } from "../promos/first-double.server";
 import { withMewCopy } from "../promos/mew-mode";
 import { withListCopy } from "../store/pick-list";
 import { NEW_YEAR_START_UTC, newYearMode, withNewYearCopy } from "../promos/new-year-mode";
@@ -91,7 +92,7 @@ export const seasonClientJson = (now = Date.now()) => JSON.stringify({ id: SEASO
 const SEASON_BLOCK = /<!--season:start-->[\s\S]*?<!--season:end-->/g;
 export function withSeasonCopy(html: string, on: boolean) {
   const shown = on ? html.replace(/<!--season:(start|end)-->/g, "") : html.replace(SEASON_BLOCK, "");
-  return withListCopy(withOfferCopy(withMewCopy(withNewYearCopy(shown)))); // blocks that follow their own switches
+  return withDoubleCopy(withListCopy(withOfferCopy(withMewCopy(withNewYearCopy(shown))))); // blocks that follow their own switches
 }
 
 /** For tests only. */

@@ -18,7 +18,8 @@ export const TWO_PACK_KEY = "two-pack:";
 export async function awardTwoPack(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId" | "createdAt">, env: Record<string, string | undefined> = process.env) {
   const customer = await tx.siteCustomer.findUnique({ where: { id: t.customerId }, select: { id: true, email: true } });
   if (!hasOffer("two-pack", customer, env)) return 0;
-  if (!(await firstTopupOffer(tx, t.customerId, { env, excludeTopupId: t.id, now: t.createdAt }))) return 0;
+  const offer = await firstTopupOffer(tx, t.customerId, { env, excludeTopupId: t.id, now: t.createdAt });
+  if (!offer || offer.boost) return 0; // Double Cardbits takes its place
   if (await sameBuyerGot(tx, t, [FIRST_TOPUP_KEY, TWO_PACK_KEY])) return 0;
   const bits = twoPackBits(env);
   const { replay } = await applyLedger(tx, { customerId: t.customerId, delta: bits, kind: "BONUS", idempotencyKey: TWO_PACK_KEY + t.customerId, ref: t.id, note: "New Collector Bonus" });

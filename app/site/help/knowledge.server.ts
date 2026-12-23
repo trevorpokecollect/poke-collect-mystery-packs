@@ -14,6 +14,7 @@ import { seasonOn, withSeasonCopy } from "../core/season.server";
 import { newYearCopyOn } from "../promos/new-year-mode";
 import { lineupStage } from "../core/lineup";
 import { offerCopyOn } from "../promos/buyer-offers";
+import { doubleLive } from "../promos/first-double.server";
 import { mewPublic, withMewCopy } from "../promos/mew-mode";
 import { listsLive } from "../store/pick-list";
 import { withWelcomeCopy } from "../promos/welcome-pack.server";
@@ -76,7 +77,7 @@ const cachedBy = new Map<string, string>(); // by seasonal theme on/off (Dec 5 2
 
 /** All reference text, stable byte-for-byte within a deploy (so the prompt cache hits). */
 export function knowledge(): string {
-  const season = seasonOn(), key = `${season}:${newYearCopyOn()}:${mewPublic()}:${offerCopyOn("two-pack")}:${offerCopyOn("round-two")}:${lineupStage()}:${listsLive()}`;
+  const season = seasonOn(), key = `${season}:${newYearCopyOn()}:${mewPublic()}:${offerCopyOn("two-pack")}:${offerCopyOn("round-two")}:${lineupStage()}:${listsLive()}:${doubleLive()?.endsAt.getTime() ?? 0}`;
   const hit = cachedBy.get(key);
   if (hit) return hit;
   const plans = subscriptionsReady();

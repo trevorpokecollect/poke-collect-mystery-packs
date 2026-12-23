@@ -12,6 +12,7 @@ import { spinLockOn, topupLockOn } from "../promos/unlock.server";
 import { firstPackCap, firstPackOn } from "../promos/first-pack.server";
 import { ROUND_TWO, offerCopyOn, packWord, twoPackBits } from "../promos/buyer-offers";
 import { firstTopupConfig } from "../promos/first-topup.server";
+import { doubleFact } from "../promos/first-double.server";
 import { CURRENT_TERMS, REFERRAL_TERMS, referralsOn } from "../engage/referrals.server";
 import { milestonesOn } from "../promos/milestones.server";
 import { welcomePackOn } from "../promos/welcome-pack.server";
@@ -92,6 +93,7 @@ export function siteFacts(plansOpen: boolean): string {
     ...(firstTopupConfig().on
       ? [`- First Top-Up Bonus: a member who has never bought Cardbits gets +${firstTopupConfig().pct}% bonus Cardbits on their first Cardbits purchase (rounded down, ${firstTopupConfig().capBits ? `up to ${n(firstTopupConfig().capBits)}` : "no maximum"}; $10 = ${n(1000 + Math.min(firstTopupConfig().capBits || Infinity, Math.floor(10 * firstTopupConfig().pct)))})${firstTopupConfig().hours ? ` if they start the checkout within ${firstTopupConfig().hours} hours of their first pack opening (or of the start of the offer, if later); the countdown shows on pack results and in the Buy Cardbits window` : "; no deadline, it applies whenever they make their first purchase"}. Paid once per person when the purchase is confirmed; not when another account with the same card or checkout device already got it; gift cards don't count; a refund or chargeback takes it back. Policies: cardbit.com/policies#first-topup.`]
       : []),
+    ...doubleFact(),
     ...(offerCopyOn("two-pack")
       ? [`- New Collector Bonus ("Your First $10 Opens ${packWord(Math.floor((1700 + twoPackBits()) / 1000))} Packs"): accounts shown this offer get ${n(twoPackBits())} more bonus Cardbits on their first Cardbits purchase, so $10 = 1,000 + 200 First Top-Up Bonus + ${n(twoPackBits())} + the 500 sign-up Cardbits it unlocks = ${n(1700 + twoPackBits())}. The count is in 1,000-Cardbit packs like Mystery or Japanese. Not every account has it: if a member doesn't see it on Home or in the Buy Cardbits window, their account doesn't. Once per person; gift cards don't count; a refund or chargeback takes it back. Policies: cardbit.com/policies#new-collector-bonus.`]
       : []),

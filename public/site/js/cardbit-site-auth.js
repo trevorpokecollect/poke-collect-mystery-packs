@@ -354,7 +354,7 @@
   // Buy window copy (Trevor, Dec 6 2026: "needs to read better"): short headline here, the bonus on every tile and in You Get.
   // Locked Cardbits (Dec 6 2026): sign-up Cardbits and held Sell Back Cardbits that the first top-up unlocks.
   const lockedOf = f => Math.max(0, Number(f?.lockedBits) || 0);
-  const firstTopupLine = (sub = 'Added to Any Amount Below') => { const f = firstTopup(); if (f && twoPackBonus(1)) return twoPackLine(); if (f && noStackEvent()) return '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">First Top-Up Bonus Doesn’t Stack Today</b><span class="cbx-ft-sub">Today’s +' + Number(noStackEvent().pct) + '% Top-Up Bonus Applies Instead.</span>' + (lockedOf(f) ? '<span class="cbx-ft-unlock">It Still Unlocks Your ' + num(lockedOf(f)) + ' Locked Cardbits and Your Earned Rewards.</span>' : '') + '</span>'; return f ? '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + Number(f.pct) + '% Bonus On Your First Top-Up</b><span class="cbx-ft-sub">' + sub + (f.capBits ? ', Up to ' + num(f.capBits) : '. No Cap') + '.</span>' +
+  const firstTopupLine = (sub = 'Added to Any Amount Below') => { const f = firstTopup(); if (f?.boost) return doubleLine(f); if (f && twoPackBonus(1)) return twoPackLine(); if (f && noStackEvent()) return '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">First Top-Up Bonus Doesn’t Stack Today</b><span class="cbx-ft-sub">Today’s +' + Number(noStackEvent().pct) + '% Top-Up Bonus Applies Instead.</span>' + (lockedOf(f) ? '<span class="cbx-ft-unlock">It Still Unlocks Your ' + num(lockedOf(f)) + ' Locked Cardbits and Your Earned Rewards.</span>' : '') + '</span>'; return f ? '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + Number(f.pct) + '% Bonus On Your First Top-Up</b><span class="cbx-ft-sub">' + sub + (f.capBits ? ', Up to ' + num(f.capBits) : '. No Cap') + '.</span>' +
     (lockedOf(f) ? '<span class="cbx-ft-unlock">It Also Unlocks Your ' + num(lockedOf(f)) + ' Locked Cardbits and Your Earned Rewards.</span>' : '') + '</span>' : ''; };
   const unlockNow = () => { const a = liveAcct(); if (!a?.topupLock && !a?.firstTopup) return { signup: 0, sell: 0 };
     const f = a.firstTopup; return { signup: Math.max(0, Number(f?.signupBits) || 0), sell: Math.max(0, Number(f ? f.sellBackBits : a.topupLock?.sellBackBits) || 0) }; };
@@ -372,15 +372,19 @@
   const topupEvent = () => { try { const v = window.CardbitStoreContext?.state?.()?.account?.topupEvent; return v && Date.parse(v.endsAt) > Date.now() ? v : null; } catch { return null; } };
   const eventBonus = bits => { const v = topupEvent(); if (!v || !(bits > 0) || bits < (Number(v.minDollars) || 0) * 100) return 0; const b = Math.floor(bits * Number(v.pct) / 100); return v.capBits ? Math.min(Number(v.capBits), b) : b; };
   const endsCT = iso => { const t = new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }); return t === '12:00 AM' ? 'at Midnight CT' : t + ' CT'; };
-  const eventLine = () => { const v = topupEvent(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent"><b class="cbx-ft-head">+' + Number(v.pct) + '% Bonus On ' + (Number(v.minDollars) > 0 ? '$' + Number(v.minDollars) + '+ Top-Ups' : 'Every Top-Up') + ' Tonight</b><span class="cbx-ft-sub">' + (v.capBits ? 'Up to ' + num(v.capBits) + ' Bonus Cardbits' : 'No Cap') + '. Ends ' + endsCT(v.endsAt) + '.' + (firstTopup() ? ' Adds to Your First Top-Up Bonus.' : '') + '</span></span>' : ''; };
+  const eventLine = () => { const v = firstTopup()?.boost ? null : topupEvent(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent"><b class="cbx-ft-head">+' + Number(v.pct) + '% Bonus On ' + (Number(v.minDollars) > 0 ? '$' + Number(v.minDollars) + '+ Top-Ups' : 'Every Top-Up') + ' Tonight</b><span class="cbx-ft-sub">' + (v.capBits ? 'Up to ' + num(v.capBits) + ' Bonus Cardbits' : 'No Cap') + '. Ends ' + endsCT(v.endsAt) + '.' + (firstTopup() ? ' Adds to Your First Top-Up Bonus.' : '') + '</span></span>' : ''; };
   // Free Pack Spin (Trevor, Dec 16 2026): state.account.topupSpin.offer while a topup_spin event runs and this account
   // hasn't earned it yet: a $20+ top-up earns one free pack spin (the spin window opens after the top-up is credited).
   const spinOffer = () => { try { const v = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.offer; return v && Date.parse(v.endsAt) > Date.now() ? v : null; } catch { return null; } };
   const spinLine = () => { const v = spinOffer(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent cbx-topupspin">' + (v.every ? '<b class="cbx-ft-head">A Free Pack for Every $' + Number(v.minDollars) + ' You Top Up Tonight</b><span class="cbx-ft-sub">No Limit: $' + (Number(v.minDollars) * 2) + ' = 2 Free Packs. Ends ' : '<b class="cbx-ft-head">Free Pack With a $' + Number(v.minDollars) + '+ Top-Up Tonight</b><span class="cbx-ft-sub">One Free Pack per Account. Ends ') + endsCT(v.endsAt) + '.</span></span>' : ''; };
   // No stacking with a 20%+ Top-Up Bonus event (Dec 22 2026, Christmas Day): the server pays only what the First Top-Up
   // Bonus adds above the event's bonus (first-topup.server.ts NO_STACK_EVENT_PCT), so the window shows the same.
-  const noStackEvent = () => { const v = topupEvent(); return v && Number(v.pct) >= 20 ? v : null; };
-  const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; let b = Math.floor(bits * Number(f.pct) / 100); if (f.capBits) b = Math.min(Number(f.capBits), b); return noStackEvent() && eventBonus(bits) > 0 ? Math.max(0, b - eventBonus(bits)) : b; };
+  const noStackEvent = () => { const v = topupEvent(); return v && (Number(v.pct) >= 20 || firstTopup()?.boost) ? v : null; };
+  // Double Cardbits (Trevor, Dec 23 2026; app/site/promos/first-double.server.ts): firstTopup.boost = +100% up to capBits for a
+  // stated time in place of the +20% (basePct, paid instead when it is more). A Top-Up Bonus event counts toward it.
+  const doubleLine = f => '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">' + (Number(f.pct) === 100 ? 'Double Cardbits' : '+' + num(f.pct) + '% Bonus') + ' on Your First Top-Up</b><span class="cbx-ft-sub">+' + num(f.pct) + '%, Up to ' + num(f.capBits) + ' Bonus Cardbits. One Time. Ends in ' + countdown(f.endsAt) + '.</span>' +
+    (lockedOf(f) ? '<span class="cbx-ft-unlock">It Also Unlocks Your ' + num(lockedOf(f)) + ' Locked Cardbits and Your Earned Rewards.</span>' : '') + '</span>';
+  const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; let b = Math.floor(bits * Number(f.pct) / 100); if (f.capBits) b = Math.min(Number(f.capBits), b); if (f.boost) b = Math.max(b, Math.floor(bits * Number(f.basePct) / 100)); return noStackEvent() && eventBonus(bits) > 0 ? Math.max(0, b - eventBonus(bits)) : b; };
   // Collector Milestones Top-Up Boost (Dec 18 2026: a collector saw the boost on Rewards but nothing while buying and
   // thought it wasn't applying): state.account.milestoneBoost while one waits. The server pays it when the top-up is
   // credited (+pct% of the Cardbits bought, up to maxBits), claiming it first if Claim wasn't pressed.
@@ -548,8 +552,8 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     // you why"): sign-up (or Founding) Cardbits and the locked half of Sell Backs. Only what this account really has locked.
     const un = ok ? unlockNow() : { signup: 0, sell: 0 };
     q('[data-cbs-bits]').textContent = ok ? num(bits + ft + mb + tp + r2 + un.signup + un.sell) : '—';
-    const extra = ok ? bits - S.amount : 0;
-    const parts = [].concat(extra - evb > 0 ? [num(extra - evb) + ' Bonus'] : [], evb > 0 ? [num(evb) + ' Tonight’s Bonus'] : [], ft > 0 ? [num(ft) + ' First Top-Up Bonus'] : [], tp > 0 ? [num(tp) + ' New Collector Bonus'] : [], r2 > 0 ? [num(r2) + ' Round Two Bonus'] : [], mb > 0 ? [num(mb) + ' Top-Up Boost'] : [],
+    const extra = ok ? bits - S.amount : 0, dbl = ft + evb > 0 && !!firstTopup()?.boost;
+    const parts = [].concat(extra - evb > 0 ? [num(extra - evb) + ' Bonus'] : [], dbl ? [num(ft + evb) + ' Double Cardbits Bonus'] : evb > 0 ? [num(evb) + ' Tonight’s Bonus'] : [], ft > 0 && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp > 0 ? [num(tp) + ' New Collector Bonus'] : [], r2 > 0 ? [num(r2) + ' Round Two Bonus'] : [], mb > 0 ? [num(mb) + ' Top-Up Boost'] : [],
       un.signup > 0 ? [num(un.signup) + ' Sign-Up Cardbits Unlocked'] : [], un.sell > 0 ? [num(un.sell) + ' Sell Back Cardbits Unlocked'] : []);
     if (un.signup + un.sell > 0) parts.unshift(num(bits - extra) + ' Cardbits');
     q('[data-cbs-opens]').innerHTML = !ok
@@ -941,7 +945,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
       if (!p) { el.innerHTML = ''; buyState = { amount: 0, custom: false }; taxNote(); return; }
       buyState = { amount: p.bits, custom: false };
     }
-    const ev = eventBonus(p.bits), ft = firstTopupBonus(p.bits), mb = boostBonus(p.bits), tp = twoPackBonus(p.bits), r2 = roundTwoBonus(p.bits), parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], ev ? [num(ev) + ' Tonight’s Bonus'] : [], ft ? [num(ft) + ' First Top-Up Bonus'] : [], tp ? [num(tp) + ' New Collector Bonus'] : [], r2 ? [num(r2) + ' Round Two Bonus'] : [], mb ? [num(mb) + ' Top-Up Boost'] : []);
+    const ev = eventBonus(p.bits), ft = firstTopupBonus(p.bits), mb = boostBonus(p.bits), tp = twoPackBonus(p.bits), r2 = roundTwoBonus(p.bits), dbl = ft + ev > 0 && !!firstTopup()?.boost, parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], dbl ? [num(ft + ev) + ' Double Cardbits Bonus'] : ev ? [num(ev) + ' Tonight’s Bonus'] : [], ft && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp ? [num(tp) + ' New Collector Bonus'] : [], r2 ? [num(r2) + ' Round Two Bonus'] : [], mb ? [num(mb) + ' Top-Up Boost'] : []);
     const unlock = ft || tp ? lockedOf(firstTopup()) : 0;
     const r2Btn = dlg.querySelector('[data-cbx=round-two]');
     if (r2Btn) r2Btn.hidden = !roundTwo() || p.bits >= Number(roundTwo().minDollars) * 100;
@@ -1172,6 +1176,14 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
   function barView() {
     const f = session.get(TOPBAR_HIDE) ? null : firstTopup(), two = f ? twoPackOffer() : null;
     const wb = session.get(BUYBACK_HIDE) ? null : welcomeBuyback();
+    if (f?.boost) {
+      const head = Number(f.pct) === 100 ? 'Double Cardbits' : '+' + num(f.pct) + '% Bonus';
+      return { sig: 'dbl:' + f.endsAt, label: 'Limited-Time First Top-Up Offer', html:
+        '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>' + head + ' on Your First Top-Up</b>, Up to ' + num(f.capBits) + ' Bonus Cardbits. Ends in ' + countdown(f.endsAt) + '</span>' +
+        '<span class="cbx-topbar-short"><b>' + head + ' on Your First Top-Up</b> <span class="cbx-nowrap">' + countdown(f.endsAt) + ' Left</span></span></p>' +
+        '<button type="button" class="cbx-topbar-buy" data-cb-buy-cardbits>Top Up</button>' +
+        '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="first" aria-label="Hide for Now">×</button>' };
+    }
     // The Two-Pack Offer leads until the last day before the Welcome Pack card sells back, then the date does.
     if (wb && !(two?.pack && Date.parse(wb.at) - Date.now() > 24 * 36e5)) {
       const one = Number(wb.cards) === 1, card = one ? 'Card' : 'Cards';

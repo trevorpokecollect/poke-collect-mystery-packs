@@ -12,7 +12,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { balanceOf } from "../core/ledger.server";
 import { unlocksView } from "../engage/unlocks.server";
-import { FIRST_TOPUP_KEY, firstTopupConfig } from "./first-topup.server";
+import { FIRST_TOPUP_KEY, firstTopupConfig, firstTopupOffer } from "./first-topup.server";
 import { REFERRAL_FRIEND_KEY } from "../engage/referrals.server";
 import { signupLockedBits } from "./signup-lock.server";
 import { TWO_PACK_KEY } from "./two-pack.server";
@@ -103,11 +103,12 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
  * (or Founding Collector) Cardbits, Locked Cardbits from Sell Back, and the Sparks/XP of one-time rewards already earned.
  */
 export async function heldView(db: PrismaClient, customer: Customer) {
-  const [signup, founding, sell, view] = await Promise.all([
+  const [signup, founding, sell, view, first] = await Promise.all([
     signupLockedBits(db, customer).catch(() => 0),
     foundingView(db, customer).catch(() => null),
     lockedBits(db, customer.id),
     unlocksView(db, customer.id),
+    firstTopupOffer(db, customer.id).catch(() => null),
   ]);
   const lines = [
     { key: founding ? "founding" : "welcome", label: founding ? "Founding Collector Cardbits" : "Sign-Up Rewards", bits: signup },
@@ -124,6 +125,6 @@ export async function heldView(db: PrismaClient, customer: Customer) {
       sparks: ready.reduce((s, m) => s + (m.sparks || 0), 0),
       items: ready.slice(0, 5).map((m) => ({ id: m.id, title: m.title, badge: m.badge, art: m.art })),
     },
-    bonusPct: cfg.on ? cfg.pct : 0,
+    bonusPct: first?.boost ? first.pct : cfg.on ? cfg.pct : 0,
   };
 }

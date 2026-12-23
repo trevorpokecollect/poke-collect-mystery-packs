@@ -18,6 +18,7 @@
 // SITE_FIRST_TOPUP_FROM (ISO time; optional, only used with a deadline).
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
+import { doubleBits, doubleOffer, doubleRunning } from "./first-double.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Env = Record<string, string | undefined>;
@@ -49,11 +50,13 @@ export function firstTopupAmount(baseBits: number, cfg = firstTopupConfig()) {
   return cfg.capBits > 0 ? Math.min(cfg.capBits, bonus) : bonus;
 }
 
+export type FirstTopupOffer = { pct: number; capBits: number | null; endsAt: string | null; boost?: true; basePct?: number };
+
 /**
- * The offer as the collector sees it, or null. `excludeTopupId` lets the crediting transaction ignore the top-up it
+ * The offer as the collector sees it, or null. `boost` = Double Cardbits (first-double.server.ts) in place of the normal bonus. `excludeTopupId` lets the crediting transaction ignore the top-up it
  * is crediting right now. Any earlier credited, refunded or charged-back purchase ends the offer.
  */
-export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: Env; excludeTopupId?: string; now?: Date } = {}) {
+export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: Env; excludeTopupId?: string; now?: Date } = {}): Promise<FirstTopupOffer | null> {
   const cfg = firstTopupConfig(opts.env);
   if (!cfg.on) return null;
   const customer = await db.siteCustomer.findUnique({ where: { id: customerId }, select: { closedAt: true, frozenAt: true, signupMethod: true } });
@@ -64,12 +67,16 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
   if (bought) return null;
   if (await db.siteLedger.count({ where: { customerId, kind: "TOPUP", delta: { gt: 0 } } }) > (opts.excludeTopupId ? 1 : 0)) return null;
   if (await db.siteLedger.findUnique({ where: { idempotencyKey: FIRST_TOPUP_KEY + customerId } })) return null;
+  const now = opts.now ?? new Date();
+  const dbl = await doubleOffer(db, { fresh: !!opts.excludeTopupId });
+  if (doubleRunning(dbl, now) && (await db.siteOpening.findFirst({ where: { customerId, demo: false, createdAt: { lt: dbl.startsAt } }, select: { id: true } })))
+    return { pct: dbl.pct, capBits: dbl.capBits, endsAt: dbl.endsAt.toISOString(), boost: true, basePct: cfg.pct };
   if (cfg.hours === 0) return { pct: cfg.pct, capBits: cfg.capBits || null, endsAt: null as string | null };
   const first = await db.siteOpening.findFirst({ where: { customerId, demo: false }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   if (!first) return null; // the nudge (and the countdown) starts after their first real opening
   const start = cfg.from && cfg.from > first.createdAt ? cfg.from : first.createdAt;
   const endsAt = new Date(start.getTime() + cfg.hours * 3600_000);
-  if ((opts.now ?? new Date()) >= endsAt) return null;
+  if (now >= endsAt) return null;
   return { pct: cfg.pct, capBits: cfg.capBits || null, endsAt: endsAt.toISOString() as string | null };
 }
 
@@ -83,7 +90,8 @@ export async function awardFirstTopup(tx: Prisma.TransactionClient, t: Pick<Site
   // bigger of the two, so the First Top-Up Bonus pays only what it adds above the event's bonus (nothing at 20% vs 20%).
   const ev = await tx.siteTopup.findUnique({ where: { id: t.id }, select: { eventBits: true } }).catch(() => null);
   const eventBits = ev?.eventBits ?? 0;
-  if (eventBits > 0 && eventBits * 100 >= NO_STACK_EVENT_PCT * t.baseBits - 100) amount = Math.max(0, amount - eventBits);
+  if (offer.boost) amount = Math.max(0, doubleBits(t.baseBits, { pct: offer.pct, capBits: offer.capBits ?? 0 }, amount) - eventBits); // Double Cardbits: the event counts toward it
+  else if (eventBits > 0 && eventBits * 100 >= NO_STACK_EVENT_PCT * t.baseBits - 100) amount = Math.max(0, amount - eventBits);
   if (amount <= 0) return 0;
   const { replay } = await applyLedger(tx, {
     customerId: t.customerId, delta: amount, kind: "BONUS", idempotencyKey: FIRST_TOPUP_KEY + t.customerId, ref: t.id,

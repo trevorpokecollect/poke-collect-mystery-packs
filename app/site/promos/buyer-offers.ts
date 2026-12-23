@@ -48,17 +48,19 @@ export function hasOffer(offer: OfferId, customer: { id: string; email: string }
 /** Staff preview on one device, set by /new-buyer-offers: that browser shows a brand-new account ("first", or "first3" for the
  *  three-pack size) or one that just spent its first $10 ("second"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
 export const OFFER_COOKIE = "cb_offer";
-export type OfferPreview = "first" | "first3" | "second";
+export type OfferPreview = "first" | "first3" | "second" | "double";
 export function offerPreview(cookie: string | null | undefined): OfferPreview | null {
-  const m = /(?:^|;\s*)cb_offer=(first3?|second)(?:;|$)/.exec(cookie ?? "");
+  const m = /(?:^|;\s*)cb_offer=(first3?|second|double)(?:;|$)/.exec(cookie ?? "");
   return m ? (m[1] as OfferPreview) : null;
 }
 
 /** The signed-in state as the preview shows it: a new account after its free Welcome Pack (500 sign-up Cardbits waiting), or
  *  one whose first $10 is spent. Everything else on the account stays real. Only an offer that isn't switched off shows. */
-export function previewOffers<T extends object>(account: T, which: OfferPreview, now = Date.now(), env: Env = process.env) {
+export function previewOffers<T extends object>(account: T, which: OfferPreview, now = Date.now(), env: Env = process.env, doubleEnds?: string) {
   const first = which !== "second", on = offerMode(first ? "two-pack" : "round-two", env) !== "off";
-  const base = { ...account, offerPreview: first ? "first" : "second", bits: first ? 0 : 60, topupLock: null, passInvite: null, welcomeBuyback: null, milestoneBoost: null, buy25: offerMode("round-two", env) !== "off" };
+  const base = { ...account, offerPreview: which === "double" ? "double" : first ? "first" : "second", bits: first ? 0 : 60, topupLock: null, passInvite: null, welcomeBuyback: null, milestoneBoost: null, buy25: offerMode("round-two", env) !== "off" };
+  // Double Cardbits (first-double.server.ts): the 24-hour offer as an account that opened its free pack earlier sees it.
+  if (which === "double") return { ...base, buy25: true, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 100, capBits: 5000, basePct: 20, boost: true, endsAt: doubleEnds ?? new Date(now + 23.6 * 3600_000).toISOString(), lockedBits: 500, signupBits: 500, sellBackBits: 0 } };
   return first
     ? { ...base, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0, ...(on ? { twoPackBits: which === "first3" ? 1300 : twoPackBits(env) } : {}) } }
     : { ...base, firstPack: null, firstTopup: null, roundTwo: on ? { bits: ROUND_TWO.bits, minDollars: ROUND_TWO.minDollars, endsAt: new Date(now + (ROUND_TWO.hours - 3) * 3600_000).toISOString() } : null };

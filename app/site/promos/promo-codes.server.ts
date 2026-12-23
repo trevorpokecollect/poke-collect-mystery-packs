@@ -5,6 +5,8 @@
 // code moves the code off the customer's older unpaid checkouts (releasePendingUses).
 import type { Prisma, PrismaClient, SitePromoCode } from "@prisma/client";
 
+import { FIRST_DOUBLE_CODE } from "./first-double.server";
+
 type Db = PrismaClient | Prisma.TransactionClient;
 const PAID = ["CREDITED", "CHARGEBACK_WON"];
 const HOLD_MS = 60 * 60_000;
@@ -63,6 +65,7 @@ export async function quotePromo(db: Db, input: { code: unknown; customerId: str
   const now = input.now ?? new Date();
   const bad = new PromoCodeError("That promo code isn't valid.");
   if (!VALID.test(code)) throw bad;
+  if (code === FIRST_DOUBLE_CODE) throw new PromoCodeError("No code needed: that bonus is added automatically when your account has it.");
   const p = await db.sitePromoCode.findUnique({ where: { code } });
   if (!p || !p.active) throw bad;
   if (p.startsAt && now < p.startsAt) throw new PromoCodeError("That promo code isn't active yet.");
