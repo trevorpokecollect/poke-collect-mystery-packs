@@ -6,6 +6,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { cardImage } from "./card-image";
 import { SEALED_LABEL, SLAB_FIRST_SLOT, SLAB_LAST_SLOT, SLAB_ROWS_PER_BOX, SLABS_PER_ROW, isSlabSlot, slabLabel } from "./slab-shelf";
 import { advisoryLock } from "./lock-wait.server";
+import { type FilePlace, claimedSpots } from "./shelf-room.server";
 
 export const SITE_FIRST_SLOT = 10001;
 export const POCKETS_PER_SLOT = 20;
@@ -70,6 +71,7 @@ export const ROWS_PER_BOX = 5;
 export const BOXES_PER_SHELF = 2;
 export const SLOTS_PER_BOX = SLOTS_PER_ROW * ROWS_PER_BOX;
 export const MAX_BOX = 600;
+export const CARD_LAYOUT = { first: SITE_FIRST_SLOT, slotsPerRow: SLOTS_PER_ROW, perSlot: POCKETS_PER_SLOT };
 /** First and last stored slot number in a box. */
 export const boxSlots = (box: number) => ({ first: SITE_FIRST_SLOT + (box - 1) * SLOTS_PER_BOX, last: SITE_FIRST_SLOT + box * SLOTS_PER_BOX - 1 });
 export const shelfAddress = (slot: number) => {
@@ -191,7 +193,10 @@ export async function receiveSiteIntake(db: PrismaClient, raw: unknown): Promise
   const body = digest(row);
   // Item details are read first: a slab is filed on the slab shelf (40 per row) and sealed product isn't filed in a slot.
   const details = intakeDetails(raw);
-  const reply = await receiveRow(db, row, body, details);
+  // Which pockets of the claimed box or row to use (Dec 23 2026); not part of the digest. Left out = first free pocket.
+  const p = (raw as Record<string, unknown>)?.place;
+  if (p != null && p !== "end" && p !== "gaps") throw new IntakeRejected("place must be end or gaps.", 422);
+  const reply = await receiveRow(db, row, body, details, (p as FilePlace | null | undefined) ?? null);
   if (price) await applyBrokerPrice(db, priceKey(printingKey(row), row.condition), price);
   // Optional era ("Modern" | "Vintage") for pack eligibility; not part of the receipt digest.
   const era = (raw as Record<string, unknown>)?.era;
@@ -245,7 +250,7 @@ export function intakeDetails(raw: unknown) {
 
 type Details = ReturnType<typeof intakeDetails>;
 
-async function receiveRow(db: PrismaClient, row: SiteIntake, body: string, details: Details = {}): Promise<Reply> {
+async function receiveRow(db: PrismaClient, row: SiteIntake, body: string, details: Details = {}, place: FilePlace | null = null): Promise<Reply> {
   const kind = details.kind ?? "card";
   const slabs = kind === "slab";
   if (kind !== "card" && row.firstSlot != null && isSlabSlot(row.firstSlot) !== slabs)
@@ -286,10 +291,24 @@ async function receiveRow(db: PrismaClient, row: SiteIntake, body: string, detai
         if (dup) throw new IntakeRejected(`${details.grader} cert ${details.certNumber} is already listed.`, 409);
       }
       const range = row.firstSlot && row.lastSlot ? { first: row.firstSlot, last: row.lastSlot } : null;
+      const spots = range && place && kind !== "sealed" ? await claimedSpots(tx, range, place, row.quantity, CARD_LAYOUT) : null;
+      if (spots && spots.length < row.quantity) {
+        const area = row.area || "Your box or row", what = row.quantity > 1 ? "all of these" : slabs ? "this slab" : "this card";
+        throw new IntakeRejected(
+          place === "gaps" ? `${area} doesn't have enough empty spots left for ${what}. Tap Done and choose another row.` : `${area} has no room for ${what}. Tap Done and claim the next one.`,
+          409,
+        );
+      }
       let slot = range ? range.first : firstFree;
       for (let unit = 0; unit < row.quantity; unit++) {
         let pocket: number | null = null;
-        if (kind !== "sealed") {
+        if (spots) {
+          const spot = spots[unit];
+          // The card that left this pocket gives it up now. Its shipment still records where it was.
+          if (spot.frees) await tx.siteCopy.update({ where: { id: spot.frees }, data: { slot: null, pocket: null } });
+          slot = spot.slot;
+          pocket = spot.pocket;
+        } else if (kind !== "sealed") {
           // Sealed product isn't filed in a slot (Trevor, Dec 6 2026); cards and slabs take the first free pocket.
           for (;;) {
             const s = bySlot.get(slot);

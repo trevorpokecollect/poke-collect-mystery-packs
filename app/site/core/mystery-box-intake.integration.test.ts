@@ -45,7 +45,7 @@ describe.skipIf(!url)("mystery box intake", () => {
     const row = slabBoxSlots(1);
     for (let i = 2; i <= 40; i++) await receiveSiteIntake(db, slab(`slab:r${i}`, `c${i}`, { firstSlot: row.first, lastSlot: row.first, area: "Slab Box 1 · Row 1" }));
     await expect(receiveSiteIntake(db, slab("slab:r41", "c41", { firstSlot: row.first, lastSlot: row.first, area: "Slab Box 1 · Row 1" }))).rejects.toThrow(/no room/);
-    expect(await slabBoxSummary(db)).toEqual([{ box: 1, row: 1, slabs: 40 }]);
+    expect(await slabBoxSummary(db)).toEqual([{ box: 1, row: 1, slabs: 40, here: 40, last: 40, empty: [] }]);
     // slabs never land in the singles range, and a card can't be sent to the slab shelf
     await expect(receiveSiteIntake(db, { ...base, eventKey: "card:x", quantity: 1, title: "x", condition: "Near Mint", firstSlot: row.first, lastSlot: row.first })).rejects.toThrow(IntakeRejected);
     await expect(receiveSiteIntake(db, slab("slab:q", "q1", { quantity: 2 }))).rejects.toThrow(/one slab/);

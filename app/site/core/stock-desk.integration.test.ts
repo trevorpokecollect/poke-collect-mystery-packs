@@ -258,8 +258,8 @@ describe.skipIf(!url)("stock desk", () => {
     expect(await db.siteCopy.count({ where: { name: "Onix" } })).toBe(0);
     await expect(receiveSiteIntake(db, { ...card("claim:4", 1, "Onix"), firstSlot: 500, lastSlot: 520 })).rejects.toThrow("Invalid slot range");
     expect(await boxSummary(db)).toEqual([
-      { box: 1, row: 2, cards: 2, slotsUsed: 1 },
-      { box: 2, row: 1, cards: 1, slotsUsed: 1 },
+      { box: 1, row: 2, cards: 2, slotsUsed: 1, here: 2, last: 2, empty: {} },
+      { box: 2, row: 1, cards: 1, slotsUsed: 1, here: 1, last: 1, empty: {} },
     ]);
   });
 });

@@ -13,11 +13,13 @@ import {
   markShipped,
   releaseShipmentHold,
   shippingQueue,
+  voidLabel,
   type ShippingDeps,
 } from "./service.server";
 import type { Address, Label, Rate, ShippingProvider, Tracking } from "./shippo.server";
 import { sqlCopyStore } from "./sql-copy-store";
-import { priceKey } from "../core/stock.server";
+import { priceKey, receiveSiteIntake } from "../core/stock.server";
+import { boxSummary, slabBoxSummary } from "../core/stock-desk.server";
 import { deskAction, loadDesk } from "./desk.server";
 import { FeePaymentError, type FeePayer, type Tx } from "./types";
 import type { Parcel } from "./policy";
@@ -551,6 +553,74 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     const { shipment } = await createShipment(deps, base({ billing: null, idempotencyKey: "nobill" }));
     expect(shipment.status).toBe("PAID");
     await expect(createShipment(deps, base({ billing: null, address: { ...toAddr, state: "WA" }, idempotencyKey: "wa" }))).rejects.toMatchObject({ code: "EXCLUDED_STATE" });
+  });
+
+  describe("box map and filing (Trevor, Dec 23 2026)", () => {
+    // Row 1 of Box 1 holds c1-c20 in slot 1, c21-c40 in slot 2 and two spares in slot 5 (last position 82).
+    const row1 = async () => (await boxSummary(db)).find((r) => r.box === 1 && r.row === 1)!;
+    const receipt = (key: string, over: Record<string, unknown> = {}) => ({
+      eventKey: key, quantity: 1, title: "Pidgey - 1/100", game: "pokemon", setName: "Test", number: "1/100", name: "Pidgey", finish: "Normal",
+      language: "English", condition: "Near Mint", firstSlot: 10001, lastSlot: 10030, area: "Box 1 · Row 1", ...over,
+    });
+    beforeEach(async () => {
+      await db.siteIntakeReceipt.deleteMany();
+      await db.siteCopy.deleteMany({ where: { id: { in: ["spare-a", "spare-b"] } } });
+    });
+
+    it("cards leave the map when the label is made, and come back if it's canceled", async () => {
+      expect(await row1()).toMatchObject({ here: 40, last: 40, empty: {} });
+      const { shipment } = await createShipment(deps, base({ copyIds: ["c2", "c21"] }));
+      expect(await row1()).toMatchObject({ here: 40, empty: {} }); // requested, still in the box
+      await buyLabel(deps, shipment.id, "staff:a");
+      expect(await row1()).toMatchObject({ here: 38, last: 40, empty: { 1: [2], 2: [1] } });
+      await voidLabel(deps, shipment.id, "staff:a", "wrong carrier");
+      expect(await row1()).toMatchObject({ here: 40, empty: {} });
+      await buyLabel(deps, shipment.id, "staff:a");
+      await markShipped(deps, shipment.id, "staff:a");
+      expect(await row1()).toMatchObject({ here: 38, last: 40, empty: { 1: [2], 2: [1] } });
+    });
+
+    it("end files after the row's last card; gaps files only in empty pockets, then says so", async () => {
+      const { shipment } = await createShipment(deps, base({ copyIds: ["c2", "c35"] }));
+      await buyLabel(deps, shipment.id, "staff:a");
+      const end = await receiveSiteIntake(db, receipt("end:1", { quantity: 2, place: "end" }));
+      expect(end.copies.map((c) => [c.slot, c.pocket])).toEqual([[10003, 1], [10003, 2]]);
+      const gaps = await receiveSiteIntake(db, receipt("gaps:1", { quantity: 2, place: "gaps" }));
+      expect(gaps.copies.map((c) => [c.slot, c.pocket])).toEqual([[10001, 2], [10002, 15]]);
+      expect(await receiveSiteIntake(db, receipt("gaps:1", { quantity: 2, place: "gaps" }))).toEqual(gaps); // a retry places nothing new
+      expect(await db.siteCopy.findUniqueOrThrow({ where: { id: "c2" } })).toMatchObject({ status: "SHIP_LOCKED", slot: null, pocket: null });
+      const items = await db.siteShipmentItem.findMany({ where: { shipmentId: shipment.id }, orderBy: { copyId: "asc" } });
+      expect(items.map((i) => [i.slot, i.pocket])).toEqual([[10001, 2], [10002, 15]]); // the packing slip still knows
+      expect(await row1()).toMatchObject({ here: 42, last: 42, empty: {} });
+      await expect(receiveSiteIntake(db, receipt("gaps:2", { place: "gaps" }))).rejects.toThrow("doesn't have enough empty spots left");
+      await expect(receiveSiteIntake(db, receipt("bad:1", { place: "middle" }))).rejects.toThrow("place must be");
+      await markShipped(deps, shipment.id, "staff:a"); // still ships normally with its pocket reused
+      expect(await statusOf("c2")).toBe("SHIPPED");
+      expect(await row1()).toMatchObject({ here: 42, last: 42 });
+    });
+
+    it("a finished row with gaps refuses end, and nothing is placed when there aren't enough gaps", async () => {
+      await db.siteCopy.update({ where: { id: "c40" }, data: { slot: 10030, pocket: 20 } });
+      await db.siteCopy.update({ where: { id: "c3" }, data: { status: "SHIPPED" } });
+      await expect(receiveSiteIntake(db, receipt("end:2", { place: "end" }))).rejects.toThrow("Box 1 · Row 1 has no room for this card");
+      const before = await db.siteCopy.count();
+      await expect(receiveSiteIntake(db, receipt("gaps:3", { quantity: 2, place: "gaps", lastSlot: 10001 }))).rejects.toThrow("enough empty spots");
+      expect(await db.siteCopy.count()).toBe(before);
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: "c3" } })).slot).toBe(10001);
+    });
+
+    it("slab rows work the same way", async () => {
+      const slab = (key: string, cert: string, place: string) =>
+        receipt(key, { kind: "slab", grader: "PSA", grade: "10", certNumber: cert, condition: "PSA 10", firstSlot: 200001, lastSlot: 200001, area: "Slab Box 1 · Row 1", place });
+      const placed = [];
+      for (const n of [1, 2, 3]) placed.push((await receiveSiteIntake(db, slab(`slab:${n}`, `10${n}`, "end"))).copies[0]);
+      expect(placed.map((c) => c.pocket)).toEqual([1, 2, 3]);
+      await db.siteCopy.update({ where: { id: placed[1].id }, data: { status: "SHIPPED" } });
+      expect(await slabBoxSummary(db)).toEqual([{ box: 1, row: 1, slabs: 3, here: 2, last: 3, empty: [2] }]);
+      expect((await receiveSiteIntake(db, slab("slab:4", "104", "end"))).copies[0].pocket).toBe(4);
+      expect((await receiveSiteIntake(db, slab("slab:5", "105", "gaps"))).copies[0].pocket).toBe(2);
+      expect(await slabBoxSummary(db)).toEqual([{ box: 1, row: 1, slabs: 4, here: 4, last: 4, empty: [] }]);
+    });
   });
 
   it("lists overdue paid shipments for staff", async () => {

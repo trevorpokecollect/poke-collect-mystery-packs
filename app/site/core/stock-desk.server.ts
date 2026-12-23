@@ -1,7 +1,8 @@
 // Stock desk operations shared by /staff/stock (site staff) and /internal/site-stock (Card Broker).
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { SLAB_FIRST_SLOT, SLAB_LAST_SLOT, SLABS_PER_ROW, isSlabSlot, slabAddress } from "./slab-shelf";
-import { POCKETS_PER_SLOT, ROWS_PER_BOX, SITE_FIRST_SLOT, SLOTS_PER_ROW, faceKey, legacyPrintingKey, lookKey, priceKey, printingKey, shelfAddress, shelfLabel } from "./stock.server";
+import { shelfRooms, slabRooms } from "./shelf-room.server";
+import { CARD_LAYOUT, POCKETS_PER_SLOT, ROWS_PER_BOX, SITE_FIRST_SLOT, SLOTS_PER_ROW, faceKey, legacyPrintingKey, lookKey, priceKey, printingKey, shelfAddress, shelfLabel } from "./stock.server";
 import { RestockError, addType, applyRestock, capBreak, copyCap, ensureBaseline, fillTargets, hasCaps, inRange, isPrizePool, lockPack, retailOf, ruleBreak, stageRestock, typeCounts } from "./restock.server";
 import { cardImage } from "./card-image";
 import { packNeedsNow, packScore } from "./listing-guide.server";
@@ -327,27 +328,39 @@ export async function moveToSlot(db: PrismaClient, actor: string, copyId: unknow
   });
 }
 
-/** Cards and slots used per row (box + row), for Card Broker's box/row claiming. Only rows holding cards are listed. */
+/**
+ * Every row (box + row) that has been filed in, for Card Broker's box map and claiming. `cards` = pockets on record, also
+ * counting cards that left; `here`, `last` and `empty` are explained in shelf-room.server.ts.
+ */
 export async function boxSummary(db: PrismaClient) {
   const rows = await db.$queryRaw<{ r: number; cards: bigint; slots: bigint }[]>`
     SELECT (slot - ${SITE_FIRST_SLOT}) / ${SLOTS_PER_ROW} AS r, sum(n) AS cards, count(*) AS slots
     FROM (SELECT slot, count(*) AS n FROM "SiteCopy" WHERE slot >= ${SITE_FIRST_SLOT} AND slot <= ${SITE_LAST_SLOT} GROUP BY slot) s
     GROUP BY 1 ORDER BY 1`;
-  return rows.map((x) => ({
-    box: Math.floor(Number(x.r) / ROWS_PER_BOX) + 1,
-    row: (Number(x.r) % ROWS_PER_BOX) + 1,
-    cards: Number(x.cards),
-    slotsUsed: Number(x.slots),
-  }));
+  const rooms = await shelfRooms(db, CARD_LAYOUT, SITE_LAST_SLOT);
+  return rows.map((x) => {
+    const room = rooms.get(Number(x.r));
+    return {
+      box: Math.floor(Number(x.r) / ROWS_PER_BOX) + 1,
+      row: (Number(x.r) % ROWS_PER_BOX) + 1,
+      cards: Number(x.cards),
+      slotsUsed: Number(x.slots),
+      here: room?.here ?? 0,
+      last: room?.last ?? 0,
+      empty: room?.empty ?? {},
+    };
+  });
 }
 
-/** Slabs per slab-shelf row (Dec 6 2026), for Card Broker's slab box/row claiming. Only rows holding slabs are listed. */
+/** The same for the slab shelf (Dec 6 2026), where one stored slot is one row of 40 slabs: `empty` lists the row's places. */
 export async function slabBoxSummary(db: PrismaClient) {
   const rows = await db.$queryRaw<{ slot: number; n: bigint }[]>`
     SELECT slot, count(*) AS n FROM "SiteCopy" WHERE slot >= ${SLAB_FIRST_SLOT} AND slot <= ${SLAB_LAST_SLOT} GROUP BY slot ORDER BY slot`;
+  const rooms = await slabRooms(db);
   return rows.map((x) => {
     const a = slabAddress(Number(x.slot));
-    return { box: a.box, row: a.row, slabs: Number(x.n) };
+    const room = rooms.get(Number(x.slot) - SLAB_FIRST_SLOT);
+    return { box: a.box, row: a.row, slabs: Number(x.n), here: room?.here ?? 0, last: room?.last ?? 0, empty: room?.empty[1] ?? [] };
   });
 }
 

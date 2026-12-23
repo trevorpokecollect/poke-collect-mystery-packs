@@ -36,7 +36,7 @@
 //        (max 60)} → {counts:{[key]:{active, draft, pools, vaults, shipping, giveaway, total, room?, packs?}}} raw singles held
 //        per printing, all conditions, no demo; room/packs (with condition + valueBits) = more copies pools could take
 //        (Card Broker List Cards search, Trevor Dec 11 2026)
-//      {intent:"boxes"} cards and slots used per box, plus slabs per slab-shelf row (Card Broker box claiming)
+//      {intent:"boxes"} per row: pockets on record, cards still there, last position filed and empty pockets; slab rows too (Card Broker box map + claiming)
 //      {intent:"unlimited-images", images:[{tcgplayerId, image}]} points Unlimited copies of those cards at Card Broker's
 //        stamp-free picture (Trevor, Nov 30 2026: Unlimited listings showed the 1st Edition stamp) → {updated}
 //      Prize pools (Trevor, Nov 26): Daily Spin pools (kind "spin") and the Spark Shop (kind "sparks") come back from
