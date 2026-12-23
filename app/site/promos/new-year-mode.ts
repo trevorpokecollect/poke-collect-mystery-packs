@@ -5,7 +5,7 @@
 //   staff (default)  customers see nothing at all. Staff accounts can open /new-year as a preview that never pays or
 //                    saves anything, and that device then also shows the home banner fireworks and the ribbon.
 //   on               starts by itself for everyone at 12:00 AM CT on Dec 26 (staff can still preview before that),
-//                    together with the home banner fireworks.
+//                    together with the home banner fireworks and the help copy.
 //   off              gone for everyone, staff included.
 export type NewYearMode = "off" | "staff" | "on";
 export function newYearMode(env: NodeJS.ProcessEnv = process.env): NewYearMode {
@@ -29,7 +29,9 @@ export function previewDay(cookie: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** How It Works and Policies copy between <!--newyear:start--> and <!--newyear:end--> shows once the
- *  countdown is switched on (from then on, so collectors can still read how it worked). */
+/** Whether the help copy mentions the countdown: from its start on, never before (Trevor, Dec 23 2026: nothing New Year's
+ *  shows on Dec 24 or 25). It stays after Jan 1, so collectors can still read how it worked. */
+export const newYearCopyOn = (now = Date.now(), env: NodeJS.ProcessEnv = process.env) => newYearMode(env) === "on" && now >= NEW_YEAR_START_UTC;
+/** How It Works and Policies copy between <!--newyear:start--> and <!--newyear:end-->. */
 const BLOCK = /<!--newyear:start-->[\s\S]*?<!--newyear:end-->/g;
-export const withNewYearCopy = (html: string, on = newYearMode() === "on") => (on ? html.replace(/<!--newyear:(start|end)-->/g, "") : html.replace(BLOCK, ""));
+export const withNewYearCopy = (html: string, on = newYearCopyOn()) => (on ? html.replace(/<!--newyear:(start|end)-->/g, "") : html.replace(BLOCK, ""));

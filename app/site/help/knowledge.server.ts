@@ -11,6 +11,7 @@ import { withPlanCopy } from "../play/plan-brand";
 import { siteFacts } from "./facts.server";
 import { withPullReactCopy } from "../play/pull-react.server";
 import { seasonOn, withSeasonCopy } from "../core/season.server";
+import { newYearCopyOn } from "../promos/new-year-mode";
 import { withWelcomeCopy } from "../promos/welcome-pack.server";
 
 const optional = import.meta.glob("../partials/official-rules.html", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -67,12 +68,12 @@ export function withoutPlaceholderPrices(html: string): string {
     .replace(/<span class="hiw-pack-price">[\s\S]*?<span data-hiw-price>[^<]*<\/span><\/span>/gi, " ");
 }
 
-const cachedBy = new Map<boolean, string>(); // by seasonal theme on/off (Dec 5 2026)
+const cachedBy = new Map<string, string>(); // by seasonal theme on/off (Dec 5 2026) and New Year Countdown started or not
 
 /** All reference text, stable byte-for-byte within a deploy (so the prompt cache hits). */
 export function knowledge(): string {
-  const season = seasonOn();
-  const hit = cachedBy.get(season);
+  const season = seasonOn(), key = `${season}:${newYearCopyOn()}`;
+  const hit = cachedBy.get(key);
   if (hit) return hit;
   const plans = subscriptionsReady();
   const parts = [
@@ -85,6 +86,6 @@ export function knowledge(): string {
       : ["FOUNDING COLLECTOR TERMS (old coming-soon page, closed at launch)", `${htmlToText(waitlistPage())}\n\n${LAUNCHED_NOTE}`],
   ].filter(([, text]) => text);
   const text = parts.map(([title, text]) => `<page title="${title}">\n${text}\n</page>`).join("\n\n");
-  cachedBy.set(season, text);
+  cachedBy.set(key, text);
   return text;
 }

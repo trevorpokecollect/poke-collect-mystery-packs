@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { selfExclude } from "../play/limits.server";
 import { siteFacts } from "../help/facts.server";
+import { knowledge } from "../help/knowledge.server";
 import { homePromos } from "./strip";
 import { NEW_YEAR_EVENT, NewYearError, ensureNewYearNotice, launchRocket, newYearView } from "./new-year.server";
 import { NEW_YEAR_END_UTC, NEW_YEAR_START_UTC, daysTo2027, newYearLive, newYearMode, previewDay, withNewYearCopy } from "./new-year-mode";
@@ -27,7 +28,7 @@ describe("New Year Countdown switch, dates and copy", () => {
   it("reads the staff preview cookie strictly", () => {
     expect(["cb_ny=3", "a=1; cb_ny=0; b=2", "cb_ny=7", "xcb_ny=3", "cb_ny=33", "", null].map(previewDay)).toEqual([3, 0, null, null, null, null, null]);
   });
-  it("keeps every mention off customer pages, the promo strip and Ask Latch until it's on", () => {
+  it("keeps every mention off customer pages, the promo strip and Ask Latch until it starts", () => {
     for (const f of ["how-it-works", "policies"]) {
       const html = readFileSync(new URL(`../partials/${f}.html`, import.meta.url), "utf8");
       expect(withNewYearCopy(html, false)).not.toMatch(/new.?year|2027 rocket/i);
@@ -40,8 +41,15 @@ describe("New Year Countdown switch, dates and copy", () => {
     expect(tiles.map((p) => p.kind)).not.toContain("holiday");
     expect(tiles.every((p) => p.text.length <= 42)).toBe(true);
     expect(siteFacts(true)).not.toMatch(/New Year Countdown/);
+    // Switched on ahead of time: still nothing on Christmas Day, then all of it from midnight Central on Dec 26.
     vi.stubEnv("SITE_NEW_YEAR", "on");
+    const hiw = readFileSync(new URL("../partials/how-it-works.html", import.meta.url), "utf8");
+    vi.useFakeTimers({ now: NEW_YEAR_START_UTC - 1, toFake: ["Date"] });
+    expect([siteFacts(true), withNewYearCopy(hiw), knowledge()].filter((t) => /New Year Countdown/.test(t))).toEqual([]);
+    vi.setSystemTime(NEW_YEAR_START_UTC);
     expect(siteFacts(true)).toMatch(/2027 rocket gives 500 Bonus Cardbits/);
+    expect([withNewYearCopy(hiw), knowledge()].filter((t) => /New Year Countdown/.test(t))).toHaveLength(2);
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
   it("states the same rewards in How It Works and the page", () => {
