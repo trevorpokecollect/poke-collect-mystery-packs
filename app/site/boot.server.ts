@@ -67,6 +67,11 @@ startSpotlightClock(db);
 import { startXmasEveClock } from "./promos/christmas-eve.server";
 startXmasEveClock(db);
 
+// Headline giveaway prize hold (Trevor, Dec 23 2026: the green Mew): keeps it out of the Card Shop and every pack.
+// SITE_PRIZE_HOLD=off returns it to Drafts.
+import { startPrizeHoldClock } from "./promos/prize-hold.server";
+startPrizeHoldClock(db);
+
 // Founding Collector bonuses due to accounts that already topped up (Dec 3 2026: waitlist phones earn the
 // text bonus without confirming). Every 10 minutes; SITE_FOUNDING_BACKFILL=off disables it.
 import { startFoundingBackfillClock } from "./waitlist/waitlist.server";
