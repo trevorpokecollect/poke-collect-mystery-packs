@@ -71,11 +71,11 @@
      burst moves fastest. Two neighboring frames are blended, so 30 frames play smoothly at any frame rate. */
   const SHEETS = ['violet', 'gold', 'cyan', 'ice'], COLS = 6, ROWS = 5, FRAMES = COLS * ROWS, EASE = 1.6, LIFE = 2.8;
   const sheets = [];
-  let bursts = [], nextBurst = .2, turn = 0, side = 0, stillFor = null;
+  let bursts = [], loaded = 0, nextBurst = .2, turn = 0, side = 0, stillFor = null;
   function loadSheets() { // phones hold two sheets, desktop four
     const n = lite() ? 2 : SHEETS.length;
     for (let i = sheets.length; i < n; i++) {
-      const im = new Image(); im.decoding = 'async'; im.onload = () => { if (calm()) document.dispatchEvent(new Event('cardbit:sky')); }; im.src = `/site/img/events/firework-${SHEETS[i]}.webp?v=1`; sheets.push(im);
+      const im = new Image(); im.decoding = 'async'; im.onload = () => { if (calm() && ++loaded === n) document.dispatchEvent(new Event('cardbit:sky')); }; im.src = `/site/img/events/firework-${SHEETS[i]}.webp?v=1`; sheets.push(im);
     }
   }
   const ready = (im) => im && im.complete && im.naturalWidth > 0;
@@ -193,4 +193,5 @@
   (motion.addEventListener ? motion.addEventListener('change', run) : motion.addListener(run));
   find();
   window.CardbitSeasonFx = { id: window.cardbitSeason.id, refresh: attach, paintInto, paintSky };
+  if (FW && calm()) loadSheets(); // a still banner may already be drawn: it draws once more when the footage is in
 })();

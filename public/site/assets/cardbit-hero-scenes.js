@@ -1098,7 +1098,7 @@
     // The giveaway prize card can arrive after a still frame (reduced motion / paused): redraw once its picture loads.
     if (kind === 'giveaway') addEventListener('cardbit:giveaway-prize', () => { const u = window.CardbitGiveawayPrize?.url; image(u).then(() => { prizeCard(); setTimeout(() => { if (!running) still(); }, 0); }); });
     // Same for the New Year's firework footage: a still frame drawn before it loaded is drawn again (cardbit-site-season.js).
-    document.addEventListener('cardbit:sky', () => { if (!running && live) still(); });
+    document.addEventListener('cardbit:sky', () => { if (!running && live && slide.classList.contains('is-active')) still(); });
     // Watchdog (Dec 19 2026, Trevor: "the banner keeps freezing"): the carousel calls kick() when a running scene has drawn
     // nothing for a while (a lost animation frame request), so the art picks up again instead of staying on one frame.
     let drawnAt = 0;
