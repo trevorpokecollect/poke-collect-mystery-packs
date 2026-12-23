@@ -335,10 +335,13 @@
   // Smallest whole-dollar top-up that covers `need` Cardbits ($10 minimum), in Cardbits (= cents).
   // First purchase (Trevor, Dec 8 2026: next-pack offer after the Welcome Pack, never under $10): the +20% First Top-Up
   // Bonus counts toward the pack, so $10 (1,200 Cardbits with the bonus) covers a 1,200-Cardbit pack instead of $12.
+  // coverFor picks the amount and amountOk (below) accepts it, so both use the same total. Until Dec 23 2026 amountOk left
+  // the First Top-Up Bonus out: "Buy & Open · $10" on a 1,200-Cardbit pack then refused its own $10 and nobody could pay.
+  const addsUpTo = c => c + bonusFor(c) + eventBonus(c) + firstTopupBonus(c) + boostBonus(c);
   const coverFor = need => {
     const n = Number(need) || 0;
     let c = Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(n / 100) * 100));
-    while (c - 100 >= TOPUP_MIN && (c - 100) + bonusFor(c - 100) + eventBonus(c - 100) + firstTopupBonus(c - 100) + boostBonus(c - 100) >= n) c -= 100;
+    while (c - 100 >= TOPUP_MIN && addsUpTo(c - 100) >= n) c -= 100;
     return c;
   };
   const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
@@ -462,12 +465,12 @@ eventLine() + spinLine() + boostLine() + firstTopupLine(pack ? 'Added to This Pu
       '</div></div>' + (fp ? '<p class="cbs-pack-guarantee"><b>First Pack Guarantee:</b> Worth Less Than the Pack Price? We Add the Difference Back, Up to ' + num(fp.capBits) + ' Bonus Cardbits.</p>' : '');
   }
   function packNote(pack, cents, need) {
-    const left = cents + bonusFor(cents) + eventBonus(cents) + firstTopupBonus(cents) + boostBonus(cents) - need;
+    const left = addsUpTo(cents) - need;
     const bal = balance();
     return (pack.count > 1 ? 'Your Packs Open' : 'Your Pack Opens') + ' Right After You Pay.' + (Number.isFinite(bal) && bal > 0 ? ' Your <b>' + num(bal) + ' Cardbits</b> Cover the Rest.' : '') + (left > 0 ? ' The Other <b>' + num(left) + ' Cardbits</b> Stay in Your Balance.' : '');
   }
   // Valid amount for the sheet: $10–max whole dollars, and in Buy & Open enough to cover the pack(s).
-  const amountOk = () => !!S && validCustom(S.amount) && (!S.pack || S.amount + bonusFor(S.amount) + eventBonus(S.amount) >= S.need);
+  const amountOk = () => !!S && validCustom(S.amount) && (!S.pack || addsUpTo(S.amount) >= S.need);
 
   // ---- what the sheet shows ----
   const matched = () => S.pay && S.pay.amount === S.amount && normPromo(S.promo) === (S.pay.promo || '');
