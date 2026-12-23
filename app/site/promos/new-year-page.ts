@@ -42,7 +42,7 @@ export type CountdownPage = {
 export const COUNTDOWN_CSS = `
 main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny{--gold:#ffd27a;--cy:#5fe9ff;--mut:#c3d0d2;overflow-x:clip;color:#f6faf9}
-.ny-hero{position:relative;overflow:hidden;isolation:isolate;display:grid;grid-template-columns:1.2fr 1fr;align-items:end;min-height:400px;padding:0 38px;border-radius:26px;background:radial-gradient(700px 320px at 75% 110%,rgba(95,233,255,.22),transparent 70%),linear-gradient(180deg,#04080f,#081620 70%,#0b2229);border:1px solid rgba(95,233,255,.28);box-shadow:0 24px 60px rgba(0,0,0,.4)}
+.ny-hero{position:relative;overflow:hidden;isolation:isolate;display:grid;grid-template-columns:1.2fr 1fr;align-items:end;min-height:400px;padding:0 38px;border-radius:26px;background:var(--ny-wide) 50% 100%/cover no-repeat,linear-gradient(180deg,#020b10,#04191f 70%,#0b2229);border:1px solid rgba(95,233,255,.28);box-shadow:0 24px 60px rgba(0,0,0,.4)}
 .ny-sky{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 .ny-hero .txt{align-self:center;padding:34px 0}
 .ny-hero h1{margin:0 0 18px;text-align:left;font:800 clamp(2.3rem,5.4vw,3.8rem)/1 'Cardbit Outfit',sans-serif;text-shadow:0 2px 18px rgba(0,0,0,.65)}
@@ -101,7 +101,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 @media (max-width:900px){.ny-row{grid-template-columns:repeat(3,minmax(0,1fr))}.ny-day.final{grid-column:1/-1}.ny-pic{height:150px}.ny-day.final .ny-pic{height:190px}}
 @media (max-width:640px){
   main{padding:14px 12px 36px!important}
-  .ny-hero{grid-template-columns:1fr;min-height:0;padding:0 18px;text-align:center}
+  .ny-hero{grid-template-columns:1fr;min-height:0;padding:0 18px;text-align:center;background-image:var(--ny-tall),linear-gradient(180deg,#020b10,#04191f 70%,#0b2229)}
   .ny-hero .txt{padding:26px 0 0}.ny-hero h1{text-align:center;font-size:2.35rem;margin-bottom:14px}
   .ny-clock{justify-content:center;gap:7px}.ny-clock li{min-width:0;flex:1;max-width:78px}.ny-clock b{font-size:1.6rem}
   .ny-launch.big .ny-go,.ny-go.big{width:100%;max-width:300px;margin:0 auto}.ny-stage{min-height:242px}
@@ -119,8 +119,11 @@ const launchForm = (r: Rocket, p: CountdownPage, label: string, size = "") =>
   : p.signedIn ? `<form method="post" class="ny-launch${size}"><input type="hidden" name="op" value="launch"><input type="hidden" name="left" value="${r.left}"><button class="ny-go">${label}</button></form>`
   : `<a class="ny-go${size}" href="/sign-in?return_to=${encodeURIComponent(p.path)}">${size ? "Sign In to Launch" : "Sign In"}</a>`;
 
-const finalFoot = (r: Rocket) =>
-  r.launched ? (r.launched >= FINAL_MIN_ROCKETS ? "✓ Ready for New Year's Day" : `${r.launched} of ${FINAL_MIN_ROCKETS} Launched`)
+/** Whether 5 of the first 6 can still happen: after two missed rockets the page stops offering the New Year's Day one. */
+const reachable = (p: CountdownPage) => p.rockets.filter((r) => r.left && r.state !== "missed").length >= FINAL_MIN_ROCKETS;
+const finalFoot = (r: Rocket, p: CountdownPage) =>
+  !reachable(p) ? `Needs ${FINAL_MIN_ROCKETS} of 6 Launches`
+  : r.launched ? (r.launched >= FINAL_MIN_ROCKETS ? "✓ Ready for New Year's Day" : `${r.launched} of ${FINAL_MIN_ROCKETS} Launched`)
   : `Launch ${FINAL_MIN_ROCKETS} of 6 to Unlock`;
 
 function tile(r: Rocket, i: number, p: CountdownPage) {
@@ -128,7 +131,7 @@ function tile(r: Rocket, i: number, p: CountdownPage) {
   const when = final ? "New Year's Day" : `${WD[d.getUTCDay()]}, Dec ${d.getUTCDate()}`;
   const pic = r.state === "launched" ? p.art("burst-badge") : r.state === "missed" ? p.art("rocket-used") : p.art(final ? "rocket-gold" : `rocket-${COLORS[i % 3]}`);
   const label = final ? "2027" : String(r.left);
-  const foot = r.state === "launched" ? "✓ Launched" : r.state === "missed" ? "Missed" : r.state === "locked" ? (final ? finalFoot(r) : "Locked")
+  const foot = r.state === "launched" ? "✓ Launched" : r.state === "missed" ? "Missed" : r.state === "locked" ? (final ? finalFoot(r, p) : "Locked")
     : launchForm(r, p, "Launch");
   return `<li class="ny-day ${r.state}${final ? " final" : ""}"><div class="ny-pic"><img src="${pic}" alt="" width="265" height="420" decoding="async"${r.state === "open" ? "" : ` loading="lazy"`}>${r.state === "launched" ? "" : `<span class="ny-num">${label}</span>`}</div><span class="ny-when">${esc(when)}</span>${rewardChip(r.reward, p)}<div class="ny-foot">${foot}</div></li>`;
 }
@@ -143,11 +146,11 @@ export function countdownHtml(p: CountdownPage) {
   const reveal = r ? `<div class="ny-reveal" id="ny-reveal" role="dialog" aria-modal="true" aria-labelledby="ny-won"><video muted playsinline preload="auto" src="${p.art("rocket-launch").replace(".webp", ".mp4")}"></video><button type="button" class="ny-skip">Skip</button>
     <div class="ny-win"><img src="${r.reward.bits ? p.bits : p.sparks}" alt=""><h2 id="ny-won">${r.reward.bits ? `+${num(r.reward.bits)} Cardbits` : `+${num(r.reward.sparks ?? 0)} Sparks`}</h2><a class="ny-go" href="${p.next ?? p.path}">Continue</a></div></div>` : "";
   return `<style>${COUNTDOWN_CSS}</style><div class="ny">
-  <section class="ny-hero" data-ny-hero="${esc(JSON.stringify({ rig: p.rig, rocket: p.art(days ? `rocket-${COLORS[(6 - Math.min(6, days)) % 3]}` : "rocket-gold"), label: days ? String(Math.min(6, days)) : "2027", sheets: p.sheets, finale: !days }))}"><canvas class="ny-sky" aria-hidden="true"></canvas>
+  <section class="ny-hero" style="--ny-wide:url(${p.art("skyline-wide")});--ny-tall:url(${p.art("skyline-tall")})" data-ny-hero="${esc(JSON.stringify({ rig: p.rig, rocket: p.art(days ? `rocket-${COLORS[(6 - Math.min(6, days)) % 3]}` : "rocket-gold"), label: days ? String(Math.min(6, days)) : "2027", sheets: p.sheets, finale: !days }))}"><canvas class="ny-sky" aria-hidden="true"></canvas>
     <div class="txt"><h1>${days ? `${days} ${days === 1 ? "Day" : "Days"} <em>to 2027</em>` : `Happy <em>New Year</em>`}</h1>${open ? launchForm(open, p, open.left ? "Launch Today's Rocket" : "Launch the 2027 Rocket", " big") : ""}${days && !open ? `<p class="ny-next">Next Rocket In</p>` : ""}<ul class="ny-clock"${days && !open ? "" : " hidden"} data-until="${next - (p.skew ?? 0)}" aria-label="Time until the next rocket">${parts.map(([l, n]) => `<li><b>${String(n).padStart(2, "0")}</b><span>${l}</span></li>`).join("")}</ul></div>
     <div class="ny-stage" aria-hidden="true"></div></section>
   <h2><img src="${p.art("icon-countdown")}" alt="">New Year Countdown</h2>
-  <p class="ny-sub">${p.bought ? "" : "Rockets are for collectors who've bought Cardbits. "}A new rocket is ready at midnight Central. Launch ${FINAL_MIN_ROCKETS} of the first 6 and get ${rewardText(ROCKETS[6].reward)} on New Year's Day.</p>
+  <p class="ny-sub">${p.bought ? "" : "Rockets are for collectors who've bought Cardbits. "}A new rocket is ready at midnight Central.${reachable(p) ? ` Launch ${FINAL_MIN_ROCKETS} of the first 6 and get ${rewardText(ROCKETS[6].reward)} on New Year's Day.` : ""}</p>
   <ul class="ny-row">${p.rockets.map((x, i) => tile(x, i, p)).join("")}</ul>
   <details class="ny-fine"><summary>Rules &amp; Fine Print</summary><ul>
     <li>For collectors 18+ in the US whose account has bought Cardbits: a credited top-up (not a gift card) or a paid Pack Pass month, not refunded. One account per person, 3 accounts per internet connection.</li>

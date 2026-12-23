@@ -22,7 +22,7 @@ const on = () => process.env.CARDBIT_SITE === "on";
 const PATH = "/new-year";
 const HERO_V = createHash("sha256").update(heroSource).digest("hex").slice(0, 10);
 /** ChatGPT-made art. Bump when a file in img/new-year changes. */
-const ART_V = "1";
+const ART_V = "2";
 const art = (name: string) => `/site/img/new-year/${name}.webp?v=${ART_V}`;
 /** The home banner's fireworks footage, in its order, so a phone reuses the two sheets it already has. */
 const SHEETS = ["violet", "gold", "cyan", "ice"].map((c) => `/site/img/events/firework-${c}.webp?v=3`);

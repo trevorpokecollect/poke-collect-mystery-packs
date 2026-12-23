@@ -188,8 +188,9 @@
     const spray = (x, y, n, spd, o = {}) => { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = spd * (.3 + Math.random() * .7); add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, max: .25 + Math.random() * .35, c: i % 3 ? '#ffd27a' : '#ffffff', ...o }); } };
     const puff = (x, y, vx, vy, s, a = .3) => add({ smoke: a, x, y, vx, vy, s, max: .8 + Math.random() * .7, drag: .93 });
     function layout(W, H, box, dpr) {
-      const m = W < 640, h = clamp(m ? (box.h - 22) / 1.22 : box.h * .76, 90, 290), rh = h * .64;
-      lay = { W, H, m, h, rh, u: rh / 420, x: box.x + box.w * (m ? .61 : .66), floor: box.y + box.h - (m ? 20 : 26) };
+      const m = W < 640, h = clamp(Math.min(m ? (box.h - 22) / 1.22 : box.h * .76, box.w * (m ? .61 : .66)), 90, 290), rh = h * .64;
+      lay = { W, H, m, h, rh, edge: H - .14 * Math.max(H, W / (box.x < W * .3 ? .8 : 2.65)), // edge: where the skyline art's floor starts (the art covers the banner, held to its bottom)
+        u: rh / 420, x: box.x + box.w * (m ? .61 : .66), floor: box.y + box.h - (m ? 20 : 26) };
       lay.rx = lay.x - h * .76; lay.boom = m ? [W * .34, H * .25] : [W * .47, H * .35];
       const key = [h, dpr].join();
       if (key !== rkKey && art.latch) {
@@ -215,10 +216,10 @@
     }
     const fuseAt = left => { const f = (1 - left) * (FUSE.length - 1), i = Math.min(FUSE.length - 2, Math.floor(f)), q = f - i; return [lay.rx + mix(FUSE[i][0], FUSE[i + 1][0], q) * lay.u, lay.floor + 3 + mix(FUSE[i][1], FUSE[i + 1][1], q) * lay.u]; };
     const boom = (x, y, s, i, a = 1) => { if (B.length < (lite ? 3 : 5)) B.push({ x, y, s, i, a, t: 0 }); };
-    function drawBurst(g, b) {
+    function drawBurst(g, b, k = 1) {
       const im = art.sheets[b.i % (art.sheets.length || 1)]; if (!im) return;
       const f = Math.pow(Math.min(1, b.t / LIFE), 1 / 1.6) * (FRAMES - 1), n = Math.floor(f), q = f - n, w = im.naturalWidth / 6, h = im.naturalHeight / 5;
-      for (const [i, a] of [[n, 1 - q], [n + 1, q]]) if (a > .03 && i < FRAMES) { g.globalAlpha = a * b.a; g.drawImage(im, (i % 6) * w, Math.floor(i / 6) * h, w, h, b.x - b.s / 2, b.y - b.s / 2, b.s, b.s); }
+      for (const [i, a] of [[n, 1 - q], [n + 1, q]]) if (a > .03 && i < FRAMES) { g.globalAlpha = a * b.a * k; g.drawImage(im, (i % 6) * w, Math.floor(i / 6) * h, w, h, b.x - b.s / 2, b.y - b.s / 2, b.s, b.s); }
       g.globalAlpha = 1;
     }
     // A wrist goal that puts the claw on a screen point.
@@ -287,6 +288,10 @@
       g.globalCompositeOperation = 'lighter';
       glow(g, lay.boom[0], lay.boom[1], big * 1.1, '#5f8fff', light * .26);
       B.forEach(b => drawBurst(g, b));
+      if (B.length) { // the bursts again, flat on the skyline art's glossy terrace
+        const e = lay.edge; g.save(); g.beginPath(); g.rect(0, e, W, H - e); g.clip(); g.translate(0, e); g.scale(1, -.2); g.translate(0, -e);
+        B.forEach(b => drawBurst(g, b, .5)); g.restore();
+      }
       g.globalCompositeOperation = 'source-over';
       const pool = (cx, r, c, a) => { g.save(); g.translate(cx, floor); g.scale(1, .16); glow(g, 0, 0, r, c, a); g.restore(); };
       pool(lay.x, h * 1.15, '#2fb9d0', .3 + light * .35); pool(q.x, h * .44 * (1 - q.lift / h), '#000407', .9);

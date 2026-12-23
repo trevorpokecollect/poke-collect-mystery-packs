@@ -63,6 +63,10 @@ describe("New Year Countdown switch, dates and copy", () => {
     expect(locked.match(/data-cb-buy-cardbits/g)).toHaveLength(2); // the banner and today's rocket
     expect(locked).toContain("for collectors who've bought Cardbits");
     expect(countdownHtml({ ...base, signedIn: false, bought: false })).toContain("Sign In to Launch");
+    // Three rockets missed: buying now can't reach New Year's Day, so the page doesn't say it can. Two days in, it can.
+    expect(locked).not.toContain("Launch 5 of");
+    expect(locked).toContain("Needs 5 of 6 Launches");
+    expect(countdownHtml({ ...base, rockets: previewRockets(5, false, false), signedIn: true, bought: false })).toContain("Launch 5 of the first 6");
   });
 });
 
