@@ -6,15 +6,16 @@ import { postLedger } from "../core/ledger.server";
 import { receiveSiteIntake } from "../core/stock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { forget } from "../core/memo.server";
+import { runLineup } from "../core/lineup.server";
 import { refreshList } from "../core/pick-list.server";
 import { drawnPool, poolHashOf, poolVersion, stagedRestocks } from "../core/restock.server";
 import { listedCopies, readList } from "./list-read.server";
-import { LIST_RULES } from "./pick-list";
+import { LIST_RULES, withListCopy } from "./pick-list";
 import { CATALOG_KEY, storeAction, storeState } from "./store.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
-const PACKS = ["collector", "gold", "cobalt", "crown"];
+const PACKS = ["collector", "gold", "cobalt", "crown", "amethyst"];
 const wipe = async () => {
   await db.siteRequest.deleteMany();
   await db.siteOpeningFair.deleteMany();
@@ -27,7 +28,7 @@ const wipe = async () => {
   await db.siteIntakeReceipt.deleteMany();
   await db.siteLedger.deleteMany();
   await db.siteWallet.deleteMany();
-  await db.appValue.deleteMany({ where: { key: { startsWith: "cardbit-site:list" } } });
+  await db.appValue.deleteMany({ where: { key: { startsWith: "cardbit-site:li" } } });
   await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
   await db.siteCustomer.deleteMany({ where: { OR: [{ email: { endsWith: "@list.test" } }, { email: { endsWith: "@cardbit.com" } }] } });
   await db.sitePack.deleteMany({ where: { id: { in: PACKS } } });
@@ -181,5 +182,32 @@ describe.skipIf(!url)("list pack", () => {
     const own = (await open(customer)) as { openingId: string };
     const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: own.openingId } });
     expect(fair.poolVersions).toBeNull();
+  }, 30_000);
+
+  it("switched on early, it opens to customers with the list and its wording the moment the pack returns", async () => {
+    vi.stubEnv("SITE_LINEUP", "on");
+    await db.sitePack.create({ data: { id: "amethyst", title: "Wildcard Pack", priceBits: 500, cardsPerPack: 1, active: true, kind: "pack", sortOrder: 5 } });
+    await pool("collector", spread(20, 640, 1480)); // a pack returns with at least 50 packs of its own
+    await db.sitePack.update({ where: { id: "collector" }, data: { active: false, limitedEnds: true, limitedUntil: new Date("2026-12-18T06:00:00Z") } });
+    const customer = await buyer("d@list.test");
+    const shown = async () => { forget(CATALOG_KEY); return (await storeState(db, customer)).packs.find((p) => p.id === "collector"); };
+    const at = async (iso: string) => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) }); await runLineup(db, new Date(), process.env); await refreshList(db, "collector"); };
+    const html = "a<!--list:start-->published list<!--list:end-->";
+    try {
+      await at("2026-12-26T05:59:30Z");
+      expect(await shown()).toBeUndefined();
+      await expect(open(customer)).rejects.toMatchObject({ code: "not_found" });
+      expect(withListCopy(html)).toBe("a");
+
+      await at("2026-12-26T06:00:30Z");
+      const view = (await shown())!;
+      expect([...view.cardIds].sort()).toEqual([...(await readList(db, "collector"))!.ids].sort());
+      expect(view).toMatchObject({ priceBits: 1500, remaining: 50 });
+      expect(view.staffTest).toBeFalsy();
+      expect(withListCopy(html)).toBe("apublished list");
+      const res = (await open(customer)) as { openingId: string };
+      const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: res.openingId } });
+      expect((fair.poolVersions as { packId: string }[])[0].packId).toBe("list:collector");
+    } finally { vi.useRealTimers(); }
   }, 30_000);
 });
