@@ -88,17 +88,19 @@
     // Free Pack Spin (Dec 16 2026): a live one takes the bar next, with a Buy Cardbits button.
     const spinEv = live.find(e => e.kind === 'topup_spin');
     const hol = data?.holiday;
+    // New Year Countdown (Dec 26-Jan 1): takes the Holiday bar's place, never both.
+    const ny = !hol && data?.countdown;
     // Trevor, Dec 17 2026 10:41 AM CT (standing): events never replace existing banners. Top-Up Bonus and Free Pack Spin
     // show only in their larger banner above the packs, and while the Holiday Event runs its bar stays (only its own
     // 12 Days deals show in it).
     const own = e => ownSale(e) || e.kind === 'topup_bonus' || e.kind === 'topup_spin' || e.kind === 'giveaway_entries';
     // Trevor, Dec 21 2026: today's 12 Days deal moved to its own slim bar above the packs (storefront holidayBar), so the
     // ribbon keeps today's Advent door while the Holiday Event runs.
-    const can = e => !own(e) && !hol && !e.series;
+    const can = e => !own(e) && !hol && !ny && !e.series;
     const pick = sale || invasion || live.find(e => e.kind !== 'double_sparks' && can(e)) || live.find(can) || soon.find(can);
     let bar = document.querySelector('.cbe-bar');
-    const skip = /^\/(open|holiday)(\/|$)/.test(location.pathname);
-    if ((!pick && !hol) || skip) { bar?.remove(); if (!skip) reserve(0); return; }
+    const skip = /^\/(open|holiday|new-year)(\/|$)/.test(location.pathname);
+    if ((!pick && !hol && !ny) || skip) { bar?.remove(); if (!skip) reserve(0); return; }
     const head = document.querySelector('#cardbit-store .cb-header, .cb-header');
     if (!head) return;
     if (!bar) { bar = document.createElement('div'); bar.className = 'cbe-bar' + (slide ? ' is-new' : ''); bar.setAttribute('role', 'status'); slide = false; }
@@ -133,6 +135,11 @@
         '<span class="cbe-door">Door ' + n + ' Is Open</span>' +
         (hol.mega && n < 25 ? '<span class="cbe-ent" data-short="+' + ent + ' Entries">+' + ent + ' Mega Giveaway Entries</span>' : '') +
         '<a class="cbe-go" href="/holiday#advent">Open<span class="cbe-x"> Door ' + n + '</span></a></div>';
+    } else if (!pick && ny) {
+      const n = Number(ny.left);
+      html = '<div class="cb-wrap cbe-inner"><img class="cbe-gift" src="/site/img/new-year/' + (n ? 'rocket-cyan' : 'rocket-gold') + '.webp" alt="" width="34" height="34" decoding="async"><strong class="cbe-t">New Year Countdown</strong>' +
+        '<span class="cbe-door">' + (n ? n + (n === 1 ? ' Day' : ' Days') + ' to 2027' : 'Happy New Year') + '</span>' +
+        '<a class="cbe-go" href="/new-year">Launch<span class="cbe-x"> Today\'s Rocket</span></a></div>';
     } else if (pick.series) {
       const [href, cta] = dealLink(pick);
       html = '<div class="cb-wrap cbe-inner">' + gift + '<strong class="cbe-t">' + esc(pick.title) + '</strong>' +
@@ -145,7 +152,7 @@
         '<span class="cbe-time">' + (isLive ? 'Ends in ' + left(pick.endsAt) : 'Starts ' + esc(when(pick.startsAt))) + '</span>' +
         (isLive ? '<a href="' + href + '">' + cta + '</a>' : '') + '</div>';
     }
-    const cls = 'cbe-bar' + ((topup && pick === topup) || (spinEv && pick === spinEv) ? ' cbe-sale cbe-topup' : sale && pick === sale ? ' cbe-sale' : (!isLive && hol) || pick?.series ? ' cbe-hol' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
+    const cls = 'cbe-bar' + ((topup && pick === topup) || (spinEv && pick === spinEv) ? ' cbe-sale cbe-topup' : sale && pick === sale ? ' cbe-sale' : (!isLive && hol) || pick?.series ? ' cbe-hol' : !pick && ny ? ' cbe-hol cbe-ny' : '') + (bar.classList.contains('is-new') ? ' is-new' : '');
     // Speed pass (Dec 14 2026): measure the bar only when it changed. This runs after every page change, and reading
     // offsetHeight each time forced a full page layout again and again while the home page loaded.
     let changed = false;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { FIREWORKS_FROM_UTC, SEASON, seasonActive, seasonClientJson, seasonFx, isSeasonMode } from "./season.server";
 import { passClientJson } from "../play/pass-icons";
 
@@ -50,5 +50,16 @@ describe("seasonal theme", () => {
       expect(js).not.toMatch(/now - last < 30/);
     }
     expect(readFileSync("public/site/assets/cardbit-hero-scenes.js", "utf8")).toContain("S?.frameCost?.(performance.now() - t0, now)");
+  });
+
+  it("paints the fireworks in the banner's sky, behind its packs and characters, and never over it", () => {
+    const hero = readFileSync("public/site/assets/cardbit-hero-scenes.js", "utf8"), js = readFileSync("public/site/js/cardbit-site-season.js", "utf8");
+    const backdrop = hero.indexOf("CardbitStage.backdrop(g, T"), sky = hero.indexOf("paintSky?.(g, slide"), scene = hero.indexOf("scene.frame(g, W, H, dt, T, ctx)");
+    expect(backdrop).toBeGreaterThan(0);
+    expect(sky).toBeGreaterThan(backdrop);
+    expect(scene).toBeGreaterThan(sky);
+    expect(js).toContain("if (FW || !canvas"); // paintInto draws last, on top: snow only
+    expect(js).toMatch(/function attach\(\) \{\s+if \(FW\) return;/); // no canvas over the banner for fireworks
+    for (const c of ["violet", "gold", "cyan", "ice"]) expect(existsSync(`public/site/img/events/firework-${c}.webp`)).toBe(true);
   });
 });

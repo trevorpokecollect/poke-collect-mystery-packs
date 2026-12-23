@@ -10,10 +10,11 @@
      banner (CardbitStage.frameGate: 60 fps, or an even 30 when the phone can't keep up).
    - Reduced motion: a still dusting of snow, redrawn only when the slide changes.
 
-   Fireworks (Dec 23 2026, Trevor: "a banner change to have fireworks instead of the snow"): the same canvas, loop and
-   rules, with window.cardbitSeason.fx === "fireworks" (dates in season.server.ts). Rockets climb from the bottom edge
-   and burst high in the banner; the sparks of one ring share a color and are stroked as one path, so a burst costs six
-   strokes however many sparks it has. Lite phones get one burst at a time with fewer sparks. Reduced motion: three still bursts. */
+   Fireworks (Dec 23 2026, Trevor: "a banner change to have fireworks instead of the snow", then "it also needs to be
+   behind everything"): with window.cardbitSeason.fx === "fireworks" (dates in season.server.ts) there is no snow and no
+   layer over the banner. The banner calls paintSky() after its own sky and before its packs and characters. The bursts
+   are filmed footage made in ChatGPT, cut into sprite sheets (img/events/firework-*.webp) and added as light.
+   Phones hold two sheets and at most two bursts; desktop four and four. Reduced motion: three still bursts. */
 (() => {
   if (!window.cardbitSeason || window.CardbitSeasonFx) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -66,80 +67,60 @@
   }
   /* ---- Fireworks ---- */
   const FW = window.cardbitSeason.fx === 'fireworks';
-  // Cardbit colors only: cyan, aqua, ice, violet, rose.
-  const HUES = [['#5fe9ff', '#e6fcff'], ['#2fd6c8', '#d9fff9'], ['#dff6ff', '#ffffff'], ['#a48bff', '#efe9ff'], ['#ff7fc0', '#ffe6f3']];
-  let shells = [], bursts = [], nextShell = 0, hue = 0;
-  const glow = {};
-  function glowOf(color) { // soft bloom, drawn once per color
-    if (glow[color]) return glow[color];
-    const c = document.createElement('canvas'); c.width = c.height = 128; const d = c.getContext('2d'), r = d.createRadialGradient(64, 64, 0, 64, 64, 64);
-    r.addColorStop(0, color); r.addColorStop(.25, color + '66'); r.addColorStop(1, color + '00'); d.fillStyle = r; d.fillRect(0, 0, 128, 128); return (glow[color] = c);
-  }
-  function launch(big) {
-    const phone = W < 700, x = phone ? rand(W * .06, W * .94) : Math.random() < .3 ? rand(W * .03, W * .36) : rand(W * .4, W * .97);
-    // Desktop: most bursts go off to the right of the headline.
-    shells.push({ x, y: H + 6, x0: x, vx: rand(-14, 14), ty: H * (phone ? rand(.1, .34) : rand(.12, .42)), t: 0, d: rand(.75, 1.05), big, hue: hue = (hue + 1 + (Math.random() * (HUES.length - 1) | 0)) % HUES.length });
-  }
-  // Closed form with drag, so a spark's tail is just the same curve a moment earlier.
-  const K = 2.6, reach = (t) => (1 - Math.exp(-K * t)) / K, fall = (t) => H * .05 * t * t;
-  function ringOf(n, speed, even) {
-    const s = [], o = Math.random() * 6.3;
-    for (let i = 0; i < n; i++) { const a = o + (i / n) * Math.PI * 2 + rand(-.06, .06), v = speed * (even ? rand(.9, 1) : Math.sqrt(rand(.12, 1))); s.push(Math.cos(a) * v, Math.sin(a) * v); }
-    return s;
-  }
-  function burst(x, y, big, h, age) {
-    // A burst reaches about a third (small) or half (big) of the banner's height to each side.
-    const k = lite() ? .6 : 1, v = K * H * (big ? .5 : .36), h2 = (h + 1 + (Math.random() * (HUES.length - 1) | 0)) % HUES.length;
-    bursts.push({ x, y, t: age || 0, life: big ? 1.9 : 1.5, big, h, parts: [[h, ringOf(Math.round((big ? 72 : 52) * k), v, Math.random() < .35)], [h2, ringOf(Math.round((big ? 30 : 20) * k), v * .48, true)]] });
-  }
-  function sparks(c, b, s, tail) {
-    const k1 = reach(b.t), k0 = reach(Math.max(0, b.t - tail)), g1 = fall(b.t), g0 = fall(Math.max(0, b.t - tail));
-    c.beginPath();
-    for (let i = 0; i < s.length; i += 2) { c.moveTo(b.x + s[i] * k0, b.y + s[i + 1] * k0 + g0); c.lineTo(b.x + s[i] * k1, b.y + s[i + 1] * k1 + g1); }
-    c.stroke();
-  }
-  function fireworksInto(c, dt, t) {
-    if (dt) {
-      nextShell -= dt;
-      if (nextShell <= 0 && shells.length + bursts.length < (lite() ? 2 : 5)) {
-        const big = Math.random() < .35; launch(big);
-        if (!lite() && Math.random() < .3) launch(false); // now and then a pair
-        nextShell = lite() ? rand(.7, 1.3) : rand(.4, 1);
-      }
-      for (const s of shells) { s.t += dt; if (s.t >= s.d) { burst(s.x, s.ty, s.big, s.hue); s.done = 1; } }
-      shells = shells.filter((s) => !s.done);
-      for (const b of bursts) b.t += dt;
-      bursts = bursts.filter((b) => b.t < b.life);
+  /* Each sheet is one filmed burst (its light is the alpha, so black is clear on the see-through phone canvas): COLS x ROWS frames, sampled closer together at the start (EASE) where the
+     burst moves fastest. Two neighboring frames are blended, so 30 frames play smoothly at any frame rate. */
+  const SHEETS = ['violet', 'gold', 'cyan', 'ice'], COLS = 6, ROWS = 5, FRAMES = COLS * ROWS, EASE = 1.6, LIFE = 2.8;
+  const sheets = [];
+  let bursts = [], nextBurst = .2, turn = 0, side = 0, stillFor = null;
+  function loadSheets() { // phones hold two sheets, desktop four
+    const n = lite() ? 2 : SHEETS.length;
+    for (let i = sheets.length; i < n; i++) {
+      const im = new Image(); im.decoding = 'async'; im.onload = () => { if (calm()) document.dispatchEvent(new Event('cardbit:sky')); }; im.src = `/site/img/events/firework-${SHEETS[i]}.webp?v=1`; sheets.push(im);
     }
-    c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
-    for (const s of shells) {
-      const p = s.t / s.d, e = 1 - (1 - p) * (1 - p), y = H + 6 + (s.ty - H - 6) * e, e0 = Math.max(0, p - .1), y0 = H + 6 + (s.ty - H - 6) * (1 - (1 - e0) * (1 - e0));
-      s.x = s.x0 + s.vx * p;
-      c.globalAlpha = .75 * (1 - p * .5); c.strokeStyle = HUES[s.hue][1]; c.lineWidth = 1.6; c.beginPath(); c.moveTo(s.x0 + s.vx * e0, y0); c.lineTo(s.x, y); c.stroke();
-    }
-    for (const b of bursts) {
-      const p = b.t / b.life, a = p < .45 ? 1 : Math.pow(1 - (p - .45) / .55, 1.4), tail = .3 * (1 - p * .6);
-      if (b.t < .55) { const s = H * (b.big ? 1.5 : 1.05) * (.55 + b.t), q = 1 - b.t / .55; c.globalAlpha = .7 * q * q; c.drawImage(glowOf(HUES[b.h][0]), b.x - s / 2, b.y - s / 2, s, s); }
-      for (const [h, s] of b.parts) {
-        const [col, core] = HUES[h];
-        c.strokeStyle = col; c.globalAlpha = a * .32; c.lineWidth = b.big ? 5 : 4; sparks(c, b, s, tail * .7); // soft halo
-        c.globalAlpha = a * .9; c.lineWidth = b.big ? 2 : 1.7; sparks(c, b, s, tail);
-        c.globalAlpha = a * (p > .5 ? .5 + .5 * Math.sin(t * 38 + b.x + h) : 1); c.strokeStyle = core; c.lineWidth = b.big ? 3 : 2.4; sparks(c, b, s, .012); // bright heads that twinkle out
-      }
+  }
+  const ready = (im) => im && im.complete && im.naturalWidth > 0;
+  function addBurst(w, h, age) {
+    const phone = w < 700, kind = turn++ % sheets.length;
+    side = (side + 1) % 3; // left, right, middle: neighbors never pile up in one spot
+    const lane = [rand(.04, .3), rand(.72, .97), rand(.36, .66)][side];
+    bursts.push({ kind, x: w * lane, y: h * (phone ? rand(.24, .46) : rand(.2, .44)), s: h * (phone ? rand(.85, 1.2) : rand(.95, 1.35)), t: age || 0, flip: Math.random() < .5 ? -1 : 1, rot: rand(-.35, .35) });
+  }
+  function drawBurst(c, b) {
+    const im = sheets[b.kind]; if (!ready(im)) return;
+    const f = Math.pow(Math.min(1, b.t / LIFE), 1 / EASE) * (FRAMES - 1), i = Math.floor(f), k = f - i, fw = im.naturalWidth / COLS, fh = im.naturalHeight / ROWS;
+    c.save(); c.translate(b.x, b.y); c.rotate(b.rot); c.scale(b.flip, 1);
+    for (const [n, a] of [[i, 1 - k], [i + 1, k]]) {
+      if (a < .02 || n >= FRAMES) continue;
+      c.globalAlpha = a; c.drawImage(im, (n % COLS) * fw, Math.floor(n / COLS) * fh, fw, fh, -b.s / 2, -b.s / 2, b.s, b.s);
     }
     c.restore();
   }
-  function stillFireworks() { // reduced motion: three bursts, no movement
-    shells = []; bursts = [];
-    [[.16, .24, 1, 0], [.86, .2, 1, 3], [.58, .12, 0, 2]].forEach(([x, y, big, h]) => burst(W * x, H * y, !!big, h, .62));
+  /* Called by the banner (cardbit-hero-scenes.js) after its sky and before its packs and characters, so the fireworks
+     are behind everything. Only the active slide gets them. */
+  function paintSky(c, slide, w, h, dt) {
+    if (!FW || !slide || !slide.classList.contains('is-active')) return false;
+    loadSheets();
+    if (calm()) { // reduced motion: the same three open bursts, never moving
+      const key = `${Math.round(w)}x${Math.round(h)}`;
+      if (stillFor !== key) { stillFor = key; bursts = [[.14, .3, 1, 0], [.88, .24, .9, 1], [.55, .16, .6, 2]].map(([x, y, s, kind]) => ({ kind: kind % sheets.length, x: w * x, y: h * y, s: h * s, t: .7, flip: 1, rot: 0 })); }
+    } else {
+      if (stillFor) { stillFor = null; bursts = []; }
+      const step = Math.min(.067, dt || 0);
+      nextBurst -= step;
+      if (nextBurst <= 0 && bursts.length < (lite() ? 2 : 4) && sheets.some(ready)) { addBurst(w, h); nextBurst = lite() ? rand(1.1, 1.7) : rand(.55, 1.15); }
+      for (const b of bursts) b.t += step;
+      bursts = bursts.filter((b) => b.t < LIFE);
+    }
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const b of bursts) drawBurst(c, b);
+    c.restore();
+    return true;
   }
-  const paint = (c, dt, t) => (FW ? fireworksInto(c, dt, t) : flakesInto(c, dt, t));
   function size() {
     if (!canvas) return;
     const r = canvas.getBoundingClientRect(); if (!r.width) return;
     dpr = Math.min(lite() ? 1 : 2, window.devicePixelRatio || 1);
     W = r.width; H = r.height; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    if (FW) return;
     makeDrift(); const n = count();
     while (flakes.length < n) flakes.push(seed({}, false));
     flakes.length = n;
@@ -159,11 +140,11 @@
     if (drift) c.drawImage(drift, 0, H - drift.height / dpr, W, drift.height / dpr);
   }
   function paintInto(c, slide, w, h, dt, t) {
-    if (!canvas || motion.matches || !slide || !slide.contains(canvas)) return false; // only the active slide snows
+    if (FW || !canvas || motion.matches || !slide || !slide.contains(canvas)) return false; // only the active slide snows
     if (!hosted && g) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); }
     hosted = performance.now();
-    if (Math.abs(w - W) > 1 || Math.abs(h - H) > 1) { W = w; H = h; if (!FW) { makeDrift(); const n = count(); while (flakes.length < n) flakes.push(seed({}, false)); flakes.length = n; } }
-    c.save(); paint(c, Math.min(.067, dt), t); c.restore();
+    if (Math.abs(w - W) > 1 || Math.abs(h - H) > 1) { W = w; H = h; makeDrift(); const n = count(); while (flakes.length < n) flakes.push(seed({}, false)); flakes.length = n; }
+    c.save(); flakesInto(c, Math.min(.067, dt), t); c.restore();
     return true;
   }
   function draw(dt, t) {
@@ -171,8 +152,7 @@
     if (hosted && performance.now() - hosted < 300) return; // the banner is painting the snow
     if (hosted) { hosted = 0; size(); }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (FW && !dt) stillFireworks();
-    paint(g, dt, t);
+    flakesInto(g, dt, t);
   }
   function frame(now) {
     raf = 0; if (!canvas || !visible || document.hidden || calm()) return;
@@ -191,6 +171,7 @@
   }
   // Point the snow at the active slide's canvas (slides change by swipe, arrows or autoplay).
   function attach() {
+    if (FW) return; // fireworks have no layer of their own: the banner paints them into its sky
     const slide = box && box.querySelector('.cbh-slide.is-active');
     if (!slide) return;
     let c = slide.querySelector(':scope > canvas.cbs-snow');
@@ -211,5 +192,5 @@
   document.addEventListener('visibilitychange', run);
   (motion.addEventListener ? motion.addEventListener('change', run) : motion.addListener(run));
   find();
-  window.CardbitSeasonFx = { id: window.cardbitSeason.id, refresh: attach, paintInto };
+  window.CardbitSeasonFx = { id: window.cardbitSeason.id, refresh: attach, paintInto, paintSky };
 })();

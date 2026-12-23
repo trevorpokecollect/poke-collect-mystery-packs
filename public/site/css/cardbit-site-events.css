@@ -223,3 +223,6 @@ html.cbe-reserve .cb-header:not(:has(+ .cbe-bar))::after { content: ''; display:
 
 /* Pause Bars (Dec 17 2026): staff switch hides every event/promo bar and countdown (cardbit-site-events.js). */
 html.cb-bars-paused .cbe-bar, html.cb-bars-paused .cbi-bar, html.cb-bars-paused [data-cb-countdown], html.cb-bars-paused [data-cb-sale-end] { display:none !important; }
+/* New Year Countdown ribbon (Dec 26-Jan 1): the Holiday ribbon's layout in midnight teal, gold sparks instead of lights. */
+.cbe-bar.cbe-hol.cbe-ny { background:radial-gradient(circle at 12% 30%,rgba(255,210,122,.38) 0 1px,transparent 2px) 0 0/90px 44px,linear-gradient(90deg,#06262e,#0c4954 50%,#06262e); border-color:rgba(95,233,255,.4); }
+.cbe-bar.cbe-hol.cbe-ny::after { display:none; }

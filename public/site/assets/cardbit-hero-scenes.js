@@ -1074,6 +1074,8 @@
       const ctx = { first, resized, get rect() { return host.getBoundingClientRect(); }, colL, colR, gpu: false }; // rect: live (the How slide lines Latch up with its step buttons)
       // GPU nebula sky like the pack opening, calm and near full resolution, over a quiet glass floor so nothing floats (Trevor, Dec 1: floor back, subtler). Falls back to the 2D look.
       if (gpuOn && window.CardbitStage?.backdrop) { try { const sp = scene.stage(W, H, ctx); ctx.gpu = window.CardbitStage.backdrop(g, T * 1000, { ...sp, energy: (sp.energy || 0) * .5, burst: (sp.burst || 0) * .5, floor: 'soft', res: 1600, Wd: W, Ht: H, layer: canvas, reduced: reduced(), state: bgState }); } catch (e) { ctx.gpu = false; } if (!ctx.gpu) gpuOn = false; }
+      // New Year's fireworks go off in the sky: over the nebula, behind the packs, characters and text (Trevor, Dec 23 2026).
+      try { window.CardbitSeasonFx?.paintSky?.(g, slide, W, H, dt, performance.now() / 1000); } catch (e) { /* seasonal art is optional */ }
       try { scene.frame(g, W, H, dt, T, ctx); } catch (e) { if (!errored) console.warn('[cardbit hero]', e); errored = true; }
       // Phones: the seasonal snow is painted here, on top of the scene, instead of on its own canvas (cardbit-site-season.js)
       if (isLite() && dt) { try { window.CardbitSeasonFx?.paintInto?.(g, slide, W, H, dt, performance.now() / 1000); } catch (e) { /* snow is optional */ } }
@@ -1095,6 +1097,8 @@
     function still() { if (!ready || !W) return; scene.reset(); T = 0; first = true; const step = 1 / 15; while (T < scene.stillAt) { T += step; draw(step); } }
     // The giveaway prize card can arrive after a still frame (reduced motion / paused): redraw once its picture loads.
     if (kind === 'giveaway') addEventListener('cardbit:giveaway-prize', () => { const u = window.CardbitGiveawayPrize?.url; image(u).then(() => { prizeCard(); setTimeout(() => { if (!running) still(); }, 0); }); });
+    // Same for the New Year's firework footage: a still frame drawn before it loaded is drawn again (cardbit-site-season.js).
+    document.addEventListener('cardbit:sky', () => { if (!running && live) still(); });
     // Watchdog (Dec 19 2026, Trevor: "the banner keeps freezing"): the carousel calls kick() when a running scene has drawn
     // nothing for a while (a lost animation frame request), so the art picks up again instead of staying on one frame.
     let drawnAt = 0;
