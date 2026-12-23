@@ -50,7 +50,7 @@ body:has(.mw){overflow-x:clip}
 .mw-chip.x2{background:#ffd27a;border-color:#ffd27a;color:#2a1b00}
 .mw-hero h1{margin:0 0 12px;text-align:left;font-size:clamp(2.7rem,5.6vw,4.5rem);line-height:.98;letter-spacing:-.02em}
 .mw-hero h1 em{display:block;font-style:normal;color:var(--g);text-shadow:0 0 34px rgba(62,240,155,.45)}
-.mw-sub{margin:0 0 22px;color:#d3e3df;font-size:1.14rem;line-height:1.5}.mw-sub b{color:#fff}
+.mw-sub{text-wrap:balance;margin:0 0 22px;color:#d3e3df;font-size:1.14rem;line-height:1.5}.mw-sub b{color:#fff}
 .mw-worth{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;color:#fff;font:800 1.08rem 'Cardbit Outfit',sans-serif;vertical-align:-5px}.mw-worth img{width:20px;height:22px;object-fit:contain}
 .mw-cta{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.mw-cta form,.mw form{margin:0}
 .mw-btn{display:inline-grid;place-items:center;min-height:56px;padding:0 28px;border:0;border-radius:15px;background:linear-gradient(180deg,#6bffb8,#2be68b);color:#03170c;font:800 1.14rem 'Cardbit Outfit',sans-serif;text-decoration:none;cursor:pointer;box-shadow:0 0 30px rgba(62,240,155,.45),inset 0 1px 0 rgba(255,255,255,.55)}
@@ -153,7 +153,7 @@ function heroText(p: MewPage): [string, string] {
   if (p.won === "pending") return ["You Were <em>Drawn!</em>", "Email <b>Support@cardbit.com</b> from your account's email within 7 days to confirm and claim your Green RGB Mew."];
   if (p.drawn) return ["The Winner <em>Is Drawn</em>", "Thanks for entering! We've told the winner on Cardbit, and they have 7 days to confirm. If they don't, a backup is next."];
   if (p.phase === "closed") return ["Entries Are <em>Closed</em>", "One collector wins the <b>Mew G/RGB</b>. Watch the live drawing Friday, Jan 29 at 8 PM CT on Discord and Instagram."];
-  return ["Win a Green <em>RGB Mew</em>", `The real card, worth ${worth}. One collector wins it live on Friday, Jan 29.`];
+  return ["Win a Green <em>RGB Mew</em>", `Worth ${worth}. One collector wins it live on Friday, Jan&nbsp;29.`];
 }
 
 const icon = (src: string) => `<img class="mw-ico" src="${src}" alt="" width="72" height="72" loading="lazy" decoding="async">`;

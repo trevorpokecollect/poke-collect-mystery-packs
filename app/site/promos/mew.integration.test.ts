@@ -64,7 +64,7 @@ describe("Mew Giveaway pages", () => {
     expect([siteFacts(true), knowledge()].join()).not.toMatch(/Mew Giveaway/); // switched on early still shows nothing
     vi.setSystemTime(MEW_OPENS_UTC);
     expect(siteFacts(true)).toMatch(/Green RGB Mew Giveaway, Dec 26 2026/);
-    expect(siteFacts(true)).not.toMatch(/Double Entry|Jan 15/);
+    expect(siteFacts(true)).not.toMatch(/Double Entry|Jan 15|real Mew/i);
     expect(knowledge()).toMatch(/Mew Giveaway[\s\S]*Mew Giveaway/);
     vi.useRealTimers();
     vi.unstubAllEnvs();
@@ -73,6 +73,8 @@ describe("Mew Giveaway pages", () => {
     const hiw = withMewCopy(read("how-it-works"), true), part = hiw.slice(hiw.indexOf('id="hiw-mew"')).split("<h3")[0];
     const pages = [part, ...(Object.keys(MEW_PREVIEWS) as MewPreview[]).map((v) => mewHtml({ ...previewMew(v), path: "/mew", card: "c.jpg", bits: "b.png" }))];
     for (const html of pages) expect(html).not.toMatch(/postcard|by mail|mail-in|double entry day|jan(uary|\.)? 15/i);
+    // Trevor, Dec 23 2026: never call the prize "real"; it only makes people wonder.
+    for (const html of pages) expect(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "")).not.toMatch(/\breal\b/i);
     expect(withMewCopy(read("official-rules"), true)).toMatch(/Double Entry Days:<\/strong> on <strong>December 26, 2026, January 15, 2027 and January 28, 2027/);
   });
   it("draws every staff preview state with the right action and never a way to enter once closed", () => {
