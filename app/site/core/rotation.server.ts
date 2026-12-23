@@ -10,7 +10,15 @@
 //   Pulled, vaulted and shipping cards are never touched.
 // - A pack is left exactly as it is when the shuffle would shrink it by more than one pack, lose more than a quarter of
 //   its top-tier cards, or move its EV out of band (and further from target); the others are re-dealt without it.
-// - Packs with cards staged by staff, prize pools, inactive and ended limited packs never take part.
+// - Swaps (Dec 23 2026, Trevor: "some packs are just staying really stale"): the big packs were left out almost every
+//   morning, because a full re-deal needs more spare cards than there are. Now every pack that takes part, also one the
+//   re-deal left out, then trades single cards with other packs (swapFresh): one for one, close in value, same tier both
+//   ways, a card the pack didn't have. Pool sizes and tier counts can't change and EV moves by at most SWAP_EV_ROOM.
+// - An off-shelf pool that lends to a shared-pool pack (Collector feeds Crown) takes part in the swaps only.
+// - Shared-pool packs (Pixel, Sapphire, Crown) draw from the pools being shuffled, so their EV is watched too: while one is on
+//   sale the shuffle is swaps only, and a swap must look the same to them (Sapphire only counts English cards, Crown only
+//   cards worth 1,000 to 8,000) and may move their EV by at most SWAP_EV_ROOM.
+// - Packs with cards staged by staff, prize pools, and other inactive or ended limited packs never take part.
 // - Optional schedule: every N days at a set Central Time hour (AppValue cardbit-site:rotation), off by default.
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import {
@@ -38,6 +46,7 @@ import {
   removedTo,
   retailOf,
   routeFloors,
+  savedCopies,
   autoBreak,
   copyKind,
   hasPermanentSlabs,
@@ -48,6 +57,7 @@ import {
   type RuleCard,
 } from "./restock.server";
 import { floorTier, tierFor, tierRules } from "../store/tiers";
+import { applyBlendRules, blendConfig, blendRules, retiredSources } from "../store/blend";
 
 type Pack = PoolState["pack"];
 export type RotCard = RuleCard & { id: string; printingKey: string };
@@ -88,12 +98,12 @@ function shapeOf(pack: Pack, vals: number[]): Shape {
   };
 }
 
-/** Packs that may take part in a Fresh Shuffle. */
-export function rotationEligible(p: Pack, now = new Date()) {
+/** Packs that may take part in a Fresh Shuffle. `lender` = an off-shelf pool a shared-pool pack still draws from. */
+export function rotationEligible(p: Pack, now = new Date(), lender = false) {
   if (isPrizePool(p)) return "Prize pool";
-  if (!p.active) return "Not on sale";
+  if (!p.active && !lender) return "Not on sale";
   if (p.targetEvPct == null || !evBand(p)) return "No Target EV set";
-  if (packEnded(p, now)) return "This limited pack has ended";
+  if (packEnded(p, now) && !lender) return "This limited pack has ended";
   if (!routeFloors(p)) return "Tier floors not set for every tier";
   return null;
 }
@@ -215,6 +225,38 @@ const dropType = (m: Record<string, number>, c: RuleCard) => {
   return out;
 };
 
+/** A pack's running totals while single cards are swapped in and out of it. */
+type PoolInfo = { pack: Pack; floors: number[]; retail: number; n: number; mix: Record<string, number>; keys: Map<string, number>; unit: number };
+type PoolItem<C> = { c: C; v: number; owner: string | null };
+
+function poolInfo<C extends RotCard>(p: Pack, cards: C[] | undefined, valueOf: Map<string, number>): PoolInfo | null {
+  const floors = routeFloors(p);
+  if (!cards?.length || !floors) return null;
+  const keys = new Map<string, number>();
+  for (const c of cards) keys.set(c.printingKey, (keys.get(c.printingKey) ?? 0) + 1);
+  const retail = cards.reduce((a, c) => a + (valueOf.get(c.id) ?? 0), 0);
+  const unit = (p.priceBits * cards.length) / Math.max(p.cardsPerPack, 1) / 100; // Cardbits per EV point
+  return { pack: p, floors, retail, n: cards.length, mix: typeCounts(cards), keys, unit };
+}
+
+/** Can card `x` replace card `y` in pack `i`? Same tier, Pool Rules, copy cap and mix caps. */
+function canReplace<C extends RotCard>(i: PoolInfo, x: PoolItem<C>, y: PoolItem<C>) {
+  if (floorTier(x.v, i.floors) !== floorTier(y.v, i.floors)) return false;
+  if (autoBreak(i.pack, x.c, x.v)) return false;
+  const k = x.c.printingKey;
+  if ((i.keys.get(k) ?? 0) - (y.c.printingKey === k ? 1 : 0) >= copyCap(i.pack, x.v)) return false;
+  return !capBreak(i.pack, addType(dropType(i.mix, y.c), x.c), i.n, x.c);
+}
+
+/** Put `inn` in pack `i` where `out` was (totals and the card list). */
+function replaceIn<C extends RotCard>(i: PoolInfo, list: C[], inn: PoolItem<C>, out: PoolItem<C>) {
+  i.retail += inn.v - out.v;
+  i.mix = addType(dropType(i.mix, out.c), inn.c);
+  i.keys.set(out.c.printingKey, (i.keys.get(out.c.printingKey) ?? 1) - 1);
+  i.keys.set(inn.c.printingKey, (i.keys.get(inn.c.printingKey) ?? 0) + 1);
+  list[list.indexOf(out.c)] = inn.c;
+}
+
 /**
  * EV repair after the deal (pure). Value matching leaves each pack a few points off its old EV (the last slots get
  * whatever is left). This swaps single cards between two packs (or with a spare card) while it brings both closer to
@@ -231,33 +273,19 @@ export function repairEv<C extends RotCard>(
   stale: (c: C, packId: string) => boolean = () => false,
   maxSteps = 3000,
 ) {
-  type Info = { pack: Pack; floors: number[]; retail: number; n: number; mix: Record<string, number>; keys: Map<string, number>; unit: number; target: number };
+  type Info = PoolInfo & { target: number };
   const info = new Map<string, Info>();
   for (const p of packs) {
-    const cards = assign.get(p.id);
-    const floors = routeFloors(p);
-    if (!cards || !floors || !cards.length) continue;
-    const keys = new Map<string, number>();
-    for (const c of cards) keys.set(c.printingKey, (keys.get(c.printingKey) ?? 0) + 1);
-    const retail = cards.reduce((a, c) => a + (valueOf.get(c.id) ?? 0), 0);
-    const unit = (p.priceBits * cards.length) / Math.max(p.cardsPerPack, 1) / 100; // Cardbits per EV point
-    info.set(p.id, { pack: p, floors, retail, n: cards.length, mix: typeCounts(cards), keys, unit, target: (targetEv.get(p.id) ?? 0) * unit });
+    const i = poolInfo(p, assign.get(p.id), valueOf);
+    if (i) info.set(p.id, { ...i, target: (targetEv.get(p.id) ?? 0) * i.unit });
   }
-  type Item = { c: C; v: number; owner: string | null };
+  type Item = PoolItem<C>;
   const items: Item[] = [];
   for (const [pid, cards] of assign) if (info.has(pid)) for (const c of cards) if (!staysPut(info.get(pid)!.pack, c)) items.push({ c, v: valueOf.get(c.id) ?? 0, owner: pid });
   for (const c of spare) items.push({ c, v: valueOf.get(c.id) ?? 0, owner: null });
   items.sort((a, b) => a.v - b.v);
   const values = items.map((x) => x.v);
   const gap = (i: Info, retail = i.retail) => (retail - i.target) / i.unit;
-  // Can card `x` replace card `y` in pack `i`?
-  const fits = (i: Info, x: Item, y: Item) => {
-    if (floorTier(x.v, i.floors) !== floorTier(y.v, i.floors)) return false;
-    if (autoBreak(i.pack, x.c, x.v)) return false;
-    const k = x.c.printingKey;
-    if ((i.keys.get(k) ?? 0) - (y.c.printingKey === k ? 1 : 0) >= copyCap(i.pack, x.v)) return false;
-    return !capBreak(i.pack, addType(dropType(i.mix, y.c), x.c), i.n, x.c);
-  };
   const members = new Map<string, Item[]>();
   for (const x of items) if (x.owner) members.set(x.owner, [...(members.get(x.owner) ?? []), x]);
   const stuck = new Set<string>();
@@ -285,7 +313,7 @@ export function repairEv<C extends RotCard>(
         const after = gap(a, a.retail + d) ** 2 + (b ? gap(b, b.retail - d) ** 2 : 0);
         const gain = before - after;
         if (gain <= 1e-6 || (best && gain <= best.gain)) continue;
-        if (!fits(a, x, y) || (b && !fits(b, y, x))) continue;
+        if (!canReplace(a, x, y) || (b && !canReplace(b, y, x))) continue;
         best = { x, y, gain };
       }
     }
@@ -295,16 +323,8 @@ export function repairEv<C extends RotCard>(
     }
     const { x, y } = best;
     const b = x.owner ? info.get(x.owner)! : null;
-    const swapIn = (i: Info, inn: Item, out: Item) => {
-      i.retail += inn.v - out.v;
-      i.mix = addType(dropType(i.mix, out.c), inn.c);
-      i.keys.set(out.c.printingKey, (i.keys.get(out.c.printingKey) ?? 1) - 1);
-      i.keys.set(inn.c.printingKey, (i.keys.get(inn.c.printingKey) ?? 0) + 1);
-      const list = assign.get(i.pack.id)!;
-      list[list.indexOf(out.c)] = inn.c;
-    };
-    swapIn(a, x, y);
-    if (b) swapIn(b, y, x);
+    replaceIn(a, assign.get(a.pack.id)!, x, y);
+    if (b) replaceIn(b, assign.get(b.pack.id)!, y, x);
     else spare[spare.indexOf(x.c)] = y.c;
     const am = members.get(a.pack.id)!;
     am[am.indexOf(y)] = x;
@@ -319,12 +339,151 @@ export function repairEv<C extends RotCard>(
   return assign;
 }
 
+/** A shared-pool pack as the shuffle sees it: which packs it draws from, and which of their cards count for it. */
+export type SharedPool = {
+  id: string;
+  /** Pack price per card, in Cardbits. */
+  perCard: number;
+  draws: (packId: string) => boolean;
+  counts: (c: RotCard, v: number, packId: string) => boolean;
+  /** Its Japanese share is capped or shut out, so a swap has to keep the card's language. */
+  byLanguage: boolean;
+};
+
+const isJp = (c: RuleCard) => c.language.toLowerCase() === "japanese";
+
+/** Value and number of the cards a shared-pool pack draws from (its Japanese cap is not applied: only changes matter). */
+function sharedSum<C extends RotCard>(s: SharedPool, pools: Map<string, C[]>, valueOf: Map<string, number>) {
+  let sum = 0;
+  let n = 0;
+  for (const [id, cards] of pools) {
+    if (!s.draws(id)) continue;
+    for (const c of cards) {
+      const v = valueOf.get(c.id) ?? 0;
+      if (!(v > 0) || !s.counts(c, v, id)) continue;
+      sum += v;
+      n++;
+    }
+  }
+  return { sum, n };
+}
+
+/** Swaps: how close in value the two cards must be, and how far a pack's EV may move from where it was (points). */
+export const SWAP_CLOSE = 0.08;
+export const SWAP_EV_ROOM = 0.5;
+/** Rounds of swaps: a second and third one place a few cards the first had no partner for. */
+const SWAP_ROUNDS = 3;
+
+/**
+ * One-for-one swaps (pure): replaces cards a pack already had before this shuffle with cards it didn't have. Both cards
+ * are close in value and stay in the same tier in both packs, so pool sizes and tier counts never change. A card never
+ * goes to a pack that already held that printing (so never back to its own), and moves at most once per round. Each pack's EV stays within SWAP_EV_ROOM of where it was
+ * and never leaves its range. Highest value first, so the chases change before the commons.
+ * `assign` (pack id -> cards) and `spare` (cards no pack has) are changed in place.
+ */
+export function swapFresh<C extends RotCard>(
+  packs: Pack[],
+  assign: Map<string, C[]>,
+  spare: C[],
+  valueOf: Map<string, number>,
+  opts: { prevPack: Map<string, string>; had: Map<string, Set<string>>; rng: () => number; shared?: SharedPool[] },
+) {
+  const shared = (opts.shared ?? []).map((s) => {
+    const { sum, n } = sharedSum(s, assign, valueOf);
+    const give = (SWAP_EV_ROOM * s.perCard * n) / 100;
+    return { ...s, sum, lo: sum - give, hi: sum + give };
+  });
+  /** How a card in this pack looks to the shared-pool packs drawing from it: does it count for each, and as what. */
+  const looks = new Map<string, { counts: boolean[]; key: string }>();
+  const lookOf = (x: PoolItem<C>, packId: string) => {
+    const id = `${packId}:${x.c.id}`;
+    let l = looks.get(id);
+    if (!l) {
+      const counts = shared.map((s) => s.draws(packId) && s.counts(x.c, x.v, packId));
+      looks.set(id, (l = { counts, key: shared.map((s, i) => `${counts[i] ? 1 : 0}${s.byLanguage && s.draws(packId) && isJp(x.c) ? "j" : ""}`).join() }));
+    }
+    return l;
+  };
+  /** What a swap adds to shared-pool pack `i`'s total: `x` goes into pack `p` for `y`, `y` into pack `q` (null = no pack). */
+  const sharedGain = (i: number, x: PoolItem<C>, y: PoolItem<C>, p: string, q: string | null) =>
+    (lookOf(y, p).counts[i] ? x.v - y.v : 0) + (q && lookOf(x, q).counts[i] ? y.v - x.v : 0);
+  const info = new Map<string, PoolInfo & { lo: number; hi: number }>();
+  const items: PoolItem<C>[] = [];
+  for (const p of packs) {
+    const cards = assign.get(p.id);
+    const i = poolInfo(p, cards, valueOf);
+    if (!i || !cards) continue;
+    const ev = i.retail / i.unit;
+    const band = evBand(p);
+    const lo = Math.min(ev, Math.max(ev - SWAP_EV_ROOM, band?.lo ?? 0));
+    const hi = Math.max(ev, Math.min(ev + SWAP_EV_ROOM, band?.hi ?? Infinity));
+    info.set(p.id, { ...i, lo: lo * i.unit, hi: hi * i.unit });
+    for (const c of cards) if (!staysPut(p, c) && (valueOf.get(c.id) ?? 0) > 0) items.push({ c, v: valueOf.get(c.id)!, owner: p.id });
+  }
+  for (const c of spare) if ((valueOf.get(c.id) ?? 0) > 0) items.push({ c, v: valueOf.get(c.id)!, owner: null });
+  items.sort((a, b) => a.v - b.v);
+  const values = items.map((x) => x.v);
+  const moved = new Set<PoolItem<C>>();
+  const room = (i: { retail: number; lo: number; hi: number }, d: number) => i.retail + d <= i.hi && i.retail + d >= i.lo;
+  const off = (i: { retail: number; lo: number; hi: number; unit: number }, d: number) => Math.abs(i.retail + d - (i.lo + i.hi) / 2) / i.unit;
+  const isNew = (x: PoolItem<C>, packId: string) => !opts.had.get(packId)?.has(x.c.printingKey);
+  const highFirst = [...items].sort((a, b) => b.v - a.v);
+  for (let round = 0; round < SWAP_ROUNDS; round++) {
+    moved.clear();
+    for (const y of highFirst) {
+      if (!y.owner || moved.has(y) || opts.prevPack.get(y.c.id) !== y.owner) continue;
+      const a = info.get(y.owner)!;
+      const near = Math.max(25, y.v * SWAP_CLOSE);
+      let best: PoolItem<C> | null = null;
+      let bestScore = Infinity;
+      for (let k = lowerBound(values, y.v - near); k < items.length && values[k] <= y.v + near; k++) {
+        const x = items[k];
+        if (x.owner === y.owner || moved.has(x) || !isNew(x, y.owner)) continue;
+        const b = x.owner ? info.get(x.owner)! : null;
+        if (b && !isNew(y, x.owner!)) continue;
+        const d = x.v - y.v;
+        if (!room(a, d) || (b && !room(b, -d))) continue;
+        // Best = EV stays put, few copies of the card in the pack, and the other pack also gets rid of a card it had.
+        const score =
+          off(a, d) + (b ? off(b, -d) : 0) + 0.1 * (a.keys.get(x.c.printingKey) ?? 0) + (b && opts.prevPack.get(x.c.id) !== x.owner ? 0.2 : 0) + opts.rng() * 0.05;
+        if (score >= bestScore) continue;
+        if (shared.length) {
+          if (lookOf(x, y.owner).key !== lookOf(y, y.owner).key || (x.owner && lookOf(y, x.owner).key !== lookOf(x, x.owner).key)) continue;
+          if (shared.some((s, i) => { const t = s.sum + sharedGain(i, x, y, y.owner!, x.owner); return t < s.lo || t > s.hi; })) continue;
+        }
+        if (!canReplace(a, x, y) || (b && !canReplace(b, y, x))) continue;
+        best = x;
+        bestScore = score;
+      }
+      if (!best) continue;
+      const x = best;
+      const [from, to] = [y.owner, x.owner];
+      shared.forEach((s, i) => (s.sum += sharedGain(i, x, y, from, to)));
+      replaceIn(a, assign.get(a.pack.id)!, x, y);
+      if (x.owner) replaceIn(info.get(x.owner)!, assign.get(x.owner)!, y, x);
+      else spare[spare.indexOf(x.c)] = y.c;
+      [x.owner, y.owner] = [y.owner, x.owner];
+      moved.add(x).add(y);
+    }
+    if (!moved.size) break;
+  }
+  return assign;
+}
+
 /**
  * Plan a Fresh Shuffle (pure, no writes). `pooled` = every unpulled card in the packs (any pack; cards of packs that
- * don't take part stay put), `free` = market/Draft cards packs may take. Returns per-pack plans and the pooled cards
- * that would go back to the Card Shop.
+ * don't take part stay put), `free` = market/Draft cards packs may take, `lenders` = off-shelf pools that feed a
+ * shared-pool pack (they only join the swaps), `shared` = the shared-pool packs whose EV must hold. Returns per-pack plans
+ * and the pooled cards that would go back to the Card Shop.
  */
-export function planRotation<C extends RotCard>(packs: Pack[], pooled: RotPooled<C>[], free: RotFree<C>[], now = new Date(), rng: () => number = Math.random) {
+export function planRotation<C extends RotCard>(
+  packs: Pack[],
+  pooled: RotPooled<C>[],
+  free: RotFree<C>[],
+  now = new Date(),
+  rng: () => number = Math.random,
+  { lenders = new Set(), shared = [] }: { lenders?: ReadonlySet<string>; shared?: SharedPool[] } = {},
+) {
   const skip = new Map<string, string>();
   for (const p of packs) {
     const why = rotationEligible(p, now);
@@ -334,8 +493,13 @@ export function planRotation<C extends RotCard>(packs: Pack[], pooled: RotPooled
   const oldOf = new Map<string, RotPooled<C>[]>();
   for (const x of pooled) oldOf.set(x.packId, [...(oldOf.get(x.packId) ?? []), x]);
   const valueOf = new Map<string, number>([...pooled.map((x) => [x.c.id, x.v] as const), ...free.map((x) => [x.c.id, x.v] as const)]);
-  let result: { plans: RotationPackPlan<C>[]; toMarket: C[]; pooledFree: C[] } = { plans: [], toMarket: [], pooledFree: [] };
-  for (let round = 0; round < 8; round++) {
+  const cardsOf = (id: string) => (oldOf.get(id) ?? []).map((x) => x.c);
+  const shape = (p: Pack, cards: C[]) => shapeOf(p, cards.map((c) => valueOf.get(c.id) ?? 0));
+  let dealtOf = new Map<string, C[]>(); // the re-deal: pack id -> its new pool (packs it left out are not in here)
+  // A re-deal hands packs each other's cards without looking at the shared-pool packs that draw from them (it moved
+  // Sapphire 4-6 EV points on Dec 23's pools), and planning one keeps the server busy for seconds. So while any
+  // shared-pool pack is on sale the shuffle is swaps only.
+  for (let round = 0; round < 8 && !shared.length; round++) {
     const rotating = packs.filter((p) => !skip.has(p.id));
     const ids = new Set(rotating.map((p) => p.id));
     // Permanent slabs per pack: never dealt, but their value, tier and language count.
@@ -397,61 +561,80 @@ export function planRotation<C extends RotCard>(packs: Pack[], pooled: RotPooled
     // Then without that limit for any pack still off target (it may take back a card it had).
     repairEv(rotating, newOf, spare, valueOf, targetEv);
     for (const p of rotating) newOf.set(p.id, [...(unpriced.get(p.id) ?? []), ...newOf.get(p.id)!]);
-    const plans: RotationPackPlan<C>[] = [];
     const fails = new Map<string, string>();
-    let refused = false;
-    for (const p of packs) {
-      const old = (oldOf.get(p.id) ?? []).map((x) => x.c);
-      const before = shapeOf(p, old.map((c) => valueOf.get(c.id) ?? 0));
-      if (!ids.has(p.id)) {
-        plans.push({ packId: p.id, title: p.title, rotated: false, reason: skip.get(p.id)!, before, after: before, pool: old, adds: [], removes: [], freshPct: 0, newHits: [] });
-        continue;
-      }
-      const pool = newOf.get(p.id)!;
-      const after = shapeOf(p, pool.map((c) => valueOf.get(c.id) ?? 0));
-      const why = refusal(p, before, after);
-      if (why) {
-        fails.set(p.id, why);
-        refused = true;
-      }
-      const oldIds = new Set(old.map((c) => c.id));
-      const newIds = new Set(pool.map((c) => c.id));
-      const adds = pool.filter((c) => !oldIds.has(c.id));
-      const floors = routeFloors(p)!;
-      const hitFloor = floors[Math.max(0, floors.length - 2)];
-      plans.push({
-        packId: p.id,
-        title: p.title,
-        rotated: !why && (adds.length > 0 || old.some((c) => !newIds.has(c.id))),
-        reason: why,
-        before,
-        after,
-        pool,
-        adds,
-        removes: old.filter((c) => !newIds.has(c.id)),
-        freshPct: pool.length ? Math.round((adds.length / pool.length) * 1000) / 10 : 0,
-        newHits: adds.filter((c) => (valueOf.get(c.id) ?? 0) >= hitFloor).sort((a, b) => (valueOf.get(b.id) ?? 0) - (valueOf.get(a.id) ?? 0)),
-      });
+    for (const p of rotating) {
+      const why = refusal(p, shape(p, cardsOf(p.id)), shape(p, newOf.get(p.id)!));
+      if (why) fails.set(p.id, why);
     }
-    const placed = new Set([...newOf.values()].flat().map((c) => c.id));
-    result = {
-      plans,
-      toMarket: pooled.filter((x) => ids.has(x.packId) && !placed.has(x.c.id)).map((x) => x.c),
-      pooledFree: free.filter((x) => placed.has(x.c.id)).map((x) => x.c),
-    };
-    if (!refused) return result;
-    // The deal has some randomness: try a couple of fresh deals before leaving a pack out.
+    if (!fails.size) {
+      dealtOf = newOf;
+      break;
+    }
+    // The deal has some randomness: try a couple of fresh deals before leaving a pack out. Still refusing after the last
+    // round: no re-deal at all rather than a half-checked one (the swaps below still run).
     if (round >= 2) for (const [id, why] of fails) skip.set(id, why);
   }
-  // Still refusing after several rounds: give up on everything rather than publish a half-checked deal.
+  // Swaps: every pack that takes part, the ones the re-deal left out, and the off-shelf lenders.
+  const pools = new Map<string, C[]>(packs.map((p) => [p.id, dealtOf.get(p.id) ?? cardsOf(p.id)]));
+  const inPack = () => new Set([...pools.values()].flat().map((c) => c.id));
+  const held = inPack();
+  swapFresh(
+    packs.filter((p) => !rotationEligible(p, now, lenders.has(p.id))),
+    pools,
+    [...pooled, ...free].filter((x) => !held.has(x.c.id)).map((x) => x.c),
+    valueOf,
+    { prevPack, had: new Map([...oldOf].map(([id, xs]) => [id, new Set(xs.map((x) => x.c.printingKey))])), rng, shared },
+  );
+  const plans = packs.map((p): RotationPackPlan<C> => {
+    const old = cardsOf(p.id);
+    const pool = pools.get(p.id)!;
+    const oldIds = new Set(old.map((c) => c.id));
+    const newIds = new Set(pool.map((c) => c.id));
+    const adds = pool.filter((c) => !oldIds.has(c.id));
+    const removes = old.filter((c) => !newIds.has(c.id));
+    const rotated = adds.length > 0 || removes.length > 0;
+    const floors = routeFloors(p);
+    const hitFloor = floors ? floors[Math.max(0, floors.length - 2)] : Infinity;
+    return {
+      packId: p.id,
+      title: p.title,
+      rotated,
+      reason: rotated ? null : (skip.get(p.id) ?? null),
+      before: shape(p, old),
+      after: shape(p, pool),
+      pool,
+      adds,
+      removes,
+      freshPct: pool.length ? Math.round((adds.length / pool.length) * 1000) / 10 : 0,
+      newHits: adds.filter((c) => (valueOf.get(c.id) ?? 0) >= hitFloor).sort((a, b) => (valueOf.get(b.id) ?? 0) - (valueOf.get(a.id) ?? 0)),
+    };
+  });
+  const placed = inPack();
   return {
-    plans: result.plans.map((pl) => ({ ...pl, rotated: false, reason: pl.reason ?? "Shuffle could not settle", after: pl.before, pool: pl.pool, adds: [], removes: [], freshPct: 0, newHits: [] })),
-    toMarket: [],
-    pooledFree: [],
+    plans,
+    toMarket: pooled.filter((x) => !placed.has(x.c.id)).map((x) => x.c),
+    pooledFree: free.filter((x) => placed.has(x.c.id)).map((x) => x.c),
   };
 }
 
 // ---------- Database ----------
+
+/** The shared-pool packs on sale (SITE_BLEND_PACKS) as the planner needs them. */
+function sharedPools(packs: Pack[]): SharedPool[] {
+  return packs.flatMap((p) => {
+    const from = blendConfig().get(p.id);
+    if (!from?.length || !p.active) return [];
+    const rules = blendRules(p.id);
+    const draws = new Set([p.id, ...from]);
+    return [{
+      id: p.id,
+      perCard: p.priceBits, // one card per pack, like blendState
+      draws: (id) => draws.has(id),
+      counts: (c, v, packId) => applyBlendRules([{ ...c, packId }], { ...rules, maxJapanesePct: null }, () => v).pool.length > 0,
+      byLanguage: rules.englishOnly || rules.maxJapanesePct != null,
+    }];
+  });
+}
 
 /** `refused` = packs the pool safety check turned down on an earlier try this run (pack id → why): left out of the deal. */
 async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Date, refused: ReadonlyMap<string, string> = new Map()) {
@@ -460,8 +643,11 @@ async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Da
   const open = await db.siteRestock.findMany({ where: { status: "STAGED", packId: { in: packs.map((p) => p.id) } }, select: { id: true, packId: true } });
   const busy = new Set<string>();
   for (const r of open) if (await db.siteCopy.count({ where: { restockId: r.id, status: { in: [...UNPOOLED_STATUSES, "POOLED"] } } })) busy.add(r.packId);
-  // A Grail Escape card is on top of its pool for the hour: plan as if it weren't there.
-  const pooledRows = await db.siteCopy.findMany({ where: { status: "POOLED", packId: { in: packs.map((p) => p.id) }, ownerId: null, ...notEscapeLocked() } });
+  // A Grail Escape card is on top of its pool for the hour: plan as if it weren't there. Same for a copy saved for a
+  // scheduled chase that already sits in a pool: it stays where it is.
+  const pooledRows = await db.siteCopy.findMany({
+    where: { status: "POOLED", packId: { in: packs.map((p) => p.id) }, ownerId: null, id: { notIn: savedCopies() }, ...notEscapeLocked() },
+  });
   const listedBefore = new Date(now.getTime() - DRAFT_HOLD_MIN * 60_000);
   const freeRows = await db.siteCopy.findMany({
     where: { ...unpooledFree(), demo: false, OR: [{ autoRestock: true }, { createdAt: { lte: listedBefore } }] },
@@ -472,11 +658,14 @@ async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Da
   // Cards a Daily Spin or Spark Shop pool still needs stay out of packs (same as Auto-Pick).
   const valueOf = new Map<string, number>(freeRows.map((c, i) => [c.id, freeVals[i] ?? 0]));
   const forPrizes = new Set([...(await planPrizeFill(db, await poolStates(db), freeRows, valueOf)).values()].flat().map((c) => c.id));
+  const out = (id: string) => busy.has(id) || refused.has(id);
   const plan = planRotation(
-    packs.map((p) => (busy.has(p.id) || refused.has(p.id) ? { ...p, active: false } : p)),
+    packs.map((p) => (out(p.id) ? { ...p, active: false } : p)),
     pooledRows.map((c, i) => ({ c, v: pooledVals[i] ?? 0, packId: c.packId! })),
     freeRows.map((c, i) => ({ c, v: freeVals[i] ?? 0 })).filter((x) => !forPrizes.has(x.c.id)),
     now,
+    Math.random,
+    { lenders: new Set([...retiredSources()].filter((id) => !out(id))), shared: sharedPools(packs) },
   );
   for (const pl of plan.plans) {
     if (busy.has(pl.packId)) pl.reason = "Has cards staged for a restock";

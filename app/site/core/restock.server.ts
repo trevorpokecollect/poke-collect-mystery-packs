@@ -337,6 +337,8 @@ export const evCountedPool = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restockI
  *  registers the list; every automatic fill, refill, Reshuffle and staff stage leaves them where they are. */
 let reservedCopies: () => ReadonlySet<string> = () => new Set();
 export const registerReservedCopies = (fn: () => ReadonlySet<string>) => { reservedCopies = fn; };
+/** The saved copies right now (ids): a Fresh Shuffle also leaves one that is already in a pool where it is. */
+export const savedCopies = () => [...reservedCopies()];
 export const unpooledFree = (): Prisma.SiteCopyWhereInput => {
   const saved = [...reservedCopies()];
   return { status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null, ...(saved.length ? { AND: [{ id: { notIn: saved } }] } : {}) };

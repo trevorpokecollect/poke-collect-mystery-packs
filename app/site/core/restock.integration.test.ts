@@ -7,7 +7,8 @@ import { priceKey, receiveSiteIntake } from "./stock.server";
 import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
-import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, keepsMythic, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState } from "./restock.server";
+import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, keepsMythic, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState, registerReservedCopies } from "./restock.server";
+import { reservedCopyIds } from "../engage/spotlight.server";
 import { listingGuide } from "./listing-guide.server";
 import { maybeRotate, rotatePools, saveRotationSettings, centralHour } from "./rotation.server";
 import { prioritySets, savePrioritySets } from "./priority.server";
@@ -1073,6 +1074,44 @@ describe.skipIf(!url)("verified restocks", () => {
       await expect(saveRotationSettings(db, { days: 0 }, "t")).rejects.toThrow(RestockError);
     } finally {
       for (const p of prices) await db.sitePack.update({ where: { id: p.id }, data: { priceBits: p.priceBits } });
+    }
+  });
+
+  it("Fresh Shuffle swaps cards with an off-shelf pool that lends to a shared-pool pack, and only then (Dec 23 2026)", async () => {
+    const rows = await db.sitePack.findMany({ where: { id: { in: ["cobalt", "gold"] } } });
+    const blends = process.env.SITE_BLEND_PACKS;
+    try {
+      const mix = [{ pct: 50 }, { pct: 25, min: 1_000 }, { pct: 15, min: 1_200 }, { pct: 8, min: 1_600 }, { pct: 2 }];
+      for (const [id, k] of [["cobalt", "La"], ["gold", "Lb"]] as const) {
+        await db.sitePack.update({ where: { id }, data: { active: true, priceBits: 1_000, cardsPerPack: 1, languages: Prisma.DbNull, eras: Prisma.DbNull } });
+        await savePackEv(db, id, { targetEvPct: 98, evBandPct: 3 });
+        await savePackEv(db, id, { tierMix: mix, topTierMin: 3_000 });
+        const pool = [...(await stock(`${k}C`, 12, 680)), ...(await stock(`${k}U`, 4, 1_050)), ...(await stock(`${k}R`, 2, 1_300)), ...(await stock(`${k}E`, 1, 1_700)), ...(await stock(`${k}L`, 1, 3_000))];
+        await stageRestock(db, "t", id, pool.map((c) => c.id), "add");
+        await publishRestock(db, "t", id);
+      }
+      await db.sitePack.update({ where: { id: "gold" }, data: { active: false, limitedEnds: true, limitedUntil: new Date(Date.now() - 60_000) } });
+      const inGold = async () => (await db.siteCopy.findMany({ where: { packId: "gold", status: "POOLED" }, select: { id: true } })).map((c) => c.id).sort();
+      const before = await inGold();
+      // A copy saved for tonight's chase that already sits in a pool stays there.
+      const saved = (await db.siteCopy.findFirstOrThrow({ where: { packId: "cobalt", status: "POOLED", retailBits: null }, orderBy: { id: "asc" } })).id;
+      registerReservedCopies(() => new Set([saved]));
+      delete process.env.SITE_BLEND_PACKS;
+      await rotatePools(db, "t", true).catch(() => null); // gold is off sale and lends to nobody: it stays put
+      expect(await inGold()).toEqual(before);
+      process.env.SITE_BLEND_PACKS = "crown=cobalt,gold*";
+      expect((await rotatePools(db, "t", true)).applied).toBe(true);
+      const after = await inGold();
+      expect(after).toHaveLength(20);
+      expect(after).not.toEqual(before);
+      const v = await db.siteRestock.findFirstOrThrow({ where: { packId: "gold", status: "LIVE" }, orderBy: { version: "desc" } });
+      expect(v).toMatchObject({ note: "Fresh Shuffle", poolSize: 20, poolHash: poolHashOf(after) });
+      expect(await db.siteCopy.findUniqueOrThrow({ where: { id: saved } })).toMatchObject({ status: "POOLED", packId: "cobalt" });
+    } finally {
+      registerReservedCopies(() => reservedCopyIds());
+      if (blends === undefined) delete process.env.SITE_BLEND_PACKS;
+      else process.env.SITE_BLEND_PACKS = blends;
+      for (const { id, priceBits, limitedEnds, limitedUntil, active } of rows) await db.sitePack.update({ where: { id }, data: { priceBits, limitedEnds, limitedUntil, active } });
     }
   });
 
