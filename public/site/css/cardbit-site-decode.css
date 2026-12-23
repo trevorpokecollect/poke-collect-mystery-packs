@@ -578,3 +578,7 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 .cbd-slab.is-still>img.cbd-slab-still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;animation:cbd-slabin .5s cubic-bezier(.2,.9,.25,1.15) both;-webkit-user-drag:none}
 @keyframes cbd-slabin{from{transform:scale(.86);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.cbd-stage.cbd-glitching>canvas,.cbd-stage.cbd-glitching::before,.cbd-stage.cbd-glitch-hit::after,.cbd-slab.is-still>img.cbd-slab-still{animation:none}}
+/* New buyer offers (Dec 23 2026): two packs side by side for the first $10; Round Two on results and the multi-pack summary */
+.cbd-offer-pair{flex:none;display:flex}.cbd-offer-pair .cbd-offer-pack+.cbd-offer-pack{margin-left:-18px}
+.cbm-summary .cbd-offer{margin:16px 0 0;padding:12px}
+@media (max-width:600px){:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-offer~.cbd-acts .cbd-again{padding:0 4px;font-size:12px;white-space:nowrap}}

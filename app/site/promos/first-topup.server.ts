@@ -77,13 +77,7 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
 export async function awardFirstTopup(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId" | "baseBits" | "createdAt">, env: Env = process.env) {
   const offer = await firstTopupOffer(tx, t.customerId, { env, excludeTopupId: t.id, now: t.createdAt });
   if (!offer) return 0;
-  // One per person: another account that paid with the same card or from the same checkout device already got it.
-  const row = await tx.siteTopup.findUnique({ where: { id: t.id }, select: { cardFingerprint: true, deviceId: true } });
-  const match = [...(row?.cardFingerprint ? [{ cardFingerprint: row.cardFingerprint }] : []), ...(row?.deviceId ? [{ deviceId: row.deviceId }] : [])];
-  if (match.length) {
-    const others = await tx.siteTopup.findMany({ where: { customerId: { not: t.customerId }, OR: match }, select: { customerId: true }, distinct: ["customerId"], take: 50 });
-    if (others.length && (await tx.siteLedger.count({ where: { idempotencyKey: { in: others.map((o) => FIRST_TOPUP_KEY + o.customerId) } } }))) return 0;
-  }
+  if (await sameBuyerGot(tx, t, [FIRST_TOPUP_KEY])) return 0;
   let amount = firstTopupAmount(t.baseBits, firstTopupConfig(env));
   // No stacking with a 20%+ Top-Up Bonus event (Trevor, Dec 22 2026, for Christmas Day's 20%): the first top-up gets the
   // bigger of the two, so the First Top-Up Bonus pays only what it adds above the event's bonus (nothing at 20% vs 20%).
@@ -98,14 +92,25 @@ export async function awardFirstTopup(tx: Prisma.TransactionClient, t: Pick<Site
   return replay ? 0 : amount;
 }
 
-/** Refund or chargeback of the purchase that earned the bonus: take the bonus back (as much as the balance allows). */
-export async function clawFirstTopup(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId">, kind: "REFUND" | "CHARGEBACK") {
-  const paid = await tx.siteLedger.findUnique({ where: { idempotencyKey: FIRST_TOPUP_KEY + t.customerId } });
+/** One per person: whether another account that paid with this top-up's card, or from its checkout device, already earned a
+ *  bonus with one of these ledger keys. */
+export async function sameBuyerGot(db: Db, t: Pick<SiteTopup, "id" | "customerId">, keys: string[]) {
+  const row = await db.siteTopup.findUnique({ where: { id: t.id }, select: { cardFingerprint: true, deviceId: true } });
+  const match = [...(row?.cardFingerprint ? [{ cardFingerprint: row.cardFingerprint }] : []), ...(row?.deviceId ? [{ deviceId: row.deviceId }] : [])];
+  if (!match.length) return false;
+  const others = await db.siteTopup.findMany({ where: { customerId: { not: t.customerId }, OR: match }, select: { customerId: true }, distinct: ["customerId"], take: 50 });
+  return others.length > 0 && (await db.siteLedger.count({ where: { idempotencyKey: { in: others.flatMap((o) => keys.map((k) => k + o.customerId)) } } })) > 0;
+}
+
+/** Refund or chargeback of the purchase that earned a one-time bonus: take it back (as much as the balance allows). */
+export async function clawTopupBonus(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId">, kind: "REFUND" | "CHARGEBACK", keyPrefix: string, label: string) {
+  const paid = await tx.siteLedger.findUnique({ where: { idempotencyKey: keyPrefix + t.customerId } });
   if (!paid || paid.ref !== t.id || paid.delta <= 0) return 0;
-  const key = `first-topup-claw:${paid.id}`;
+  const key = `${keyPrefix.slice(0, -1)}-claw:${paid.id}`;
   if (await tx.siteLedger.findUnique({ where: { idempotencyKey: key } })) return 0;
   const take = Math.min(paid.delta, await balanceOf(tx, t.customerId));
   if (take <= 0) return 0;
-  await applyLedger(tx, { customerId: t.customerId, delta: -take, kind, idempotencyKey: key, ref: t.id, note: "First Top-Up Bonus Removed (Payment Reversed)" });
+  await applyLedger(tx, { customerId: t.customerId, delta: -take, kind, idempotencyKey: key, ref: t.id, note: `${label} Removed (Payment Reversed)` });
   return take;
 }
+export const clawFirstTopup = (tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId">, kind: "REFUND" | "CHARGEBACK") => clawTopupBonus(tx, t, kind, FIRST_TOPUP_KEY, "First Top-Up Bonus");

@@ -1,0 +1,76 @@
+// New buyer offers (Trevor, Dec 23 2026: "a strategy of converting more new buyers, and making them repeat buyers"; card
+// "Build both offers, staff preview first"). Switches, who gets them, the staff preview and the help copy blocks.
+//
+//   Two-Pack Offer    "Your First $10 Opens Two Packs": the first Cardbits purchase adds twoPackBits() more (300), so $10 plus
+//                     the +20% First Top-Up Bonus plus the 500 sign-up Cardbits is 2,000. Paid in two-pack.server.ts.
+//                     SITE_TWO_PACK_BITS sets another size (1300 = three packs); the site counts the packs itself.
+//   Round Two Bonus   +1,000 Bonus Cardbits on a later top-up of $25 or more within 72 hours of the first one. Paid in
+//                     round-two.server.ts. The Buy window also gets a $25 button for these accounts.
+//
+// SITE_TWO_PACK_OFFER and SITE_ROUND_TWO (Railway), each on its own:
+//   staff (default)  only staff and company accounts. Customers see nothing.
+//   half             half of all accounts, picked by a hash of the account id, so an account always gets the same answer and
+//                    the two offers split customers differently. Staff always have both.
+//   on               everyone.
+//   off              nobody, staff included.
+import { createHash } from "node:crypto";
+import { isTestEmail } from "../core/test-accounts.server";
+
+type Env = Record<string, string | undefined>;
+export type OfferId = "two-pack" | "round-two";
+export type OfferMode = "off" | "staff" | "half" | "on";
+
+export const TWO_PACK_DEFAULT = 300;
+export function twoPackBits(env: Env = process.env) {
+  const n = Number(env.SITE_TWO_PACK_BITS);
+  return Number.isInteger(n) && n >= 100 && n <= 5000 ? n : TWO_PACK_DEFAULT;
+}
+export const ROUND_TWO = { bits: 1000, minDollars: 25, hours: 72 } as const;
+
+const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO" };
+
+export function offerMode(offer: OfferId, env: Env = process.env): OfferMode {
+  const v = String(env[SWITCH[offer]] ?? "").trim().toLowerCase();
+  return v === "off" || v === "half" || v === "on" ? v : "staff";
+}
+
+/** Which half of the test an account is in. Fixed for good, so it can be worked out again for the results. */
+export const inOfferHalf = (offer: OfferId, customerId: string) => createHash("sha256").update(`${offer}:${customerId}`).digest()[0] < 128;
+
+/** Whether this account gets the offer at all (each offer's own rules still apply). */
+export function hasOffer(offer: OfferId, customer: { id: string; email: string } | null | undefined, env: Env = process.env) {
+  const mode = offerMode(offer, env);
+  if (!customer || mode === "off") return false;
+  if (mode === "on" || isTestEmail(customer.email, env as NodeJS.ProcessEnv)) return true;
+  return mode === "half" && inOfferHalf(offer, customer.id);
+}
+
+/** Staff preview on one device, set by /new-buyer-offers: that browser shows a brand-new account ("first", or "first3" for the
+ *  three-pack size) or one that just spent its first $10 ("second"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
+export const OFFER_COOKIE = "cb_offer";
+export type OfferPreview = "first" | "first3" | "second";
+export function offerPreview(cookie: string | null | undefined): OfferPreview | null {
+  const m = /(?:^|;\s*)cb_offer=(first3?|second)(?:;|$)/.exec(cookie ?? "");
+  return m ? (m[1] as OfferPreview) : null;
+}
+
+/** The signed-in state as the preview shows it: a new account after its free Welcome Pack (500 sign-up Cardbits waiting), or
+ *  one whose first $10 is spent. Everything else on the account stays real. Only an offer that isn't switched off shows. */
+export function previewOffers<T extends object>(account: T, which: OfferPreview, now = Date.now(), env: Env = process.env) {
+  const first = which !== "second", on = offerMode(first ? "two-pack" : "round-two", env) !== "off";
+  const base = { ...account, offerPreview: first ? "first" : "second", bits: first ? 0 : 60, topupLock: null, passInvite: null, welcomeBuyback: null, milestoneBoost: null, buy25: offerMode("round-two", env) !== "off" };
+  return first
+    ? { ...base, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0, ...(on ? { twoPackBits: which === "first3" ? 1300 : twoPackBits(env) } : {}) } }
+    : { ...base, firstPack: null, firstTopup: null, roundTwo: on ? { bits: ROUND_TWO.bits, minDollars: ROUND_TWO.minDollars, endsAt: new Date(now + (ROUND_TWO.hours - 3) * 3600_000).toISOString() } : null };
+}
+
+/** How It Works and Policies copy between <!--two-pack:start--> and <!--two-pack:end--> (same for round-two) shows once any
+ *  customer can get the offer, never during the staff preview. */
+export const offerCopyOn = (offer: OfferId, env: Env = process.env) => ["half", "on"].includes(offerMode(offer, env));
+export function withOfferCopy(html: string, on: (offer: OfferId) => boolean = offerCopyOn) {
+  for (const offer of ["two-pack", "round-two"] as const)
+    html = on(offer) ? html.replace(new RegExp(`<!--${offer}:(?:start|end)-->`, "g"), "") : html.replace(new RegExp(`<!--${offer}:start-->[\\s\\S]*?<!--${offer}:end-->`, "g"), "");
+  const packs = Math.floor((1700 + twoPackBits()) / 1000); // $10 + 20% + 500 sign-up Cardbits + this bonus, in 1,000-Cardbit packs
+  return html.replaceAll("[OFFER_BITS]", twoPackBits().toLocaleString("en-US")).replaceAll("[OFFER_TOTAL]", (1700 + twoPackBits()).toLocaleString("en-US")).replaceAll("[OFFER_PACKS]", packWord(packs));
+}
+export const packWord = (n: number) => ["", "One", "Two", "Three", "Four", "Five"][n] ?? String(n);

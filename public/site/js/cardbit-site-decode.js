@@ -1122,8 +1122,22 @@
       // nudge. Shows the suggested pack, its first-purchase price ($10 minimum, the +20% bonus counted) and one button
       // that runs the normal purchase review (Buy & Open when short). Nothing is charged until the shopper pays there.
       let offer = null;
-      const fb = !sample && !quiet && options.firstBuy;
-      if (fb && window.CardbitSiteAuth?.buy) {
+      const fb = (!quiet || (sample && acct?.offerPreview === 'first')) && options.firstBuy; // staff preview: after a Demo Opening
+      if (fb?.two) {
+        // New buyer offer (Trevor, Dec 23 2026): the first $10 covers two or more of this pack, every bonus and unlocked Cardbit counted.
+        offer = document.createElement('div'); offer.className = 'cbd-offer cbd-offer-two';
+        offer.innerHTML = '<span class="cbd-offer-pair">' + ('<img class="cbd-offer-pack" alt="" src="' + esc(fb.image) + '">').repeat(Math.min(3, fb.count)) + '</span>' +
+          '<div class="cbd-offer-copy"><span class="cbd-offer-k">First Purchase Offer</span><b class="cbd-offer-t">Your First $10 Opens ' + esc(fb.word) + ' Packs</b>' +
+          '<span class="cbd-offer-s">' + (Number(acct?.firstTopup?.signupBits) > 0 ? 'Your $10, Bonuses and ' + fmtBits(Number(acct.firstTopup.signupBits)) + ' Sign-Up Cardbits Add Up to ' : 'Your $10 and Bonuses Add Up to ') + fmtBits(fb.total) + ' Cardbits: ' + esc(fb.word) + ' ' + esc(fb.title) + ' Packs.</span></div>';
+        const ob = document.createElement('button'); ob.type = 'button'; ob.className = 'cbd-btn cbd-primary cbd-offer-btn';
+        ob.innerHTML = (fb.count === 2 ? 'Buy &amp; Open Both' : 'Buy &amp; Open All ' + esc(fb.word)) + ' <span class="cbd-price">$10</span>';
+        ob.setAttribute('aria-label', 'Buy and Open ' + fb.word + ' ' + fb.title + ' Packs for $10');
+        on(ob, 'click', () => fb.onBuy());
+        offer.append(ob);
+        nudge = null; buyBtn = null;
+        if (fb.same) paidBtn = null; // the offer already opens it
+        else if (paidBtn) { paidBtn.classList.remove('cbd-primary'); paidBtn.querySelector('.cbd-price')?.remove(); }
+      } else if (fb && window.CardbitSiteAuth?.buy) {
         const ft = acct?.firstTopup, ftLive = ft && (!ft.endsAt || Date.parse(ft.endsAt) > Date.now());
         const pct = ftLive ? Number(ft.pct) || 0 : 0, cap = Number(ft?.capBits) || Infinity;
          const bonus = d => Math.min(cap, Math.floor(d * 100 * pct / 100));
@@ -1146,6 +1160,11 @@
         buyBtn = null; // the offer is the buy step; no second Buy Cardbits button
         if (paidBtn && fb.same) paidBtn = null; // same pack: the offer already opens it
         else if (paidBtn) paidBtn.classList.remove('cbd-primary');
+      }
+      // Round Two Bonus (Trevor, Dec 23 2026): the first top-up is spent and the balance can't cover this pack again.
+      if (!offer && (!quiet || (sample && acct?.offerPreview === 'second'))) {
+        offer = window.CardbitSiteAuth?.roundTwoCard?.({ title: name.replace(/ Edition$/, ''), image: edition.image, priceBits: nextPrice }) || null;
+        if (offer) { nudge = null; buyBtn = null; if (paidBtn) { paidBtn.classList.remove('cbd-primary'); paidBtn.querySelector('.cbd-price')?.remove(); } } // four buttons fit a phone without the price
       }
       if (buyBtn && !buyBtn.classList.contains('cbd-primary')) { if (paidBtn) extra.push(paidBtn); extra.push(buyBtn); }
       else { if (buyBtn) extra.push(buyBtn); if (paidBtn) extra.push(paidBtn); }

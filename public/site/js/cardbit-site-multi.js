@@ -363,11 +363,15 @@
       (reversedCount ? '<p class="cbm-note">' + reversedCount + ' ' + (reversedCount === 1 ? 'Pack Was' : 'Packs Were') + ' Reversed by Support and Are Not Shown.</p>' : '') +
       (seller ? '<div class="cbm-sellrow"><button type="button" class="cb-secondary cbm-sellall" data-cbm-sellall></button><p class="cbm-sellnote" role="status" aria-live="polite"></p></div>' : '') +
       '<div class="cbm-grid' + (ctx.productCard ? ' cbm-pgrid' : '') + '">' + cards.map(tile).join('') + '</div>' +
+      '<div data-cbm-roundtwo></div>' +
       '<div class="cbm-acts">' + ctx.link('vault', 'View in My Vault', 'cb-primary') +
       (window.CardbitBinders && cards.some(c => c.kind !== 'sealed') ? '<button type="button" class="cb-secondary" data-cbm-binder>Add to Binder</button>' : '') +
       (again ? '<button type="button" class="cb-secondary" data-cbm-again-buy>Buy ' + openings.length + ' More · ' + bitsHtml(openings.length * one.priceBits) + '</button>' : '') +
       ctx.link(one ? 'packs/' + encodeURIComponent(one.id) : 'packs', one ? 'Back to ' + esc(name) : 'Browse Packs', 'cb-secondary') + '</div></section>';
     window.CardbitPresents?.summary?.(host.querySelector('[data-cbm-presents]'), openings.map(o => o.id));
+    // Round Two Bonus (Dec 23 2026): one card when the balance can't cover this pack again (cardbit-site-auth.js).
+    const r2 = one && window.CardbitSiteAuth?.roundTwoCard?.({ title: name.replace(/ Edition$/, ''), image: wrapperOf(one), priceBits: one.priceBits });
+    if (r2) host.querySelector('[data-cbm-roundtwo]').replaceWith(r2);
     fitGrid(host);
     host.querySelectorAll('[data-cbm-inspect]').forEach(b => b.addEventListener('click', () => ctx.go('binder/' + encodeURIComponent(b.dataset.cbmInspect))));
     host.querySelector('[data-cbm-binder]')?.addEventListener('click', () => {
@@ -1009,6 +1013,7 @@
     max: MAX,
     _ctx: null,
     picker,
+    setQty,
     wants: id => getQty(id) > 1 && maxFor(packOf(id)) >= 2,
     review,
     mount,

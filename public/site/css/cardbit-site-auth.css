@@ -345,3 +345,11 @@ dialog[data-stripe-backdrop-id][open]{max-height:calc(100dvh - 16px - var(--cb-t
   #cardbit-store .cbx-sheet .cbs-presets button{min-height:36px}
   #cardbit-store .cbx-sheet .cbs-fine{margin-top:6px;font-size:11px;line-height:1.35}
 }
+/* New buyer offers (Dec 23 2026): seven amounts plus Other fill two rows; Round Two line with its Switch to $25 button; countdowns */
+#cardbit-store .cbs-presets.is-full .cbs-other-chip{grid-column:span 1}
+.cbx-left{font-style:normal;font-variant-numeric:tabular-nums}
+#cardbit-store .cbx-r2-switch{display:block;margin:8px auto 0;padding:9px 16px;border:0;border-radius:999px;background:#FFB65C;color:#17213B;font:800 14px/1 var(--cb-display,'Cardbit Outfit',sans-serif);cursor:pointer}
+#cardbit-store .cbx-r2-switch[hidden]{display:none}
+#cardbit-store .cbx-r2-switch:hover{background:#ffc67f}
+#cardbit-store .cbx-preview-note{margin:8px 0 0;text-align:center}
+@media (min-width:641px){#cardbit-store .cbx-topbar-buy .cbx-topbar-long{display:inline}}

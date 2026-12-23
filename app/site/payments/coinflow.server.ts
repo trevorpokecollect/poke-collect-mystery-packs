@@ -13,6 +13,8 @@ import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
 import { mewFriendEntries, mewFundEntries, voidMewFundEntries } from "../promos/mew.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
 import { awardFirstTopup, clawFirstTopup } from "../promos/first-topup.server";
+import { awardRoundTwo, clawRoundTwo } from "../promos/round-two.server";
+import { awardTwoPack, clawTwoPack } from "../promos/two-pack.server";
 import { awardReferralFriend, clawReferralFriend } from "../engage/referrals.server";
 import { applyMilestoneBoost, clawMilestones } from "../promos/milestones.server";
 import { activateGiftCard, restoreGiftCard, reverseGiftCard } from "../promos/gift-cards.server";
@@ -252,9 +254,11 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await settleFounding(tx, t.customerId, { topupId: t.id }); // Founding Collector bonus unlocks with the first top-up
       await settleWelcome(tx, t.customerId, t.id); // Signup Lock: Welcome Rewards (200 email + 300 texts) unlock with the first top-up
       await releaseLocked(tx, t.customerId, t.id); // Locked Cardbits from Sell Back before the first top-up
+      await awardTwoPack(tx, t); // Two-Pack Offer: +300 on a first purchase (Dec 23 2026); before the next line, which ends the offer
       await awardFirstTopup(tx, t); // First Top-Up Bonus: +20% within 24h of the Buy nudge (Dec 5 2026)
       const friendExtra = await awardReferralFriend(tx, t); // Invited friend: extra +20% (max 1,000) on a first top-up of $20+ (Dec 7 2026)
       if (friendExtra > 0) await mewFriendEntries(tx, t); // and Mew Giveaway entries for the friend who invited them
+      await awardRoundTwo(tx, t); // Round Two Bonus: +1,000 on a $25+ top-up within 72 h of the first (Dec 23 2026)
       await applyMilestoneBoost(tx, t); // Collector Milestones Top-Up Boost: +10% up to 150 (Dec 6 2026)
       // Fraud review: a risky payment pauses shipping (or freezes the account) and alerts staff.
       const risk = await assessTopupRisk(tx, t, d.risk);
@@ -303,6 +307,8 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       if (r.replay) return "replay";
       await clawFounding(tx, t, "REFUND");
       await clawFirstTopup(tx, t, "REFUND");
+      await clawTwoPack(tx, t, "REFUND");
+      await clawRoundTwo(tx, t, "REFUND");
       await clawReferralFriend(tx, t, "REFUND");
       await clawUnlocks(tx, t, "REFUND"); // sign-up rewards + Locked Cardbits that this first top-up released
       await voidSiteFundEntries(tx, t.id);
@@ -347,6 +353,8 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await voidMewFundEntries(tx, t.id);
       await clawFounding(tx, t, "CHARGEBACK");
       await clawFirstTopup(tx, t, "CHARGEBACK");
+      await clawTwoPack(tx, t, "CHARGEBACK");
+      await clawRoundTwo(tx, t, "CHARGEBACK");
       await clawReferralFriend(tx, t, "CHARGEBACK");
       await clawUnlocks(tx, t, "CHARGEBACK"); // sign-up rewards + Locked Cardbits that this first top-up released
       const back = r.owed > 0 ? await reclaimVaultCards(tx, { customerId: t.customerId, owedBits: r.owed, key: `chargeback:${paymentId}`, kind: "CHARGEBACK", ref: t.id, label: "Top-up chargeback" }) : null;

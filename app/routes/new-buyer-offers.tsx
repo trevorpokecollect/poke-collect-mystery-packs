@@ -1,0 +1,49 @@
+// cardbit.com/new-buyer-offers (Trevor, Dec 23 2026): staff preview of the two new buyer offers. Picking one sets a cookie
+// on this device, and the live site then draws as it would for a new account (or one that just spent its first $10). It
+// writes nothing and pays nothing. Switches and copy: site/promos/buyer-offers.ts.
+import type { LoaderFunctionArgs } from "react-router";
+import db from "../db.server";
+import { currentCustomer } from "../site/core/auth.server";
+import { htmlResponse, simplePage } from "../site/core/simple-page";
+import { isTestEmail } from "../site/core/test-accounts.server";
+import { appNavTags, passTag } from "../site/shell.server";
+import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
+import { gatePage } from "../site/waitlist/gate.server";
+import { OFFER_COOKIE, offerMode, offerPreview, type OfferPreview } from "../site/promos/buyer-offers";
+
+const PATH = "/new-buyer-offers";
+const DEMO = "/demo/cobalt"; // Mystery Pack
+const go = (to: string, headers: Record<string, string> = {}) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store", ...headers } });
+const cookie = (v: OfferPreview | null) => `${OFFER_COOKIE}=${v ?? ""}; Path=/; Max-Age=${v ? 86_400 : 0}; SameSite=Lax; Secure`;
+const PLACES: Record<string, (v: OfferPreview) => string> = { results: () => DEMO, home: () => "/", buy: (v) => `/cardbits?cb_buy=${v === "second" ? 2500 : 1000}` };
+
+const STYLE = `<style>.nbo{max-width:760px;margin:0 auto}.nbo h1{margin:0 0 6px}.nbo>p{margin:0 0 18px;color:#b6c4c5}.nbo section{margin:0 0 14px;padding:16px;border:1px solid #2a3a3f;border-radius:14px;background:#121a1d}.nbo h2{margin:0 0 4px;font-size:20px}.nbo section p{margin:0 0 12px;color:#b6c4c5}.nbo .row{display:flex;flex-wrap:wrap;gap:8px}.nbo .row a{flex:1 1 200px;display:flex;align-items:center;justify-content:center;min-height:46px;padding:0 14px;border-radius:10px;border:1px solid #3e555c;color:#f6faf9;font-weight:800;text-align:center;text-decoration:none}.nbo .row a.main{border-color:#00e6e1;background:#00e6e1;color:#0b1113}.nbo .row a:focus-visible{outline:2px solid #00e6e1;outline-offset:2px}.nbo .on{color:#00e6e1}</style>`;
+
+export async function loader({ request }: LoaderFunctionArgs) {
+  if (process.env.CARDBIT_SITE !== "on") return new Response("Not found", { status: 404 });
+  { const gated = gatePage(request); if (gated) return gated; }
+  if (offerMode("two-pack") === "off" && offerMode("round-two") === "off") return new Response("Not found", { status: 404 });
+  const customer = await currentCustomer(db, request);
+  if (!customer) return go(`/sign-in?return_to=${encodeURIComponent(PATH)}`);
+  if (!isTestEmail(customer.email)) return go("/");
+  const q = new URL(request.url).searchParams;
+  if (q.get("stop") === "1") return go(PATH, { "Set-Cookie": cookie(null) });
+  const show = q.get("show");
+  if (show === "first" || show === "first3" || show === "second") return go((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show), { "Set-Cookie": cookie(show) });
+  const now = offerPreview(request.headers.get("cookie"));
+  const row = (v: OfferPreview, results: string) =>
+    `<div class="row"><a class="main" href="${PATH}?show=${v}&to=results">${results}</a><a href="${PATH}?show=${v}&to=home">Home Page</a><a href="${PATH}?show=${v}&to=buy">Buy Window</a></div>`;
+  return htmlResponse(
+    simplePage(
+      "New Buyer Offers",
+      `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or either offer. Pick one and this device shows the site the way that buyer would see it. ${now ? `<b class="on">Now Showing: ${now === "second" ? "Second Purchase" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
+        `<section><h2>Your First $10 Opens Two Packs</h2><p>A new account that has opened its free Welcome Pack and never bought. Skip the Demo Opening to see the offer under the cards.</p>${row("first", "After a Free Pack")}</section>` +
+        `<section><h2>Bigger Size: Your First $10 Opens Three Packs</h2><p>The same offer with 1,300 Bonus Cardbits instead of 300.</p>${row("first3", "After a Free Pack")}</section>` +
+        `<section><h2>Round Two: +1,000 Bonus Cardbits</h2><p>An account that spent its first $10 three hours ago and has 60 Cardbits left. Skip the Demo Opening to see the offer under the cards.</p>${row("second", "After the Cardbits Run Out")}</section>` +
+        `<p>The Buy window in a preview is the real one: paying charges your card.</p></div>`,
+      siteChromeHead() + appNavTags() + passTag(),
+      { chrome: siteHeader("new-buyer-offers"), footer: siteFooter() + walletScript },
+    ),
+    200,
+  );
+}

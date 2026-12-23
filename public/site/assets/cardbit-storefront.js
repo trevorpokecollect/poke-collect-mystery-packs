@@ -3055,7 +3055,7 @@
   // the pack page (or Buy Cardbits when short), where Buy shows the price first.
   function nextOpening(p,sample,o){
     const live=known(state?.packs,p?.id);
-    const fb=sample?null:firstBuyPack(p,o);
+    const fb=sample&&state?.account?.offerPreview!=='first'?null:firstBuyPack(p,sample?{welcome:true}:o); // staff preview of the offer: after a Demo Opening
     if(!live||!(Number(live.remaining)>0))return fb?{firstBuy:fb}:{};
     return {onOpenAnother:()=>sample?homeOpen(live.id):review('open',live.id),openAnotherBits:live.priceBits,...(fb?{firstBuy:fb}:{})};
   }
@@ -3068,6 +3068,9 @@
     const acct=state?.account; if(!acct||acct.firstPack?.status!=='on_buy')return null;
     const ok=x=>x&&Number(x.remaining)>0&&Number(x.priceBits)>=1000&&Number(x.priceBits)<=1200;
     const same=known(state?.packs,p?.id);
+    // Two-Pack Offer (Trevor, Dec 23 2026): when the account's first $10 covers two or more of a pack, offer them in one Buy & Open.
+    const two=window.CardbitSiteAuth?.twoPackOffer?.(same);
+    if(two?.pack&&window.CardbitMultiPack?.setQty){const x=two.pack;return {two:true,count:two.count,word:two.word,same:x===same,total:two.total,id:x.id,title:packTitle(x).replace(/ Edition$/,''),image:wrapper(x),priceBits:Number(x.priceBits),onBuy:()=>{window.CardbitMultiPack.setQty(x.id,two.count);review('open',x.id);}};}
     const pick=ok(same)?same:(state?.packs||[]).filter(ok).sort((a,b)=>Number(b.priceBits)-Number(a.priceBits))[0];
     if(!pick)return null;
     return {id:pick.id,title:packTitle(pick),image:wrapper(pick),priceBits:Number(pick.priceBits),same:pick===same,onBuy:()=>review('open',pick.id)};

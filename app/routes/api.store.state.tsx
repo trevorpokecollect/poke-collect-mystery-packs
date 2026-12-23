@@ -5,7 +5,9 @@
 import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
+import { isTestEmail } from "../site/core/test-accounts.server";
 import { balanceOf } from "../site/core/ledger.server";
+import { offerPreview, previewOffers } from "../site/promos/buyer-offers";
 import { mewBar } from "../site/promos/mew.server";
 import { siteProgress } from "../site/rewards/rewards.server";
 import { storeState } from "../site/store/store.server";
@@ -25,6 +27,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // ?packed=1 (the storefront, Dec 14 2026): each pack's repeated card bodies sent once (packed-state.ts).
   // state.mew: the Mew Giveaway home bar (Dec 26 - Jan 31; staff preview by cookie), read beside the store state.
   const [store, mew] = await Promise.all([storeState(db, customer), mewBar(db, customer, request.headers.get("cookie")).catch((e) => { console.error("[mew] bar", (e as Error).message); return null; })]);
-  const state = { ...store, mew };
+  // New buyer offers (Dec 23 2026): a staff device with the preview on sees them as a new account would (/new-buyer-offers).
+  const preview = offerPreview(request.headers.get("cookie"));
+  const state = { ...store, mew, ...(preview && store.account && isTestEmail(store.account.email) ? { account: previewOffers(store.account, preview) } : {}) };
   return json(stateFor(request, state));
 }

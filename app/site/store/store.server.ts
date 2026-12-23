@@ -43,7 +43,9 @@ import { promoIneligibleEmail } from "../shipping/staff.server";
 import { TicketError, useTicket, xmasForOpening, xmasView } from "../promos/christmas-eve.server";
 import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
+import { hasOffer, twoPackBits } from "../promos/buyer-offers";
 import { firstTopupOffer } from "../promos/first-topup.server";
+import { roundTwoOffer } from "../promos/round-two.server";
 import { nightDealsView, topupEventView } from "../promos/topup-event.server";
 import { roundPrize } from "../promos/giveaway-prizes.server";
 import { drawWindow } from "../../giveaway/rules";
@@ -506,7 +508,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     (preview ? topupEventView(db, preview).then((v) => v ?? topupEventView(db, now)) : topupEventView(db, now)).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
     topupSpinFor(db, customer.id, preview ?? now, preview ? previewFrom() : undefined).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
   ]);
-  const [signupLocked, passInv, prices, spins, promoFresh, salePulls, milestoneBoost] = await Promise.all([
+  const [signupLocked, passInv, prices, spins, promoFresh, salePulls, milestoneBoost, roundTwo] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
     firstTopup ? signupLockedBits(db, customer).catch(() => 0) : Promise.resolve(0),
     // Pack Pass invite (Dec 7 2026): repeat buyers (2+ paid top-ups) with no Pass see the +20% first-month offer.
@@ -520,6 +522,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     saleCopyIds(db, owned).catch(() => new Set<string>()),
     // Collector Milestones Top-Up Boost waiting for the next top-up, shown in the Buy window (Dec 18 2026).
     firstTopup ? Promise.resolve(null) : milestoneBoostOffer(db, customer.id).catch(() => null),
+    // Round Two Bonus (Dec 23 2026): +1,000 on a $25+ top-up within 72 h of the first (round-two.server.ts).
+    firstTopup ? Promise.resolve(null) : roundTwoOffer(db, customer, { now }).catch(() => null),
   ]);
   const welcomeSet = new Set(welcomeIds);
   const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));
@@ -556,7 +560,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked } : null, topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, milestoneBoost, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked, ...(hasOffer("two-pack", customer) ? { twoPackBits: twoPackBits() } : {}) } : null, roundTwo, buy25: hasOffer("round-two", customer), topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, milestoneBoost, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
     packs: packViews,
     singles,
     goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings, { packId: goldRush.packId, startUtc: Date.parse(goldRush.startsAt), endUtc: Date.parse(goldRush.endsAt) })) } : null,
