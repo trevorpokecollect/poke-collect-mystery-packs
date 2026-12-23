@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { evBand, planTierFill, type PoolState } from "./restock.server";
-import { planRotation, rotationEligible, type RotCard } from "./rotation.server";
+import { evBand, planTierFill, PoolGuardRefused, RestockError, type PoolState } from "./restock.server";
+import { GUARD_SKIP_MAX, planRotation, rotationEligible, skipRefusedPacks, type RotCard } from "./rotation.server";
 import { DEFAULT_MIX } from "../store/tiers";
 
 // Fresh Shuffle (Trevor, Dec 7 2026): swap cards between packs every few days, keeping pool sizes and EV.
@@ -77,5 +77,34 @@ describe("Fresh Shuffle planner", () => {
     expect(wc.adds.length + wc.removes.length).toBe(0);
     const keep = new Set(pooled.filter((x) => x.packId === "wildcard").map((x) => x.c.id));
     for (const p of out.plans) if (p.packId !== "wildcard") for (const c of p.pool) expect(keep.has(c.id)).toBe(false);
+  });
+});
+
+// Dec 23 2026 nightly check: a refused Booster Mystery Box rolled back the whole Fresh Shuffle two mornings running.
+describe("Fresh Shuffle leaves out a pack the pool safety check refuses", () => {
+  const refuse = (id: string) => new PoolGuardRefused(id, [{ rule: "ev", message: `would take ${id} to 104.37% EV` } as never]);
+  it("deals again without the refused pack, and the others still shuffle", async () => {
+    const seen: string[][] = [];
+    const out = await skipRefusedPacks(async (refused) => {
+      seen.push([...refused.keys()]);
+      if (!refused.has("booster-box")) throw refuse("booster-box");
+      return "shuffled";
+    });
+    expect(out).toBe("shuffled");
+    expect(seen).toEqual([[], ["booster-box"]]);
+  });
+  it("gives up after a repeat refusal, too many packs, or any other error", async () => {
+    await expect(skipRefusedPacks(async () => { throw refuse("gold"); })).rejects.toBeInstanceOf(PoolGuardRefused);
+    let n = 0;
+    await expect(skipRefusedPacks(async () => { throw refuse(`p${n++}`); })).rejects.toBeInstanceOf(PoolGuardRefused);
+    expect(n).toBe(GUARD_SKIP_MAX + 1);
+    let calls = 0;
+    await expect(skipRefusedPacks(async () => { calls++; throw new RestockError("A pool changed while shuffling. Try again."); })).rejects.toThrow(/pool changed/);
+    expect(calls).toBe(1);
+  });
+  it("a left-out pack keeps its pool: the planner skips it like a pack that isn't on sale", () => {
+    const packs = [pack("mystery", 1000, [700, 1000, 2000], 3000), pack("gold", 3500, [2500, 3500, 5000], 7000, { active: false })];
+    const plan = planRotation(packs as never, [], [], new Date());
+    expect(plan.plans.find((p) => p.packId === "gold")).toMatchObject({ rotated: false, adds: [], removes: [] });
   });
 });

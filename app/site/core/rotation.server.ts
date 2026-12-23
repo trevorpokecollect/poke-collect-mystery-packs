@@ -18,6 +18,7 @@ import {
   DRAFT_HOLD_MIN,
   MAX_COPIES_PER_POOL,
   copyCap,
+  PoolGuardRefused,
   RestockError,
   UNPOOLED_STATUSES,
   addType,
@@ -452,7 +453,8 @@ export function planRotation<C extends RotCard>(packs: Pack[], pooled: RotPooled
 
 // ---------- Database ----------
 
-async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Date) {
+/** `refused` = packs the pool safety check turned down on an earlier try this run (pack id → why): left out of the deal. */
+async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Date, refused: ReadonlyMap<string, string> = new Map()) {
   const packs = await db.sitePack.findMany({ where: { kind: "pack" }, orderBy: { sortOrder: "asc" } });
   // A pack with cards staged by staff is mid-restock: leave it alone.
   const open = await db.siteRestock.findMany({ where: { status: "STAGED", packId: { in: packs.map((p) => p.id) } }, select: { id: true, packId: true } });
@@ -471,12 +473,15 @@ async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Da
   const valueOf = new Map<string, number>(freeRows.map((c, i) => [c.id, freeVals[i] ?? 0]));
   const forPrizes = new Set([...(await planPrizeFill(db, await poolStates(db), freeRows, valueOf)).values()].flat().map((c) => c.id));
   const plan = planRotation(
-    packs.map((p) => (busy.has(p.id) ? { ...p, active: false } : p)),
+    packs.map((p) => (busy.has(p.id) || refused.has(p.id) ? { ...p, active: false } : p)),
     pooledRows.map((c, i) => ({ c, v: pooledVals[i] ?? 0, packId: c.packId! })),
     freeRows.map((c, i) => ({ c, v: freeVals[i] ?? 0 })).filter((x) => !forPrizes.has(x.c.id)),
     now,
   );
-  for (const pl of plan.plans) if (busy.has(pl.packId)) pl.reason = "Has cards staged for a restock";
+  for (const pl of plan.plans) {
+    if (busy.has(pl.packId)) pl.reason = "Has cards staged for a restock";
+    else if (refused.has(pl.packId)) pl.reason = `Left out: ${refused.get(pl.packId)}`;
+  }
   const vals = new Map<string, number>([...pooledRows.map((c, i) => [c.id, pooledVals[i] ?? 0] as const), ...freeRows.map((c, i) => [c.id, freeVals[i] ?? 0] as const)]);
   return { packs, plan, vals };
 }
@@ -515,7 +520,30 @@ export async function rotatePools(db: PrismaClient, actor: string, apply: boolea
   // which grew past the 90 s transaction limit. It ran while every pack was locked, so pack openings queued behind it
   // timed out (16 opening 500s, 5-6 AM CT). Now the locks are held only for the writes; the conditional updates below
   // (and the staged-restock re-check) refuse the shuffle if a pool changed after planning.
-  const { packs, plan, vals } = await loadRotation(db, now);
+  // Dec 23 2026 nightly check: two mornings running the safety check refused the Booster Mystery Box's part of the deal
+  // (104-105% EV, the planner's estimate differs from its exact check), which rolled back the whole shuffle, so no pack
+  // got fresh cards. Now a refused pack is left out and the rest are dealt again, up to GUARD_SKIP_MAX packs.
+  return skipRefusedPacks((refused) => applyRotation(db, actor, now, refused));
+}
+export const GUARD_SKIP_MAX = 3;
+
+/** Runs `attempt` with the packs refused so far; on a pool safety check refusal, leaves that pack out and tries again
+ *  (each pack at most once, at most GUARD_SKIP_MAX packs). Any other error, or a repeat, is thrown as before. */
+export async function skipRefusedPacks<T>(attempt: (refused: ReadonlyMap<string, string>) => Promise<T>): Promise<T> {
+  const refused = new Map<string, string>();
+  for (;;) {
+    try {
+      return await attempt(refused);
+    } catch (e) {
+      if (!(e instanceof PoolGuardRefused) || refused.has(e.packId) || refused.size >= GUARD_SKIP_MAX) throw e;
+      refused.set(e.packId, e.message);
+      console.warn(`[fresh-shuffle] ${e.packId} left out of this shuffle (pool safety check): ${e.message}`);
+    }
+  }
+}
+
+async function applyRotation(db: PrismaClient, actor: string, now: Date, refused: ReadonlyMap<string, string>) {
+  const { packs, plan, vals } = await loadRotation(db, now, refused);
   const moving = plan.plans.filter((pl) => pl.rotated);
   if (!moving.length) throw new RestockError("No pack would change. Pools may be too small to swap yet, or every pack is busy.");
   const out = await db.$transaction(
@@ -577,8 +605,8 @@ export async function rotatePools(db: PrismaClient, actor: string, apply: boolea
     create: { key: LAST_KEY, value: JSON.stringify({ at: now.toISOString(), actor, versions: out.versions }) },
     update: { value: JSON.stringify({ at: now.toISOString(), actor, versions: out.versions }) },
   });
-  console.info(`[fresh-shuffle] ${actor} ${JSON.stringify(out.versions)}`);
-  return { applied: true, versions: out.versions, ...out.view };
+  console.info(`[fresh-shuffle] ${actor} ${JSON.stringify(out.versions)}${refused.size ? ` (left out: ${[...refused.keys()].join(", ")})` : ""}`);
+  return { applied: true, versions: out.versions, leftOut: [...refused.keys()], ...out.view };
 }
 
 // ---------- Schedule ----------
