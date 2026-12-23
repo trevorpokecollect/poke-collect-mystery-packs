@@ -3078,7 +3078,7 @@
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
         const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image,sample?null:o.id),/* SITE Shared Hit (Dec 12 2026) */ shareOpening:sample||!site()?null:o.id,finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
           onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
-          /* SITE */ ...(site()?nextOpening(p,sample,o):{})});
+          /* SITE */ freeCard:!sample&&!!o.welcome,/* SITE */ ...(site()?nextOpening(p,sample,o):{})});
         destroyOpening=()=>active?.destroy?.();
         /* SITE */ if(!sample&&site()&&window.CardbitBackToResults?.seen(o.id))active?.skip?.(); // back from a card page: straight to the saved results (Trevor, Dec 3 2026)
       }catch{theater.innerHTML=sample?demoSpread(p,cards):resultPage(o);}
@@ -3090,7 +3090,7 @@
   // the pack page (or Buy Cardbits when short), where Buy shows the price first.
   function nextOpening(p,sample,o){
     const live=known(state?.packs,p?.id);
-    const fb=sample&&!/^(first|double)$/.test(state?.account?.offerPreview||'')?null:firstBuyPack(p,sample?{welcome:true}:o); // staff preview of the offer: after a Demo Opening
+    const fb=sample&&!/^(first|double|card)$/.test(state?.account?.offerPreview||'')?null:firstBuyPack(p,sample?{welcome:true}:o); // staff preview of the offer: after a Demo Opening
     if(!live||!(Number(live.remaining)>0))return fb?{firstBuy:fb}:{};
     return {onOpenAnother:()=>sample?homeOpen(live.id):review('open',live.id),openAnotherBits:live.priceBits,...(fb?{firstBuy:fb}:{})};
   }

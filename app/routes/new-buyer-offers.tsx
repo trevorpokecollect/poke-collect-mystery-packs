@@ -29,15 +29,16 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const q = new URL(request.url).searchParams;
   if (q.get("stop") === "1") return go(PATH, { "Set-Cookie": cookie(null) });
   const show = q.get("show");
-  if (show === "first" || show === "first3" || show === "second" || show === "double") return go((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show), { "Set-Cookie": cookie(show) });
+  if (show === "first" || show === "first3" || show === "second" || show === "double" || show === "card" || show === "cardlast") return go((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show), { "Set-Cookie": cookie(show) });
   const now = offerPreview(request.headers.get("cookie"));
   const row = (v: OfferPreview, results: string) =>
     `<div class="row"><a class="main" href="${PATH}?show=${v}&to=results">${results}</a><a href="${PATH}?show=${v}&to=home">Home Page</a><a href="${PATH}?show=${v}&to=buy">Buy Window</a></div>`;
   return htmlResponse(
     simplePage(
       "New Buyer Offers",
-      `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or either offer. Pick one and this device shows the site the way that buyer would see it. ${now ? `<b class="on">Now Showing: ${now === "double" ? "24-Hour Double Cardbits" : now === "second" ? "Second Purchase" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
+      `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or either offer. Pick one and this device shows the site the way that buyer would see it. ${now ? `<b class="on">Now Showing: ${now === "double" ? "24-Hour Double Cardbits" : now === "second" ? "Second Purchase" : now === "card" ? "Clearer Free Card Message" : now === "cardlast" ? "Free Card, Last 2 Days" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
         `<section><h2>24 Hours: Double Cardbits on Your First Top-Up</h2><p>An account that opened its free pack and never bought. +100%, up to 5,000 Bonus Cardbits, with a $25 button. Replaces the +20% and any top-up bonus night.</p><div class="row"><a class="main" href="${PATH}?show=double&to=home">Home Page</a><a href="${PATH}?show=double&to=buy">Buy Window</a><a href="${PATH}?show=double&to=results">After a Pack</a></div></section>` +
+        `<section><h2>Clearer Free Card Message, Mail Day Hits First</h2><p>An account that opened its free Welcome Pack and never bought. The bar and the results lead with how to keep the card, and Mail Day Hits sits above the packs on the home page. No new bonus.</p><div class="row"><a class="main" href="${PATH}?show=card&to=results">After a Free Pack</a><a href="${PATH}?show=card&to=home">Home Page</a><a href="${PATH}?show=cardlast&to=home">Last 2 Days</a></div></section>` +
         `<section><h2>Your First $10 Opens Two Packs</h2><p>A new account that has opened its free Welcome Pack and never bought. Skip the Demo Opening to see the offer under the cards.</p>${row("first", "After a Free Pack")}</section>` +
         `<section><h2>Bigger Size: Your First $10 Opens Three Packs</h2><p>The same offer with 1,300 Bonus Cardbits instead of 300.</p>${row("first3", "After a Free Pack")}</section>` +
         `<section><h2>Round Two: +1,000 Bonus Cardbits</h2><p>An account that spent its first $10 three hours ago and has 60 Cardbits left. Skip the Demo Opening to see the offer under the cards.</p>${row("second", "After the Cardbits Run Out")}</section>` +

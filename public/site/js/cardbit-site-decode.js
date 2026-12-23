@@ -1094,7 +1094,7 @@
       // Buy window. Collectors who have never bought Cardbits (First Pack Guarantee status "on_buy") get a Buy Cardbits
       // button after every real opening, plus one line saying their first pack after buying is protected. It only opens
       // the normal Buy Cardbits window; nothing is charged or awarded here.
-      let nudge = null;
+      let nudge = null, keep = null;
       const acct = (() => { try { return window.CardbitStoreContext?.state?.()?.account || null; } catch { return null; } })();
       const fp = acct?.firstPack;
       if (!quiet && acct && fp?.status === 'on_buy' && window.CardbitSiteAuth?.buy) {
@@ -1122,7 +1122,7 @@
       // nudge. Shows the suggested pack, its first-purchase price ($10 minimum, the +20% bonus counted) and one button
       // that runs the normal purchase review (Buy & Open when short). Nothing is charged until the shopper pays there.
       let offer = null;
-      const fb = (!quiet || (sample && (acct?.offerPreview === 'first' || acct?.offerPreview === 'double'))) && options.firstBuy; // staff preview: after a Demo Opening
+      const fb = (!quiet || (sample && /^(first|double|card)$/.test(acct?.offerPreview || ''))) && options.firstBuy; // staff preview: after a Demo Opening
       if (fb?.two) {
         // New buyer offer (Trevor, Dec 23 2026): the first $10 covers two or more of this pack, every bonus and unlocked Cardbit counted.
         offer = document.createElement('div'); offer.className = 'cbd-offer cbd-offer-two';
@@ -1166,6 +1166,13 @@
         offer = window.CardbitSiteAuth?.roundTwoCard?.({ title: name.replace(/ Edition$/, ''), image: edition.image, priceBits: nextPrice }) || null;
         if (offer) { nudge = null; buyBtn = null; if (paidBtn) { paidBtn.classList.remove('cbd-primary'); paidBtn.querySelector('.cbd-price')?.remove(); } } // four buttons fit a phone without the price
       }
+      // What happens to the free Welcome Pack card (Dec 23 2026, SITE_KEEP_CARD): said once, plainly, right under it.
+      const wb = acct?.welcomeBuyback;
+      if (wb?.keep && (options.freeCard || (sample && acct.offerPreview === 'card'))) {
+        const day = new Date(wb.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' });
+        keep = document.createElement('p'); keep.className = 'cbd-keep';
+        keep.innerHTML = '<b>Your Card Is in Your Vault.</b> Top Up Any Amount Before ' + esc(day) + ' and It Stays There. If You Don’t, We Buy It Back for Cardbits.';
+      }
       if (buyBtn && !buyBtn.classList.contains('cbd-primary')) { if (paidBtn) extra.push(paidBtn); extra.push(buyBtn); }
       else { if (buyBtn) extra.push(buyBtn); if (paidBtn) extra.push(paidBtn); }
       if (extra.length) {
@@ -1178,6 +1185,7 @@
         else extra[0].focus({ preventScroll: true });
       } else if (offer) { primary.classList.remove('cbd-primary'); acts.before(offer); offer.querySelector('button').focus({ preventScroll: true }); }
       else primary.focus({ preventScroll: true });
+      if (keep) box.querySelector('.cbd-acts').before(keep);
       // Emote reactions (Trevor, Dec 1 2026): a "React" row; on a paid opening the reaction shows on these pulls in Live Pulls.
       if (!replay) { try { window.CardbitEmotes?.resultsBar(box, { cards, sample: !!sample }); } catch (e) { console.error(e); } }
       fitSummary(box);
@@ -1192,7 +1200,7 @@
       rew.before(dock);
       [box.querySelector(':scope > .cbd-total'), box.querySelector(':scope > .cbd-sellrow'), rew, box.querySelector(':scope > .cbem-bar')].forEach(n => n && dock.append(n));
       const rows = box.querySelectorAll(':scope > .cbd-acts');
-      if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); const ng = box.querySelector(':scope > .cbd-nudge'); if (ng) bar.prepend(ng); const of = box.querySelector(':scope > .cbd-offer'); if (of) bar.prepend(of); }
+      if (rows.length) { const bar = document.createElement('div'); bar.className = 'cbd-actbar'; rows[0].before(bar); bar.append(...rows); const ng = box.querySelector(':scope > .cbd-nudge'); if (ng) bar.prepend(ng); const of = box.querySelector(':scope > .cbd-offer'); if (of) bar.prepend(of); const kp = box.querySelector(':scope > .cbd-keep'); if (kp) bar.prepend(kp); }
       const pulls = box.querySelector('.cbd-pulls');
       // Phones with 4+ cards (Booster, Trevor Dec 11 2026: "small images and you cannot read the sell back numbers"):
       // the cards stay big in one row that slides sideways (snap per card) instead of shrinking to fit the width.

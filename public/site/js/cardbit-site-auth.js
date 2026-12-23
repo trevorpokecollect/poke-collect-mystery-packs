@@ -1160,6 +1160,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
   const BUYBACK_HIDE = 'cardbit:welcome-buyback-hidden';
   const welcomeBuyback = () => { const w = liveAccount()?.welcomeBuyback; return w && w.at && Date.parse(w.at) > Date.now() - 36e5 ? w : null; };
   const shortWhen = iso => { try { const d = new Date(iso); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }).replace(':00', '') + ' CT'; } catch { return ''; } };
+  const shortDay = iso => { try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' }); } catch { return ''; } };
   // One bar at a time: the Welcome Pack sell back date, else the first top-up offer, else Round Two.
   const ROUND_TWO_HIDE = 'cardbit:round-two-hidden';
   function topupBar() {
@@ -1187,6 +1188,16 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     // The Two-Pack Offer leads until the last day before the Welcome Pack card sells back, then the date does.
     if (wb && !(two?.pack && Date.parse(wb.at) - Date.now() > 24 * 36e5)) {
       const one = Number(wb.cards) === 1, card = one ? 'Card' : 'Cards';
+      // Until its last 48 hours the bar leads with how to keep the card (Dec 23 2026, SITE_KEEP_CARD).
+      if (wb.keep && Date.parse(wb.at) - Date.now() > 48 * 36e5) {
+        const by = shortDay(wb.at), pct = f ? Number(f.pct) : 0;
+        return { sig: 'wk:' + wb.at + ':' + wb.cards + ':' + pct, label: 'Keep Your Free ' + card, html:
+          '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Keep Your Free ' + card + '.</b> Top Up Any Amount Before ' + by + ' and ' + (one ? 'It Stays' : 'They Stay') + ' in Your Vault.' + (pct ? ' Your First Top-Up Gets +' + pct + '% Bonus Cardbits.' : '') + '</span>' +
+          '<span class="cbx-topbar-short"><b>Keep Your Free ' + card + '</b> <span class="cbx-nowrap">Before ' + by + '</span></span></p>' +
+          '<a class="cbx-topbar-link" href="/vault">View</a>' +
+          '<button type="button" class="cbx-topbar-buy" data-cb-buy-cardbits>Top Up</button>' +
+          '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="buyback" aria-label="Hide for Now">×</button>' };
+      }
       return { sig: 'wb:' + wb.at + ':' + wb.cards, label: 'Welcome Pack Sell Back', html:
         '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Your ' + card + ' Will Be Bought Back @ ' + esc(wb.when || shortWhen(wb.at)) + '</b> Top Up Any Amount to Keep Your Free Welcome Pack ' + card + '.</span>' +
         '<span class="cbx-topbar-short"><b>' + card + ' Bought Back @</b> <b class="cbx-nowrap">' + esc(shortWhen(wb.at)) + '</b></span></p>' +

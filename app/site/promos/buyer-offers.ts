@@ -13,11 +13,17 @@
 //                    the two offers split customers differently. Staff always have both.
 //   on               everyone.
 //   off              nobody, staff included.
+//
+// Two display changes for people who never bought use the same switch values (Trevor, Dec 23 2026: "Could it be a trust thing?"):
+//   SITE_KEEP_CARD   the free Welcome Pack card: the top bar and the results lead with how to keep it (any top-up), with a plain
+//                    date. The sell back itself doesn't change; its last 48 hours keep the "Will Be Bought Back @" bar.
+//   SITE_HITS_FIRST  Mail Day Hits sits above the packs on the home page instead of above the footer. "on" includes signed-out
+//                    visitors; "half" only signed-in accounts.
 import { createHash } from "node:crypto";
 import { isTestEmail } from "../core/test-accounts.server";
 
 type Env = Record<string, string | undefined>;
-export type OfferId = "two-pack" | "round-two";
+export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first";
 export type OfferMode = "off" | "staff" | "half" | "on";
 
 export const TWO_PACK_DEFAULT = 300;
@@ -27,7 +33,7 @@ export function twoPackBits(env: Env = process.env) {
 }
 export const ROUND_TWO = { bits: 1000, minDollars: 25, hours: 72 } as const;
 
-const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO" };
+const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST" };
 
 export function offerMode(offer: OfferId, env: Env = process.env): OfferMode {
   const v = String(env[SWITCH[offer]] ?? "").trim().toLowerCase();
@@ -48,9 +54,9 @@ export function hasOffer(offer: OfferId, customer: { id: string; email: string }
 /** Staff preview on one device, set by /new-buyer-offers: that browser shows a brand-new account ("first", or "first3" for the
  *  three-pack size) or one that just spent its first $10 ("second"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
 export const OFFER_COOKIE = "cb_offer";
-export type OfferPreview = "first" | "first3" | "second" | "double";
+export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast";
 export function offerPreview(cookie: string | null | undefined): OfferPreview | null {
-  const m = /(?:^|;\s*)cb_offer=(first3?|second|double)(?:;|$)/.exec(cookie ?? "");
+  const m = /(?:^|;\s*)cb_offer=(first3?|second|double|card(?:last)?)(?:;|$)/.exec(cookie ?? "");
   return m ? (m[1] as OfferPreview) : null;
 }
 
@@ -59,6 +65,9 @@ export function offerPreview(cookie: string | null | undefined): OfferPreview | 
 export function previewOffers<T extends object>(account: T, which: OfferPreview, now = Date.now(), env: Env = process.env, doubleEnds?: string) {
   const first = which !== "second", on = offerMode(first ? "two-pack" : "round-two", env) !== "off";
   const base = { ...account, offerPreview: which === "double" ? "double" : first ? "first" : "second", bits: first ? 0 : 60, topupLock: null, passInvite: null, welcomeBuyback: null, milestoneBoost: null, buy25: offerMode("round-two", env) !== "off" };
+  // The free Welcome Pack card with 6 days left, or in its last 2 days, with the offers customers have today (no Two-Pack Offer).
+  if (which === "card" || which === "cardlast")
+    return { ...base, offerPreview: "card", roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0 }, welcomeBuyback: { at: new Date(now + (which === "card" ? 144 : 36) * 3600_000).toISOString(), cards: 1, keep: true } };
   // Double Cardbits (first-double.server.ts): the 24-hour offer as an account that opened its free pack earlier sees it.
   if (which === "double") return { ...base, buy25: true, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 100, capBits: 5000, basePct: 20, boost: true, endsAt: doubleEnds ?? new Date(now + 23.6 * 3600_000).toISOString(), lockedBits: 500, signupBits: 500, sellBackBits: 0 } };
   return first

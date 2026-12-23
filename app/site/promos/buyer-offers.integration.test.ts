@@ -63,6 +63,18 @@ describe("switches", () => {
     expect(previewOffers(real, "second", 0, {})).toMatchObject({ bits: 60, firstTopup: null, roundTwo: { bits: 1000, minDollars: 25, endsAt: new Date(69 * H).toISOString() } });
     expect(previewOffers(real, "second", 0, { SITE_ROUND_TWO: "off" }).roundTwo).toBeNull();
   });
+  it("free card message and Mail Day Hits first: staff only until switched on, and the preview shows no Two-Pack Offer", () => {
+    const staff = { id: "s", email: "a@cardbit.com" }, buyer = { id: "c1", email: "someone@example.com" };
+    for (const [offer, key] of [["keep-card", "SITE_KEEP_CARD"], ["hits-first", "SITE_HITS_FIRST"]] as const) {
+      expect([hasOffer(offer, staff, {}), hasOffer(offer, buyer, {})]).toEqual([true, false]);
+      expect([hasOffer(offer, buyer, { [key]: "on" }), hasOffer(offer, staff, { [key]: "off" })]).toEqual([true, false]);
+    }
+    expect([offerPreview("cb_offer=card"), offerPreview("cb_offer=cardlast"), offerPreview("cb_offer=cards")]).toEqual(["card", "cardlast", null]);
+    const p = previewOffers({ id: "s", bits: 5000 }, "card", 0, {}) as { firstTopup: object };
+    expect(p).toMatchObject({ bits: 0, offerPreview: "card", welcomeBuyback: { at: new Date(144 * H).toISOString(), cards: 1, keep: true } });
+    expect(p.firstTopup).not.toHaveProperty("twoPackBits");
+    expect(previewOffers({ id: "s" }, "cardlast", 0, {})).toMatchObject({ offerPreview: "card", welcomeBuyback: { at: new Date(36 * H).toISOString() } });
+  });
 });
 
 describe.skipIf(!url)("payments", () => {

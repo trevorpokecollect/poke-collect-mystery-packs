@@ -7,7 +7,18 @@ import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { stripFor, stripWidget } from "../site/engage/bottom-strip.server";
+import { hasOffer, offerMode, offerPreview } from "../site/promos/buyer-offers";
+import { hasFirstPurchase } from "../site/promos/promos.server";
+import { isTestEmail } from "../site/core/test-accounts.server";
 import { ASK_ACTIONS, recordReviewAsk, reviewAskFor, trustpilotConfig, type AskAction } from "../site/engage/review-ask.server";
+
+/** Mail Day Hits above the packs on the home page, for visitors who never bought (SITE_HITS_FIRST, promos/buyer-offers.ts). */
+async function hitsFirst(request: Request, customer: { id: string; email: string } | null) {
+  if (!customer) return offerMode("hits-first") === "on";
+  if (!hasOffer("hits-first", customer)) return false;
+  if (isTestEmail(customer.email) && offerPreview(request.headers.get("cookie"))?.startsWith("card")) return true; // staff preview
+  return !(await hasFirstPurchase(db, customer.id));
+}
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -16,7 +27,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const base = { widget: cfg.widget, profileUrl: cfg.profileUrl, reviewUrl: cfg.reviewUrl };
   const customer = await currentCustomer(db, request);
   // Strip above the footer (Mail Day photos + Trustpilot TrustBox); staff-only preview unless SITE_BOTTOM_STRIP=on.
-  const strip = stripFor(customer?.email ?? null) ? { widget: stripWidget() } : null;
+  const strip = stripFor(customer?.email ?? null) ? { widget: stripWidget(), top: await hitsFirst(request, customer) } : null;
   if (!customer) return json({ ...base, strip, ask: null });
   return json({ ...base, strip, ask: await reviewAskFor(db, customer.id) });
 }

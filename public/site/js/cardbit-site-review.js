@@ -205,14 +205,19 @@
     if (!data || !data.strip) return;
     const foot = document.querySelector('.cb-footer');
     if (!foot) return;
-    if (stripEl && stripEl.isConnected) { if (stripEl.nextElementSibling !== foot) foot.before(stripEl); return; }
+    // Visitors who never bought see it above the packs on the home page (Dec 23 2026, SITE_HITS_FIRST); everywhere else, and
+    // for everyone else, it stays above the footer.
+    const packs = data.strip.top && location.pathname === '/' ? document.getElementById('cb-pack-counter') : null;
+    const spot = packs || foot;
+    const place = () => { stripEl.classList.toggle('is-top', !!packs); spot.before(stripEl); };
+    if (stripEl && stripEl.isConnected) { if (stripEl.nextElementSibling !== spot) place(); return; }
     if (!stripEl) {
       const el = document.createElement('section');
       el.className = 'cbrv-strip';
       el.setAttribute('aria-labelledby', 'cbrv-strip-h');
       el.innerHTML = '<div class="cb-wrap cbrv-strip-in">' +
         '<div class="cbrv-strip-bar" hidden><div class="cbrv-strip-head"><h2 id="cbrv-strip-h"><span class="cbrv-strip-dot" aria-hidden="true"></span>Mail Day Hits</h2>' +
-        '<p>Real cards collectors got in the mail</p>' +
+        '<p>Collector Photos</p>' +
         '<div class="cbrv-strip-acts"><a href="/hits">See All</a><button type="button" class="cbrv-strip-pause" aria-pressed="false">Pause</button></div></div>' +
         '<div class="cbrv-strip-view"><ul class="cbrv-strip-track" aria-label="Shipped hits from collectors, newest first"></ul></div></div>' +
         '<div class="cbrv-strip-tp"></div></div>';
@@ -226,7 +231,7 @@
       });
       stripEl = el;
     }
-    foot.before(stripEl);
+    place();
     if (stripWatch) return;
     const start = () => { if (stripWatch && stripWatch.disconnect) stripWatch.disconnect(); stripWatch = true; stripFill(stripEl); };
     if (!('IntersectionObserver' in window)) return start();

@@ -73,4 +73,8 @@ html.cb-app-immersive .cbrv-card { display:none; }
   #cardbit-store .cbrv-hit-copy { width:112px; }
   #cardbit-store .cbrv-strip-tp { justify-content:center; }
 }
+/* Above the packs on the home page, for visitors who never bought (Dec 23 2026): already inside the page's column and gaps. */
+#cardbit-store .cbrv-strip.is-top { padding:0; }
+#cardbit-store .cbrv-strip.is-top .cbrv-strip-in { width:auto; max-width:none; margin:0; padding:0; }
+#cardbit-store .cbrv-strip.is-top .cbrv-strip-tp { display:none; }
 html.cb-app-immersive .cbrv-strip { display:none; }
