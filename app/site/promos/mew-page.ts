@@ -23,7 +23,7 @@ export type MewPage = {
   path: string; card: string; bits: string;
 };
 
-const ART_V = 4; // bump when the hero art changes
+const ART_V = 5; // bump when the hero art changes
 const ART = (name: string) => `/site/img/mew/${name}.webp?v=${ART_V}`;
 
 export const MEW_CSS = `
@@ -34,13 +34,13 @@ body:has(.mw){overflow-x:clip}
 .mw-hero{position:relative;isolation:isolate;width:100vw;margin-left:calc(50% - 50vw);overflow:hidden}
 .mw-scene{position:absolute;z-index:-1;bottom:calc(-.032*min(100vw,1560px));left:50%;width:min(100vw,1560px);aspect-ratio:2/1;transform:translateX(-50%)}
 .mw-scene>picture img{display:block;width:100%;height:100%;object-fit:cover;-webkit-mask:linear-gradient(90deg,transparent,#000 12%,#000 90%,transparent),linear-gradient(transparent 6.5%,#000 18%,#000 80%,transparent 96%);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 12%,#000 90%,transparent),linear-gradient(transparent 6.5%,#000 18%,#000 80%,transparent 96%);mask-composite:intersect}
-.mw-card{position:absolute;left:78.2%;top:42.5%;width:18.4%;transform:translate(-50%,-50%);perspective:900px}
+.mw-card{position:absolute;left:76.6%;top:42.5%;width:18.4%;transform:translate(-50%,-50%);perspective:900px}
 .mw-card::before{content:"";position:absolute;inset:-34%;border-radius:50%;background:radial-gradient(closest-side,rgba(130,255,190,.62),rgba(62,240,155,.2) 55%,transparent);animation:mw-glow 3.6s ease-in-out infinite}
 .mw-tilt{position:relative;display:block;animation:mw-float 6.5s ease-in-out infinite}
 .mw-face{position:relative;display:block;overflow:hidden;border-radius:4.8%/3.45%;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .25s ease-out;box-shadow:0 0 0 1.5px rgba(214,255,232,.55),0 0 46px rgba(62,240,155,.75),0 26px 46px rgba(0,0,0,.65)}
 .mw-face img{display:block;width:100%;height:auto;aspect-ratio:660/920;object-fit:cover}
 .mw-face::after{content:"";position:absolute;inset:-20% -60%;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.5) 50%,transparent 58%);transform:translateX(-60%);animation:mw-shine 5.5s ease-in-out 1s infinite}
-@keyframes mw-float{0%,100%{transform:translateY(5px) rotate(-1.6deg)}50%{transform:translateY(-9px) rotate(1.2deg)}}
+@keyframes mw-float{0%,100%{transform:translateY(7px) rotate(-1.4deg)}50%{transform:translateY(-7px) rotate(1.4deg)}}
 @keyframes mw-glow{50%{opacity:.55;transform:scale(.93)}}
 @keyframes mw-shine{0%,55%{transform:translateX(-60%)}85%,100%{transform:translateX(60%)}}
 .mw-copy{box-sizing:border-box;width:min(1100px,100vw - 32px);min-height:min(43.5vw,679px);margin:0 auto;padding:40px 0 74px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
@@ -170,9 +170,9 @@ function ways(p: MewPage) {
     !p.signedIn ? signIn(p, "mw-mini", "Sign In") : state === "claimed" ? `<span class="mw-mini off">✓ ${MEW_ONCE} Entries Added</span>` : state === "ready" ? (p.needsDetails ? `<a class="mw-mini" href="#mw-top">Enter Free First</a>` : claimForm("mw-mini p", `Claim ${MEW_ONCE} Entries`, what)) : `<a class="mw-mini" href="${href}">${label}</a>`;
   const invite = p.invite ? `<button type="button" class="mw-mini" data-mw-invite="${esc(p.invite)}">Share My Invite Link</button>` : p.signedIn ? `<a class="mw-mini" href="/rewards#invite">Invite a Friend</a>` : signIn(p, "mw-mini", "Sign In");
   return `<h2 id="mw-ways">Get More Entries</h2><ul class="mw-ways">
-    <li class="big buy">${icon("/site/img/events/topup-coins.webp")}<div><span class="mw-amt">${x > 1 ? `<s>+${MEW_PER_100}</s>` : ""}+${per$} Entries per $1</span><h3>Buy Cardbits</h3></div><p>No limit, and you still spend every Cardbit on packs and cards.</p>
+    <li class="big buy">${icon(ART("icon-buy"))}<div><span class="mw-amt">${x > 1 ? `<s>+${MEW_PER_100}</s>` : ""}+${per$} Entries per $1</span><h3>Buy Cardbits</h3></div><p>No limit, and you still spend every Cardbit on packs and cards.</p>
       <div class="mw-act mw-amts">${BUY_BITS.map((b) => `<button type="button" data-mw-buy="${b}" aria-label="Buy $${b / 100} of Cardbits, adds ${num((b / 100) * per$)} entries">$${b / 100}<small>+${num((b / 100) * per$)}</small></button>`).join("")}</div></li>
-    <li class="big">${icon("/site/img/nav/daily-rewards.webp")}<div><span class="mw-amt">+${MEW_DAILY} Entries Every Day</span><h3>Free Daily Entries</h3></div><p>One free tap a day. Every ${MEW_WEEK_DAYS}th day you claim adds ${MEW_WEEK_BONUS} more.</p>
+    <li class="big">${icon(ART("icon-daily"))}<div><span class="mw-amt">+${MEW_DAILY} Entries Every Day</span><h3>Free Daily Entries</h3></div><p>One free tap a day. Every ${MEW_WEEK_DAYS}th day you claim adds ${MEW_WEEK_BONUS} more.</p>
       <div class="mw-act">${week}${claim}</div></li>
     <li>${icon("/site/img/badges/friend-1.webp")}<div><span class="mw-amt">+${MEW_FRIEND} Entries per Friend</span><h3>Invite Friends</h3></div><p>When a new friend's first top-up is $20 or more.${p.friends ? ` <b>${p.friends} of ${MEW_FRIEND_MAX} so far.</b>` : ""}</p><div class="mw-act">${invite}</div></li>
     <li>${icon(ART("icon-texts"))}<div><span class="mw-amt">+${MEW_ONCE} Entries Once</span><h3>Get Text Alerts</h3></div><p>Hear about drops and events first.</p><div class="mw-act">${once("texts", p.texts, "/welcome", "Join Text Alerts")}</div></li>

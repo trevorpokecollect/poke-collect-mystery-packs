@@ -75,6 +75,8 @@ describe("Mew Giveaway pages", () => {
     for (const html of pages) expect(html).not.toMatch(/postcard|by mail|mail-in|double entry day|jan(uary|\.)? 15/i);
     // Trevor, Dec 23 2026: never call the prize "real"; it only makes people wonder.
     for (const html of pages) expect(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "")).not.toMatch(/\breal\b/i);
+    // Trevor, Dec 23 2026: Cardbits are never drawn as coins; the Buy tile shows a stack of the Cardbit icon.
+    for (const html of pages) expect(html).not.toMatch(/topup-coins/);
     expect(withMewCopy(read("official-rules"), true)).toMatch(/Double Entry Days:<\/strong> on <strong>December 26, 2026, January 15, 2027 and January 28, 2027/);
   });
   it("draws every staff preview state with the right action and never a way to enter once closed", () => {
