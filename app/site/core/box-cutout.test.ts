@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxPicture, copyPicture, keyEdgeWhite } from "./box-cutout.server";
+import { boxPicture, copyPicture, keyEdgeWhite, mayCut, productKind, tcgProductId } from "./box-cutout.server";
 
 describe("booster box cutout", () => {
   it("clears edge white, keeps white inside the box, trims to the box", () => {
@@ -30,5 +30,19 @@ describe("booster box cutout", () => {
     expect(copyPicture({ image: u, photos: [], kind: "sealed", sealedType: "Booster Box", name: "x" })).toBe(cut);
     expect(copyPicture({ image: u, photos: [], kind: "card", sealedType: null, name: "Lillie" })).toBe(u);
     expect(copyPicture({ image: u, photos: ["https://example.com/slab.jpg"], kind: "slab", sealedType: null, name: "Booster Box" })).toBe(u);
+  });
+  it("never cuts a listed card, and only cuts a browser's guess when the product is sealed", async () => {
+    const rows = [{ tcgplayerId: 642289, kind: "card" }, { tcgplayerId: 624679, kind: "sealed" }];
+    const db = { siteCopy: { findFirst: async ({ where }: { where: Record<string, unknown> }) => {
+      const id = (where.OR as Array<{ tcgplayerId?: number }>)[0].tcgplayerId;
+      return rows.find((r) => r.tcgplayerId === id && (!where.kind || r.kind === where.kind)) ?? null;
+    } } };
+    expect(tcgProductId("/fit-in/1000x1000/642289.jpg")).toBe("642289");
+    expect(tcgProductId("/product/624679_in_1000x1000.jpg")).toBe("624679");
+    const card = await productKind(db, "642289"), box = await productKind(db, "624679"), unknown = await productKind(db, "1");
+    expect([card, box, unknown]).toEqual(["card", "sealed", null]);
+    expect([mayCut(card, true), mayCut(card, false)]).toEqual([false, false]);
+    expect([mayCut(box, true), mayCut(box, false)]).toEqual([true, true]);
+    expect([mayCut(unknown, true), mayCut(unknown, false)]).toEqual([false, true]);
   });
 });

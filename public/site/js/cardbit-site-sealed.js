@@ -126,17 +126,19 @@
   // Pages that build a box's picture from the server's card view get it already cut out (/api/card-image?cut=box). Any
   // other page (profile, chat, trades, binders...) may still show the raw TCGplayer shot: the box on white. When a
   // TCGplayer product picture isn't a pack but has white background touching its edges, it's swapped for the server's
-  // cut-out (white made clear, trimmed to the box). Measured Dec 16 2026 on 200px shots: boxes 14-25% edge white, card
-  // scans 0-0.1% (only their rounded corners), so cards are never touched. Box ids are remembered so the next page shows
-  // the cut-out without checking again.
-  const BOX_KEY = 'cbSealedBox';
+  // cut-out (white made clear, trimmed to the box). The pixels alone can't tell: a pale card (Reshiram ex 173/086, Dec 22
+  // 2026) has as much edge white as a box and lost its artwork, so the server confirms the product is sealed first (askBox).
+  // Confirmed box ids are remembered so the next page shows the cut-out without checking again. v2: v1 remembered cards too.
+  const BOX_KEY = 'cbSealedBox2';
   const boxIds = (() => { try { return new Set(JSON.parse(localStorage.getItem(BOX_KEY) || '[]')); } catch { return new Set(); } })();
   function rememberBox(src) {
     const id = idOf(src); if (!id || boxIds.has(id)) return;
     boxIds.add(id);
     try { localStorage.setItem(BOX_KEY, JSON.stringify([...boxIds].slice(-300))); } catch { /* storage full or off */ }
   }
-  const cutUrl = src => '/api/card-image?cut=box&u=' + encodeURIComponent(big(src));
+  const cutUrl = src => '/api/card-image?cut=box&auto=1&u=' + encodeURIComponent(big(src));
+  // true = a sealed product, cut out; false = not one (204), keep the picture; null = couldn't ask, try again next time
+  const askBox = src => fetch(cutUrl(src)).then(r => r.status === 204 ? false : r.ok && /webp/.test(r.headers.get('content-type') || '') ? true : null, () => null);
   // square picture with a real white background touching its edges (flood fill from the border, like the server's cut)
   function boxShot(im) {
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
@@ -181,7 +183,9 @@
           const probe = await load('/api/card-image?u=' + encodeURIComponent(small(src)));
           if (!probe) return '';
           if (!frame(probe, mode)) {
-            if (boxShot(probe)) { rememberBox(src); return cutUrl(src); }
+            const box = boxShot(probe) ? await askBox(src) : false;
+            if (box) { rememberBox(src); return cutUrl(src); }
+            if (box === null) return '';
             remember(src); return '';
           }
         }

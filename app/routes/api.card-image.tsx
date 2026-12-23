@@ -5,7 +5,8 @@
 // landscape frame. Same-origin copies make the canvas path work. Only TCGplayer product image URLs and Card Broker Unlimited copies are accepted.
 import type { LoaderFunctionArgs } from "react-router";
 import { siteOn } from "../site/store/http.server";
-import { boxCutoutCached } from "../site/core/box-cutout.server";
+import db from "../db.server";
+import { boxCutoutCached, mayCut, productKind, tcgProductId } from "../site/core/box-cutout.server";
 
 const ALLOWED: Array<[string, RegExp]> = [
   ["product-images.tcgplayer.com", /^\/fit-in\/\d{2,4}x\d{2,4}\/\d{1,10}\.jpg$/],
@@ -63,14 +64,22 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const hit = smallCache.get(`${source.href}|${width}`);
     if (hit) return new Response(hit as unknown as BodyInit, { headers: smallHeaders });
   }
+  // Booster boxes (Dec 15 2026): the box cut out of its white background (see site/core/box-cutout.server.ts). Never a card.
+  // &auto=1 = the browser asks "is this a box?" before swapping the picture; 204 = no, keep the picture you have.
+  let cut = params.get("cut") === "box";
+  if (cut) {
+    const auto = params.get("auto") === "1", id = tcgProductId(source.pathname);
+    const kind = id ? await productKind(db, id).catch(() => null) : null;
+    cut = mayCut(kind, auto);
+    if (!cut && auto) return new Response(null, { status: 204, headers: { "Cache-Control": "public, max-age=600" } });
+  }
   try {
     const upstream = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(8000) });
     const type = upstream.headers.get("content-type") || "";
     if (!upstream.ok || !/^image\/(jpeg|png|webp)$/.test(type.split(";")[0].trim())) return new Response("Not found", { status: 404 });
     const body = await upstream.arrayBuffer();
     if (body.byteLength > MAX_BYTES) return new Response("Too large", { status: 413 });
-    // Booster boxes (Dec 15 2026): the box cut out of its white background (see site/core/box-cutout.server.ts).
-    if (params.get("cut") === "box") {
+    if (cut) {
       const out = await boxCutoutCached(source.href, body);
       if (out) return new Response(out as unknown as BodyInit, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff" } });
     }

@@ -120,3 +120,26 @@ export const sealedCutPicture = (image: string | null, kind: string | null | und
  *  of its white square (Trevor, Dec 16 2026: "make sure booster boxes show up cropped everywhere on the site"). */
 export const copyPicture = (c: { image?: string | null; photos?: unknown; kind?: string | null; sealedType?: string | null; name?: string | null }) =>
   boxPicture((c.kind === "sealed" && Array.isArray(c.photos) && typeof c.photos[0] === "string" ? (c.photos[0] as string) : null) ?? c.image ?? null, c.kind, c.sealedType, c.name);
+
+/** What a TCGplayer product is on Cardbit, from the copies listed: "sealed", "card" (raw card or slab) or null (never listed). */
+export type ProductKind = "sealed" | "card" | null;
+type KindDb = { siteCopy: { findFirst(a: { where: Record<string, unknown>; select: { kind: true } }): Promise<{ kind: string } | null> } };
+const KIND_TTL = 10 * 60 * 1000;
+const kinds = new Map<string, { kind: ProductKind; at: number }>();
+export const tcgProductId = (url: string) => (/\/(\d{1,10})(?:_in_\d+x\d+)?\.jpg$/.exec(url) ?? [])[1] ?? null;
+export async function productKind(db: KindDb, id: string, now = Date.now()): Promise<ProductKind> {
+  const hit = kinds.get(id);
+  if (hit && now - hit.at < KIND_TTL) return hit.kind;
+  const same = { OR: [{ tcgplayerId: Number(id) }, { image: { endsWith: `/${id}.jpg` } }, { image: { contains: `/${id}_in_` } }] };
+  const select = { kind: true } as const;
+  const kind: ProductKind = Number(id) > 2147483647 ? null
+    : (await db.siteCopy.findFirst({ where: { kind: "sealed", ...same }, select })) ? "sealed"
+    : (await db.siteCopy.findFirst({ where: same, select })) ? "card" : null;
+  if (kinds.size >= 2000) kinds.delete(kinds.keys().next().value as string);
+  kinds.set(id, { kind, at: now });
+  return kind;
+}
+/** Whether to cut this product's white away. A mostly white card (Reshiram ex 173/086, Dec 22 2026) looks like a box on
+ *  white, and the cut ate its artwork, so a listed card is never cut. `auto` = the browser only guessed from the pixels
+ *  that it's a box (cardbit-site-sealed.js), so the product must also be listed as sealed. */
+export const mayCut = (kind: ProductKind, auto: boolean) => kind === "sealed" || (kind === null && !auto);
