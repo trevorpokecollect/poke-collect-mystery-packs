@@ -99,8 +99,11 @@
       const slug = ctx.slug?.(p);
       if (!slug) return;
       const card = root.querySelector('[data-hiw-pack="' + slug + '"]');
-      /* SITE: limited-time and newer packs (Chase, Collector, Bit; Dec 3 2026) stay hidden unless the shop is selling them right now. */
+      /* SITE: limited-time and newer packs (Chase, Collector, Bit; Dec 3 2026) and Wildcard (left Dec 26 2026) stay hidden unless the shop is selling them right now. */
       root.querySelectorAll('[data-hiw-limited][data-hiw-pack="' + slug + '"], option[data-hiw-limited][value="' + slug + '"]').forEach(el => { el.hidden = false; el.disabled = false; });
+      /* SITE: "Limited Time" only while the pack has an end date (Collector and Grail came back as regular packs, Dec 26 2026). */
+      const count = card?.querySelector('.hiw-pack-count');
+      if (count && !p.limited) count.textContent = count.textContent.replace(' · Limited Time', '');
       if (Number.isSafeInteger(p.priceBits) && p.priceBits > 0) {
         if (card) card.querySelector('[data-hiw-price]').textContent = fmt(p.priceBits);
         const opt = root.querySelector('[data-hiw-calc-pack] option[value="' + slug + '"]');

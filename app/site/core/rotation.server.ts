@@ -58,6 +58,7 @@ import {
 } from "./restock.server";
 import { floorTier, tierFor, tierRules } from "../store/tiers";
 import { applyBlendRules, blendConfig, blendRules, retiredSources } from "../store/blend";
+import { returningPacks } from "./lineup";
 
 type Pack = PoolState["pack"];
 export type RotCard = RuleCard & { id: string; printingKey: string };
@@ -665,7 +666,8 @@ async function loadRotation(db: PrismaClient | Prisma.TransactionClient, now: Da
     freeRows.map((c, i) => ({ c, v: freeVals[i] ?? 0 })).filter((x) => !forPrizes.has(x.c.id)),
     now,
     Math.random,
-    { lenders: new Set([...retiredSources()].filter((id) => !out(id))), shared: sharedPools(packs) },
+    // Off-shelf pools that still trade cards: retired lenders, and a pack that comes back soon (Grail, Dec 26-28 2026).
+    { lenders: new Set([...retiredSources(), ...returningPacks(now)].filter((id) => !out(id))), shared: sharedPools(packs) },
   );
   for (const pl of plan.plans) {
     if (busy.has(pl.packId)) pl.reason = "Has cards staged for a restock";

@@ -26,6 +26,7 @@
 //   eligibility keep using. e.g. vintage=gold,grail,collector*,cobalt,ember|classic
 
 import { createHash } from "node:crypto";
+import { leftLineup } from "../core/lineup";
 
 export type BlendPack = { id: string; priceBits: number; cardsPerPack: number; active?: boolean };
 type SourcePack = { id: string; cardsPerPack: number; maxJapanese?: number | null; active?: boolean; limitedEnds?: boolean; limitedUntil?: Date | null };
@@ -61,6 +62,8 @@ function parse(env: Env): Map<string, BlendEntry> {
       if (name) retired.add(name);
       return name;
     });
+    // A pack the dated lineup took off sale (Wildcard, Dec 26 2026) keeps lending, the same as "amethyst*".
+    for (const s of names) if (s && leftLineup(s, new Date(), env as NodeJS.ProcessEnv)) retired.add(s);
     const sources = [...new Set(names.filter((s) => s && s !== id))];
     if (!sources.length) continue;
     const rules: BlendRules = { englishOnly: false, maxJapanesePct: null };

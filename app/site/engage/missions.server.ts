@@ -21,6 +21,7 @@ import { SANTA_HAT } from "./santa-hat.server";
 import { boostSparks, sparkBoost } from "./events.server";
 import { HOLIDAY_TREE } from "./ornaments.server";
 import { binderMissionStats } from "./social/binders.server";
+import { leftLineup } from "../core/lineup";
 
 /**
  * Gold Rush night (Trevor, Dec 16 2026: "let's do the gold rush but make it 5 packs. Let's create a bitbot reward"):
@@ -84,6 +85,9 @@ const tiers = (group: MissionGroup, chain: string, metric: Metric, rows: [id: st
 const n = (x: number) => x.toLocaleString("en-US");
 
 const PACK_TYPES: [packId: string, name: string][] = [["cobalt", "Mystery"], ["prism", "Booster"], ["gold", "Gold"], ["ember", "Japanese"], ["amethyst", "Wildcard"]];
+
+/** Pack Sampler once the Wildcard Pack is gone (core/lineup.ts): any five kinds of pack count. */
+const SAMPLER_ANY = "Open 5 different kinds of paid packs.";
 
 export const MISSIONS: Mission[] = [
   // ---- Missions ----
@@ -286,7 +290,7 @@ async function metrics(db: PrismaClient, customerId: string) {
   const binders = bindersOn() ? await binderMissionStats(db, customerId) : { binderCards: 0, openForTrade: 0, wishTrades: 0 };
   const value = (m: Metric): number => {
     if (m === "packs") return ids.length;
-    if (m === "packTypes") return PACK_TYPES.filter(([id]) => byPack.has(id)).length;
+    if (m === "packTypes") return leftLineup("amethyst") ? byPack.size : PACK_TYPES.filter(([id]) => byPack.has(id)).length;
     if (m.startsWith("pack:")) return byPack.get(m.slice(5)) ?? 0;
     if (m === "streak") return Math.max(profile?.bestStreak ?? 0, profile?.streak ?? 0);
     if (m === "shipped") return shipped;
@@ -337,10 +341,12 @@ export async function missionsView(db: PrismaClient, customerId: string) {
   const now = Date.now();
   const missions = MISSIONS.filter((m) => {
     if (BINDER_MISSIONS.has(m.id) && !bindersOn() && !claimed.has(m.id)) return false; // SITE_BINDERS=off
+    // The Wildcard Pack left the shop: its mission stays only for collectors who finished it.
+    if (m.id === "open-amethyst" && leftLineup("amethyst")) return claimed.has(m.id) || value(m.metric) >= m.goal;
     // Limited missions show only during their window, or once finished (claim any time) or claimed.
     if (!m.limited || (now >= m.limited.startUtc && now < m.limited.endUtc) || claimed.has(m.id)) return true;
     return value(m.metric) >= m.goal;
-  }).map((m) => {
+  }).map((m) => (m.id === "pack-sampler" && leftLineup("amethyst") ? { ...m, detail: SAMPLER_ANY } : m)).map((m) => {
     const progress = Math.min(value(m.metric), m.goal);
     const c = claimed.get(m.id);
     return {

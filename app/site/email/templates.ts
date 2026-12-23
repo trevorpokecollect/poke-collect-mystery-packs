@@ -23,6 +23,7 @@ const BRAND = {
   body: "'Atkinson Hyperlegible Next','Atkinson Hyperlegible',Verdana,Arial,sans-serif",
 };
 import { PLAN } from "../play/plan-brand";
+import { leftLineup } from "../core/lineup";
 import { trustpilotConfig } from "../engage/review-ask.server";
 import BUTTON_ART from "./button-art.json";
 
@@ -429,12 +430,17 @@ const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { time
 
 /** Pack shelf panel: the always-on cardbit.com/packs lineup (art: design/site-email/packs-shelf/). Limited packs are
  * left out of the picture because emails outlive them; the copy points to /packs for those. */
-const editionsPanel = (base: string): Panel => ({
-  title: "Shop Every Pack",
-  sub: "Mystery, Booster, Gold, Japanese and Wildcard Packs, plus the Booster Mystery Box. Limited packs rotate in on the Packs page.",
-  body: `<a href="${base}/packs"><img src="${img(base, "cb-packs-shelf-v2.jpg")}" width="536" alt="Mystery, Booster, Gold, Japanese and Wildcard Packs and the Booster Mystery Box" style="width:100%;max-width:536px;border-radius:14px"></a>`,
-  cta: { label: "Browse Pack Editions", href: `${base}/packs` },
-});
+const editionsPanel = (base: string): Panel => {
+  // Collector takes Wildcard's place when the lineup changes (core/lineup.ts, Dec 26 2026).
+  const now = leftLineup("amethyst");
+  const names = now ? "Mystery, Booster, Collector, Gold and Japanese Packs" : "Mystery, Booster, Gold, Japanese and Wildcard Packs";
+  return {
+    title: "Shop Every Pack",
+    sub: `${names}, plus the Booster Mystery Box. Limited packs rotate in on the Packs page.`,
+    body: `<a href="${base}/packs"><img src="${img(base, now ? "cb-packs-shelf-v3.jpg" : "cb-packs-shelf-v2.jpg")}" width="536" alt="${names} and the Booster Mystery Box" style="width:100%;max-width:536px;border-radius:14px"></a>`,
+    cta: { label: "Browse Pack Editions", href: `${base}/packs` },
+  };
+};
 
 // ---------- templates ----------
 

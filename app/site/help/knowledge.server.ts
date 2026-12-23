@@ -12,6 +12,7 @@ import { siteFacts } from "./facts.server";
 import { withPullReactCopy } from "../play/pull-react.server";
 import { seasonOn, withSeasonCopy } from "../core/season.server";
 import { newYearCopyOn } from "../promos/new-year-mode";
+import { lineupStage } from "../core/lineup";
 import { mewPublic, withMewCopy } from "../promos/mew-mode";
 import { withWelcomeCopy } from "../promos/welcome-pack.server";
 
@@ -73,7 +74,7 @@ const cachedBy = new Map<string, string>(); // by seasonal theme on/off (Dec 5 2
 
 /** All reference text, stable byte-for-byte within a deploy (so the prompt cache hits). */
 export function knowledge(): string {
-  const season = seasonOn(), key = `${season}:${newYearCopyOn()}:${mewPublic()}`;
+  const season = seasonOn(), key = `${season}:${newYearCopyOn()}:${mewPublic()}:${lineupStage()}`;
   const hit = cachedBy.get(key);
   if (hit) return hit;
   const plans = subscriptionsReady();

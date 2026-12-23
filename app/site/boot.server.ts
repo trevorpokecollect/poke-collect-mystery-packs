@@ -67,6 +67,10 @@ startSpotlightClock(db);
 import { startXmasEveClock } from "./promos/christmas-eve.server";
 startXmasEveClock(db);
 
+// Pack lineup changes at a set time (Dec 26 and 28 2026: Collector and Grail back, Wildcard out). SITE_LINEUP=on; else nothing.
+import { startLineupClock } from "./core/lineup.server";
+startLineupClock(db);
+
 // Headline giveaway prize hold (Trevor, Dec 23 2026: the green Mew): keeps it out of the Card Shop and every pack.
 // SITE_PRIZE_HOLD=off returns it to Drafts.
 import { startPrizeHoldClock } from "./promos/prize-hold.server";
