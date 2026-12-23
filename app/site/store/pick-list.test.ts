@@ -23,6 +23,10 @@ describe("list pack rules", () => {
     expect(drawsFromList("collector", false, { SITE_LIST_PACKS: "collector:staff" })).toBe(false);
     expect(drawsFromList("collector", true, { SITE_LIST_PACKS: "collector:staff" })).toBe(true);
     expect(drawsFromList("collector", false, { SITE_LIST_PACKS: "collector:on" })).toBe(true);
+    // Switched on early, it stays staff only until the pack's own return (Sat Dec 26 2026, 12 AM CT).
+    const env = { SITE_LIST_PACKS: "collector:on", SITE_LINEUP: "on" };
+    expect(listMode("collector", env, new Date("2026-12-26T05:59:59Z"))).toBe("staff");
+    expect(listMode("collector", env, new Date("2026-12-26T06:00:00Z"))).toBe("on");
     expect(listPackIds({ SITE_LIST_PACKS: "collector:staff" })).toEqual(["collector"]);
   });
 

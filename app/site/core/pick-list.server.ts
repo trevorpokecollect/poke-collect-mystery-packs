@@ -35,7 +35,8 @@ async function candidates(db: PrismaClient, packId: string, now: Date) {
   if (!pack) return null;
   const back = returningPacks(now);
   const sold = packs.filter((p) => p.kind === "pack" && p.priceBits > 0 && (p.active || back.has(p.id)) && (!packEnded(p, now) || back.has(p.id)));
-  const homes = packs.filter((p) => p.kind === "pack" && p.style !== "box").map((p) => p.id);
+  // A shared-pool pack's few own chases hold its EV in range, so they stay its own.
+  const homes = packs.filter((p) => p.kind === "pack" && p.style !== "box" && !isBlend(p.id)).map((p) => p.id);
   const rows = await db.siteCopy.findMany({
     where: { status: "POOLED", kind: "card", ownerId: null, demo: false, packId: { in: homes } },
     select: { id: true, packId: true, restockId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },

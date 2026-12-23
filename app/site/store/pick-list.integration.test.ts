@@ -64,6 +64,7 @@ describe.skipIf(!url)("list pack", () => {
     await pool("collector", [...spread(20, 620, 1100), ...spread(15, 1150, 1690)]);
     await pool("cobalt", [...spread(25, 610, 1140), ...spread(8, 1700, 2290), ...spread(10, 2300, 3900)]);
     await pool("gold", [...spread(30, 1500, 7900), 9000, 12000, 15000, 21000]);
+    await pool("crown", [9500, 14000]);
   }, 60_000);
   afterAll(async () => {
     LIST_RULES.collector.size = size;
@@ -88,6 +89,7 @@ describe.skipIf(!url)("list pack", () => {
     const cards = await listedCopies(db, "collector");
     expect(cards.map((c) => c.id)).toEqual(list.ids);
     expect(new Set(cards.map((c) => c.packId)).size).toBe(3); // cards stay in their home pools
+    expect(cards.some((c) => c.packId === "crown")).toBe(false); // a shared-pool pack keeps its own chases
     // Gold cards the Crown Pack also draws (1,000 to 8,000) are already in two packs.
     expect(cards.some((c) => c.packId === "gold" && c.retailBits! < 8000)).toBe(false);
     // The published version anyone can recheck.

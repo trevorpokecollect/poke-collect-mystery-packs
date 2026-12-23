@@ -10,6 +10,8 @@
 // SITE_LIST_PACKS (Railway) = "collector:staff" (staff accounts only) or "collector:on" (everyone); unset = no list packs.
 // Pure data and helpers, no database.
 
+import { returningPacks } from "../core/lineup";
+
 type Env = Record<string, string | undefined>;
 export type ListMode = "off" | "staff" | "on";
 
@@ -48,11 +50,14 @@ export const LIST_RULES: Record<string, ListRule> = {
   },
 };
 
-export function listMode(packId: string | null | undefined, env: Env = process.env): ListMode {
+/** "on" counts from the pack's own return: while the dated lineup still has it coming back, its list stays staff only. */
+export function listMode(packId: string | null | undefined, env: Env = process.env, now = new Date()): ListMode {
   if (!packId || !LIST_RULES[packId]) return "off";
   for (const part of (env.SITE_LIST_PACKS ?? "").split(/[;,]/)) {
     const [id, mode] = part.split(":").map((s) => s.trim().toLowerCase());
-    if (id === packId) return mode === "on" || mode === "staff" ? mode : "off";
+    if (id !== packId) continue;
+    if (mode === "on") return returningPacks(now, env as NodeJS.ProcessEnv).has(packId) ? "staff" : "on";
+    return mode === "staff" ? "staff" : "off";
   }
   return "off";
 }
