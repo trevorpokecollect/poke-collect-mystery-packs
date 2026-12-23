@@ -397,28 +397,12 @@
       if (printings.has(slot) && printings.get(slot).value >= v) continue;
       printings.set(slot, {card, key, value: v});
     }
-    // SITE (Trevor, Dec 14 2026 6:02 PM CT: "More slabs need to be shown in the top 3 chases"): during a Slab Invasion the
-    // pack's biggest chase stays first, the next spots go to its biggest slabs, then the biggest cards.
-    const byValue = [...printings.values()].sort((a,b) => b.value - a.value || a.key.localeCompare(b.key));
-    /* SITE (Trevor, Dec 14 2026: "Those three top chases we see really dictate what people spend on that pack, so having
-       the most desirable cards there should be priority"): the first spot stays the biggest hit (never a LEGEND half,
-       BREAK or Energy card while anything else is left); the next spots go to the pack's Legendary-or-better cards with
-       the most chase appeal (fan favorites, then the rest), biggest first, then the biggest of everything else. */
+    /* SITE (Trevor, Dec 23 2026: "Some of the packs aren't showing their real top chases in the top 3"): the top chases are
+       the pack's highest-value cards, biggest first. Slabs and singles rank the same way, during a Slab Invasion too, and
+       fan favorites only break a tie (they used to go ahead of bigger cards). LEGEND halves, BREAK and Energy cards (chase
+       appeal 0) still wait until nothing else is left. */
     const appeal = x => Number.isFinite(x.card.appeal) ? x.card.appeal : 1;
-    const big = x => /^(Legendary|Mythic)$/.test(typeof x.card.tier === 'string' ? x.card.tier.trim() : '');
-    const lead = byValue.find(x => appeal(x) > 0) || byValue[0];
-    const others = byValue.filter(x => x !== lead);
-    const all = lead ? [lead,
-      ...others.filter(big).sort((a,b) => appeal(b) - appeal(a) || b.value - a.value || a.key.localeCompare(b.key)),
-      ...others.filter(x => !big(x)).sort((a,b) => (appeal(b) > 0) - (appeal(a) > 0) || b.value - a.value || a.key.localeCompare(b.key))] : [];
-    // Slabs that are always in a pack rank like any single (Trevor, Dec 21 2026); slabs go first only during a Slab Invasion.
-    if (!pack.slabInvasion || limit < 2) return all.slice(0,limit);
-    /* SITE (Trevor, Dec 20 2026 10:03 PM CT: "We want to prioritize slabs but not if they are under epic tier"): only
-       Epic-or-better slabs move up, highest tier first, then biggest; lower slabs keep their normal place. */
-    const tierRank = x => ({Mythic:5, Legendary:4, Epic:3, Rare:2, Uncommon:1, Common:0})[typeof x.card.tier === 'string' ? x.card.tier.trim() : ''] ?? 0;
-    const hotSlab = x => x.card.kind === 'slab' && tierRank(x) >= 3;
-    const rest = all.slice(1);
-    return [all[0], ...rest.filter(hotSlab).sort((a,b) => tierRank(b) - tierRank(a) || b.value - a.value || a.key.localeCompare(b.key)), ...rest.filter(x => !hotSlab(x))].filter(Boolean).slice(0,limit);
+    return [...printings.values()].sort((a,b) => (appeal(b) > 0) - (appeal(a) > 0) || b.value - a.value || appeal(b) - appeal(a) || a.key.localeCompare(b.key)).slice(0,limit);
   }
   /* SITE (Trevor, Dec 15 2026: "the top 3 chases of a pack cannot share the same card as another pack"): a card (same
      printing, any condition) headlines only one pack's top chases. When two packs would show it, the pack where it's the

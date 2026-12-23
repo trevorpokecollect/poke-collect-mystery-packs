@@ -687,6 +687,9 @@ for (const name of Object.keys(UNIQUE_CHASES)) (name.endsWith('.html') ? PAGE_CO
 // Home pack keeps its own chase (Trevor, Dec 19 2026): a shared-pool pack never takes a top chase from a pack it draws from.
 const HOME_CHASES = JSON.parse(readFileSync(join(here, 'patches/home-chases-dec19.json'), 'utf8'));
 for (const name of Object.keys(HOME_CHASES)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...HOME_CHASES[name]);
+// Top chases by value (Trevor, Dec 23 2026): a pack's top 3 are its highest-value cards; slabs and fan favorites no longer go first.
+const VALUE_CHASES = JSON.parse(readFileSync(join(here, 'patches/value-chases-dec23.json'), 'utf8'));
+for (const name of Object.keys(VALUE_CHASES)) (name.endsWith('.html') ? PAGE_COPY[name] : (PATCHES[name] ||= [])).push(...VALUE_CHASES[name]);
 mkdirSync(outPartials, { recursive: true });
 const how = patch('how-it-works.html', await section('cardbit-how-it-works.liquid'), PAGE_COPY['how-it-works.html']);
 if (!how.includes('<template id="cb-portable-how">')) throw new Error('How It Works template id changed');
