@@ -137,7 +137,7 @@
         '<a class="cbe-go" href="/holiday#advent">Open<span class="cbe-x"> Door ' + n + '</span></a></div>';
     } else if (!pick && ny) {
       const n = Number(ny.left);
-      html = '<div class="cb-wrap cbe-inner"><img class="cbe-gift" src="/site/img/new-year/' + (n ? 'rocket-cyan' : 'rocket-gold') + '.webp" alt="" width="34" height="34" decoding="async"><strong class="cbe-t">New Year Countdown</strong>' +
+      html = '<div class="cb-wrap cbe-inner"><span class="cbe-rkt" aria-hidden="true"><img src="/site/img/new-year/' + (n ? 'rocket-cyan' : 'rocket-gold') + '-mini.webp" alt="" width="22" height="35" decoding="async"></span><strong class="cbe-t">New Year Countdown</strong>' +
         '<span class="cbe-door">' + (n ? n + (n === 1 ? ' Day' : ' Days') + ' to 2027' : 'Happy New Year') + '</span>' +
         '<a class="cbe-go" href="/new-year">Launch<span class="cbe-x"> Today\'s Rocket</span></a></div>';
     } else if (pick.series) {

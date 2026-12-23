@@ -5,10 +5,10 @@
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]!);
 
 export type RocketState = "launched" | "missed" | "open" | "locked";
-export type RocketReward = { bits?: number; sparks?: number; card?: boolean };
+export type RocketReward = { bits?: number; sparks?: number };
 export type Rocket = { left: number; day: string; reward: RocketReward; state: RocketState };
 
-/** Days left until 2027 → that day's fixed reward, the same for everyone. PROPOSED Dec 23 2026, not approved. */
+/** Days left until 2027 → that day's fixed reward, the same for everyone. Jan 1 = 500 Bonus Cardbits (Trevor, Dec 23 2026). */
 export const ROCKETS: readonly Omit<Rocket, "state">[] = [
   { left: 6, day: "2026-12-26", reward: { bits: 25 } },
   { left: 5, day: "2026-12-27", reward: { sparks: 100 } },
@@ -16,10 +16,10 @@ export const ROCKETS: readonly Omit<Rocket, "state">[] = [
   { left: 3, day: "2026-12-29", reward: { sparks: 150 } },
   { left: 2, day: "2026-12-30", reward: { bits: 50 } },
   { left: 1, day: "2026-12-31", reward: { bits: 100 } },
-  { left: 0, day: "2027-01-01", reward: { card: true } },
+  { left: 0, day: "2027-01-01", reward: { bits: 500 } },
 ];
-/** Rockets to launch Dec 26-31 for the New Year's Day card. */
-export const CARD_MIN_ROCKETS = 5;
+/** Rockets to launch Dec 26-31 for the New Year's Day 500 Cardbits. */
+export const FINAL_MIN_ROCKETS = 5;
 /** Midnight Central, Jan 1 2027. */
 export const NEW_YEAR_UTC = Date.UTC(2027, 0, 1, 6);
 
@@ -31,7 +31,7 @@ export type CountdownPage = {
   rockets: Rocket[]; signedIn: boolean; now: number; path: string;
   art: (name: string) => string; // ChatGPT-made art in img/new-year/
   sheets: string[]; // firework footage, the same sprite sheets as the home banner
-  bits: string; sparks: string; card: string; latch: string; // real brand art
+  bits: string; sparks: string; rig: string; // real brand art
   revealed?: Rocket | null;
 };
 
@@ -49,7 +49,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny-clock li{min-width:76px;padding:11px 8px 9px;border-radius:14px;text-align:center;background:rgba(5,14,18,.78);border:1px solid rgba(95,233,255,.3)}
 .ny-clock b{display:block;font:800 2.1rem/1 'Cardbit Outfit',sans-serif;font-variant-numeric:tabular-nums;color:#fff}
 .ny-clock span{display:block;margin-top:5px;font-size:.8rem;color:var(--mut)}
-.ny-latch{justify-self:center;display:block;width:min(300px,86%);height:auto;margin-bottom:16px;filter:drop-shadow(0 16px 30px rgba(0,0,0,.6))}
+.ny-stage{align-self:stretch;min-height:300px}
 .ny h2{display:flex;gap:12px;align-items:center;margin:34px 0 4px;font:800 clamp(1.5rem,3.2vw,2rem)/1.15 'Cardbit Outfit',sans-serif}
 .ny h2 img{width:44px;height:44px;object-fit:contain}
 .ny-sub{margin:0 0 20px;color:var(--mut);font-size:1.02rem;line-height:1.5}
@@ -65,6 +65,9 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny-foot form{margin:0;width:100%}
 .ny-go{display:grid;place-items:center;width:100%;min-height:44px;padding:0 6px;border:0;border-radius:12px;background:#00e6e1;color:#06181c;font:800 1rem 'Cardbit Outfit',sans-serif;text-decoration:none;cursor:pointer}
 .ny-go:hover{filter:brightness(1.08)}.ny-go:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ny-launch.big{margin:0}.ny-launch.big .ny-go,.ny-go.big{position:relative;overflow:hidden;width:auto;max-width:320px;min-height:56px;padding:0 26px;border-radius:15px;font-size:1.18rem;box-shadow:0 4px 0 #00807f,0 12px 30px rgba(0,230,225,.35)}
+.ny-launch.big .ny-go::after,.ny-go.big::after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.7),transparent);transform:skewX(-20deg);animation:ny-shine 3.6s ease-in-out infinite}
+@keyframes ny-shine{0%,62%{transform:translateX(0) skewX(-20deg)}100%{transform:translateX(475%) skewX(-20deg)}}
 .ny-day.open{border-color:var(--cy);background:radial-gradient(160px 150px at 50% 36%,rgba(95,233,255,.3),transparent 72%),#0d1c21;box-shadow:0 0 0 1px var(--cy),0 12px 34px rgba(95,233,255,.2)}
 .ny-day.open .ny-when{color:var(--cy)}
 .ny-day.open .ny-pic>img{animation:ny-ready 2.6s ease-in-out infinite;transform-origin:50% 95%}
@@ -92,26 +95,28 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
   .ny-hero{grid-template-columns:1fr;min-height:0;padding:0 18px;text-align:center}
   .ny-hero .txt{padding:26px 0 0}.ny-hero h1{text-align:center;font-size:2.35rem;margin-bottom:14px}
   .ny-clock{justify-content:center;gap:7px}.ny-clock li{min-width:0;flex:1;max-width:78px}.ny-clock b{font-size:1.6rem}
-  .ny-latch{width:200px;margin-top:10px}
+  .ny-launch.big .ny-go,.ny-go.big{width:100%;max-width:300px;margin:0 auto}.ny-stage{min-height:242px}
   .ny h2{margin-top:26px}.ny-row{gap:8px}.ny-day{padding:10px 6px}.ny-pic{height:128px}.ny-num{font-size:1.35rem}.ny-get{font-size:.78rem;gap:3px;white-space:nowrap}.ny-get img{width:16px;height:16px}.ny-when{font-size:.82rem}
 }
-@media (prefers-reduced-motion:reduce){.ny-day.open .ny-pic>img{animation:none}.ny-reveal.shown .ny-win{transition:none}}
+@media (prefers-reduced-motion:reduce){.ny-day.open .ny-pic>img,.ny-go::after{animation:none!important}.ny-reveal.shown .ny-win{transition:none}}
 `;
 
 const rewardChip = (r: RocketReward, p: CountdownPage) =>
-  r.card ? `<span class="ny-get"><img src="${p.card}" alt="">Real Card</span>`
-  : r.bits ? `<span class="ny-get"><img src="${p.bits}" alt="">${num(r.bits)} Cardbits</span>`
+  r.bits ? `<span class="ny-get"><img src="${p.bits}" alt="">${num(r.bits)} Cardbits</span>`
   : `<span class="ny-get"><img src="${p.sparks}" alt="">${num(r.sparks ?? 0)} Sparks</span>`;
+
+const launchForm = (r: Rocket, p: CountdownPage, label: string, size = "") =>
+  p.signedIn ? `<form method="post" class="ny-launch${size}"><input type="hidden" name="op" value="launch"><input type="hidden" name="left" value="${r.left}"><button class="ny-go">${label}</button></form>`
+  : `<a class="ny-go${size}" href="/sign-in?return_to=${encodeURIComponent(p.path)}">${size ? "Sign In to Launch" : "Sign In"}</a>`;
 
 function tile(r: Rocket, i: number, p: CountdownPage) {
   const final = r.left === 0, d = new Date(r.day + "T12:00:00Z");
   const when = final ? "New Year's Day" : `${WD[d.getUTCDay()]}, Dec ${d.getUTCDate()}`;
   const pic = r.state === "launched" ? p.art("burst-badge") : r.state === "missed" ? p.art("rocket-used") : p.art(final ? "rocket-gold" : `rocket-${COLORS[i % 3]}`);
   const label = final ? "2027" : String(r.left);
-  const foot = r.state === "launched" ? "✓ Launched" : r.state === "missed" ? "Missed" : r.state === "locked" ? (final ? `Launch ${CARD_MIN_ROCKETS} of 6 to Unlock` : "Locked")
-    : p.signedIn ? `<form method="post" class="ny-launch"><input type="hidden" name="op" value="launch"><input type="hidden" name="left" value="${r.left}"><button class="ny-go">Launch</button></form>`
-    : `<a class="ny-go" href="/sign-in?return_to=${encodeURIComponent(p.path)}">Sign In</a>`;
-  return `<li class="ny-day ${r.state}${final ? " final" : ""}"><div class="ny-pic"><img src="${pic}" alt="" width="256" height="256" decoding="async">${r.state === "launched" ? "" : `<span class="ny-num">${label}</span>`}</div><span class="ny-when">${esc(when)}</span>${rewardChip(r.reward, p)}<div class="ny-foot">${foot}</div></li>`;
+  const foot = r.state === "launched" ? "✓ Launched" : r.state === "missed" ? "Missed" : r.state === "locked" ? (final ? `Launch ${FINAL_MIN_ROCKETS} of 6 to Unlock` : "Locked")
+    : launchForm(r, p, "Launch");
+  return `<li class="ny-day ${r.state}${final ? " final" : ""}"><div class="ny-pic"><img src="${pic}" alt="" width="265" height="420" decoding="async"${r.state === "open" ? "" : ` loading="lazy"`}>${r.state === "launched" ? "" : `<span class="ny-num">${label}</span>`}</div><span class="ny-when">${esc(when)}</span>${rewardChip(r.reward, p)}<div class="ny-foot">${foot}</div></li>`;
 }
 
 export function countdownHtml(p: CountdownPage) {
@@ -119,37 +124,29 @@ export function countdownHtml(p: CountdownPage) {
   const days = Math.max(0, Math.ceil((NEW_YEAR_UTC - p.now) / 86_400_000));
   const next = days ? NEW_YEAR_UTC - (days - 1) * 86_400_000 : 0, s = Math.max(0, Math.floor((next - p.now) / 1000));
   const parts: [string, number][] = [["Hours", Math.floor(s / 3600)], ["Minutes", Math.floor(s / 60) % 60], ["Seconds", s % 60]];
-  const r = p.revealed;
+  // While today's rocket waits, the banner's own button launches it; the clock to the next one shows once it's launched.
+  const r = p.revealed, open = p.rockets.find((x) => x.state === "open");
   const reveal = r ? `<div class="ny-reveal" id="ny-reveal" role="dialog" aria-modal="true" aria-labelledby="ny-won"><video muted playsinline preload="auto" src="${p.art("rocket-launch").replace(".webp", ".mp4")}"></video><button type="button" class="ny-skip">Skip</button>
-    <div class="ny-win"><img src="${r.reward.card ? p.card : r.reward.bits ? p.bits : p.sparks}" alt=""><h2 id="ny-won">${r.reward.card ? "A Real Card" : r.reward.bits ? `+${num(r.reward.bits)} Cardbits` : `+${num(r.reward.sparks ?? 0)} Sparks`}</h2><a class="ny-go" href="${p.path}">Continue</a></div></div>` : "";
+    <div class="ny-win"><img src="${r.reward.bits ? p.bits : p.sparks}" alt=""><h2 id="ny-won">${r.reward.bits ? `+${num(r.reward.bits)} Cardbits` : `+${num(r.reward.sparks ?? 0)} Sparks`}</h2><a class="ny-go" href="${p.path}">Continue</a></div></div>` : "";
   return `<style>${COUNTDOWN_CSS}</style><div class="ny">
-  <section class="ny-hero"><canvas class="ny-sky" aria-hidden="true" data-sheets="${esc(JSON.stringify(p.sheets))}"></canvas>
-    <div class="txt"><h1>${days ? `${days} ${days === 1 ? "Day" : "Days"} <em>to 2027</em>` : `Happy <em>New Year</em>`}</h1>${days ? `<p class="ny-next">Next Rocket In</p>` : ""}<ul class="ny-clock"${days ? "" : " hidden"} data-until="${next}" aria-label="Time until the next rocket">${parts.map(([l, n]) => `<li><b>${String(n).padStart(2, "0")}</b><span>${l}</span></li>`).join("")}</ul></div>
-    <img class="ny-latch" src="${p.latch}" alt="" width="480" height="469"></section>
+  <section class="ny-hero" data-ny-hero="${esc(JSON.stringify({ rig: p.rig, rocket: p.art(days ? `rocket-${COLORS[(6 - Math.min(6, days)) % 3]}` : "rocket-gold"), label: days ? String(Math.min(6, days)) : "2027", sheets: p.sheets, finale: !days }))}"><canvas class="ny-sky" aria-hidden="true"></canvas>
+    <div class="txt"><h1>${days ? `${days} ${days === 1 ? "Day" : "Days"} <em>to 2027</em>` : `Happy <em>New Year</em>`}</h1>${open ? launchForm(open, p, open.left ? "Launch Today's Rocket" : "Launch the 2027 Rocket", " big") : ""}${days && !open ? `<p class="ny-next">Next Rocket In</p>` : ""}<ul class="ny-clock"${days && !open ? "" : " hidden"} data-until="${next}" aria-label="Time until the next rocket">${parts.map(([l, n]) => `<li><b>${String(n).padStart(2, "0")}</b><span>${l}</span></li>`).join("")}</ul></div>
+    <div class="ny-stage" aria-hidden="true"></div></section>
   <h2><img src="${p.art("icon-countdown")}" alt="">New Year Countdown</h2>
-  <p class="ny-sub">A new rocket is ready at midnight Central. Launch ${CARD_MIN_ROCKETS} of the first 6 and get a real card on New Year's Day.</p>
+  <p class="ny-sub">A new rocket is ready at midnight Central. Launch ${FINAL_MIN_ROCKETS} of the first 6 and get 500 Bonus Cardbits on New Year's Day.</p>
   <ul class="ny-row">${p.rockets.map((x, i) => tile(x, i, p)).join("")}</ul>
   <details class="ny-fine"><summary>Rules &amp; Fine Print</summary><ul>
     <li>For signed-in collectors 18+ in the US. One account per person, 3 accounts per internet connection.</li>
     <li>Each rocket is ready from 12:00 AM to 11:59 PM Central on its day. A missed rocket can't be launched later.</li>
-    <li>Rewards are fixed. The New Year's Day card is for collectors who launched ${CARD_MIN_ROCKETS} or more rockets Dec 26–31 and have bought Cardbits. A free mail-in postcard also qualifies, no purchase needed.</li>
+    <li>Rewards are fixed. The New Year's Day 500 Cardbits are for collectors who launched ${FINAL_MIN_ROCKETS} or more rockets Dec 26–31 and have bought Cardbits. A free mail-in postcard also qualifies, no purchase needed.</li>
   </ul></details>${reveal}</div>`;
 }
 
-/** Clock, sky and launch. Cosmetic only: the reward is already stored before the launch plays. */
+/** Clock and launch (the banner itself is cardbit-new-year-hero.js). Cosmetic only: the reward is already stored before the launch plays. */
 export const COUNTDOWN_SCRIPT = `(function(){
 var rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 var ck=document.querySelector('.ny-clock');
 if(ck){var bs=ck.querySelectorAll('b'),until=+ck.dataset.until;setInterval(function(){var s=Math.max(0,Math.floor((until-Date.now())/1000)),v=[Math.floor(s/3600),Math.floor(s/60)%60,s%60];bs.forEach(function(b,i){var t=String(v[i]).padStart(2,'0');if(b.textContent!==t)b.textContent=t})},1000)}
-var cv=document.querySelector('.ny-sky');
-if(cv){var g=cv.getContext('2d'),W=0,H=0,B=[],next=.1,k=0,last=0,vis=true,raf=0,LIFE=2.8,im=JSON.parse(cv.dataset.sheets).map(function(u){var i=new Image();i.onload=function(){if(rm)still()};i.src=u;return i});
-  var size=function(){var r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);if(rm)still()};
-  var put=function(b){var i=im[b.k];if(!i.naturalWidth)return;var f=Math.pow(Math.min(1,b.t/LIFE),1/1.6)*29,n=Math.floor(f),q=f-n,w=i.naturalWidth/6,h=i.naturalHeight/5;[[n,1-q],[n+1,q]].forEach(function(z){if(z[1]<.02||z[0]>29)return;g.globalAlpha=z[1];g.drawImage(i,(z[0]%6)*w,Math.floor(z[0]/6)*h,w,h,b.x-b.s/2,b.y-b.s/2,b.s,b.s)})};
-  var draw=function(){g.clearRect(0,0,W,H);g.globalCompositeOperation='lighter';B.forEach(put)};
-  var still=function(){B=[[.12,.3,.8,0],[.8,.3,1,2],[.5,.2,.6,1]].map(function(a){return{x:W*a[0],y:H*a[1],s:Math.min(W,H)*a[2],k:a[3]%im.length,t:.7}});draw()};
-  var loop=function(now){raf=0;if(!vis||document.hidden)return;var dt=last?Math.min(.05,(now-last)/1000):.016;last=now;next-=dt;if(next<0&&B.length<3&&im.some(function(i){return i.naturalWidth})){var l=[[.02,.3],[.62,.98],[.35,.6]][k%3];B.push({x:W*(l[0]+Math.random()*(l[1]-l[0])),y:H*(.12+Math.random()*.3),s:Math.min(W,H)*(.75+Math.random()*.45),k:k++%im.length,t:0});next=.6+Math.random()*.6}B.forEach(function(b){b.t+=dt});B=B.filter(function(b){return b.t<LIFE});draw();raf=requestAnimationFrame(loop)};
-  var go=function(){if(!rm&&!raf&&vis&&!document.hidden){last=0;raf=requestAnimationFrame(loop)}};
-  size();addEventListener('resize',size);new IntersectionObserver(function(e){vis=e[0].isIntersecting;go()}).observe(cv);document.addEventListener('visibilitychange',go);go()}
 var rv=document.getElementById('ny-reveal');
 if(rv){var v=rv.querySelector('video'),end=function(){if(rv.classList.contains('shown'))return;rv.classList.add('shown');rv.querySelector('.ny-win a').focus()};
   rv.querySelector('.ny-skip').addEventListener('click',end);addEventListener('keydown',function(e){if(e.key==='Escape')end()});v.addEventListener('error',end);

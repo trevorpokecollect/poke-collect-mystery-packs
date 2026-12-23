@@ -226,3 +226,13 @@ html.cb-bars-paused .cbe-bar, html.cb-bars-paused .cbi-bar, html.cb-bars-paused 
 /* New Year Countdown ribbon (Dec 26-Jan 1): the Holiday ribbon's layout in midnight teal, gold sparks instead of lights. */
 .cbe-bar.cbe-hol.cbe-ny { background:radial-gradient(circle at 12% 30%,rgba(255,210,122,.38) 0 1px,transparent 2px) 0 0/90px 44px,linear-gradient(90deg,#06262e,#0c4954 50%,#06262e); border-color:rgba(95,233,255,.4); }
 .cbe-bar.cbe-hol.cbe-ny::after { display:none; }
+.cbe-ny .cbe-rkt { flex:none; position:relative; width:24px; height:35px; margin:-5px 0 -4px; }
+.cbe-ny .cbe-rkt img { position:absolute; left:1px; top:0; display:block; width:22px; height:35px; filter:none; }
+.cbe-ny .cbe-rkt::before { content:''; position:absolute; left:2px; top:24px; width:20px; height:44px; border-radius:50%; opacity:0; background:radial-gradient(closest-side,#fff3c4,rgba(255,182,92,.75) 40%,transparent); }
+/* Every 6 s the rocket shakes, blasts out of the top of the ribbon, and a new one slides up. Transform and opacity only. */
+@media (prefers-reduced-motion:no-preference) {
+  .cbe-ny .cbe-rkt img { animation:cbe-launch 6s linear infinite; transform-origin:50% 95%; }
+  .cbe-ny .cbe-rkt::before { animation:cbe-flame 6s linear infinite; }
+}
+@keyframes cbe-launch { 0%,58% { transform:none; } 60% { transform:rotate(-6deg); } 62% { transform:rotate(6deg); } 64% { transform:rotate(-7deg); } 66% { transform:rotate(7deg); } 68% { transform:rotate(-5deg); } 70% { transform:translateY(2px); animation-timing-function:cubic-bezier(.6,0,.9,.4); } 77% { transform:translateY(-64px); } 77.1%,84% { transform:translateY(48px); animation-timing-function:cubic-bezier(.2,1.3,.4,1); } 92%,100% { transform:none; } }
+@keyframes cbe-flame { 0%,68% { opacity:0; transform:scale(.5); } 70% { opacity:1; transform:scale(1); animation-timing-function:cubic-bezier(.6,0,.9,.4); } 77% { opacity:.9; transform:translateY(-60px) scale(1.1); } 78%,100% { opacity:0; transform:scale(.5); } }
