@@ -10,7 +10,7 @@ import { reclaimVaultCards, returnReclaimedValue } from "./reclaim.server";
 import { clawUnlocks, releaseLocked } from "../promos/unlock.server";
 import { settleWelcome, siteFundEntries, voidSiteFundEntries } from "../promos/promos.server";
 import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
-import { mewFundEntries, voidMewFundEntries } from "../promos/mew.server";
+import { mewFriendEntries, mewFundEntries, voidMewFundEntries } from "../promos/mew.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
 import { awardFirstTopup, clawFirstTopup } from "../promos/first-topup.server";
 import { awardReferralFriend, clawReferralFriend } from "../engage/referrals.server";
@@ -253,7 +253,8 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await settleWelcome(tx, t.customerId, t.id); // Signup Lock: Welcome Rewards (200 email + 300 texts) unlock with the first top-up
       await releaseLocked(tx, t.customerId, t.id); // Locked Cardbits from Sell Back before the first top-up
       await awardFirstTopup(tx, t); // First Top-Up Bonus: +20% within 24h of the Buy nudge (Dec 5 2026)
-      await awardReferralFriend(tx, t); // Invited friend: extra +20% (max 1,000) on a first top-up of $20+ (Dec 7 2026)
+      const friendExtra = await awardReferralFriend(tx, t); // Invited friend: extra +20% (max 1,000) on a first top-up of $20+ (Dec 7 2026)
+      if (friendExtra > 0) await mewFriendEntries(tx, t); // and Mew Giveaway entries for the friend who invited them
       await applyMilestoneBoost(tx, t); // Collector Milestones Top-Up Boost: +10% up to 150 (Dec 6 2026)
       // Fraud review: a risky payment pauses shipping (or freezes the account) and alerts staff.
       const risk = await assessTopupRisk(tx, t, d.risk);

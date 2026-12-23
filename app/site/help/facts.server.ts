@@ -15,7 +15,7 @@ import { milestonesOn } from "../promos/milestones.server";
 import { welcomePackOn } from "../promos/welcome-pack.server";
 import { ADVENT_CARD_MIN_DOORS, LEVELS, MEGA_MAIL_IN_ENTRIES, adventMax } from "../promos/holiday.server";
 import { newYearCopyOn } from "../promos/new-year-mode";
-import { MEW_ARV_BITS, MEW_DAILY, MEW_MAIL_IN, MEW_PER_100, mewPublic } from "../promos/mew-mode";
+import { MEW_ARV_BITS, MEW_DAILY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_ONCE, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, mewPublic } from "../promos/mew-mode";
 import { FINAL_MIN_ROCKETS, ROCKETS, rewardText } from "../promos/new-year-page";
 import { NEW_YEAR_ACCOUNTS_PER_IP } from "../promos/new-year.server";
 import { EMOTES, sourceLabel } from "../play/emotes";
@@ -277,8 +277,8 @@ export function siteFacts(plansOpen: boolean): string {
       ? [
           "",
           "## Green RGB Mew Giveaway, Dec 26 2026 - Jan 28 2027 (cardbit.com/mew)",
-          `- One prize: a real Mew G/RGB card (Pokémon 30th Celebration, English, Near Mint, ungraded), worth about ${n(MEW_ARV_BITS)} Cardbits. It isn't for sale and isn't in any pack. Entries: ${MEW_DAILY} free once a day on cardbit.com/mew (the first time asks for state and 18+); ${MEW_PER_100} per 100 purchased Cardbits ($1), so $10 adds ${MEW_PER_100 * 10}, no limit; one free postcard a day marked "Mew Giveaway" worth ${MEW_MAIL_IN}, received Dec 26 - Jan 28. Bonus Cardbits, gift cards, Sell Back Cardbits, Pack Pass months, the Welcome Pack and Demo Openings add none. Refunded or charged-back top-ups lose their entries.`,
-          `- Double Entry Days (Central): Dec 26, Jan 15 and Jan 28. Purchased Cardbits and postcards count twice; the free daily entries don't change.`,
+          `- One prize: a real Mew G/RGB card (Pokémon 30th Celebration, English, Near Mint, ungraded), worth about ${n(MEW_ARV_BITS)} Cardbits. It isn't for sale and isn't in any pack. Entries: ${MEW_DAILY} free once a day on cardbit.com/mew (the first time asks for state and 18+), and every ${MEW_WEEK_DAYS}th claim adds ${MEW_WEEK_BONUS}; ${MEW_PER_100} per 100 purchased Cardbits ($1), so $10 adds ${MEW_PER_100 * 10}, no limit; ${MEW_FRIEND} when a friend you invite makes a first top-up of $20 or more (max ${MEW_FRIEND_MAX} friends); ${MEW_ONCE} once for joining text alerts and ${MEW_ONCE} once for linking Discord, both claimed on that page. Bonus Cardbits, gift cards, Sell Back Cardbits, Pack Pass months, the Welcome Pack and Demo Openings add none. Refunded or charged-back top-ups lose their entries.`,
+          `- Only if someone asks how to enter by mail or whether every free way is listed: the Official Rules Part G list all of them, mail included. Don't bring up mail entries or bonus entry dates on your own.`,
           `- Entries close Thu Jan 28 at 11:59 PM CT. Live drawing Fri Jan 29 at 8 PM CT on Discord and Instagram; watching isn't required. The winner gets a bell notice and an email and has 7 days to confirm and send a W-9, or a backup winner is next. The card then goes to their Vault: keep it, sell it back or ship it free with insurance and a signature. Staff and their households can't win. Official Rules Part G (cardbit.com/official-rules#mew).`,
         ]
       : []),

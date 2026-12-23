@@ -9,6 +9,7 @@ import { topupReceiptSender } from "../site/payments/receipts.server";
 import { syncStripeTopup } from "../site/payments/stripe-site.server";
 import { isFirstTopup } from "../site/marketing/meta-capi.server";
 import { topupCreditedBits } from "../site/payments/topup-credit.server";
+import { mewTopupEntries } from "../site/promos/mew.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (process.env.CARDBIT_SITE !== "on") return new Response("Not found", { status: 404 });
@@ -36,7 +37,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const body = !t
       ? { status: "NOT_FOUND" }
       : t.status === "CREDITED"
-        ? { status: "CREDITED", ...(await topupCreditedBits(db, t)), balance: await balanceOf(db, customer.id), ad }
+        ? { status: "CREDITED", ...(await topupCreditedBits(db, t)), balance: await balanceOf(db, customer.id), ad, mewEntries: await mewTopupEntries(db, t.id) }
         : { status: t.status === "PENDING" ? "PENDING" : "REVERSED" };
     return new Response(JSON.stringify(body), { status: t ? 200 : 404, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   }
@@ -47,9 +48,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
     // Includes bonuses paid as their own rows (First Top-Up Bonus, Invited Friend Bonus, Top-Up Boost; Dec 18 2026).
     const { bits: total, extras } = await topupCreditedBits(db, t);
     const incl = extras.length ? ` Includes ${extras.map((x) => `${x.bits.toLocaleString("en-US")} ${esc(x.label)}`).join(" + ")}.` : "";
+    const mew = await mewTopupEntries(db, t.id);
+    const mewLine = mew ? `<p class="sub"><b>+${mew.toLocaleString("en-US")} Mew Giveaway Entries.</b> <a href="/mew">See Your Entries</a></p>` : "";
     // Ad partners (only after the visitor accepted ad cookies) get the dollars charged, sent once per top-up.
     const adEvent = `<meta name="cb-ad-event" content="${esc(JSON.stringify(ad))}">`;
-    return htmlResponse(simplePage("Payment", `<h1>Cardbits Added</h1><p class="sub">${total.toLocaleString("en-US")} Cardbits were added.${incl} Your balance is ${bal.toLocaleString("en-US")} Cardbits.</p>${back}`, adEvent));
+    return htmlResponse(simplePage("Payment", `<h1>Cardbits Added</h1><p class="sub">${total.toLocaleString("en-US")} Cardbits were added.${incl} Your balance is ${bal.toLocaleString("en-US")} Cardbits.</p>${mewLine}${back}`, adEvent));
   }
   if (t.status !== "PENDING") return htmlResponse(simplePage("Payment", `<h1>Payment Update</h1><p class="sub">This payment was reversed. Contact support@cardbit.com with questions.</p>${back}`));
   const ageMin = (Date.now() - t.createdAt.getTime()) / 60000;

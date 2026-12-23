@@ -777,6 +777,7 @@ eventLine() + spinLine() + boostLine() + firstTopupLine(pack ? 'Added to This Pu
       if (window.CardbitUnlocked?.takeOver?.()) { close(); return; }
       open('Cardbits Added',
         head('All Set', num(last.bits) + ' Cardbits Added', (Array.isArray(last.extras) && last.extras.length ? 'Includes ' + last.extras.map(x => num(x.bits) + ' ' + esc(x.label)).join(' + ') + '. ' : '') + 'Your Balance Is Now <b>' + num(last.balance) + ' Cardbits</b>.') +
+        (last.mewEntries > 0 ? '<a class="cbx-mewpaid" href="/mew"><b>+' + num(last.mewEntries) + ' Mew Giveaway Entries</b><span>See Your Entries</span></a>' : '') +
         '<button type="button" class="cb-primary cbx-wide" data-cbx="paid-done" data-cbx-focus>Keep Collecting</button>' + passCard() +
         '<p class="cbx-fine">A Receipt Is on Its Way to Your Email. <a href="/cardbits">Balance History</a></p>', 'cbx-buy cbx-done');
       return;

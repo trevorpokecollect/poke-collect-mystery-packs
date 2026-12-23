@@ -9,8 +9,8 @@ import { logMailIn } from "./mail-in.server";
 import { siteFacts } from "../help/facts.server";
 import { knowledge } from "../help/knowledge.server";
 import { MEW_PREVIEWS, mewHtml, previewMew, type MewPreview } from "./mew-page";
-import { MEW_ARV_BITS, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_MAIL_IN, MEW_OPENS_UTC, MEW_PER_100, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, withMewCopy } from "./mew-mode";
-import { MEW_EVENT, MEW_SHOP, awardMew, claimMew, holdMewEntrant, mewFundEntries, mewMine, mewStats, mewView, nextMewWinner, settleMew, voidMewFundEntries } from "./mew.server";
+import { MEW_ARV_BITS, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FRIEND, MEW_FRIEND_MAX, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, withMewCopy } from "./mew-mode";
+import { MEW_EVENT, MEW_SHOP, awardMew, claimMew, claimMewOnce, holdMewEntrant, mewFriendEntries, mewFundEntries, mewMine, mewStats, mewTopupEntries, mewView, nextMewWinner, settleMew, voidMewFundEntries } from "./mew.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -53,6 +53,10 @@ describe("Mew Giveaway pages", () => {
     expect(rules).toContain(`<strong>${MEW_DAILY} entries</strong>`);
     expect(rules).toContain(`<strong>${MEW_PER_100} entries for every 100 purchased Cardbits</strong>`);
     expect(rules).toContain(`worth <strong>${MEW_MAIL_IN} entries</strong>`);
+    expect(rules).toContain(`adds <strong>${MEW_WEEK_BONUS} more entries</strong>`);
+    expect(rules).toContain(`<strong>${MEW_FRIEND} entries</strong> when a new customer`);
+    expect(rules).toContain(`Limit ${MEW_FRIEND_MAX} friends`);
+    expect(rules).toContain(`<strong>${MEW_ONCE} entries</strong> once if your mobile number`);
     expect(rules).toContain(`$${(MEW_ARV_BITS / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`);
     expect(siteFacts(true)).not.toMatch(/Mew Giveaway/);
     vi.stubEnv("SITE_MEW", "on");
@@ -60,18 +64,28 @@ describe("Mew Giveaway pages", () => {
     expect([siteFacts(true), knowledge()].join()).not.toMatch(/Mew Giveaway/); // switched on early still shows nothing
     vi.setSystemTime(MEW_OPENS_UTC);
     expect(siteFacts(true)).toMatch(/Green RGB Mew Giveaway, Dec 26 2026/);
+    expect(siteFacts(true)).not.toMatch(/Double Entry|Jan 15/);
     expect(knowledge()).toMatch(/Mew Giveaway[\s\S]*Mew Giveaway/);
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+  it("mentions postcards and Double Entry Day dates only in the Official Rules (Trevor, Dec 23 2026)", () => {
+    const hiw = withMewCopy(read("how-it-works"), true), part = hiw.slice(hiw.indexOf('id="hiw-mew"')).split("<h3")[0];
+    const pages = [part, ...(Object.keys(MEW_PREVIEWS) as MewPreview[]).map((v) => mewHtml({ ...previewMew(v), path: "/mew", card: "c.jpg", bits: "b.png" }))];
+    for (const html of pages) expect(html).not.toMatch(/postcard|by mail|mail-in|double entry day|jan(uary|\.)? 15/i);
+    expect(withMewCopy(read("official-rules"), true)).toMatch(/Double Entry Days:<\/strong> on <strong>December 26, 2026, January 15, 2027 and January 28, 2027/);
   });
   it("draws every staff preview state with the right action and never a way to enter once closed", () => {
     const draw = (v: MewPreview) => mewHtml({ ...previewMew(v), path: "/mew", card: "c.jpg", bits: "b.png" });
     expect(draw("enter")).toContain('name="state"');
     expect(draw("open")).toContain(`Claim ${MEW_DAILY} Free Entries`);
-    expect(draw("claimed")).toContain("Free Entries Claimed");
-    expect(draw("double")).toMatch(/Double Entry Day<\/span>[\s\S]*<s>\+10<\/s>\+20 /);
+    expect(draw("claimed")).toContain("✓ Claimed Today");
+    expect(draw("double")).toMatch(/Double Entries Today<\/span>[\s\S]*<s>\+10<\/s>\+20 Entries per \$1/);
+    expect(draw("open")).toMatch(/data-mw-buy="10000"[^>]*>\$100<small>\+1,000</);
+    expect(draw("open")).toContain('name="what" value="discord"');
+    expect(draw("enter")).toContain('href="/account/discord"');
     expect(draw("guest")).toContain("Sign In to Enter Free");
-    for (const v of ["closed", "won", "drawn", "guest", "claimed"] as const) expect(draw(v)).not.toContain("<form");
+    for (const v of ["closed", "won", "drawn", "guest"] as const) expect(draw(v)).not.toContain("<form");
     expect(draw("won")).toContain("You Were <em>Drawn!</em>");
     expect(draw("drawn")).not.toContain("You Were");
     for (const v of Object.keys(MEW_PREVIEWS) as MewPreview[]) expect(draw(v)).not.toMatch(/undefined|NaN|—/);
@@ -85,6 +99,11 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
   const claim = async (id: string, now = DAY, ip = "9.9.9.9", input: Record<string, unknown> = { region: "TX", adult: "on" }) => claimMew(db, await cust(id), input, { now, ip });
   const fund = (id: string, key: string, bits: number, now = DAY) => db.$transaction((tx) => mewFundEntries(tx, id, key, bits, now));
   const entries = async (id: string, now = DAY) => (await mewMine(db, id, now)).entries;
+  /** The "Cardbits Added" screen's number as of a moment. */
+  const mewTopupEntriesOn = async (now: Date, id: string) => {
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    try { return await mewTopupEntries(db, id); } finally { vi.useRealTimers(); }
+  };
   let n = 0;
   const postcard = (email: string, receivedOn: string, extra: Record<string, unknown> = {}) => ({ ref: `MI-20270101-${String(++n).padStart(3, "0")}`, promo: "mew", account: email, region: "TX", adult: true, receivedOn, ...extra });
   const wipe = async () => {
@@ -94,6 +113,10 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
     for (const t of [db.cardbitGiveawayEvent, db.cardbitGiveawayRound, db.cardbitGiveawayPerson, db.cardbitGiveawayAudit] as unknown as { deleteMany: (x: unknown) => Promise<unknown> }[]) await t.deleteMany({ where: { shop: MEW_SHOP } });
     await db.cardbitGiveawayPerson.deleteMany({ where: { customerId: { in: people } } });
     await db.siteNotice.deleteMany({ where: { customerId: { in: people } } });
+    await db.siteReferral.deleteMany({ where: { referrerId: { in: people } } });
+    await db.siteReferralCode.deleteMany({ where: { customerId: { in: people } } });
+    await db.siteMarketing.deleteMany({ where: { OR: [{ customerId: { in: people } }, { smsPhone: "+12055550147" }] } });
+    await db.siteDiscordLink.deleteMany({ where: { customerId: { in: people } } });
     await db.siteCopyEvent.deleteMany({ where: { copyId: MEW_PRIZE_COPY } });
     await db.siteCopy.deleteMany({ where: { id: MEW_PRIZE_COPY } });
     await db.siteCustomer.deleteMany({ where: { id: { in: people } } });
@@ -163,6 +186,58 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
     await db.$transaction((tx) => voidMewFundEntries(tx, "t2"));
     await db.$transaction((tx) => voidMewFundEntries(tx, "none"));
     expect(await entries(a)).toBe(100);
+  });
+
+  it("adds 100 on every 7th claim, in a row or not", async () => {
+    for (const d of ["2026-12-26", "2026-12-27", "2026-12-30", "2027-01-02", "2027-01-03", "2027-01-15"]) expect((await claim(a, noon(d))).entries).toBe(MEW_DAILY);
+    const seventh = await Promise.all([claim(a, noon("2027-01-20")), claim(a, noon("2027-01-20"))]);
+    expect(seventh.map((r) => r.replay).sort()).toEqual([false, true]);
+    expect(seventh.find((r) => !r.replay)!.entries).toBe(MEW_DAILY + MEW_WEEK_BONUS);
+    expect(await mewView(db, a, noon("2027-01-20"))).toMatchObject({ claims: 7, entries: 7 * MEW_DAILY + MEW_WEEK_BONUS });
+    expect((await claim(a, noon("2027-01-21"))).entries).toBe(MEW_DAILY);
+  });
+
+  it("adds text alert and Discord entries once each, only when joined, and never twice for one phone or Discord account", async () => {
+    const once = async (id: string, what: "texts" | "discord", now = DAY) => claimMewOnce(db, await cust(id), what, now);
+    await expect(once(a, "texts")).rejects.toThrow(/free daily entries first/);
+    await claim(a), await claim(b);
+    await expect(once(a, "texts")).rejects.toThrow(/Join Cardbit text alerts/);
+    await expect(once(a, "discord")).rejects.toThrow(/Link your Discord/);
+    const phone = "+12055550147", joined = { smsPhone: phone, smsRequestedAt: DAY };
+    await db.siteMarketing.create({ data: { customerId: a, ...joined } });
+    await db.siteDiscordLink.create({ data: { customerId: a, discordUserId: "mew-d1" } });
+    expect(await mewView(db, a, DAY)).toMatchObject({ texts: "ready", discord: "ready" });
+    const r = await Promise.all([once(a, "texts"), once(a, "texts"), once(a, "discord")]);
+    expect(r.filter((x) => !x.replay)).toHaveLength(2);
+    expect(await mewView(db, a, DAY)).toMatchObject({ texts: "claimed", discord: "claimed", entries: MEW_DAILY + 2 * MEW_ONCE });
+    // The number and the Discord account move to a second Cardbit account: nothing more.
+    await db.siteMarketing.delete({ where: { customerId: a } });
+    await db.siteDiscordLink.delete({ where: { customerId: a } });
+    await db.siteMarketing.create({ data: { customerId: b, ...joined } });
+    await db.siteDiscordLink.create({ data: { customerId: b, discordUserId: "mew-d1" } });
+    await expect(once(b, "texts")).rejects.toThrow(/another Cardbit account/);
+    await expect(once(b, "discord")).rejects.toThrow(/another Cardbit account/);
+    expect(await entries(b)).toBe(MEW_DAILY);
+    await db.siteMarketing.update({ where: { customerId: b }, data: { smsPhone: "+12055550148", smsOptOutAt: new Date(DAY.getTime() + 1) } });
+    await expect(once(b, "texts")).rejects.toThrow(/Join Cardbit text alerts/);
+    await expect(once(a, "texts", new Date(MEW_CLOSES_UTC))).rejects.toThrow(/closed/);
+  });
+
+  it("gives the inviter 500 entries and a bell for a friend's first top-up, up to 25 friends, and takes them back on a refund", async () => {
+    const friend = (id: string, topup: string, now = DAY) => db.$transaction((tx) => mewFriendEntries(tx, { id: topup, customerId: id }, now));
+    await friend(b, "none"); // nobody invited b
+    await db.siteReferral.create({ data: { referrerId: a, refereeId: b } });
+    await friend(b, "f1"), await friend(b, "f1");
+    await fund(b, "f1", 2000);
+    expect([await entries(a), await entries(b)]).toEqual([MEW_FRIEND, 200]);
+    expect(await mewTopupEntriesOn(DAY, "f1")).toBe(200);
+    expect(await db.siteNotice.count({ where: { customerId: a, dedupeKey: { contains: "mew-2027-friend-f1" } } })).toBe(1);
+    expect((await mewView(db, a, DAY)).friends).toBe(1);
+    await db.$transaction((tx) => voidMewFundEntries(tx, "f1"));
+    expect([await entries(a), await entries(b), await mewTopupEntriesOn(DAY, "f1")]).toEqual([0, 0, 0]);
+    await db.cardbitGiveawayEvent.createMany({ data: Array.from({ length: MEW_FRIEND_MAX }, (_, i) => ({ shop: MEW_SHOP, day: MEW_DAY, customerId: a, key: `friend:x${i}`, kind: "friend", entries: MEW_FRIEND })) });
+    await friend(b, "f2");
+    expect(await entries(a)).toBe(MEW_FRIEND_MAX * MEW_FRIEND);
   });
 
   it("counts one postcard per person per day received, the same as a $10 purchase", async () => {

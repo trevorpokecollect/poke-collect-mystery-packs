@@ -3,9 +3,10 @@
 // (committed seed, stored snapshot, staff never win) under its own shop key, so it stays a separate promotion with one
 // prize (Official Rules G). Switch, dates and rates: mew-mode.ts. The card itself is held by prize-hold.server.ts.
 //
-// Entries: purchased Cardbits (never bonus Cardbits, gift cards or sold-back credit), one free tap a day, and postcards.
-// The free tap is stored in SiteAdventClaim under its own event id (door = days since the start), which already keeps one
-// claim per collector per day and the connection key for the household limit.
+// Entries: purchased Cardbits (never bonus Cardbits, gift cards or sold-back credit), one free tap a day with a bonus on
+// every 7th, a friend's first top-up, text alerts, a linked Discord account, and postcards. The free tap is stored in
+// SiteAdventClaim under its own event id (door = days since the start), which already keeps one claim per collector per day
+// and the connection key for the household limit.
 //
 // The drawing picks a winner and MEW_BACKUPS backups. Nothing is awarded by itself: staff confirm the winner's identity and
 // tax form first, then awardMew moves the held card into that Vault (ships free), or nextMewWinner moves on to a backup.
@@ -22,12 +23,14 @@ import { drawWinners, newSeed, snapshotHash } from "../../giveaway/draw";
 import { giveawayRegionOk, paidEntries } from "../../giveaway/rules";
 import { SITE_GIVEAWAY_SHOP } from "../../giveaway/site-rates.server";
 import { addNotice } from "../engage/notices.server";
+import { referralCode, referralsOn } from "../engage/referrals.server";
 import { copyValues } from "../rewards/spin-pools.server";
 import { tierFor, tierRules } from "../store/tiers";
 import { giveawayTwin, noteTwin } from "./giveaway-twins.server";
 import { MEGA_SHOP } from "./holiday.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
-import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_LAST_DAY, MEW_MAIL_IN, MEW_OPENS_UTC, MEW_PER_100, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic } from "./mew-mode";
+import { smsJoined } from "./sms-consent";
+import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic } from "./mew-mode";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -77,33 +80,63 @@ export async function mewFundEntries(tx: Tx, customerId: string, topupId: string
   await post(tx, { day: MEW_DAY, customerId, key: "fund:" + topupId, kind: "purchase", entries: base * x, ...(x > 1 ? { note: `Double Entry Day x${x}` } : {}) }, MEW_SHOP);
 }
 
-/** A refunded or charged-back top-up loses its entries. After the drawing the stored snapshot stays as drawn, and staff see
- *  the change in the audit list before the card is released. */
-export async function voidMewFundEntries(tx: Tx, topupId: string) {
-  const event = await tx.cardbitGiveawayEvent.findUnique({ where: { shop_key: { shop: MEW_SHOP, key: "fund:" + topupId } } });
-  if (!event || event.voided) return;
+/**
+ * The inviter's entries for a friend's first top-up. Call right after awardReferralFriend, only when it paid: that already
+ * checked the first purchase, the $20 minimum and that the two accounts don't share a connection, device or card.
+ */
+export async function mewFriendEntries(tx: Tx, topup: { id: string; customerId: string }, now = new Date()) {
+  if (!mewLive(now.getTime())) return;
+  const referral = await tx.siteReferral.findUnique({ where: { refereeId: topup.customerId }, select: { referrerId: true } });
+  if (!referral) return;
+  const customerId = referral.referrerId;
   await lockDesk(tx, MEW_SHOP);
-  await tx.cardbitGiveawayEvent.update({ where: { id: event.id }, data: { voided: true } });
+  await mewRound(tx);
+  if ((await tx.cardbitGiveawayEvent.count({ where: { shop: MEW_SHOP, customerId, kind: "friend", voided: false } })) >= MEW_FRIEND_MAX) return;
+  await ensurePerson(tx, customerId);
+  await post(tx, { day: MEW_DAY, customerId, key: "friend:" + topup.id, kind: "friend", entries: MEW_FRIEND, note: `Friend ${topup.customerId}` }, MEW_SHOP);
+  await addNotice(tx, customerId, { kind: "giveaway", title: `+${MEW_FRIEND} Mew Giveaway Entries`, body: "A friend you invited made their first top-up.", href: "/mew", dedupeKey: `mew-2027-friend-${topup.id}` });
+}
+
+/** A refunded or charged-back top-up loses its entries, and so does the friend who invited that collector. After the drawing
+ *  the stored snapshot stays as drawn, and staff see the change in the audit list before the card is released. */
+export async function voidMewFundEntries(tx: Tx, topupId: string) {
+  const events = await tx.cardbitGiveawayEvent.findMany({ where: { shop: MEW_SHOP, key: { in: ["fund:" + topupId, "friend:" + topupId] }, voided: false } });
+  if (!events.length) return;
+  await lockDesk(tx, MEW_SHOP);
+  await tx.cardbitGiveawayEvent.updateMany({ where: { id: { in: events.map((e) => e.id) } }, data: { voided: true } });
   if ((await tx.cardbitGiveawayRound.findUnique({ where: ROUND }))?.closedAt)
-    await tx.cardbitGiveawayAudit.create({ data: { shop: MEW_SHOP, actor: "payment-review", action: "closed-draw-funding-review", detail: `${event.customerId} ${event.key}` } });
+    await tx.cardbitGiveawayAudit.createMany({ data: events.map((e) => ({ shop: MEW_SHOP, actor: "payment-review", action: "closed-draw-funding-review", detail: `${e.customerId} ${e.key}` })) });
+}
+
+/** Entries one credited top-up added, for the "Cardbits Added" screen (0 when the giveaway isn't running). */
+export async function mewTopupEntries(db: Db, topupId: string) {
+  if (!mewPublic()) return 0;
+  const event = await db.cardbitGiveawayEvent.findUnique({ where: { shop_key: { shop: MEW_SHOP, key: "fund:" + topupId } }, select: { entries: true, voided: true } });
+  return event && !event.voided ? event.entries : 0;
 }
 
 type Entrant = Pick<SiteCustomer, "id" | "frozenAt" | "closedAt">;
 
+/** The checks every free way to earn entries shares. */
+async function checkEntrant(db: PrismaClient, customer: Entrant, now: Date) {
+  if (!mewLive(now.getTime())) throw new MewError(mewPhase(now.getTime()) === "soon" ? "The Mew Giveaway isn't open yet." : "Entries for the Mew Giveaway are closed.");
+  if (customer.frozenAt || customer.closedAt) throw new MewError("This account can't enter right now. Email Support@cardbit.com.", 403);
+  await assertNotExcluded(db, customer.id, now); // a cool-off keeps free entries; self-exclusion pauses them
+  const twin = await giveawayTwin(db, customer.id, process.env, now);
+  if (twin) {
+    await noteTwin(db, customer.id, twin, now);
+    throw new MewError(TWIN, 403);
+  }
+}
+const HELD = "Your entries are under review. Email Support@cardbit.com.";
+
 /**
- * Today's free entries. The first tap also joins the drawing: it asks for the US state and 18+ unless the Daily or Mega
+ * Today's free entries, plus the bonus on every 7th claim. The first tap also joins the drawing: it asks for the US state and 18+ unless the Daily or Mega
  * Giveaway already has them. A second tap (refresh, double tap, another tab) returns the stored claim and adds nothing.
  */
 export async function claimMew(db: PrismaClient, customer: Entrant, input: { region?: unknown; adult?: unknown } = {}, opts: { ip?: string | null; now?: Date } = {}) {
   const now = opts.now ?? new Date(), customerId = customer.id;
-  if (!mewLive(now.getTime())) throw new MewError(mewPhase(now.getTime()) === "soon" ? "The Mew Giveaway isn't open yet." : "Entries for the Mew Giveaway are closed.");
-  if (customer.frozenAt || customer.closedAt) throw new MewError("This account can't enter right now. Email Support@cardbit.com.", 403);
-  await assertNotExcluded(db, customerId, now); // a cool-off keeps free entries; self-exclusion pauses them
-  const twin = await giveawayTwin(db, customerId, process.env, now);
-  if (twin) {
-    await noteTwin(db, customerId, twin, now);
-    throw new MewError(TWIN, 403);
-  }
+  await checkEntrant(db, customer, now);
   const day = cardbitDay(now), door = dayIndex(day), ipKey = spinIpKey(opts.ip);
   const region = String(input.region ?? "").trim().toUpperCase().slice(0, 2);
   const adult = input.adult === true || input.adult === "on" || input.adult === "true";
@@ -117,7 +150,7 @@ export async function claimMew(db: PrismaClient, customer: Entrant, input: { reg
         if (!adult) throw new MewError("Confirm you're 18 or older.", 400);
         person = await tx.cardbitGiveawayPerson.create({ data: { shop: MEW_SHOP, customerId, region, ageConfirmedAt: now } });
       }
-      if (person.held) throw new MewError("Your entries are under review. Email Support@cardbit.com.", 403);
+      if (person.held) throw new MewError(HELD, 403);
       const again = await tx.siteAdventClaim.findUnique({ where: { event_customerId_door: { event: MEW_EVENT, customerId, door } } });
       if (again) return { entries: again.entries, replay: true };
       if (ipKey) {
@@ -128,7 +161,39 @@ export async function claimMew(db: PrismaClient, customer: Entrant, input: { reg
       }
       await tx.siteAdventClaim.create({ data: { event: MEW_EVENT, customerId, door, day, ipKey, entries: MEW_DAILY } });
       await post(tx, { day: MEW_DAY, customerId, key: `daily:${day}:${customerId}`, kind: "daily", entries: MEW_DAILY }, MEW_SHOP);
-      return { entries: MEW_DAILY, replay: false };
+      const claims = await tx.siteAdventClaim.count({ where: { event: MEW_EVENT, customerId } });
+      if (claims % MEW_WEEK_DAYS) return { entries: MEW_DAILY, replay: false };
+      await post(tx, { day: MEW_DAY, customerId, key: `week:${claims / MEW_WEEK_DAYS}:${customerId}`, kind: "week", entries: MEW_WEEK_BONUS }, MEW_SHOP);
+      return { entries: MEW_DAILY + MEW_WEEK_BONUS, replay: false };
+    },
+    { timeout: 20_000 },
+  );
+}
+
+export type MewOnce = "texts" | "discord";
+export const isMewOnce = (v: unknown): v is MewOnce => v === "texts" || v === "discord";
+/** One-time entries for Cardbit text alerts or a linked Discord account. One phone number or Discord account counts for one
+ *  Cardbit account only, even if it is moved to another one later. */
+export async function claimMewOnce(db: PrismaClient, customer: Entrant, what: MewOnce, now = new Date()) {
+  const customerId = customer.id;
+  await checkEntrant(db, customer, now);
+  return db.$transaction(
+    async (tx) => {
+      await lockDesk(tx, MEW_SHOP);
+      await mewRound(tx);
+      const person = await ensurePerson(tx, customerId);
+      if (!person) throw new MewError("Claim your free daily entries first, then come back for this one.");
+      if (person.held) throw new MewError(HELD, 403);
+      if (await tx.cardbitGiveawayEvent.findFirst({ where: { shop: MEW_SHOP, customerId, kind: what } })) return { entries: MEW_ONCE, replay: true };
+      let proof: string | null | undefined;
+      if (what === "texts") {
+        const m = await tx.siteMarketing.findUnique({ where: { customerId } });
+        proof = smsJoined(m) ? m!.smsPhone : null;
+      } else proof = (await tx.siteDiscordLink.findUnique({ where: { customerId }, select: { discordUserId: true } }))?.discordUserId;
+      if (!proof) throw new MewError(what === "texts" ? "Join Cardbit text alerts first, then claim your entries." : "Link your Discord account first, then claim your entries.");
+      const event = await post(tx, { day: MEW_DAY, customerId, key: `${what}:${sha(proof)}`, kind: what, entries: MEW_ONCE }, MEW_SHOP);
+      if (event.customerId !== customerId) throw new MewError(`That ${what === "texts" ? "phone number" : "Discord account"} already earned entries on another Cardbit account.`);
+      return { entries: MEW_ONCE, replay: false };
     },
     { timeout: 20_000 },
   );
@@ -153,11 +218,12 @@ const picksOf = (round: { winnerIds: Prisma.JsonValue } | null) => (Array.isArra
 /** Collector's own numbers for the home bar and the Buy window (two small indexed reads). */
 export async function mewMine(db: Db, customerId: string, now = new Date()) {
   const [byKind, claim] = await Promise.all([
-    db.cardbitGiveawayEvent.groupBy({ by: ["kind"], where: { shop: MEW_SHOP, day: MEW_DAY, customerId, voided: false }, _sum: { entries: true } }),
+    db.cardbitGiveawayEvent.groupBy({ by: ["kind"], where: { shop: MEW_SHOP, day: MEW_DAY, customerId, voided: false }, _sum: { entries: true }, _count: { _all: true } }),
     db.siteAdventClaim.findUnique({ where: { event_customerId_door: { event: MEW_EVENT, customerId, door: dayIndex(cardbitDay(now)) } }, select: { id: true } }),
   ]);
   const kinds = Object.fromEntries(byKind.map((k) => [k.kind, k._sum.entries ?? 0]));
-  return { entries: Object.values(kinds).reduce((a, b) => a + b, 0), byKind: kinds, claimed: !!claim };
+  const times = (kind: string) => byKind.find((k) => k.kind === kind)?._count._all ?? 0;
+  return { entries: Object.values(kinds).reduce((a, b) => a + b, 0), byKind: kinds, claimed: !!claim, claims: times("daily"), friends: times("friend") };
 }
 
 /** state.mew for the home bar and the Buy window's entries line: null until the giveaway is public, or for a staff device
@@ -184,11 +250,16 @@ export async function ensureMewNotice(db: PrismaClient, customerId: string, now 
 
 /** Everything /mew shows for one collector, or for a visitor when customerId is null. Winners are never named publicly. */
 export async function mewView(db: PrismaClient, customerId: string | null, now = new Date()) {
-  const [round, mine, people] = await Promise.all([
+  const open = mewPhase(now.getTime()) === "open";
+  const [round, mine, people, marketing, discord, invite] = await Promise.all([
     db.cardbitGiveawayRound.findUnique({ where: ROUND }),
     customerId ? mewMine(db, customerId, now) : null,
     customerId ? db.cardbitGiveawayPerson.findMany({ where: { customerId, shop: { in: [MEW_SHOP, SITE_GIVEAWAY_SHOP, MEGA_SHOP] } } }) : [],
+    customerId && open ? db.siteMarketing.findUnique({ where: { customerId } }) : null,
+    customerId && open ? db.siteDiscordLink.count({ where: { customerId } }) : 0,
+    customerId && open && referralsOn() ? referralCode(db, customerId) : null,
   ]);
+  const once = (kind: MewOnce, joined: boolean) => (mine?.byKind[kind] ? ("claimed" as const) : joined ? ("ready" as const) : ("join" as const));
   const me = people.find((p) => p.shop === MEW_SHOP);
   const won = customerId && round?.winnerId === customerId ? picksOf(round).find((w) => w.customerId === customerId) : undefined;
   return {
@@ -203,6 +274,11 @@ export async function mewView(db: PrismaClient, customerId: string | null, now =
     entries: mine?.entries ?? 0,
     byKind: mine?.byKind ?? {},
     claimed: mine?.claimed ?? false,
+    claims: mine?.claims ?? 0,
+    friends: mine?.friends ?? 0,
+    texts: once("texts", smsJoined(marketing)),
+    discord: once("discord", discord > 0),
+    invite,
     needsDetails: !people.some((p) => giveawayRegionOk(p.region)),
     held: !!me?.held,
     won: won ? (won.state === "awarded" ? ("awarded" as const) : ("pending" as const)) : null,

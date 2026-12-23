@@ -22,11 +22,20 @@ export const MEW_DRAW_UTC = Date.UTC(2027, 0, 30, 2); // Fri Jan 29, 8:00 PM CT
 /** The home bar goes away two days after the drawing; /mew stays up with the result. */
 export const MEW_BAR_ENDS_UTC = MEW_DRAW_UTC + 2 * 86_400_000;
 
-/** Entries. A postcard equals a $10 (1,000 Cardbits) purchase. */
+/** Entries. A postcard equals a $10 (1,000 Cardbits) purchase; it is only described in the Official Rules (Trevor, Dec 23
+ *  2026: "Make the postcard entry more hidden"). */
 export const MEW_PER_100 = 10; // per 100 purchased Cardbits ($1)
 export const MEW_DAILY = 50;
 export const MEW_MAIL_IN = 100;
-/** Double Entry Days (Central): purchases and postcards count twice. The free daily entries don't change. */
+/** More ways to earn entries (Trevor, Dec 23 2026: "should we have other ways to claim entries?"). */
+export const MEW_WEEK_DAYS = 7; // every 7th daily claim (they don't have to be in a row) adds MEW_WEEK_BONUS
+export const MEW_WEEK_BONUS = 100;
+export const MEW_FRIEND = 500; // to the inviter, when a friend's first top-up earns the Invited Friend Bonus ($20 or more)
+export const MEW_FRIEND_MAX = 25; // friends per collector
+export const MEW_ONCE = 100; // text alerts and a linked Discord account, once each
+/** Double Entry Days (Central): purchases and postcards count twice. The free entries don't change. Never announced ahead
+ *  (Trevor, Dec 23 2026: "don't show the double entry days"): the dates are in the Official Rules, which have to state how
+ *  entries are earned, and the site shows one only on the day itself. */
 export const MEW_DOUBLE_DAYS: readonly string[] = ["2026-12-26", "2027-01-15", "2027-01-28"];
 /** Entry multiplier for purchases made and postcards received on one Central day. */
 export const mewBoost = (day: string) => (MEW_DOUBLE_DAYS.includes(day) ? 2 : 1);
