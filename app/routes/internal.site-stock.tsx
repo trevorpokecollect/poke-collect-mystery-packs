@@ -78,15 +78,16 @@ async function salePools() {
 }
 
 /* Expired packs off the staff Pools list (Trevor, Dec 18 2026: "clear out all of the expired packs, Chase, Collector, and Bit",
-   picked "Hide them from staff lists"). A pack whose Limited time is over leaves the list unless a restock is staged
-   for it. Its pool is untouched: Bit and Collector keep lending to (and restocking for) Pixel, Crown and Sapphire. */
+   picked "Hide them from staff lists"). A pack whose Limited time is over leaves the list unless cards are staged for
+   it (a restock left open with no cards in it doesn't count, Dec 23 2026). Its pool is untouched: Bit and Collector
+   keep lending to (and restocking for) Pixel, Crown and Sapphire. */
 async function shownRestocks() {
   const [packs, ended] = await Promise.all([
     stagedRestocks(db),
     db.sitePack.findMany({ where: { limitedUntil: { not: null } }, select: { id: true, limitedEnds: true, limitedUntil: true } }),
   ]);
   const gone = new Set(ended.filter((p) => packEnded(p)).map((p) => p.id));
-  return packs.filter((p) => !gone.has(p.packId) || !!p.restockId);
+  return packs.filter((p) => !gone.has(p.packId) || p.adds.length + p.removes.length > 0);
 }
 
 export async function action({ request }: ActionFunctionArgs) {

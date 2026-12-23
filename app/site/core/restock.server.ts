@@ -213,6 +213,12 @@ export function packEnded(p: { limitedEnds?: boolean | null; limitedUntil?: Date
 function restockEnded(p: { id?: string; limitedEnds?: boolean | null; limitedUntil?: Date | null }, now = new Date()) {
   return packEnded(p, now) && !(p.id && isRetiredSource(p.id));
 }
+/**
+ * Off the shelf and not being built: switched off with Auto-Fill From Drafts off, like the Slab Pack. No automatic
+ * routing sends cards there (Dec 23 2026: Auto-Pick kept staging ~85 slabs for it and every sold-back slab was pooled
+ * in it, until the permanent-slabs clock sent them back). A new pack still being filled before launch has Auto-Fill on.
+ */
+export const offShelf = (p: { active?: boolean | null; autoDrafts?: boolean | null }) => p.active === false && !p.autoDrafts;
 
 /** Why a card can't join this pack's pool (null = it can). Value is Poke-Collect retail in Cardbits. */
 export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
@@ -2079,7 +2085,7 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
     for (const st of lanes) tierPacks.add(st.pack.id);
     todo = todo.filter((x) => !taken.has(x.c.id));
   }
-  const allStates = [...states.values()].filter((st) => !tierPacks.has(st.pack.id));
+  const allStates = [...states.values()].filter((st) => !tierPacks.has(st.pack.id) && !offShelf(st.pack));
   const draftRoutable = draftStates.filter((st) => !tierPacks.has(st.pack.id));
   // Build Mode: cards no pack could take get more passes (cheaper cards placed meanwhile make room under the ceiling).
   for (let pass = 0; pass < (build ? 25 : 1) && todo.length; pass++) {
@@ -3113,7 +3119,9 @@ async function poolStatesAfterStaged(db: Db) {
  * Staff "Auto-Pick Packs": choose the pack for Draft cards with the same routing the hourly Auto-Fill uses
  * (Pool Rules, mix caps, EV band, top-tier need, one pool per card, batch trimmed to the band), then STAGE
  * them into each pack's open restock. Nothing goes live until staff press Publish. Unlike the hourly run there
- * is no 2-hour wait and the Auto-Fill switch doesn't matter: staff chose these cards. Packs need a Target EV.
+ * is no 2-hour wait and, for a pack on sale, the Auto-Fill switch doesn't matter: staff chose these cards. Packs need a
+ * Target EV. Packs customers can't buy are left out (Trevor, Dec 23 2026): ended ones, also when their pool still lends
+ * to shared-pool packs (Bit, Collector; the automatic restock keeps feeding those), and off-shelf ones (Slab Pack).
  * copyIds: the selected Draft cards, or "all" = every unowned, unstaged, non-demo Draft card.
  */
 export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: unknown) {
@@ -3128,8 +3136,9 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   });
   const states = await poolStatesAfterStaged(db);
   const build = await buildModeOn(db);
-  const packs = [...states.values()].filter((st) => !isPrizePool(st.pack) && st.pack.targetEvPct != null);
-  if (!packs.length) throw new RestockError("No pack has a Target EV yet. Set one in Pools → EV & Pool Rules first.");
+  const sold = [...states.values()].filter((st) => !isPrizePool(st.pack) && !packEnded(st.pack) && !offShelf(st.pack));
+  const packs = sold.filter((st) => st.pack.targetEvPct != null);
+  if (!packs.length) throw new RestockError("No pack on sale has a Target EV yet. Set one in Pools → EV & Pool Rules first.");
   const values = await retailOf(db, cands);
   const valueOf = new Map(cands.map((c, i) => [c.id, values[i] ?? 0]));
   const base = new Map(packs.map((st) => [st.pack.id, { cards: st.cards, retail: st.retail }]));
@@ -3209,8 +3218,7 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
   // Why each card left in Drafts was turned down, per pack, against the pools as they'll be after this plan.
   const planned = new Set([...plan.values()].flat().map((c) => c.id));
   const leftCards = cands.filter((c) => !planned.has(c.id) && valueOf.get(c.id)! > 0);
-  const allPacks = [...states.values()].filter((st) => !isPrizePool(st.pack));
-  const whyLeft = allPacks.map((st) => {
+  const whyLeft = sold.map((st) => {
     const reasons: Record<string, number> = {};
     for (const c of leftCards) {
       const why = routeRefusal(valueOf.get(c.id)!, c, st, { build }) ?? "Fits, but went to no pack (lost to another pack or trimmed)";

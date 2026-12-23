@@ -576,7 +576,7 @@ describe.skipIf(!url)("verified restocks", () => {
     await setListing(db, "t", [jp[0].id], false);
     expect(await db.siteCopy.findUniqueOrThrow({ where: { id: jp[0].id } })).toMatchObject({ status: "DRAFT", autoRestock: false });
     // Gold (any language/era) gets a target → the Vintage card routes there next hour.
-    await db.sitePack.update({ where: { id: "gold" }, data: { targetEvPct: 98, evBandPct: 10 } });
+    await db.sitePack.update({ where: { id: "gold" }, data: { active: true, targetEvPct: 98, evBandPct: 10 } });
     const later = await runAutoRestock(db, { now: new Date(Date.now() + 61 * 60_000) });
     expect(later.versions.map((v) => v.packId)).toEqual(["gold"]);
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: old[0].id } })).packId).toBe("gold");
@@ -644,6 +644,7 @@ describe.skipIf(!url)("verified restocks", () => {
     await expect(autoStageDrafts(db, "t", "all")).rejects.toThrow(/Target EV/);
     await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 10 });
     await savePackEv(db, "gold", { targetEvPct: 98, evBandPct: 10 });
+    await db.sitePack.update({ where: { id: "gold" }, data: { active: true } });
     const base = await stock("PickBase", 10, 950);
     await stageRestock(db, "t", "cobalt", base.map((c) => c.id), "add");
     await publishRestock(db, "t", "cobalt");
@@ -674,6 +675,49 @@ describe.skipIf(!url)("verified restocks", () => {
     expect(await db.siteCopy.count({ where: { status: "POOLED", packId: "cobalt" } })).toBe(13);
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: jp[0].id } })).packId).toBe("gold");
     expect((await publishAllStaged(db, "t")).published).toEqual([]);
+  });
+
+  it("Auto-Pick and sold-back slabs skip packs customers can't buy; the automatic restock still feeds a retired lender (Dec 23 2026)", async () => {
+    const blends = process.env.SITE_BLEND_PACKS;
+    const before = await db.sitePack.findMany({ where: { id: { in: ["bit", "slab"] } }, select: { id: true, priceBits: true, itemKinds: true, limitedEnds: true, limitedUntil: true } });
+    process.env.SITE_BLEND_PACKS = "shared=bit*,cobalt";
+    try {
+      const past = new Date(Date.now() - 86_400_000);
+      await savePackEv(db, "cobalt", { targetEvPct: 98, evBandPct: 10 });
+      // Bit: its Limited time is over but its pool still lends. Slab Pack: off the shelf, Auto-Fill off, Target EV left on.
+      await db.sitePack.update({ where: { id: "bit" }, data: { active: true, priceBits: 1000, limitedEnds: true, limitedUntil: past, targetEvPct: 98, evBandPct: 10, autoDrafts: true } });
+      await db.sitePack.update({ where: { id: "slab" }, data: { active: false, priceBits: 3500, itemKinds: ["slab"], targetEvPct: 98, evBandPct: 10, autoDrafts: false } });
+      const base = await stock("ShelfBase", 10, 950);
+      await stageRestock(db, "t", "cobalt", base.map((c) => c.id), "add");
+      await publishRestock(db, "t", "cobalt");
+      await stock("ShelfFit", 1, 950);
+      const [jp] = await stock("ShelfJp", 1, 980, { language: "Japanese" }); // only Bit's rules take it
+      const [slab] = await stock("ShelfSlab", 1, 3430);
+      await db.siteCopy.update({ where: { id: slab.id }, data: { kind: "slab", status: "DRAFT", videoReadyAt: new Date() } });
+      const at = async (id: string) => db.siteCopy.findUniqueOrThrow({ where: { id }, select: { status: true, packId: true, restockId: true } });
+
+      const r = await autoStageDrafts(db, "t", "all");
+      expect(r.packs.map((p) => [p.packId, p.staged])).toEqual([["cobalt", 1]]);
+      expect(r.whyLeft.map((w) => w.packId)).toEqual(["cobalt"]);
+      expect(await at(jp.id)).toMatchObject({ packId: null, restockId: null });
+      expect(await at(slab.id)).toMatchObject({ packId: null, restockId: null });
+
+      // The slab was sold back; the Japanese card has waited out its 2-hour hold.
+      await db.siteCopy.update({ where: { id: slab.id }, data: { autoRestock: true } });
+      await db.siteCopy.update({ where: { id: jp.id }, data: { createdAt: new Date(Date.now() - 3 * 3_600_000) } });
+      const run = await runAutoRestock(db, { force: true });
+      expect(run.versions.map((v) => v.packId)).toEqual(["bit"]);
+      expect(await at(jp.id)).toMatchObject({ status: "POOLED", packId: "bit" });
+      expect(await at(slab.id)).toMatchObject({ status: "DRAFT", packId: null });
+
+      // A pack being filled before launch (Auto-Fill on) still takes cards while it's off.
+      await db.sitePack.update({ where: { id: "slab" }, data: { autoDrafts: true } });
+      expect((await autoStageDrafts(db, "t", [slab.id])).packs).toEqual([expect.objectContaining({ packId: "slab", staged: 1 })]);
+    } finally {
+      if (blends === undefined) delete process.env.SITE_BLEND_PACKS;
+      else process.env.SITE_BLEND_PACKS = blends;
+      for (const { id, itemKinds, ...p } of before) await db.sitePack.update({ where: { id }, data: { ...p, itemKinds: itemKinds ?? Prisma.DbNull } });
+    }
   });
 
   it("Build Mode: Auto-Pick seeds an empty pool with cheap cards first, then fits high cards under the ceiling", async () => {

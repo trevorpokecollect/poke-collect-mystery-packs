@@ -40,9 +40,9 @@ describe.skipIf(!url)("POST /internal/site-stock filters", () => {
     const past = new Date(Date.now() - 86_400_000);
     await db.sitePack.createMany({
       data: [
-        { id: "sf-src", title: "Source", priceBits: 1000, active: true },
+        { id: "sf-src", title: "Source", priceBits: 1000, active: true, sortOrder: 1 },
         { id: "sf-ended", title: "Ended", priceBits: 1000, active: true, limitedEnds: true, limitedUntil: past },
-        { id: "sf-shared", title: "Shared", priceBits: 1000, active: true },
+        { id: "sf-shared", title: "Shared", priceBits: 1000, active: true, sortOrder: 2 },
       ],
     });
     for (const [i, [name, bits, packId]] of ([["Alpha", 100, "sf-src"], ["Beta", 900, "sf-src"], ["Gamma", 200, "sf-ended"], ["Delta", 1200, "sf-ended"]] as const).entries()) {
@@ -66,6 +66,29 @@ describe.skipIf(!url)("POST /internal/site-stock filters", () => {
     expect((await list({ from: "sf-shared", sort: "low" })).copies.map((c) => c.name)).toEqual(["Beta", "Delta"]);
     expect((await list({ from: "none" })).copies.map((c) => c.name)).toEqual(["Gamma"]);
     expect((await list({ pack: "sf-ended", minBits: 1000 })).copies.map((c) => c.name)).toEqual(["Delta"]);
+  });
+  it("Pools lists an ended pack only while cards are staged for it (Dec 23 2026)", async () => {
+    const pools = async () => {
+      const res = (await action({
+        request: new Request("http://x/internal/site-stock", {
+          method: "POST",
+          headers: { "x-cardbit-shop": "hhuuev-81.myshopify.com", authorization: "Bearer " + secret, "content-type": "application/json" },
+          body: JSON.stringify({ intent: "restocks" }),
+        }),
+      } as never)) as Response;
+      return ((await res.json()) as { packs: { packId: string }[] }).packs.map((p) => p.packId).filter((id) => PACKS.includes(id)).sort();
+    };
+    expect(await pools()).toEqual(["sf-shared", "sf-src"]);
+    const open = await db.siteRestock.create({ data: { packId: "sf-ended" } });
+    try {
+      expect(await pools()).toEqual(["sf-shared", "sf-src"]); // left open with no cards in it
+      const gamma = await db.siteCopy.findFirstOrThrow({ where: { packId: "sf-ended", name: "Gamma" } });
+      await db.siteCopy.update({ where: { id: gamma.id }, data: { restockId: open.id } });
+      expect(await pools()).toEqual(["sf-ended", "sf-shared", "sf-src"]);
+      await db.siteCopy.update({ where: { id: gamma.id }, data: { restockId: null } });
+    } finally {
+      await db.siteRestock.deleteMany({ where: { packId: "sf-ended" } });
+    }
   });
   it("leaves the old request as it was", async () => {
     const plain = await list({});
