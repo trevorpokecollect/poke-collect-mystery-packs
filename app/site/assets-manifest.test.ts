@@ -29,10 +29,10 @@ describe("site asset manifest", () => {
   });
 
   // Trevor, Dec 23 2026: Cardbits are never drawn as coins; banners use the Cardbit tile or a stack of them.
-  it("never uses the old coin-burst art", () => {
+  it("never uses the old coin art", () => {
     for (const dir of ["assets", "js"]) {
       const folder = new URL(`../../public/site/${dir}/`, import.meta.url);
-      for (const file of readdirSync(folder).filter((name) => name.endsWith(".js"))) expect(readFileSync(new URL(file, folder), "utf8"), file).not.toContain("topup-coins");
+      for (const file of readdirSync(folder).filter((name) => name.endsWith(".js"))) expect(readFileSync(new URL(file, folder), "utf8"), file).not.toMatch(/topup-coins|cbt-coin/);
     }
   });
 });
