@@ -1321,6 +1321,57 @@
       '<p class="cbi-text">'+text+'</p>'+((slabs||!mine)?'<div class="cbx-row">'+(slabs?'<div class="cbx-slabs" aria-label="Golden Ticket Vault">'+slabs+'</div>':'')+(mine?'':odds)+'</div>':'')+'</div>'+
       '<div class="cbi-side">'+(ms&&!mine?'<div class="cbi-clock" role="timer" aria-label="'+(live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>':'')+cta+'</div></section>';
   }
+  /* SITE: Chase Frenzy bar above the packs (Trevor, Dec 23 2026: "Is there a banner for the chase frenzy?" -> "Yeah"). In the
+     approved Golden Ticket bar's compact shape: one line of text, then the chases by round as small pictures that open
+     their pack. state.frenzy comes from frenzyView (SITE_BOX_HUNT), so it only ever shows chases that are loaded. The bar
+     moves itself from "Starts at" to each round (frenzyTick), and a pulled chase is marked from the 30 s chase poll. */
+  let frenzyFloor=0; // the bar's clock runs on server time: once it hits zero, a slow device clock can't hold the round back
+  function frenzyNow() {
+    const f=state?.frenzy; if (!f||!f.chases?.length) return null;
+    const t=Math.max(Date.now(),frenzyFloor), at=x=>Date.parse(x), polled=window.CardbitDrop?.spotlights?.()||[];
+    const chases=f.chases.map(c=>({...c, found:c.state==='found'||polled.some(s=>s.id===c.id&&s.state==='found')}));
+    const edges=[...new Set(chases.flatMap(c=>[at(c.startsAt),at(c.endsAt)]))].sort((a,b)=>a-b);
+    const rounds=edges.slice(0,-1).map((from,i)=>({from, to:edges[i+1], items:chases.filter(c=>at(c.startsAt)<=from&&at(c.endsAt)>=edges[i+1]).sort((a,b)=>at(b.startsAt)-at(a.startsAt)||at(a.endsAt)-at(b.endsAt))})).filter(r=>r.items.length);
+    const next=rounds.findIndex(r=>t<r.to); // the round running now, or the first one still to come
+    if (next<0) return null;
+    const live=t>=rounds[next].from;
+    if (live&&next===rounds.length-1&&rounds[next].items.every(c=>c.found)) return null; // everything was pulled
+    return {title:f.title, rounds, next, live, key:next+(live?'L':'S')+chases.filter(c=>c.found).map(c=>c.id).join()};
+  }
+  function frenzyBar() {
+    if (window.CardbitBarsPaused) return '';
+    const z=frenzyNow(); if (!z) return '';
+    const {rounds,next,live}=z, cur=rounds[next], to=live?cur.to:cur.from, ms=Math.max(0,to-Date.now()), two=v=>String(v).padStart(2,'0');
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const hour=x=>new Date(x).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'}).replace(':00','');
+    const packOf=c=>(state.packs||[]).find(p=>p.id===c.packId), shortPack=c=>{ const p=packOf(c); return p?packTitle(p).replace(/ Edition$| Pack$/,''):''; };
+    const join=a=>a.length>1?a.slice(0,-1).join(', ')+' + '+a[a.length-1]:a[0]||'';
+    const left=[...new Map(rounds.slice(next).flatMap(r=>r.items).filter(c=>!c.found).map(c=>[c.id,c])).values()];
+    const open=cur.items.filter(c=>!c.found), pics=(live&&open.length?open:left).map(c=>safeImage(c.image)).filter(Boolean);
+    const cycle=pics.length===2||pics.length===3?[...pics,...pics,...pics].slice(0,6):pics;
+    const art='<span class="cbd-cycle'+(cycle.length<2?' cbf-one':'')+'" style="--n:'+cycle.length+'">'+cycle.map((u,i)=>'<img alt="" src="'+esc(u)+'" style="--i:'+i+'" decoding="async">').join('')+'</span>';
+    const word=['No','One','Two','Three','Four','Five','Six','Seven','Eight'][left.length]||left.length;
+    const packs=[...new Set(left.map(shortPack).filter(Boolean))].sort((a,b)=>/Box$/.test(a)-/Box$/.test(b)).map(n=>/Box$/.test(n)?'the '+n:n);
+    const text=!live?'<b>'+word+' Big Chase'+(left.length===1?'':'s')+'</b> in '+esc(join(packs))+'.'
+      :open.length?'<b>In Packs Now:</b> '+esc(join(open.map(c=>c.label)))+'.'
+      :'<b>Every Chase This Round Was Pulled.</b>'+(rounds[next+1]?' The Next Round Starts at '+hour(rounds[next+1].from)+' CT.':'');
+    const kicker=!live?'Tonight · Starts at '+hour(cur.from)+' CT':next===rounds.length-1?'Live Now · Final Round':'Live Now · Round '+(next+1)+' of '+rounds.length;
+    const row=rounds.slice(next).map((r,i)=>'<span class="cbf-round'+(live&&!i?' is-live':'')+'"><b>'+(live&&!i?'Now':hour(r.from))+'</b>'+r.items.filter(c=>safeImage(c.image)).map(c=>
+      link('packs/'+enc(c.packId),'<img alt="" src="'+esc(safeImage(c.image))+'" loading="lazy" decoding="async">','cbf-item'+(c.found?' is-found':''),'title="'+esc(c.label)+'" aria-label="'+esc(c.label+(c.found?', Already Pulled':'')+' in '+(shortPack(c)||'Its Pack'))+'"')).join('')+'</span>').join('');
+    return '<section class="cbi-bar cbi-topup cbi-frenzy" data-frenzy="'+esc(z.key)+'" aria-label="'+esc(z.title)+'"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+esc(kicker)+'</p><h2>'+esc(z.title)+'</h2><p class="cbi-text">'+text+'</p><div class="cbf-row">'+row+'</div></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(live?'Round Ends In':'Starts In')+'" data-cb-countdown="'+new Date(to).toISOString()+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
+  }
+  function frenzyTick() {
+    const el=!document.hidden&&root?.querySelector('.cbi-frenzy'); if (!el) return;
+    if (el.classList.contains('is-over')) frenzyFloor=Math.max(frenzyFloor,Date.parse(el.querySelector('[data-cb-countdown]')?.dataset.cbCountdown)||0);
+    const z=frenzyNow(); if (z&&z.key===el.dataset.frenzy) return;
+    const box=document.createElement('div'); box.innerHTML=z?half(frenzyBar()):'';
+    if (box.firstElementChild) el.replaceWith(box.firstElementChild); else el.remove();
+  }
+  const half=html=>html.replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ');
+  setInterval(frenzyTick,1000);
   /* SITE: Pick a Present bar above the packs (Trevor, Dec 21 2026, for Dec 22: "pick a present. It will work similarly
      to the stocking stuffer, just gives the player a choice"). state.present comes from the live pack_present SiteEvent. */
   function presentBar() {
@@ -1400,20 +1451,20 @@
      "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['xmas',xmasBar()],['topup',topupBonusBar()],['stock',stockingBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    const bars=[['xmas',xmasBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
     // Trevor, Dec 20 2026 10:23 AM CT: "make sure that either bar replaces the double giveaway bar while they're live":
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['xmas','rush','hunt','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['xmas','frenzy','rush','hunt','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.
     // Pack Pass first month off (Dec 21 2026): Trevor asked for its own bar tonight, on top of the others.
     const pb=passOffBar(); if (pb) show=show.concat([['passoff',pb]]);
     const hb=holidayBar(); if (hb) show=show.concat([['holiday',hb]]);
-    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:b[1].replace('<section class="cbi-bar ','<section class="cbi-bar cbi-half ')).join('')+'</div>':'';
+    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:half(b[1])).join('')+'</div>':'';
   }
   const heroLitePhone = (() => {
     let full = false;

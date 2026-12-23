@@ -2161,5 +2161,38 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store .cbt-burst.cbt-golden img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #ffc83d55)}
 #cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-golden{width:140px;height:140px}
 
+/* Chase Frenzy bar (Dec 23 2026): the Golden Ticket bar's compact row, with the light trails from tonight's Story art. */
+#cardbit-store .cbi-bar.cbi-frenzy{border-color:#19e6e1aa;background:linear-gradient(90deg,#061315 0,#061315f2 34%,#06131599 62%,#061315d9 100%),#061315 url(/site/img/events/chase-frenzy-trails.webp) center/cover no-repeat}
+#cardbit-store .cbi-frenzy .cbd-cycle img{filter:drop-shadow(0 4px 10px #000a) drop-shadow(0 0 8px #19e6e155)}
+@media (min-width:761px){#cardbit-store .cbi-half.cbi-frenzy .cbd-cycle{width:58px;height:76px}}
+#cardbit-store .cbi-frenzy .cbd-cycle.cbf-one img{opacity:1;animation:none}
+#cardbit-store .cbf-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin-top:5px}
+#cardbit-store .cbf-round{display:inline-flex;align-items:center;gap:5px}
+#cardbit-store .cbf-round > b{margin-right:1px;font:800 11px/1 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);color:#9fb4b7;white-space:nowrap}
+#cardbit-store .cbf-round.is-live > b{padding:3px 6px;border-radius:999px;background:#00e6e1;color:#041214}
+#cardbit-store .cbf-item{display:block;line-height:0;border-radius:4px}
+#cardbit-store .cbf-item img{width:28px;height:40px;object-fit:contain}
+#cardbit-store .cbf-item.is-found{opacity:.35;filter:grayscale(1)}
+#cardbit-store .cbf-item:focus-visible{outline:2px solid #00e6e1;outline-offset:2px}
+/* Five chases: each shows for its whole turn, so the picture never blinks out (cbd-cycle is timed for six). */
+#cardbit-store .cbi-frenzy .cbd-cycle[style*="--n:5"] img{animation-name:cbf-cycle5}
+@keyframes cbf-cycle5{0%{opacity:0;transform:translateY(6px) rotate(-6deg) scale(.9)}3.5%{opacity:1;transform:none}18.5%{opacity:1;transform:none}22%{opacity:0;transform:translateY(-4px) rotate(5deg) scale(.95)}100%{opacity:0}}
+/* Wide screens: the rounds sit beside the text, so the bar is no taller than the others. */
+@media (min-width:1200px){
+  #cardbit-store .cbi-frenzy .cbi-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:26px;align-items:center}
+  #cardbit-store .cbi-frenzy .cbi-copy > :not(.cbf-row){grid-column:1}
+  #cardbit-store .cbi-frenzy .cbf-row{grid-column:2;grid-row:1 / span 3;flex-wrap:nowrap;gap:22px;margin-top:0}
+  #cardbit-store .cbf-round{gap:8px}
+  #cardbit-store .cbf-item img{width:42px;height:60px}
+}
+@media (max-width:760px){
+  #cardbit-store .cbf-row{flex-wrap:nowrap;gap:9px}
+  #cardbit-store .cbf-round{gap:3px}
+  #cardbit-store .cbf-round > b{font-size:10px}
+  #cardbit-store .cbf-round.is-live > b{padding:3px 5px}
+  #cardbit-store .cbf-item img{width:25px;height:36px}
+  #cardbit-store .cbi-bar.cbi-frenzy{background:linear-gradient(180deg,#061315e6 0,#061315cc 60%,#061315f2 100%),#061315 url(/site/img/events/chase-frenzy-trails.webp) center/cover no-repeat}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbi-frenzy .cbd-cycle img{animation:none}}
 @media (min-width:900px){ .cbi-xmas .cbx-slab img { width:30px; height:50px; } }
 #cardbit-store .cbi-xmas .cbx-odds[open] { flex-basis:100%; }

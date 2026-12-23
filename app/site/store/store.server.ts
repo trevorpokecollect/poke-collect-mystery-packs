@@ -13,6 +13,7 @@ import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "
 import { saleCopyIds } from "./sale-copies.server";
 import { eventMultiplier, holidayDealView, liveEvent, slabInvasion, withSalePrice } from "../engage/events.server";
 import { boxHuntEvents, spotlightViews } from "../engage/spotlight.server";
+import { frenzyView } from "../engage/frenzy.server";
 import { firstShipFree } from "../promos/first-ship.server";
 
 import { createHash, randomInt } from "node:crypto";
@@ -441,6 +442,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const present = (preview ? await presentView(db, preview).catch(() => null) : null) ?? (await presentView(db, now).catch(() => null));
   // Christmas Eve Golden Ticket + Sealed Pack Drop bar (Dec 24 2026); staff see it 12 h early, ticket holders until the deadline.
   const xmasEve = await xmasView(db, packViews.map((p) => ({ id: p.id, priceBits: p.priceBits })), customer?.id ?? null, preview ?? now, process.env, !!preview || (!!customer && isTestEmail(customer.email) && process.env.SITE_STAFF_PREVIEW !== "off")).catch((e) => { console.error("[xmas-eve] view", (e as Error).message); return null; });
+  // Chase Frenzy bar above the packs (Trevor, Dec 23 2026): the night's timed chases by round, read from SITE_BOX_HUNT.
+  const frenzy = await frenzyView(db, now).catch((e) => { console.error("[frenzy] view", (e as Error).message); return null; });
   // Today's 12 Days deal as a slim bar above the packs (Dec 21 2026), instead of in the top holiday ribbon.
   const holidayDeal = await holidayDealView(db, now).catch(() => null);
   // Pack Pass first month off bar above the packs (Trevor, Dec 21 2026: "one more banner for the pack pass discount").
@@ -459,7 +462,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // React button on Live Pulls and Biggest Hits Today (Dec 21 2026): everyone, or staff only (pull-react.server.ts).
   const pullReact = pullReactFor(customer?.email);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, xmasEve, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, xmasEve, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -572,6 +575,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     stocking,
     present,
     xmasEve,
+    frenzy,
     holidayDeal,
     passDiscount,
     slabTierGlow,
