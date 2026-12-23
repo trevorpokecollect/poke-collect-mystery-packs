@@ -134,6 +134,22 @@ describe.skipIf(!url)("list pack", () => {
     expect(await refreshList(db, "collector")).toBeNull(); // nothing changed since
   }, 30_000);
 
+  it("picks again when the tier rules change, and a LEGEND half is never the Mythic", async () => {
+    await db.siteCopy.updateMany({ where: { packId: "gold", retailBits: { gte: 15_000 } }, data: { name: "Raikou & Suicune LEGEND" } });
+    await refreshList(db, "collector");
+    const mythics = async () => (await listedCopies(db, "collector")).filter((c) => (c.retailBits ?? 0) >= 15_000).length;
+    expect(await mythics()).toBe(0);
+    expect(await refreshList(db, "collector")).toBeNull();
+    const rare = LIST_RULES.collector.tiers[2];
+    const was = rare.min;
+    rare.min = 1600;
+    try {
+      expect(await refreshList(db, "collector")).toMatchObject({ version: 2, why: "rules", size: 50 });
+      expect((await db.siteRestock.findFirstOrThrow({ where: { packId: "list:collector", version: 2 } })).tierRules).toMatchObject([{ min: 0 }, { min: 1075 }, { min: 1600 }, { min: 2325 }, { min: 4000 }, { min: 15_000 }]);
+      expect(await refreshList(db, "collector")).toBeNull();
+    } finally { rare.min = was; }
+  }, 30_000);
+
   it("never sells a card twice when the list and the home packs race for it", async () => {
     await refreshList(db, "collector");
     const buyers = await Promise.all(Array.from({ length: 6 }, (_, i) => buyer(`r${i}@list.test`)));

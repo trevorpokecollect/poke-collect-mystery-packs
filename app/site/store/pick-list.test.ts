@@ -8,7 +8,7 @@ const rule = LIST_RULES.collector;
 const seeded = (s = 7) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 /** `n` different cards per value band, a third of them Japanese. */
 function stock(n: number, others = 1): ListCard[] {
-  const bands: [number, number][] = [[600, 1150], [1150, 1700], [1700, 2300], [2300, 4000], [4000, 20000]];
+  const bands: [number, number][] = [[600, 1075], [1075, 1500], [1500, 2325], [2325, 4000], [4000, 15000], [15000, 20000]];
   const r = seeded(11);
   return bands.flatMap(([lo, hi], b) => Array.from({ length: b < 2 ? n * 3 : n }, (_, i) => ({ id: `c${b}-${i}`, key: `k${b}-${i}`, v: Math.round(lo + (hi - 1 - lo) * r()), jp: i % 3 === 0, others })));
 }
@@ -55,6 +55,31 @@ describe("list pack rules", () => {
     expect(on.filter((c) => c.jp).length).toBeLessThanOrEqual(rule.size * 0.4);
     expect(listEvPct(on, 1500)!).toBeCloseTo(rule.aimPct, 0);
     for (const t of rule.tiers) expect(Math.abs((r.tiers[t.name] ?? 0) - (rule.size * t.pct) / 100)).toBeLessThanOrEqual(3);
+    expect(r.tiers.Mythic).toBe(1);
+  });
+
+  it("follows the tier ladder: Common about 40%, Rare starts at the pack price, Mythic at 10x", () => {
+    const t = Object.fromEntries(rule.tiers.map((x) => [x.name, x]));
+    expect(rule.tiers.reduce((a, x) => a + x.pct, 0)).toBeCloseTo(100, 6);
+    expect(t.Common.pct).toBe(40);
+    expect([t.Rare.min, t.Mythic.min]).toEqual([1500, 15_000]);
+    expect([t.Epic.min, t.Legendary.min]).toEqual([2325, 4000]); // Trevor, Dec 11 2026
+  });
+
+  it("never lists a second Mythic, even when every other tier runs short", () => {
+    const cards = stock(120).filter((c) => c.v >= 15_000 || c.v < 900);
+    expect(pickList(input(cards)).tiers.Mythic).toBe(1);
+  });
+
+  it("picks the whole list again when the rules change", () => {
+    const cards = stock(120);
+    const by = new Map(cards.map((c) => [c.id, c]));
+    const old = cards.filter((c) => c.v < 1500).slice(0, rule.size).map((c) => c.id); // a list from other rules: no hits at all
+    const seen = new Map(old.map((id) => [by.get(id)!.key, 1e12]));
+    expect(pickList(input(cards, { current: old, seen })).tiers.Rare ?? 0).toBeLessThan(50); // a normal top-up keeps what is there
+    const r = pickList(input(cards, { current: old, seen, repick: true }));
+    for (const t of rule.tiers) expect(Math.abs((r.tiers[t.name] ?? 0) - (rule.size * t.pct) / 100)).toBeLessThanOrEqual(3);
+    expect(r.removed.length).toBeGreaterThan(0);
   });
 
   it("never lists a card two other packs can already draw", () => {

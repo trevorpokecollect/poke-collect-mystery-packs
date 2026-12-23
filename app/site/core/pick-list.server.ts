@@ -8,14 +8,15 @@ import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
 import { LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, pickList, type ListCard } from "../store/pick-list";
-import { tierFor } from "../store/tiers";
+import { MYTHIC, tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
+import { chaseAppeal } from "./chase-appeal";
 import { returningPacks } from "./lineup";
 import { claimRun } from "./lease.server";
 import { evBoostPts, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak } from "./restock.server";
 
 /** What the picker remembers between runs (kept apart from the list so an opening never reads it). */
-type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number };
+type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string };
 const memoryKey = (packId: string) => `cardbit-site:list-memory:${packId}`;
 const parse = <T,>(v: string | undefined | null): T | null => { try { return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
 
@@ -39,7 +40,7 @@ async function candidates(db: PrismaClient, packId: string, now: Date) {
   const homes = packs.filter((p) => p.kind === "pack" && p.style !== "box" && !isBlend(p.id)).map((p) => p.id);
   const rows = await db.siteCopy.findMany({
     where: { status: "POOLED", kind: "card", ownerId: null, demo: false, packId: { in: homes } },
-    select: { id: true, packId: true, restockId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
+    select: { id: true, packId: true, restockId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, name: true, finish: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
     orderBy: { id: "asc" },
   });
   const vals = await retailOf(db, rows);
@@ -57,9 +58,11 @@ async function candidates(db: PrismaClient, packId: string, now: Date) {
     else if (isBlend(p.id)) add(blendState(p, packs, rows, (c) => value.get(c.id) ?? 0, packsLeft, process.env, now).pool.map((c) => c.id));
     else add(rows.filter((c) => c.packId === p.id).map((c) => c.id));
   }
+  // A LEGEND half, BREAK or Energy card is never a Mythic (chaseAppeal, Dec 14 2026).
+  const mythic = LIST_RULES[packId].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
   // A staged copy (restockId) is on its way out of its pool, or belongs to a timed event.
   const cards = rows
-    .filter((c) => c.restockId == null && !ruleBreak(pack, c, value.get(c.id) || null))
+    .filter((c) => c.restockId == null && !ruleBreak(pack, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
     .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0 }));
   return { pack, cards };
 }
@@ -83,7 +86,8 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   const live = list ? (await listedCopies(db, packId, list)).filter((c) => c.restockId == null) : [];
   const ev = listEvPct((await retailOf(db, live)).map((v) => ({ v: v ?? 0 })), pack.priceBits);
   const morning = !memory || memory.day !== day;
-  const why = !list ? "first" : morning ? "morning" : opts.force ? "asked"
+  const ruleKey = JSON.stringify(base);
+  const why = !list ? "first" : memory && memory.rules !== ruleKey ? "rules" : morning ? "morning" : opts.force ? "asked"
     : list.ids.length - live.length >= REFILL_AT ? "pulled"
     : ev == null || Math.abs(ev - rule.aimPct) > EV_DRIFT ? "ev"
     : now.getTime() - memory.checkedAt >= FULL_CHECK_MS ? "check" : null;
@@ -92,14 +96,15 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   const found = await candidates(db, packId, now);
   if (!found) return null;
   const seen = new Map(Object.entries(memory?.seen ?? {}));
-  const r = pickList({ rule, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
+  const r = pickList({ rule, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
   const keyOf = new Map(found.cards.map((c) => [c.id, c.key]));
   for (const id of r.ids) seen.set(keyOf.get(id)!, now.getTime());
   const next: Memory = {
     day,
-    cards: morning ? r.ids.map((id) => keyOf.get(id)!) : memory!.cards,
+    cards: morning || why === "rules" ? r.ids.map((id) => keyOf.get(id)!) : memory!.cards,
     seen: Object.fromEntries([...seen].filter(([, at]) => now.getTime() - at < REMEMBER_MS)),
     checkedAt: now.getTime(),
+    rules: ruleKey,
   };
   const remember = (tx: Pick<PrismaClient, "appValue">) => tx.appValue.upsert({ where: { key: memoryKey(packId) }, create: { key: memoryKey(packId), value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
   const valueOf = new Map(found.cards.map((c) => [c.id, c.v]));

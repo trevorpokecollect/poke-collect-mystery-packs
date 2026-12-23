@@ -11,6 +11,7 @@
 // Pure data and helpers, no database.
 
 import { returningPacks } from "../core/lineup";
+import { MYTHIC } from "./tiers";
 
 type Env = Record<string, string | undefined>;
 export type ListMode = "off" | "staff" | "on";
@@ -39,12 +40,15 @@ export type ListRule = {
 export const LIST_RULES: Record<string, ListRule> = {
   collector: {
     size: 300, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 600, maxBits: 40_000,
+    // Trevor's tier ladder (Dec 10 2026: Common about 40%, Uncommon 25-30%, Rare = the pack price or better, Mythic from
+    // 10x) with his Collector cutoffs (Dec 11: Epic 2,325, Legendary 4,000). One Mythic at a time.
     tiers: [
-      { name: "Common", pct: 50, min: 0 },
-      { name: "Uncommon", pct: 30, min: 1150 },
-      { name: "Rare", pct: 9, min: 1700 },
-      { name: "Epic", pct: 9, min: 2300 },
+      { name: "Common", pct: 40, min: 0 },
+      { name: "Uncommon", pct: 30, min: 1075 },
+      { name: "Rare", pct: 19, min: 1500 },
+      { name: "Epic", pct: 8.67, min: 2325 },
       { name: "Legendary", pct: 2, min: 4000 },
+      { name: MYTHIC, pct: 0.33, min: 15_000 },
     ],
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
   },
@@ -99,6 +103,8 @@ export type PickInput = {
   /** Printings on the list at the last morning change; null = not the morning change, only top up and steer. */
   yesterday: ReadonlySet<string> | null;
   now: number;
+  /** The rules themselves changed: pick the whole list again instead of topping up the one in force. */
+  repick?: boolean;
   /** Steer only when the EV is further than this from the aim (points). */
   driftPct?: number;
   rand?: () => number;
@@ -129,7 +135,7 @@ export function pickList(input: PickInput): PickResult {
   const put = (c: ListCard) => { list.set(c.key, c); if (c.jp) jp++; };
   const drop = (c: ListCard) => { list.delete(c.key); if (c.jp) jp--; };
   const free = (c: ListCard) => !list.has(c.key) && (!c.jp || jp < maxJp);
-  for (const id of input.current) {
+  for (const id of input.repick ? [] : input.current) {
     const c = byId.get(id);
     if (c && free(c) && list.size < rule.size) put(c);
   }
@@ -161,8 +167,10 @@ export function pickList(input: PickInput): PickResult {
     }),
   );
   const count = (i: number) => [...list.values()].filter((c) => tierOf(c.v) === i).length;
-  const take = (i: number) => { const c = queues[i].find(free); if (c) put(c); return !!c; };
   const want = tiers.map((t) => Math.round((rule.size * t.pct) / 100));
+  // The list never holds more Mythics than its share, however short another tier runs.
+  const full = (i: number) => tiers[i].name === MYTHIC && count(i) >= want[i];
+  const take = (i: number) => { const c = full(i) ? undefined : queues[i].find(free); if (c) put(c); return !!c; };
   for (let i = tiers.length - 1; i >= 0; i--) for (let n = count(i); n < want[i] && list.size < rule.size; n++) if (!take(i)) break;
   const mid = tiers.map((t, i) => (i + 1 < tiers.length ? (Math.max(t.min, rule.minBits) + tiers[i + 1].min) / 2 : t.min * 1.6));
   while (list.size < rule.size) {
@@ -183,6 +191,7 @@ export function pickList(input: PickInput): PickResult {
     const scale = priceBits;
     let best: { x: ListCard; y: ListCard; score: number } | undefined;
     const pool = fits.filter((c) => !list.has(c.key));
+    const noMore = tiers.map((_, i) => full(i));
     for (const sameTier of [true, false]) {
       for (const x of on) {
         const tx = tierOf(x.v);
@@ -191,7 +200,7 @@ export function pickList(input: PickInput): PickResult {
           const dv = y.v - x.v;
           if (Math.sign(dv) !== Math.sign(delta)) continue;
           const ty = tierOf(y.v);
-          if (sameTier ? ty !== tx : Math.abs(ty - tx) !== 1) continue;
+          if (sameTier ? ty !== tx : Math.abs(ty - tx) !== 1 || noMore[ty]) continue;
           if (y.jp && !x.jp && jp >= maxJp) continue;
           const left = Math.abs(delta - dv);
           if (left >= Math.abs(delta)) continue;
