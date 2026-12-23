@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LogMailer } from "../email/mailer.server";
@@ -17,7 +18,8 @@ import {
 } from "./service.server";
 import type { Address, Label, Rate, ShippingProvider, Tracking } from "./shippo.server";
 import { sqlCopyStore } from "./sql-copy-store";
-import { priceKey } from "../core/stock.server";
+import { priceKey, receiveSiteIntake } from "../core/stock.server";
+import { boxSummary } from "../core/stock-desk.server";
 import { deskAction, loadDesk } from "./desk.server";
 import { FeePaymentError, type FeePayer, type Tx } from "./types";
 import type { Parcel } from "./policy";
@@ -551,6 +553,41 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     const { shipment } = await createShipment(deps, base({ billing: null, idempotencyKey: "nobill" }));
     expect(shipment.status).toBe("PAID");
     await expect(createShipment(deps, base({ billing: null, address: { ...toAddr, state: "WA" }, idempotencyKey: "wa" }))).rejects.toMatchObject({ code: "EXCLUDED_STATE" });
+  });
+
+  it("shipping a card frees its pocket: the box map, claims and the next listing all see the room (Dec 23 2026)", async () => {
+    await db.siteIntakeReceipt.deleteMany();
+    // The fixture fills slot 10001 with c1-c20, 42 filed cards in the row.
+    const cards = async () => (await boxSummary(db)).find((r) => r.box === 1 && r.row === 1)?.cards;
+    const { shipment } = await createShipment(deps, base());
+    await buyLabel(deps, shipment.id, "staff:a");
+    expect(await cards()).toBe(42); // packed but not handed over yet: still counted
+    await markShipped(deps, shipment.id, "staff:a");
+    expect(await cards()).toBe(40);
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: "c1" } })).toMatchObject({ status: "SHIPPED", slot: null, pocket: null });
+    // The packing slip and shipment record still say where the card was.
+    const items = await db.siteShipmentItem.findMany({ where: { shipmentId: shipment.id }, orderBy: { copyId: "asc" } });
+    expect(items.map((i) => [i.slot, i.pocket])).toEqual([[10001, 1], [10001, 2]]);
+    const listed = await receiveSiteIntake(db, {
+      eventKey: "refill:1", quantity: 2, title: "Pidgey - 1/100", game: "pokemon", setName: "Test", number: "1/100", name: "Pidgey", finish: "Normal",
+      language: "English", condition: "Near Mint", firstSlot: 10001, lastSlot: 10030, area: "Box 1 · Row 1",
+    });
+    expect(listed.copies.map((c) => [c.slot, c.pocket])).toEqual([[10001, 1], [10001, 2]]);
+    expect(await cards()).toBe(42);
+  });
+
+  it("the one-time clean-up frees only cards that already shipped", async () => {
+    await db.siteCopy.update({ where: { id: "c1" }, data: { status: "SHIPPED", slot: 10040, pocket: 1 } });
+    await db.siteCopy.update({ where: { id: "c2" }, data: { status: "SHIP_LOCKED", slot: 10040, pocket: 2 } });
+    await db.siteCopy.update({ where: { id: "c3" }, data: { status: "VAULTED", slot: 10040, pocket: 3 } });
+    const before = await db.siteCopy.findUniqueOrThrow({ where: { id: "c1" } });
+    const sql = readFileSync("prisma/migrations/20261223173000_site_free_shipped_slots/migration.sql", "utf8");
+    await db.$executeRawUnsafe(sql);
+    const at = async (id: string) => { const c = await db.siteCopy.findUniqueOrThrow({ where: { id } }); return [c.status, c.slot, c.pocket]; };
+    expect(await at("c1")).toEqual(["SHIPPED", null, null]);
+    expect(await at("c2")).toEqual(["SHIP_LOCKED", 10040, 2]);
+    expect(await at("c3")).toEqual(["VAULTED", 10040, 3]);
+    expect((await db.siteCopy.findUniqueOrThrow({ where: { id: "c1" } })).updatedAt).toEqual(before.updatedAt); // customers' vault order is unchanged
   });
 
   it("lists overdue paid shipments for staff", async () => {

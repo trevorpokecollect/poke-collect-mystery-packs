@@ -89,9 +89,11 @@ export function sqlCopyStore(table = "SiteCopy", eventTable = "SiteCopyEvent"): 
       return picked;
     },
 
+    // A shipped card has left its box, so its pocket is free for the next listing (Trevor, Dec 23 2026: rows with shipped
+    // cards still showed 600 / 600). SiteShipmentItem keeps the slot and pocket for the packing slip and the record.
     async markShipped(tx, shipmentId, copyIds) {
       const rows = await tx.$queryRawUnsafe<{ id: string }[]>(
-        `UPDATE ${t} SET status = 'SHIPPED', "updatedAt" = now()
+        `UPDATE ${t} SET status = 'SHIPPED', slot = NULL, pocket = NULL, "updatedAt" = now()
          WHERE id = ANY($1::text[]) AND status = 'SHIP_LOCKED' AND "orderId" = $2 RETURNING id`,
         copyIds,
         shipmentId,
