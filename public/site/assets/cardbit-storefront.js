@@ -1296,7 +1296,7 @@
     const slabs=(t&&t.featured||[]).slice(0,5).map(f=>'<span class="cbx-slab" title="'+esc(f.title)+'"><img alt="" src="'+esc(f.image||'')+'" loading="lazy" decoding="async"></span>').join('');
     const art='<span class="cbt-burst cbt-golden"><img alt="" src="/site/img/events/golden-ticket.webp" width="512" height="512" decoding="async"></span>';
     const left=[t?(t.left>0?'<b>'+n(t.left)+' of '+n(t.total)+' Tickets Left</b>':'<b>All Tickets Found</b>'):'',d?(d.left>0?'<b>'+n(d.left)+' Packs Left</b>':'<b>All Packs Dropped</b>'):''].filter(Boolean).join(' · ');
-    const text=mine?'You Have <b>'+n(t.mine.unused)+' Golden Ticket'+(t.mine.unused>1?'s':'')+'</b>. Pick Any Slab by '+esc(new Date(t.claimEndsAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}))+'.'
+    const text=mine?'You Have <b>'+n(t.mine.unused)+' Golden Ticket'+(t.mine.unused>1?'s':'')+'</b>. Pick Any Slab by '+esc(new Date(Date.parse(t.claimEndsAt)-1).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}))+'.'
       :'Any Paid Pack Can Hide a <b>Golden Ticket</b> or a <b>Sealed Pack</b>. '+left+'.';
     const odds=(t||d)?'<details class="cbx-odds"><summary>Odds</summary>'+(t?'<p><b>Golden Ticket:</b> '+oddsOf(t.odds)+'</p>':'')+(d?'<p><b>Sealed Pack:</b> '+oddsOf(d.odds)+'</p>':'')+'<p>Bigger Packs Have Better Odds. Each Pack Rolls Once, on Our Server. When They\'re Gone, They\'re Gone.</p></details>':'';
     const cta=mine?'<button type="button" class="cb-primary cbi-go" data-cb-golden-pick>Use Your Golden Ticket'+icon('arrow',16)+'</button>':'<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a>';
