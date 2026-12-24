@@ -93,13 +93,13 @@ export function previewOffers<T extends object>(account: T, which: OfferPreview,
     : { ...base, firstPack: null, firstTopup: null, roundTwo: on ? { bits: ROUND_TWO.bits, minDollars: ROUND_TWO.minDollars, endsAt: new Date(now + (ROUND_TWO.hours - 3) * 3600_000).toISOString() } : null };
 }
 
-/** How It Works and Policies copy between <!--two-pack:start--> and <!--two-pack:end--> (same for round-two) shows once any
+/** How It Works and Policies copy between <!--two-pack:start--> and <!--two-pack:end--> (same for round-two and tour) shows once any
  *  customer can get the offer, never during the staff preview. */
 export const offerCopyOn = (offer: OfferId, env: Env = process.env) => ["half", "on"].includes(offerMode(offer, env));
 export function withOfferCopy(html: string, on: (offer: OfferId) => boolean = offerCopyOn) {
-  for (const offer of ["two-pack", "round-two"] as const)
+  for (const offer of ["two-pack", "round-two", "tour"] as const)
     html = on(offer) ? html.replace(new RegExp(`<!--${offer}:(?:start|end)-->`, "g"), "") : html.replace(new RegExp(`<!--${offer}:start-->[\\s\\S]*?<!--${offer}:end-->`, "g"), "");
   const packs = Math.floor((1700 + twoPackBits()) / 1000); // $10 + 20% + 500 sign-up Cardbits + this bonus, in 1,000-Cardbit packs
-  return html.replaceAll("[OFFER_BITS]", twoPackBits().toLocaleString("en-US")).replaceAll("[OFFER_TOTAL]", (1700 + twoPackBits()).toLocaleString("en-US")).replaceAll("[OFFER_PACKS]", packWord(packs));
+  return html.replaceAll("[TOUR_BITS]", tourReward().toLocaleString("en-US")).replaceAll("[OFFER_BITS]", twoPackBits().toLocaleString("en-US")).replaceAll("[OFFER_TOTAL]", (1700 + twoPackBits()).toLocaleString("en-US")).replaceAll("[OFFER_PACKS]", packWord(packs));
 }
 export const packWord = (n: number) => ["", "One", "Two", "Three", "Four", "Five"][n] ?? String(n);

@@ -54,6 +54,19 @@ describe("switches", () => {
       for (const t of [withSeasonCopy(read("policies"), true), siteFacts(true), knowledge()]) { expect(t).toMatch(/New Collector Bonus/); expect(t).toMatch(/Round Two Bonus/); }
     } finally { process.env = prev; }
   });
+  it("tour copy: hidden until customers can get the tour, then the same amount everywhere", () => {
+    expect([withSeasonCopy(read("how-it-works"), true), withSeasonCopy(read("policies"), true), siteFacts(true), knowledge()].filter((t) => /Tour Reward|Take the Tour|\[TOUR_BITS\]/.test(t))).toEqual([]);
+    const prev = { ...process.env };
+    process.env.SITE_TOUR = "on";
+    try {
+      expect(withSeasonCopy(read("how-it-works"), true)).toMatch(/Take the Tour.*250 bonus Cardbits/);
+      expect(withSeasonCopy(read("policies"), true)).toMatch(/Tour Reward.*250 bonus Cardbits/);
+      expect(siteFacts(true)).toMatch(/New-collector tour.*250 bonus Cardbits/);
+      expect(knowledge()).toMatch(/Tour Reward/);
+      process.env.SITE_TOUR_REWARD = "500";
+      expect(withSeasonCopy(read("policies"), true)).toMatch(/earn 500 bonus Cardbits/);
+    } finally { process.env = prev; }
+  });
   it("staff preview: only its own cookie, and it only changes the account as drawn", () => {
     expect([twoPackBits({}), twoPackBits({ SITE_TWO_PACK_BITS: "1300" }), twoPackBits({ SITE_TWO_PACK_BITS: "99999" })]).toEqual([300, 1300, 300]);
     expect(previewOffers({}, "first3", 0, {})).toMatchObject({ offerPreview: "first", firstTopup: { twoPackBits: 1300 } });

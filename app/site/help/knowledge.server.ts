@@ -77,7 +77,7 @@ const cachedBy = new Map<string, string>(); // by seasonal theme on/off (Dec 5 2
 
 /** All reference text, stable byte-for-byte within a deploy (so the prompt cache hits). */
 export function knowledge(): string {
-  const season = seasonOn(), key = `${season}:${newYearCopyOn()}:${mewPublic()}:${offerCopyOn("two-pack")}:${offerCopyOn("round-two")}:${lineupStage()}:${listsLive()}:${doubleLive()?.endsAt.getTime() ?? 0}`;
+  const season = seasonOn(), key = `${season}:${newYearCopyOn()}:${mewPublic()}:${offerCopyOn("two-pack")}:${offerCopyOn("round-two")}:${offerCopyOn("tour")}:${lineupStage()}:${listsLive()}:${doubleLive()?.endsAt.getTime() ?? 0}`;
   const hit = cachedBy.get(key);
   if (hit) return hit;
   const plans = subscriptionsReady();
