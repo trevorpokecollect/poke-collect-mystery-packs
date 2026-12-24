@@ -10,6 +10,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
 import { claimMission, missionsView } from "./missions.server";
 import { dexView, syncDex } from "./dex.server";
+import { UNOPENED_HOLD_MS, recentlyBought, unlocksView } from "./unlocks.server";
 import { listNotices, markNoticesRead } from "./notices.server";
 import { checkWantAlerts, wantKeyParts } from "./wants.server";
 import { CheckoutCodeError, inviteCodeAtCheckout, awardReferralFriend, clawReferralFriend, claimReferral, referralCode, referralFriendAmount, referralView, runReferrals } from "./referrals.server";
@@ -168,6 +169,18 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await markNoticesRead(db, other.id, notices.notices.map((n) => n.id))).toBe(0);
     expect((await listNotices(db, other.id)).notices).toHaveLength(0);
     expect(await markNoticesRead(db, me.id)).toBe(1);
+  });
+
+  it("Dec 24 2026: a pull the unlock toasts already know about is listed as just bought, for 15 minutes", async () => {
+    const r = await openOne("Pikachu", "fx:hold"), id = String(r.openingId);
+    expect((await unlocksView(db, me.id)).dex.recent.map((e) => e.name)).toContain("Pikachu"); // known the moment the pack is bought
+    const at = (await db.siteOpening.findUniqueOrThrow({ where: { id } })).revealedAt!.getTime();
+    expect(await recentlyBought(db, me.id, at + 60_000)).toEqual([{ id, holdMs: UNOPENED_HOLD_MS - 60_000 }]);
+    expect(await recentlyBought(db, me.id, at + UNOPENED_HOLD_MS + 1)).toEqual([]);
+    const other = await db.siteCustomer.create({ data: { email: "o@feat.test" } });
+    expect(await recentlyBought(db, other.id, at + 1000)).toEqual([]);
+    await db.siteOpening.update({ where: { id }, data: { reversedAt: new Date() } });
+    expect(await recentlyBought(db, me.id, at + 1000)).toEqual([]);
   });
 
   it("Dec 17 fix: a sold-back Legendary pulled again by someone else stays on the first puller's Pulls missions", async () => {

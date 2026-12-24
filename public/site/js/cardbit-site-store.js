@@ -888,8 +888,20 @@
   // While a just-opened pack is still face down, the header keeps the old Sparks balance so it can't
   // hint at the pull (Sparks only come when the pull is under the pack price).
   let heldSparks = null;
+  // Packs whose cards this browser has shown (newest 120): unlock toasts wait for the others (cardbit-site-unlocks.js).
+  function markShown(ids) {
+    try {
+      const now = ids.map(String);
+      localStorage.setItem('cbu-shown', JSON.stringify([...now, ...(JSON.parse(localStorage.getItem('cbu-shown')) || []).filter(id => !now.includes(id))].slice(0, 120)));
+    } catch { /* private mode */ }
+  }
+  // True from the tap on a buy until just after its reply, when the opening takes over the page.
+  const BUYS = new Set(['open', 'open-many', 'reveal', 'welcome-open', 'topup-spin-open']);
+  let buys = 0;
   window.CardbitRevealRewards = Object.freeze({
+    buying: () => buys > 0,
     node(opening) {
+      if (opening) markShown([opening.id]);
       const acct = lastAccount;
       if (!opening || !acct) return null;
       const box = rewardsNode(opening.id, opening.rewards, acct.level || null, acct.sparks != null);
@@ -903,7 +915,8 @@
     },
     shownSparks: n => (heldSparks != null && fresh.size ? heldSparks : n),
     // Skip All / combined summary: everything is face up, so stop holding the header Sparks balance.
-    release() {
+    release(shownIds = []) {
+      markShown(shownIds);
       fresh.clear();
       try { window.dispatchEvent(new CustomEvent('cardbit:opening-done')); } catch (e) { /* old browser */ } // unlock toasts after the combined summary
       if (heldSparks == null || !lastAccount) return;
@@ -926,6 +939,8 @@
       try { sessionStorage.setItem(key, JSON.stringify(original)); } catch {}
     }
     const forget = () => { inFlight.delete(key); try { sessionStorage.removeItem(key); } catch {} };
+    const buy = BUYS.has(input.action);
+    if (buy) buys++;
     try {
       const before = lastAccount;
       actionSeq++;
@@ -950,6 +965,8 @@
     } catch (error) {
       if (error.code !== 'CONNECTION') forget();
       throw error;
+    } finally {
+      if (buy) setTimeout(() => { buys--; }, 2000);
     }
   }
 

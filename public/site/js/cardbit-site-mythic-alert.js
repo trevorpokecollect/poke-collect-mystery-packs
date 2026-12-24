@@ -24,7 +24,8 @@
   const seen = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
   const markSeen = id => { try { localStorage.setItem(KEY, JSON.stringify([id, ...seen().filter(x => x !== id)].slice(0, 20))); } catch (e) { /* private mode */ } };
   // A pack opening (card decode or box cinematic) is playing: wait. The results screen doesn't count.
-  const opening = () => !!document.querySelector('.cb-gbx') || (!!document.querySelector('.cbd') && !document.querySelector('.cbd-summary.on'));
+  // ripping() (cardbit-site-unlocks.js) adds the moment of the buy, and the results between packs of a back-to-back run.
+  const opening = () => !!window.CardbitUnlocks?.ripping?.() || !!document.querySelector('.cb-gbx') || (!!document.querySelector('.cbd') && !document.querySelector('.cbd-summary.on'));
   let pending = null, shown = false, timer = 0;
 
   async function check() {

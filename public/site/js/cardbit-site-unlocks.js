@@ -7,6 +7,7 @@
  * - New things become animated toasts, one at a time: Level Up (with what the level unlocks), Mission Complete /
  *   Achievement Unlocked / Daily or Weekly Mission Complete (badge art + Claim button), and New Pokédex Entry.
  * - The first check on a browser is a silent baseline so a returning collector isn't flooded.
+ * - A toast never names a card before its pack is opened: checks wait while cards are still hidden (see ripping, unopened).
  * - Nothing here awards anything: Claim uses the normal POST /api/missions claim, which pays once on the server.
  * - Reduced motion: no rays, bursts or count-ups; toasts still appear. Hovering or focusing a toast pauses its timer.
  * Styles: public/site/css/cardbit-site-unlocks.css (prefix cbu-). Loaded with the app nav on every site page.
@@ -31,14 +32,35 @@
   let checking = null, again = false, waiting = 0;
   // First visit (Dec 24 2026, first-visit.ts): the free pack's opening, its results and the tour are left clear. New things are only looked for once
   // both are closed, so nothing is marked as shown before it can be seen.
-  const holding = () => document.documentElement.dataset.fv === '1' && !!document.querySelector('.cbd-first, dialog.cbt[open]');
+  const holding = () => ripping() || (document.documentElement.dataset.fv === '1' && !!document.querySelector('.cbd-first, dialog.cbt[open]'));
+  // No spoilers (Dec 24 2026: a New Pokédex Entry toast named the pull as its pack was starting to open). A pull is saved when the
+  // pack is bought, so a check that lands between the buy and the reveal already knows the card. Two guards:
+  // 1. ripping(): this page still has cards to show. A buy on its way, an opening before its results, a back-to-back run with
+  //    packs to go (its first results are up while the rest are already saved), a Free Pack window or a Daily Spin.
+  //    The Mythic alert and the big pulls in chat wait for it too.
+  const HIDDEN_CARDS = '.cb-gbx, .cbd-more, [data-theater]:empty, [data-rip]:empty, .cbm-wait[role="status"], dialog.cbws[open], .is-spinning';
+  const OPENING_PAGE = /^\/(openings\/[^/]+\/reveal|rip\/)/;
+  function ripping() {
+    if (window.CardbitRevealRewards?.buying?.() || document.querySelector(HIDDEN_CARDS)) return true;
+    if (document.querySelector('.cbd') && !document.querySelector('.cbd-summary.on')) return true;
+    return OPENING_PAGE.test(location.pathname) && !!document.querySelector('.cb-loading');
+  }
+  // 2. unopened(): the server lists the packs bought in the last 15 minutes. One this browser hasn't shown yet (open in another
+  //    tab or on another device, refreshed, or left halfway) holds the check until its results show or the 15 minutes are up.
+  //    cardbit-site-store.js keeps the list of shown packs. Returns how long to wait, 0 for not at all.
+  function unopened(v) {
+    const shown = new Set(ls.get('cbu-shown') || []);
+    return Math.max(0, ...(v && v.opened || []).filter(o => !shown.has(o.id)).map(o => Number(o.holdMs) || 0));
+  }
+  // Nothing is marked as seen while a check waits, so everything it would have shown still comes later.
+  function later(reason, ms) { clearTimeout(waiting); waiting = setTimeout(() => check(reason), ms); }
   function signedOut() {
     if (window.CardbitSiteSession && window.CardbitSiteSession.signedIn === false) return true;
     return Date.now() - Number(ss.get('cbu-out') || 0) < SIGNED_OUT_MS;
   }
   async function check(reason) {
     if (signedOut()) return;
-    if (holding()) { clearTimeout(waiting); waiting = setTimeout(() => check(reason), 2000); return; }
+    if (holding()) { later(reason, 2000); return; }
     if (checking) { again = true; return checking; }
     checking = (async () => {
       let v;
@@ -50,6 +72,9 @@
         if (v && v.signedIn === false) { ss.set('cbu-out', String(Date.now())); return; }
       } catch (e) { return; }
       ss.set('cbu-at', String(Date.now()));
+      const wait = holding() ? 2000 : unopened(v);
+      if (wait) { later(reason, wait); return; }
+      clearTimeout(waiting);
       diff(v, reason);
     })();
     try { await checking; } finally { checking = null; if (again) { again = false; check(reason); } }
@@ -94,8 +119,9 @@
   function push(t) { queue.push(t); if (!current) next(); }
   function next() {
     current = null;
+    if (!queue.length) return;
+    if (holding()) { current = { type: 'wait' }; setTimeout(next, 1500); return; } // the next pack is opening: keep it clear
     const t = queue.shift();
-    if (!t) return;
     current = t;
     if (t.type === 'claimed') showClaimed(t.r); else show(t);
   }
@@ -283,5 +309,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onLoad, { once: true }); else onLoad();
 
-  window.CardbitUnlocks = Object.freeze({ check, celebrate, _demo: t => push(t) });
+  window.CardbitUnlocks = Object.freeze({ check, celebrate, ripping, _demo: t => push(t) });
 })();
