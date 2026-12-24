@@ -7,10 +7,11 @@
 // home pool (its packId) until somebody pulls it from any pack that can draw it, so a card can never be sold twice.
 // pick-list.server.ts reads the cards, publishes each list as a numbered version and keeps it topped up.
 //
-// SITE_LIST_PACKS (Railway) = "collector:staff" (staff accounts only) or "collector:on" (everyone); unset = no list packs.
+// SITE_LIST_PACKS (Railway) = "collector:on,chase:staff": per pack, staff = staff accounts only, on = everyone; unset = no
+// list packs.
 // Pure data and helpers, no database.
 
-import { returningPacks } from "../core/lineup";
+import { leftLineup, returningPacks } from "../core/lineup";
 import { MYTHIC } from "./tiers";
 
 type Env = Record<string, string | undefined>;
@@ -52,15 +53,30 @@ export const LIST_RULES: Record<string, ListRule> = {
     ],
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
   },
+  // Chase (Dec 24 2026): 6,000 Cardbits, worst card 40% of the price as at its launch. Its Dec 11 ladder (Common 40%,
+  // Uncommon 31% from 3,825, Rare 20% from the pack price) with one Mythic on top. 150 cards, so most can change every
+  // morning: the pools hold about 315 different cards in its range that sit in at most one other pack on sale.
+  chase: {
+    size: 150, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 60_000,
+    tiers: [
+      { name: "Common", pct: 40, min: 0 },
+      { name: "Uncommon", pct: 30.67, min: 3825 },
+      { name: "Rare", pct: 20, min: 6000 },
+      { name: "Epic", pct: 5.33, min: 10_200 },
+      { name: "Legendary", pct: 3.33, min: 20_000 },
+      { name: MYTHIC, pct: 0.67, min: 50_000 },
+    ],
+    maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
+  },
 };
 
-/** "on" counts from the pack's own return: while the dated lineup still has it coming back, its list stays staff only. */
+/** "on" counts from the pack's own return (until then its list stays staff only) to the day the lineup ends it. */
 export function listMode(packId: string | null | undefined, env: Env = process.env, now = new Date()): ListMode {
   if (!packId || !LIST_RULES[packId]) return "off";
   for (const part of (env.SITE_LIST_PACKS ?? "").split(/[;,]/)) {
     const [id, mode] = part.split(":").map((s) => s.trim().toLowerCase());
     if (id !== packId) continue;
-    if (mode === "on") return returningPacks(now, env as NodeJS.ProcessEnv).has(packId) ? "staff" : "on";
+    if (mode === "on") return returningPacks(now, env as NodeJS.ProcessEnv).has(packId) ? "staff" : leftLineup(packId, now, env as NodeJS.ProcessEnv) ? "off" : "on";
     return mode === "staff" ? "staff" : "off";
   }
   return "off";
