@@ -15,7 +15,7 @@
    Once a night slab-swap.server.ts trades these slabs for different ones.
    State: AppValue "site:permanent-slabs". */
 import type { PrismaClient } from "@prisma/client";
-import { blendUnion, evBand, exactEvPct, hasPermanentSlabs, isEscapeLock, mythicOnlyByRefill, notEscapeLocked, packEnded, publishRestock, refreshEvBoost, retailOf, ruleBreak, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
+import { blendUnion, chaseEvPts, evBand, exactEvPct, hasPermanentSlabs, isEscapeLock, mythicOnlyByRefill, notEscapeLocked, packEnded, publishRestock, refreshEvBoost, retailOf, ruleBreak, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
 import { blendRules, isBlend } from "../store/blend";
 import { tierFor, tierRules } from "../store/tiers";
 import { slabInvasion } from "./events.server";
@@ -160,7 +160,7 @@ async function trimExtras(db: PrismaClient, pack: PackRow, want: number) {
   const chases = reservedCopyIds();
   const extras = slabs.filter((c) => !c.fixed && c.v > 0 && !isHit(pack, c.v) && !chases.has(c.id));
   const evOf = (cards: PlanCard[]) => exactEvPct(pack, cards, cards.map((c) => c.v));
-  const ids = planTrim(pool, extras, slabs.length - want, capOf(pack) - 0.05, evOf);
+  const ids = planTrim(pool, extras, slabs.length - want, ownCap(pack) - 0.05, evOf);
   if (!ids.length) return [];
   try {
     const st = await stageRestock(db, ACTOR, pack.id, ids, "remove");
@@ -178,9 +178,12 @@ async function trimExtras(db: PrismaClient, pack: PackRow, want: number) {
 type Waiting = Awaited<ReturnType<typeof waitingSlabs>>;
 type PackRow = NonNullable<Awaited<ReturnType<PrismaClient["sitePack"]["findUnique"]>>>;
 
-/** The band's cap less EV_ROOM. A shared-pool pack has no Target EV of its own: its union sits in the standard band. */
+/** The top of the pack's own band. A live Limited Chase lifts the band by what the chase adds, but the plans below leave
+ *  the chase card out of the pool, so its points come off here (Dec 23 2026: top-ups refused in Grail and Gold). */
+const ownCap = (pack: PackRow) => capOf(pack) - chaseEvPts(pack);
+/** That cap less EV_ROOM. A shared-pool pack has no Target EV of its own: its union sits in the standard band. */
 function capFor(pack: PackRow) {
-  return (isBlend(pack.id) ? evBand({ ...pack, targetEvPct: 96.95 })?.hi ?? 98.89 : capOf(pack)) - EV_ROOM;
+  return (isBlend(pack.id) ? evBand({ ...pack, targetEvPct: 96.95 })?.hi ?? 98.89 : ownCap(pack)) - EV_ROOM;
 }
 
 async function planPack(db: PrismaClient, pack: PackRow, left: Waiting, want: number) {
