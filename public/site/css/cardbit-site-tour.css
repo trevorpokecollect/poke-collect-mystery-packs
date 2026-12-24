@@ -224,8 +224,9 @@
 .cbt-mini .is-open { opacity:0; animation:cbt-show .01s calc(1.75s + var(--i) * .12s) forwards, cbt-pop2 .4s calc(1.75s + var(--i) * .12s) cubic-bezier(.2,1.7,.4,1); }
 
 /* The last step: what the total opens, and the guarantee */
-.cbt-opened { inset:auto 0 3%; display:grid; justify-items:center; animation:cbt-in-up .5s 1.7s both; }
-.cbt-value { display:flex; align-items:center; gap:clamp(8px,3cqw,16px); padding:.3em .9em .4em; border-radius:16px; border:1px solid rgba(255,182,92,.65); background:rgba(14,10,4,.92); color:#ffe2ba; font:var(--head); font-size:clamp(14px,4cqw,19px); white-space:nowrap; box-shadow:0 8px 26px rgba(0,0,0,.5); }
+/* wider than the picture's frame on phones, so it centers on the window: a plain inset of 0 pushed it off the right edge */
+.cbt-opened { inset:auto -100% 3%; display:grid; justify-items:center; animation:cbt-in-up .5s 1.7s both; }
+.cbt-value { display:flex; align-items:center; gap:clamp(8px,3cqw,16px); padding:.3em .9em .4em; border-radius:16px; border:1px solid rgba(255,182,92,.65); background:rgba(14,10,4,.92); color:#ffe2ba; font:var(--head); font-size:clamp(12px,4cqw,19px); white-space:nowrap; box-shadow:0 8px 26px rgba(0,0,0,.5); }
 .cbt-value span { display:flex; align-items:baseline; gap:.35em; } .cbt-value small { font-size:.92em; } .cbt-value b { color:#fff; font-size:1.7em; line-height:1; } .cbt-value .is-get b { color:var(--ap); } .cbt-value svg { width:1.3em; height:1.3em; color:var(--cy); }
 /* Rip, sell back, rip again, in one line */
 .cbt-again { display:flex; align-items:center; gap:11px; margin:9px 0 0; padding:8px 12px 8px 10px; border-radius:12px; border:1px solid rgba(255,182,92,.45); background:rgba(255,182,92,.1); text-align:left; }
