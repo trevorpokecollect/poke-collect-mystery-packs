@@ -14,7 +14,7 @@
   const esc = ctx.esc;
   const usd = c => '$' + (Number(c || 0) / 100).toFixed(2);
   const bits = n => Number(n || 0).toLocaleString('en-US') + ' Cardbits';
-  const LOCK = '<svg class="cbp-lock" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+  const LOCK = '<svg class="cbpo-lock" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
   const emblem = () => document.querySelector('.cb-wallet-link .cb-balance img')?.getAttribute('src') || '/site/assets/cardbit-bits-card-emblem.png';
   const spin = text => '<span class="cbx-spin" aria-hidden="true"></span><span>' + esc(text) + '</span>';
 
@@ -29,7 +29,7 @@
   }
 
   // "Ground Advantage" arrives in a few days: the carrier's own estimate, never a promise.
-  const speed = q => (q.days ? ' · About ' + q.days + (q.days === 1 ? ' Day' : ' Days') : '');
+  const speed = q => (q.days ? ', About ' + q.days + (q.days === 1 ? ' Day' : ' Days') : '');
   const service = q => [q.carrier, q.service].filter(Boolean).join(' ');
 
   /** @param item {copyIds, address} @param hooks {feeBits, balance, locked, setConfirm(label, enabled), onFree()} */
@@ -38,22 +38,22 @@
     let pick = enough ? 'bits' : 'postage', quote = null, failed = '', gone = false;
     const alive = () => !gone && box.isConnected;
     const row = (id, icon, title, sub, off) =>
-      '<label class="cbp-choice' + (pick === id ? ' is-on' : '') + (off ? ' is-off' : '') + '"><input type="radio" name="cbp-pay" value="' + id + '"' + (pick === id ? ' checked' : '') + (off ? ' disabled' : '') + '>' +
-      '<span class="cbp-icon" aria-hidden="true">' + icon + '</span><span class="cbp-text"><b>' + title + '</b><small>' + sub + '</small></span></label>';
+      '<label class="cbpo-choice' + (pick === id ? ' is-on' : '') + (off ? ' is-off' : '') + '"><input type="radio" name="cbpo-pay" value="' + id + '"' + (pick === id ? ' checked' : '') + (off ? ' disabled' : '') + '>' +
+      '<span class="cbpo-icon" aria-hidden="true">' + icon + '</span><span class="cbpo-text"><b>' + title + '</b><small>' + sub + '</small></span></label>';
     const card = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.6"/><path d="M2.5 9.8h19M6 15h4"/></svg>';
     function draw() {
       if (!alive()) return;
-      const focus = document.activeElement?.name === 'cbp-pay';
-      box.innerHTML = '<fieldset class="cbp"><legend>Pay for Shipping</legend>' +
-        row('bits', '<img src="' + esc(emblem()) + '" alt="" width="26" height="26">', bits(hooks.feeBits), enough ? 'Balance After: ' + bits(hooks.balance - hooks.feeBits) : 'You Have ' + bits(hooks.balance), !enough) +
+      const focus = document.activeElement?.name === 'cbpo-pay';
+      box.innerHTML = '<fieldset class="cbpo"><legend>Pay for Shipping</legend>' +
+        row('bits', '<img src="' + esc(emblem()) + '" alt="" width="26" height="26">', 'Pay With Cardbits', bits(hooks.feeBits) + (enough ? ' of Your ' : ', You Have ') + Number(hooks.balance).toLocaleString('en-US'), !enough) +
         row('postage', card,
-          quote ? usd(quote.cents) + ' Postage' : failed ? 'Postage by Card' : 'Live Postage',
-          quote ? esc(service(quote)) + esc(speed(quote)) : failed ? esc(failed) : '<span class="cbp-wait">' + spin('Getting the Carrier’s Price…') + '</span>', Boolean(failed)) +
-        '<p class="cbp-note">' + (pick === 'postage' ? 'This Is the Carrier’s Price for Your Package. Cardbit Adds No Fee.' + (hooks.locked ? ' Postage Isn’t a Top-Up, So It Doesn’t Unlock Your Rewards.' : '') : 'Taken From Your Cardbits When You Confirm.') + '</p></fieldset>';
+          quote ? 'Pay ' + usd(quote.cents) + ' Postage' : failed ? 'Pay Postage by Card' : 'Pay Live Postage',
+          quote ? esc(service(quote)) + esc(speed(quote)) : failed ? esc(failed) : '<span class="cbpo-wait">' + spin('Getting the Carrier’s Price…') + '</span>', Boolean(failed)) +
+        '<p class="cbpo-note">' + (pick === 'postage' ? 'This Is the Carrier’s Price for Your Package. Cardbit Adds No Fee.' + (hooks.locked ? ' Postage Isn’t a Top-Up, So It Doesn’t Unlock Your Rewards.' : '') : 'Taken From Your Cardbits When You Confirm.') + '</p></fieldset>';
       if (focus) box.querySelector('input:checked')?.focus({ preventScroll: true });
       hooks.setConfirm(pick === 'postage' ? 'Continue to Payment' : 'Confirm Shipment', pick === 'bits' ? enough : Boolean(quote));
     }
-    box.addEventListener('change', e => { if (e.target.name === 'cbp-pay') { pick = e.target.value; draw(); } });
+    box.addEventListener('change', e => { if (e.target.name === 'cbpo-pay') { pick = e.target.value; draw(); } });
     draw();
     api({ op: 'quote', copyIds: item.copyIds, address: item.address }).then(q => {
       if (!alive()) return;
@@ -68,22 +68,22 @@
     return { method: () => pick, quote: () => quote, stop: () => { gone = true; } };
   }
 
-  const errorIn = (d, text) => { const el = d.querySelector('[data-cbp-error]'); if (el) { el.textContent = text || ''; el.hidden = !text; } };
+  const errorIn = (d, text) => { const el = d.querySelector('[data-cbpo-error]'); if (el) { el.textContent = text || ''; el.hidden = !text; } };
 
   /** Card form in the same window, then wait for the shipment. */
   async function pay(quote, item, hooks) {
     const started = await api({ op: 'pay', payId: quote.payId });
     const total = usd(started.embedded.cents), n = item.copyIds.length;
-    ctx.modal('<button type="button" class="cbx-link cbp-back" data-cbp-back>← Back to Review</button><h2>Pay ' + total + ' Postage</h2>' +
+    ctx.modal('<button type="button" class="cbx-link cbpo-back" data-cbpo-back>← Back to Review</button><h2>Pay ' + total + ' Postage</h2>' +
       '<p>' + esc(service(quote)) + ' for ' + n + (n === 1 ? ' Card' : ' Cards') + ' to ' + esc(item.address.city) + ', ' + esc(item.address.state) + '.</p>' +
-      '<div class="cbx-pay cbp-pay"><div class="cbx-express" data-cbx-express><div data-cbx-express-el></div><div class="cbx-or"><span>or Pay by Card</span></div></div>' +
+      '<div class="cbx-pay cbpo-pay"><div class="cbx-express" data-cbx-express><div data-cbx-express-el></div><div class="cbx-or"><span>or Pay by Card</span></div></div>' +
       '<div class="cbx-card" data-cbx-card><p class="cbx-loading" data-cbx-loading role="status">' + spin('Loading Secure Card Form…') + '</p></div>' +
-      '<p class="cb-error cbp-error" data-cbp-error role="alert" hidden></p>' +
-      '<button type="button" class="cb-primary cbp-wide" data-cbx-pay disabled>' + LOCK + '<span>Pay ' + total + '</span></button>' +
+      '<p class="cb-error cbpo-error" data-cbpo-error role="alert" hidden></p>' +
+      '<button type="button" class="cb-primary cbpo-wide" data-cbx-pay disabled>' + LOCK + '<span>Pay ' + total + '</span></button>' +
       '<p class="cbx-secure">' + LOCK + '<span>Card Details Go Straight to Stripe, Our Payment Processor. If This Shipment Is Canceled, Your Postage Is Refunded.</span></p></div>');
     const d = ctx.dialog(), button = d.querySelector('[data-cbx-pay]');
     d.setAttribute('aria-label', 'Pay for Postage');
-    d.querySelector('[data-cbp-back]').addEventListener('click', () => { if (!ctx.busy()) hooks.onBack(); });
+    d.querySelector('[data-cbpo-back]').addEventListener('click', () => { if (!ctx.busy()) hooks.onBack(); });
     if (!window.CardbitPay) { errorIn(d, 'The Secure Card Form Could Not Load. Please Refresh and Try Again.'); return; }
     const label = button.innerHTML;
     window.CardbitPay.mount(d, { ...started.embedded, mode: 'payment' }, {
@@ -99,7 +99,7 @@
 
   async function confirmed(payId, hooks) {
     ctx.setBusy(false);
-    ctx.modal('<h2>Payment Received</h2><p class="cbx-loading cbp-loading" role="status">' + spin('Setting Up Your Shipment…') + '</p>');
+    ctx.modal('<h2>Payment Received</h2><p class="cbx-loading cbpo-loading" role="status">' + spin('Setting Up Your Shipment…') + '</p>');
     for (let i = 0; i < 12; i++) {
       let r = null;
       try { r = await api({ op: 'check', payId }); } catch { /* try again */ }
