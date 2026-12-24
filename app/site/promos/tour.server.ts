@@ -31,6 +31,7 @@ import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
 import { fastUrl } from "../fast-assets";
 import { hasOffer, tourReward, twoPackBits } from "./buyer-offers";
 import { doubleBits } from "./first-double.server";
+import { HOUR_OFFER, startHour } from "./hour-offer.server";
 import { firstPackCap, firstPackOn, firstPackStatus } from "./first-pack.server";
 import { FIRST_SHIP_SPEND_CENTS, firstShipOn } from "./first-ship.server";
 
@@ -62,9 +63,10 @@ export async function tourState(db: Db, customerId: string): Promise<TourState> 
   }
 }
 
-export const TOUR_ACTIONS = ["start", "step", "skip", "hide", "done", "buy"] as const;
+export const TOUR_ACTIONS = ["start", "step", "skip", "hide", "done", "later", "buy"] as const;
 export type TourAction = (typeof TOUR_ACTIONS)[number];
-/** Saves where the collector is. After skip, hide or done the tour never opens by itself again; hide also takes its button away. */
+/** Saves where the collector is. After skip, hide, done or later ("Not Now" on the last step) the tour never opens by itself again;
+ *  hide also takes its button away. */
 export async function recordTour(db: Db, customerId: string, action: TourAction, step: unknown, now = new Date()) {
   const s = await tourState(db, customerId), at = now.toISOString();
   const n = Number(step);
@@ -72,7 +74,7 @@ export async function recordTour(db: Db, customerId: string, action: TourAction,
   s.startedAt ??= at;
   if (action === "skip" || action === "hide") s.skippedAt ??= at;
   if (action === "hide") s.hiddenAt ??= at;
-  if (action === "done") s.doneAt ??= at;
+  if (action === "done" || action === "later") s.doneAt ??= at;
   if (action === "buy") { s.buyAt ??= at; s.doneAt ??= at; }
   const value = JSON.stringify(s);
   await db.appValue.upsert({ where: { key: keyOf(customerId) }, create: { key: keyOf(customerId), value }, update: { value } });
@@ -93,6 +95,17 @@ export async function tourRewardLeft(db: PrismaClient, customer: Customer, env: 
   const bits = tourReward(env);
   if (!bits || (await db.siteLockedBits.findUnique({ where: { idempotencyKey: `tour:${customer.id}` }, select: { id: true } }))) return 0;
   return (await unlocked(db, customer)) || !(await welcomeOpeningIds(db, customer.id)).length ? 0 : bits;
+}
+
+/** "Not Now" on the last step: what there is to come back to. The limited-time bonus this account already has (Double Cardbits, or
+ *  its hour still running), else the One-Hour Bonus starts now, once ever. Null when there is nothing. */
+export async function notNow(db: PrismaClient, customer: Customer, opts: { env?: Env; now?: Date } = {}) {
+  const env = opts.env ?? process.env, now = opts.now ?? new Date();
+  if ((await unlocked(db, customer)) || !(await welcomeOpeningIds(db, customer.id)).length) return null;
+  const offer = await firstTopupOffer(db, customer.id, { env, now });
+  if (!offer || offer.boost) return offer;
+  if (!hasOffer("hour", customer, env) || !(await startHour(db, customer.id, now))) return null;
+  return firstTopupOffer(db, customer.id, { env, now });
 }
 
 const REMINDER = "tour-reward-left";
@@ -135,7 +148,7 @@ export function quoteFirstTopup(bits: number, r: QuoteRules, env: Env = process.
   const lines = ([
     { key: "topup", label: "Your Top-Up", bits },
     { key: "bonus", label: "Top-Up Bonus", bits: topupBonusFor(bits) },
-    { key: "first", label: r.offer?.boost ? "Double Cardbits" : `First Top-Up Bonus${r.offer ? ` +${r.offer.pct}%` : ""}`, bits: first },
+    { key: "first", label: r.offer?.boost && r.offer.pct === 100 ? "Double Cardbits" : `First Top-Up Bonus${r.offer ? ` +${r.offer.pct}%` : ""}`, bits: first },
     { key: "event", label: "Tonight’s Top-Up Bonus", bits: event },
     { key: "twopack", label: "New Collector Bonus", bits: r.offer && !r.offer.boost ? r.twoPack : 0 },
     { key: "friend", label: "Invited Friend Bonus", bits: r.friend ? referralFriendAmount(bits, r.friend) : 0 },
@@ -175,13 +188,13 @@ function packArt(id: string) {
 export const LOOP: { cents: number; packs: number } | null = { cents: 1000, packs: 10 };
 
 /** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */
-export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; now?: Date } = {}) {
+export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; later?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date(), preview = !!opts.preview && isTestEmail(customer.email);
   const [open, state, held, offer, event, spin, friend, community, opened, copy, packs, keep, entries, protectedPack] = await Promise.all([
     preview ? Promise.resolve(false) : unlocked(db, customer),
     tourState(db, customer.id),
     preview ? Promise.resolve(PREVIEW_HELD) : heldView(db, customer),
-    preview ? Promise.resolve(previewOffer()) : firstTopupOffer(db, customer.id, { now }),
+    preview ? Promise.resolve(previewOffer(opts.later ? now : null)) : firstTopupOffer(db, customer.id, { now }),
     topupEventView(db, now).catch(() => null),
     topupSpinFor(db, customer.id, now).catch(() => null),
     preview ? Promise.resolve(null) : friendTerms(db, customer.id).catch(() => null),
@@ -220,7 +233,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null },
     dex: { card: species, count: dexCount, size: DEX_SIZE, missions: tourMissions(dexCount) },
     rewards: held.rewards,
-    offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt } : null,
+    offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt, ...(offer.boost ? { basePct: offer.basePct } : {}) } : null,
     freePack: spin?.offer ? { minDollars: spin.offer.minDollars, endsAt: spin.offer.endsAt } : null,
     quotes: open ? [] : TOUR_AMOUNTS.map((b) => quoteFirstTopup(b, rules)),
   };
@@ -228,7 +241,10 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
 export type TourData = Awaited<ReturnType<typeof tourData>>;
 
 // Staff preview: a new account right after its free pack, the same one buyer-offers.ts previewOffers draws in the Buy window.
-const previewOffer = (): FirstTopupOffer => ({ pct: firstTopupConfig().pct, capBits: null, endsAt: null });
+const previewOffer = (hourFrom: Date | null): FirstTopupOffer =>
+  hourFrom
+    ? { pct: HOUR_OFFER.pct, capBits: HOUR_OFFER.capBits, endsAt: new Date(hourFrom.getTime() + HOUR_OFFER.minutes * 60_000).toISOString(), boost: true, basePct: firstTopupConfig().pct }
+    : { pct: firstTopupConfig().pct, capBits: null, endsAt: null };
 const PREVIEW_HELD = {
   lines: [{ key: "welcome", label: "Sign-Up Rewards", bits: 500 }],
   rewards: {

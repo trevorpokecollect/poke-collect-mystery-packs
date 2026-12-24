@@ -1,0 +1,42 @@
+// One-Hour Bonus (Trevor, Dec 23 2026 7:44 PM CT: "If someone clicks “not now” and doesn’t top up, we should offer them a limited
+// time bonus"; 7:58 PM: "Yes I’m good with 50% for one hour").
+//
+// "Not Now" on the tour's last step starts it, once ever per account: +50% on the first Cardbits purchase, up to 2,500 Bonus
+// Cardbits, for the next 60 minutes on our clock. It is the First Top-Up Bonus at another size (first-topup.server.ts): the same
+// ledger key, so an account, card or device gets one of them once, and a refund takes it back. It takes the place of the +20%, a
+// Top-Up Bonus event counts toward it, and it never starts while Double Cardbits (first-double.server.ts) runs for the account.
+// A checkout that started before the hour ended still gets it, however long the payment takes.
+//
+// Its terms are saved with it, so a later change here never changes an offer somebody is looking at.
+// Switch: SITE_HOUR_OFFER = off | staff | half | on. Not set = whoever has the tour. "off" also ends the ones already running.
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { hourOfferOff } from "./buyer-offers";
+
+type Db = PrismaClient | Prisma.TransactionClient;
+type Env = Record<string, string | undefined>;
+
+export const HOUR_OFFER = { pct: 50, capBits: 2500, minutes: 60 } as const;
+const keyOf = (customerId: string) => `hour-offer:${customerId}`;
+
+/** The account's one-hour bonus while it runs, else null. `now` is when the checkout started on the money path. */
+export async function hourOffer(db: Db, customerId: string, now = new Date(), env: Env = process.env) {
+  if (hourOfferOff(env)) return null;
+  const row = await db.appValue.findUnique({ where: { key: keyOf(customerId) } });
+  if (!row) return null;
+  try {
+    const v = JSON.parse(row.value) as { pct?: unknown; capBits?: unknown; endsAt?: unknown }, endsAt = new Date(String(v.endsAt));
+    const pct = Number(v.pct), capBits = Number(v.capBits);
+    if (!(endsAt > now) || !Number.isInteger(pct) || pct < 1 || pct > 100 || !Number.isInteger(capBits) || capBits < 1) return null;
+    return { pct, capBits, endsAt: endsAt.toISOString() };
+  } catch {
+    return null;
+  }
+}
+
+/** Starts it. False when this account already had its hour. */
+export async function startHour(db: PrismaClient, customerId: string, now = new Date()) {
+  const { pct, capBits, minutes } = HOUR_OFFER;
+  const value = JSON.stringify({ pct, capBits, startsAt: now.toISOString(), endsAt: new Date(now.getTime() + minutes * 60_000).toISOString() });
+  const { count } = await db.appValue.createMany({ data: [{ key: keyOf(customerId), value }], skipDuplicates: true });
+  return count === 1;
+}

@@ -146,7 +146,7 @@
 .cbt-rows button[aria-pressed="true"] { border-color:rgba(69,227,236,.6); background:rgba(69,227,236,.13); }
 .cbt-rows button.is-timed::after { content:""; position:absolute; left:0; bottom:0; width:100%; height:3px; background:var(--cy); transform-origin:left; animation:cbt-fill var(--ms,3s) linear both; }
 .cbt-rows b { display:block; color:#fff; font:var(--head); font-size:16px; } .cbt-rows small { font-size:14.5px; line-height:1.3; }
-.cbt-ri { flex:none; display:grid; place-items:center; width:40px; height:40px; } .cbt[data-step="vault"] .cbt-rows button:first-child .cbt-ri img { filter:brightness(1.5); } .cbt-ri img { max-width:100%; max-height:100%; object-fit:contain; }
+.cbt-ri { flex:none; width:42px; height:46px; } .cbt[data-step="vault"] .cbt-rows button:first-child .cbt-ri img { filter:brightness(1.5); } .cbt-ri img { display:block; width:100%; height:100%; object-fit:contain; }
 .cbt[data-step="vault"] .cbt-stage { max-height:38dvh; }
 
 /* ---- Words ---- */
@@ -169,6 +169,17 @@
 .cbt-uses { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:9px; text-align:left; }
 .cbt-uses > span { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:12px; background:rgba(255,255,255,.05); color:#cfd9e4; font-size:13.5px; line-height:1.2; }
 .cbt-uses img { width:34px; height:34px; object-fit:contain; } .cbt-uses b { display:block; color:var(--cy); font:var(--head); font-size:15px; } .cbt-uses > span + span b { color:var(--ap); }
+
+/* After "Not Now": the bonus, its clock, and the same sum */
+.cbt-top.is-late :is(.cbt-bars, .cbt-n) { visibility:hidden; }
+.is-later .cbt-stack { width:52%; margin:-24% 0 0 -26%; animation-delay:.15s; } .is-later .cbt-rays { animation-delay:.05s, 0s; }
+.cbt[data-step="later"] .cbt-stage { max-height:25dvh; } .cbt[data-step="later"] .cbt-copy { padding-top:10px; flex:1 1 auto; }
+.cbt[data-step="later"] h2 { color:var(--ap); font-size:clamp(19px,6.2vw,28px); } .cbt[data-step="later"] .cbt-big { font-size:clamp(30px,12cqw,64px); }
+.cbt-clock { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:8px; padding:6px 14px; border-radius:14px; border:1px solid rgba(255,182,92,.55); background:rgba(255,182,92,.12); color:#ffe2ba; font:var(--head); font-size:16px; text-align:left; }
+.cbt-clock b { color:#fff; font-size:30px; font-variant-numeric:tabular-nums; line-height:1.1; }
+.cbt-opened.is-row { position:static; animation:none; margin:10px 0 6px; } .cbt-opened.is-row .cbt-value { width:100%; justify-content:center; box-shadow:none; }
+.cbt-fine { margin:8px 0 0; color:#aab6c7; font-size:13.5px; line-height:1.35; }
+.cbt.is-busy .cbt-skip { opacity:.5; }
 
 /* The goals under the Pokédex: badge, name, what it pays */
 .cbt[data-step="dex"] .cbt-stage { max-height:27dvh; }

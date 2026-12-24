@@ -8,10 +8,11 @@ import { clearEventCache } from "../engage/events.server";
 import { REFERRAL_TERMS } from "../engage/referrals.server";
 import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
 import { FIRST_DOUBLE_CODE, _resetDouble } from "./first-double.server";
+import { firstTopupOffer } from "./first-topup.server";
 import { savePromo } from "./promo-codes.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
 import { TOUR_REWARD_BITS } from "./buyer-offers";
-import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
+import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
 import { heldView, unlockedWindowView } from "./unlocked-window.server";
@@ -37,7 +38,7 @@ describe.skipIf(!url)("against payments", () => {
     await db.siteReferral.deleteMany();
     await db.siteEvent.deleteMany({ where: { kind: "topup_bonus" } });
     await db.siteOpening.deleteMany({ where: { packId: "tour-pack" } });
-    await db.appValue.deleteMany({ where: { key: { startsWith: "site-tour:" } } });
+    await db.appValue.deleteMany({ where: { OR: [{ key: { startsWith: "site-tour:" } }, { key: { startsWith: "hour-offer:" } }] } });
     await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@tour.test" } } });
     await db.sitePromoCode.deleteMany({ where: { code: FIRST_DOUBLE_CODE } });
     _resetDouble(); clearEventCache();
@@ -88,7 +89,7 @@ describe.skipIf(!url)("against payments", () => {
   });
   beforeEach(async () => {
     process.env = { ...prev, SITE_FIRST_TOPUP_BONUS: "on", SITE_TOPUP_LOCK: "on", SITE_SIGNUP_LOCK: "on", CARDBIT_SITE_WELCOME: "on", SITE_WELCOME_PACK: "on", SITE_TOUR: "on", SITE_FREE_CHAT: "on", SITE_TWO_PACK_OFFER: "off" };
-    for (const k of ["SITE_FIRST_TOPUP_CAP", "SITE_FIRST_TOPUP_HOURS", "SITE_FIRST_TOPUP_FROM", "SITE_FIRST_TOPUP_PCT", "SITE_ROUND_TWO", "SITE_TOUR_REWARD"]) delete process.env[k];
+    for (const k of ["SITE_FIRST_TOPUP_CAP", "SITE_FIRST_TOPUP_HOURS", "SITE_FIRST_TOPUP_FROM", "SITE_FIRST_TOPUP_PCT", "SITE_ROUND_TWO", "SITE_TOUR_REWARD", "SITE_HOUR_OFFER"]) delete process.env[k];
     await wipe();
   });
   afterAll(async () => { process.env = prev; await wipe(); await db.sitePack.deleteMany({ where: { id: "tour-pack" } }); await db.$disconnect(); });
@@ -114,6 +115,38 @@ describe.skipIf(!url)("against payments", () => {
     const totals = await agrees(async (c) => { const by = await person(false); await db.siteReferral.create({ data: { referrerId: by.id, refereeId: c.id, status: "PENDING", terms: 2 } }); });
     const friend = (b: number) => (b >= REFERRAL_TERMS[2].minTopupBits ? Math.min(REFERRAL_TERMS[2].friendCapBits, Math.floor((b * REFERRAL_TERMS[2].friendPct) / 100)) : 0);
     expect(totals).toEqual([1200 + friend(1000), 3000 + friend(2500), 6000 + friend(5000)]);
+  });
+
+  it("One-Hour Bonus after Not Now: +50%, up to 2,500, in place of the +20%", async () => {
+    expect(await agrees(async (c) => { expect((await notNow(db, c))?.pct).toBe(50); })).toEqual([1500, 3750, 7500]);
+  });
+  it("One-Hour Bonus: a Top-Up Bonus event counts toward it", async () => {
+    await event(10); expect(await agrees(async (c) => { await notNow(db, c); })).toEqual([1500, 3750, 7500]);
+  });
+  it("One-Hour Bonus: once ever, by when the checkout started, never over Double Cardbits, never after a purchase", async () => {
+    const c = await person(), t0 = new Date("2027-02-01T18:00:00Z"), at = (m: number) => new Date(t0.getTime() + m * 60_000);
+    expect(await notNow(db, await person(false), { now: t0 })).toBeNull(); // no free pack yet
+    expect(await notNow(db, c, { now: t0 })).toEqual({ pct: 50, capBits: 2500, endsAt: at(60).toISOString(), boost: true, basePct: 20 });
+    expect((await notNow(db, c, { now: at(30) }))?.endsAt).toBe(at(60).toISOString()); // asking again doesn't start it over
+    expect((await firstTopupOffer(db, c.id, { now: at(59) }))?.pct).toBe(50);
+    expect(await firstTopupOffer(db, c.id, { now: at(60) })).toEqual({ pct: 20, capBits: null, endsAt: null });
+    expect(await notNow(db, c, { now: at(61) })).toBeNull(); // had its hour
+    // A checkout opened before "Not Now" and paid after it counts too; one started after the hour doesn't.
+    expect((await firstTopupOffer(db, c.id, { now: at(-5) }))?.pct).toBe(50);
+    expect((await firstTopupOffer(db, c.id, { now: at(5), env: { ...process.env, SITE_HOUR_OFFER: "off" } }))?.pct).toBe(20);
+    // Switches: whoever has the tour, unless it has its own value.
+    const d = await person();
+    expect(await notNow(db, d, { now: t0, env: { ...process.env, SITE_HOUR_OFFER: "staff" } })).toBeNull();
+    expect(await notNow(db, d, { now: t0, env: { ...process.env, SITE_TOUR: "staff" } })).toBeNull();
+    expect((await notNow(db, d, { now: t0 }))?.pct).toBe(50);
+    // Double Cardbits: shown with its own end, and the hour isn't used up.
+    const e = await person();
+    await db.siteOpening.updateMany({ where: { customerId: e.id }, data: { createdAt: at(-600) } });
+    await db.sitePromoCode.create({ data: { code: "FIRST100", kind: "PERCENT", value: 100, maxBonusBits: 5000, firstTopupOnly: true, active: true, startsAt: at(-60), endsAt: at(600) } });
+    _resetDouble();
+    expect(await notNow(db, e, { now: t0 })).toMatchObject({ pct: 100, endsAt: at(600).toISOString(), boost: true });
+    expect(await db.appValue.findUnique({ where: { key: `hour-offer:${e.id}` } })).toBeNull();
+    await db.sitePromoCode.deleteMany({ where: { code: "FIRST100" } }); _resetDouble();
   });
 
   it("opens once after the free pack, comes back as a button, and stops for good", async () => {

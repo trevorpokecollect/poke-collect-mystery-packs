@@ -30,7 +30,7 @@ import { hiddenPins, hidePin } from "../site/play/chat-pins.server";
 const off = () => !siteOn() || !chatOn();
 
 // Staff preview of the open chat (Dec 23 2026, /new-buyer-offers): a staff device sees and gets the slower pace.
-const previewsFreeChat = (request: Request, customer: { email: string } | null) => !!customer && isTestEmail(customer.email) && offerPreview(request.headers.get("cookie")) === "tour";
+const previewsFreeChat = (request: Request, customer: { email: string } | null) => !!customer && isTestEmail(customer.email) && /^(tour|hour)$/.test(offerPreview(request.headers.get("cookie")) ?? "");
 
 /** Longest "Online Now" list. The usual poll keeps the short one; the whole list loads only while that window is open (?here=all). */
 const HERE_ALL = 200;

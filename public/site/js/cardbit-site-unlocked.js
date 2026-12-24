@@ -254,7 +254,7 @@
   //     for "Continue Tour", or "earn" for "Earn 500 Cardbits" once it was skipped);
   //   - /?tour=1 opens it for any account that has the tour;
   //   - a staff device with the /new-buyer-offers tour preview (cookie cb_offer=tour) sees it as a new collector would.
-  const tourPreview = () => /(?:^|;\s*)cb_offer=tour(?:;|$)/.test(document.cookie);
+  const tourPreview = () => /(?:^|;\s*)cb_offer=(?:tour|hour\.\d+)(?:;|$)/.test(document.cookie);
   // It never covers a pack opening or its results (the Top Up button is there): it opens on the page they go to next.
   const quietPage = () => !/^\/(demo|sign-in|checkout|cardbits|new-buyer-offers|staff)(\/|$)/.test(location.pathname) && !document.documentElement.classList.contains('cb-chat-open') && !busyPage();
   let tourLoading = null, tourWait = 0, tourLink = false;

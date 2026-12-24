@@ -10,6 +10,7 @@ import { firstShipOn } from "../promos/first-ship.server";
 import { signupLockOn } from "../promos/promos.server";
 import { spinLockOn, topupLockOn } from "../promos/unlock.server";
 import { firstPackCap, firstPackOn } from "../promos/first-pack.server";
+import { HOUR_OFFER } from "../promos/hour-offer.server";
 import { ROUND_TWO, offerCopyOn, packWord, tourReward, twoPackBits } from "../promos/buyer-offers";
 import { firstTopupConfig } from "../promos/first-topup.server";
 import { doubleFact } from "../promos/first-double.server";
@@ -99,6 +100,9 @@ export function siteFacts(plansOpen: boolean): string {
       : []),
     ...(offerCopyOn("tour")
       ? [`- New-collector tour: accounts that opened their free Welcome Pack and never bought Cardbits may see a five-step tour (My Vault and shipping, packs and Demo Openings, missions and Pokédex, Daily Spins and BitBots, the first top-up). It can be skipped, and once skipped or finished it doesn't open by itself again; a small button on the page and a notification in the bell lead back to it until the reward is earned.${tourReward() ? ` Reaching the last step saves ${n(tourReward())} bonus Cardbits (Tour Reward) as Locked Cardbits, added with the first Cardbits purchase. Once per person.` : ""} Not every account has it.`]
+      : []),
+    ...(offerCopyOn("hour")
+      ? [`- One-Hour Bonus: accounts that have never bought Cardbits may get it once, when they tap Not Now on the last step of the new-collector tour: +${HOUR_OFFER.pct}% bonus Cardbits on their first Cardbits purchase, up to ${n(HOUR_OFFER.capBits)}, if checkout starts within ${HOUR_OFFER.minutes} minutes. A countdown shows at the top of the site and in the Buy Cardbits window. It replaces the First Top-Up Bonus and never adds to it, to Double Cardbits or to a Top-Up Bonus event. Once it ends it can't be restarted, by staff or by asking here. Policies: cardbit.com/policies#one-hour-bonus.`]
       : []),
     ...(offerCopyOn("round-two")
       ? [`- Round Two Bonus: accounts shown this offer get +${n(ROUND_TWO.bits)} bonus Cardbits on one top-up of $${ROUND_TWO.minDollars} or more started within ${ROUND_TWO.hours} hours of their first Cardbits purchase. A countdown shows at the top of the site, on pack results and in the Buy Cardbits window. Not every account has it. Once per person; adds to Top-Up Bonus events, but with a promo code they get the bigger of the two; gift cards and Pack Pass don't count; a refund or chargeback takes it back. Policies: cardbit.com/policies#round-two.`]

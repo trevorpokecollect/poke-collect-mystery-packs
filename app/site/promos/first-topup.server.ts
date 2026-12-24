@@ -19,6 +19,7 @@
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { doubleBits, doubleOffer, doubleRunning } from "./first-double.server";
+import { hourOffer } from "./hour-offer.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Env = Record<string, string | undefined>;
@@ -53,7 +54,8 @@ export function firstTopupAmount(baseBits: number, cfg = firstTopupConfig()) {
 export type FirstTopupOffer = { pct: number; capBits: number | null; endsAt: string | null; boost?: true; basePct?: number };
 
 /**
- * The offer as the collector sees it, or null. `boost` = Double Cardbits (first-double.server.ts) in place of the normal bonus. `excludeTopupId` lets the crediting transaction ignore the top-up it
+ * The offer as the collector sees it, or null. `boost` = Double Cardbits (first-double.server.ts) or the One-Hour Bonus
+ * (hour-offer.server.ts) in place of the normal bonus. `excludeTopupId` lets the crediting transaction ignore the top-up it
  * is crediting right now. Any earlier credited, refunded or charged-back purchase ends the offer.
  */
 export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: Env; excludeTopupId?: string; now?: Date } = {}): Promise<FirstTopupOffer | null> {
@@ -71,6 +73,8 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
   const dbl = await doubleOffer(db, { fresh: !!opts.excludeTopupId });
   if (doubleRunning(dbl, now) && (await db.siteOpening.findFirst({ where: { customerId, demo: false, createdAt: { lt: dbl.startsAt } }, select: { id: true } })))
     return { pct: dbl.pct, capBits: dbl.capBits, endsAt: dbl.endsAt.toISOString(), boost: true, basePct: cfg.pct };
+  const hour = await hourOffer(db, customerId, now, opts.env);
+  if (hour) return { ...hour, boost: true, basePct: cfg.pct };
   if (cfg.hours === 0) return { pct: cfg.pct, capBits: cfg.capBits || null, endsAt: null as string | null };
   const first = await db.siteOpening.findFirst({ where: { customerId, demo: false }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   if (!first) return null; // the nudge (and the countdown) starts after their first real opening

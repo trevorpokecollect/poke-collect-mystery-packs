@@ -350,7 +350,7 @@
   };
   const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
   // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase while the countdown runs (server pays it at credit).
-  const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; return f && (!f.endsAt || Date.parse(f.endsAt) > Date.now()) ? f : null; } catch { return null; } };
+  const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; if (!f || !f.endsAt || Date.parse(f.endsAt) > Date.now()) return f || null; return f.boost ? { ...f, pct: f.basePct, capBits: 0, endsAt: null, boost: false } : null; } catch { return null; } }; // a limited-time size that just ended leaves the normal +20%
   // Buy window copy (Trevor, Dec 6 2026: "needs to read better"): short headline here, the bonus on every tile and in You Get.
   // Locked Cardbits (Dec 6 2026): sign-up Cardbits and held Sell Back Cardbits that the first top-up unlocks.
   const lockedOf = f => Math.max(0, Number(f?.lockedBits) || 0);
@@ -382,6 +382,8 @@
   const noStackEvent = () => { const v = topupEvent(); return v && (Number(v.pct) >= 20 || firstTopup()?.boost) ? v : null; };
   // Double Cardbits (Trevor, Dec 23 2026; app/site/promos/first-double.server.ts): firstTopup.boost = +100% up to capBits for a
   // stated time in place of the +20% (basePct, paid instead when it is more). A Top-Up Bonus event counts toward it.
+  // The One-Hour Bonus (hour-offer.server.ts) is the same thing at +50%.
+  const boostName = () => Number(firstTopup()?.pct) === 100 ? 'Double Cardbits Bonus' : 'First Top-Up Bonus';
   const doubleLine = f => '<span class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">' + (Number(f.pct) === 100 ? 'Double Cardbits' : '+' + num(f.pct) + '% Bonus') + ' on Your First Top-Up</b><span class="cbx-ft-sub">+' + num(f.pct) + '%, Up to ' + num(f.capBits) + ' Bonus Cardbits. One Time. Ends in ' + countdown(f.endsAt) + '.</span>' +
     (lockedOf(f) ? '<span class="cbx-ft-unlock">It Also Unlocks Your ' + num(lockedOf(f)) + ' Locked Cardbits and Your Earned Rewards.</span>' : '') + '</span>';
   const firstTopupBonus = bits => { const f = firstTopup(); if (!f || !(bits > 0)) return 0; let b = Math.floor(bits * Number(f.pct) / 100); if (f.capBits) b = Math.min(Number(f.capBits), b); if (f.boost) b = Math.max(b, Math.floor(bits * Number(f.basePct) / 100)); return noStackEvent() && eventBonus(bits) > 0 ? Math.max(0, b - eventBonus(bits)) : b; };
@@ -553,7 +555,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     const un = ok ? unlockNow() : { signup: 0, sell: 0 };
     q('[data-cbs-bits]').textContent = ok ? num(bits + ft + mb + tp + r2 + un.signup + un.sell) : '—';
     const extra = ok ? bits - S.amount : 0, dbl = ft + evb > 0 && !!firstTopup()?.boost;
-    const parts = [].concat(extra - evb > 0 ? [num(extra - evb) + ' Bonus'] : [], dbl ? [num(ft + evb) + ' Double Cardbits Bonus'] : evb > 0 ? [num(evb) + ' Tonight’s Bonus'] : [], ft > 0 && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp > 0 ? [num(tp) + ' New Collector Bonus'] : [], r2 > 0 ? [num(r2) + ' Round Two Bonus'] : [], mb > 0 ? [num(mb) + ' Top-Up Boost'] : [],
+    const parts = [].concat(extra - evb > 0 ? [num(extra - evb) + ' Bonus'] : [], dbl ? [num(ft + evb) + ' ' + boostName()] : evb > 0 ? [num(evb) + ' Tonight’s Bonus'] : [], ft > 0 && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp > 0 ? [num(tp) + ' New Collector Bonus'] : [], r2 > 0 ? [num(r2) + ' Round Two Bonus'] : [], mb > 0 ? [num(mb) + ' Top-Up Boost'] : [],
       un.signup > 0 ? [num(un.signup) + ' Sign-Up Cardbits Unlocked'] : [], un.sell > 0 ? [num(un.sell) + ' Locked Cardbits Unlocked'] : []);
     if (un.signup + un.sell > 0) parts.unshift(num(bits - extra) + ' Cardbits');
     q('[data-cbs-opens]').innerHTML = !ok
@@ -945,7 +947,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
       if (!p) { el.innerHTML = ''; buyState = { amount: 0, custom: false }; taxNote(); return; }
       buyState = { amount: p.bits, custom: false };
     }
-    const ev = eventBonus(p.bits), ft = firstTopupBonus(p.bits), mb = boostBonus(p.bits), tp = twoPackBonus(p.bits), r2 = roundTwoBonus(p.bits), dbl = ft + ev > 0 && !!firstTopup()?.boost, parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], dbl ? [num(ft + ev) + ' Double Cardbits Bonus'] : ev ? [num(ev) + ' Tonight’s Bonus'] : [], ft && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp ? [num(tp) + ' New Collector Bonus'] : [], r2 ? [num(r2) + ' Round Two Bonus'] : [], mb ? [num(mb) + ' Top-Up Boost'] : []);
+    const ev = eventBonus(p.bits), ft = firstTopupBonus(p.bits), mb = boostBonus(p.bits), tp = twoPackBonus(p.bits), r2 = roundTwoBonus(p.bits), dbl = ft + ev > 0 && !!firstTopup()?.boost, parts = [num(p.bits)].concat(p.bonus ? [num(p.bonus) + ' Bonus'] : [], dbl ? [num(ft + ev) + ' ' + boostName()] : ev ? [num(ev) + ' Tonight’s Bonus'] : [], ft && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp ? [num(tp) + ' New Collector Bonus'] : [], r2 ? [num(r2) + ' Round Two Bonus'] : [], mb ? [num(mb) + ' Top-Up Boost'] : []);
     const unlock = ft || tp ? lockedOf(firstTopup()) : 0;
     const r2Btn = dlg.querySelector('[data-cbx=round-two]');
     if (r2Btn) r2Btn.hidden = !roundTwo() || p.bits >= Number(roundTwo().minDollars) * 100;
@@ -1242,6 +1244,8 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     (grid.closest('section') || grid.parentElement).prepend(note);
   }
   window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); }));
+  // "Not Now" on the tour just started the One-Hour Bonus: its countdown shows even if the +20% bar was closed earlier.
+  window.addEventListener('cardbit:hour-offer', () => { session.set(TOPBAR_HIDE, ''); topupBar(); });
   document.addEventListener('DOMContentLoaded', () => setTimeout(rewardsLockNote, 1500));
   document.addEventListener('click', e => {
     const x = e.target.closest?.('[data-cbx-topbar-x]');
