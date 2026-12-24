@@ -269,7 +269,7 @@
     });
     tourLoading.then(() => window.CardbitTour && then(), () => { tourLoading = null; });
   }
-  function tourSoon(mode) {
+  function tourSoon(mode, wait) {
     if (tourLink && mode !== 'open') return; // opened from its link: the saved place doesn't turn it into a button
     clearTimeout(tourWait);
     let tries = 0;
@@ -278,17 +278,29 @@
       if (!quietPage()) { if (++tries < 400) tourWait = setTimeout(go, 1500); return; }
       loadTour(() => window.CardbitTour[mode === 'open' ? 'open' : 'pill']({ preview: tourPreview(), earn: mode === 'earn', bits: tourBits }));
     };
-    tourWait = setTimeout(go, mode === 'open' ? 1200 : 400);
+    tourWait = setTimeout(go, wait ?? (mode === 'open' ? 1200 : 400));
   }
   // The store changes pages without loading them again, and the first answer came before the free pack was opened. So ask once
   // more when somebody who never paid leaves an opening.
   let wasOpening = onOpening();
-  function moved() { const left = wasOpening && !onOpening(); wasOpening = onOpening(); if (left && tourOn && wasLocked) setTimeout(ask, 300); }
+  // A demo started from the tour (sessionStorage cbt-back): its Back to Tour bar stands there for the whole demo. Leaving the demo
+  // any other way opens the tour at the same step, except on the way to a pack or a top-up, which keeps "Continue Tour".
+  const FROM_TOUR = 'cbt-back', onDemo = () => /^\/demo\//.test(location.pathname);
+  function demoTour() {
+    if (!ss.get(FROM_TOUR)) return false;
+    if (onDemo()) { loadTour(() => { if (ss.get(FROM_TOUR) && onDemo()) window.CardbitTour.bar({ preview: tourPreview() }); }); return true; }
+    ss.set(FROM_TOUR, ''); window.CardbitTour?.unbar();
+    const buying = /^\/(packs|open|cardbits|checkout)(\/|$)/.test(location.pathname);
+    tourLink = !buying; tourSoon(buying ? 'resume' : 'open', 250);
+    return true;
+  }
+  function moved() { if (demoTour()) return; const left = wasOpening && !onOpening(); wasOpening = onOpening(); if (left && tourOn && wasLocked) setTimeout(ask, 300); }
   for (const m of ['pushState', 'replaceState']) { const was = history[m]; history[m] = function () { const v = was.apply(this, arguments); try { moved(); } catch (e) { /* never break a page change */ } return v; }; }
   window.addEventListener('popstate', moved);
   function bootTour() {
     if (location.pathname === '/new-buyer-offers') ss.set('cbt-preview', '');
     if (!signedIn()) return;
+    if (demoTour()) return;
     if (new URLSearchParams(location.search).get('tour') === '1') { tourLink = true; ss.set('cbt-preview', ''); return tourSoon('open'); }
     if (!tourPreview()) return;
     const at = ss.get('cbt-preview');

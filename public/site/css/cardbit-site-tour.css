@@ -34,7 +34,7 @@
 /* Two pictures in one step: they fade in turn, and their names switch between them */
 .cbt-scene.is-fade { animation:cbt-fade .45s ease-out both; } .cbt-scene.is-fade.is-out { animation:cbt-fadeout .4s ease-in both; }
 .cbt-views { position:absolute; z-index:3; top:10px; left:12px; display:flex; gap:2px; padding:3px; border-radius:99px; background:rgba(4,12,18,.78); border:1px solid rgba(69,227,236,.32); }
-.cbt-views:empty { display:none; } .cbt:is([data-step="packs"],[data-step="spins"]) .cbt-views { top:auto; bottom:12px; }
+.cbt-views:empty { display:none; } 
 .cbt-views button { position:relative; min-height:30px; padding:0 12px; border:0; border-radius:99px; background:none; color:#b9c6d4; cursor:pointer; font:var(--head); font-size:13px; white-space:nowrap; }
 .cbt-views button::after { content:""; position:absolute; inset:-8px 0; }
 .cbt-views button[aria-pressed="true"] { background:var(--cy); color:#06222a; }
@@ -65,7 +65,22 @@
 .cbt-pull { left:50%; bottom:34%; width:20%; margin-left:-10%; border-radius:4%; opacity:0; animation:cbt-pull 4.2s 1.2s cubic-bezier(.3,.9,.3,1) infinite; }
 .cbt-burst { left:50%; top:26%; width:56%; aspect-ratio:1; margin:-28% 0 0 -28%; border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.9), rgba(69,227,236,.6) 25%, rgba(69,227,236,0) 62%); opacity:0; animation:cbt-burst 4.2s 1.2s ease-out infinite; }
 
-/* 2b Demo Openings: packs flicker in the hologram, one after another */
+/* 2b Rip, sell back, rip again: three stops on a ring, and a light that runs round it */
+.is-loop .cbt-bg { filter:brightness(.4); }
+.cbt-ring { left:50%; top:50%; height:88%; aspect-ratio:1; translate:-50% -50%; rotate:-90deg; overflow:visible; }
+.cbt-ring circle { fill:none; stroke:rgba(69,227,236,.28); stroke-width:2.4; }
+.cbt-ring .is-run { stroke:var(--cy); stroke-width:3.4; stroke-linecap:round; stroke-dasharray:20 80; transform-origin:50% 50%; animation:cbt-orbit 2.7s linear infinite; filter:drop-shadow(0 0 4px var(--cy)); }
+.cbt-stop { display:grid; justify-items:center; translate:-50% -50%; }
+.cbt-stop img { height:auto; filter:drop-shadow(0 8px 12px rgba(0,0,0,.65)); animation:cbt-beat 2.7s ease-in-out infinite; }
+.cbt-stop b { margin-top:-.7em; padding:.1em .7em .18em; border-radius:99px; background:#071820; border:1px solid rgba(69,227,236,.6); color:#dffcff; font:var(--head); font-size:clamp(12px,3.7cqw,18px); white-space:nowrap; position:relative; }
+.cbt-stop.is-rip { left:50%; top:22%; width:17%; } .cbt-stop.is-rip img { width:68%; }
+.cbt-stop.is-card { left:77%; top:70%; width:22%; } .cbt-stop.is-card img { width:66%; aspect-ratio:63/88; object-fit:cover; border-radius:4%; animation-delay:.9s; }
+.cbt-stop.is-sell { left:23%; top:72%; width:26%; } .cbt-stop.is-sell img { width:88%; animation-delay:1.8s; }
+.cbt-count { left:50%; top:62%; translate:-50% -50%; display:grid; justify-items:center; color:#ffe2ba; font:var(--head); font-size:clamp(14px,4.2cqw,20px); line-height:1; animation:cbt-pop .6s .5s cubic-bezier(.2,1.6,.4,1) both; } .cbt-count b { color:var(--ap); font-size:2.5em; }
+@keyframes cbt-orbit { to { transform:rotate(360deg); } }
+@keyframes cbt-beat { 0%, 22%, 100% { transform:none; } 8% { transform:scale(1.14); } }
+
+/* 2c Demo Openings: packs flicker in the hologram, one after another */
 .cbt-holo { left:36%; top:10%; width:28%; aspect-ratio:480/867; }
 .cbt-holo-pack { position:absolute; inset:0; width:100%; opacity:0; filter:drop-shadow(0 0 12px rgba(69,227,236,.9)); animation:cbt-holo 8s calc(var(--i) * 2s) linear infinite both; }
 .cbt-holo-pack:only-of-type { opacity:.9; animation:none; }
@@ -117,13 +132,21 @@
 .cbt[data-step="intro"] h2 { color:var(--ap); font-size:clamp(30px,9.2vw,42px); line-height:1.05; } .cbt[data-step="intro"] .cbt-d { font-size:17px; } .cbt[data-step="intro"] .cbt-k { color:#e8f4f8; font-size:14px; }
 .cbt[data-step="intro"] .cbt-btn.is-next { min-height:56px; font-size:19px; }
 
-/* Your Card: three choices, each with its own picture */
+/* The five steps as one path, under the opening screen's words */
+.cbt-path { display:flex; justify-content:space-between; gap:4px; max-width:400px; margin:16px auto 4px; padding:0; list-style:none; }
+.cbt-path li { position:relative; flex:1; display:grid; justify-items:center; gap:5px; color:#d3dce7; font-size:13px; line-height:1.2; animation:cbt-in-up .4s calc(.5s + var(--i) * .12s) both; }
+.cbt-path li + li::before { content:""; position:absolute; top:23px; right:50%; width:100%; height:2px; margin-right:24px; background:linear-gradient(90deg, rgba(69,227,236,.15), rgba(69,227,236,.6)); clip-path:inset(0 0 0 calc(100% - 100% + 48px)); }
+.cbt-path span { position:relative; display:grid; place-items:center; width:46px; height:46px; border-radius:50%; border:1px solid rgba(69,227,236,.45); background:#0e2530; }
+.cbt-path img { max-width:30px; max-height:32px; object-fit:contain; }
+.cbt-path li:last-child span { border-color:var(--ap); background:#33240f; } .cbt-path li:last-child { color:var(--ap); font-weight:700; }
+
+/* Steps whose pictures each have a row under them */
 .cbt-rows { display:grid; gap:7px; margin-top:8px; text-align:left; }
 .cbt-rows button { position:relative; display:flex; align-items:center; gap:11px; width:100%; min-height:56px; padding:7px 12px 7px 8px; overflow:hidden; border:1px solid transparent; border-radius:14px; background:rgba(255,255,255,.05); color:#cfd9e4; cursor:pointer; text-align:left; font:15px/1.3 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
 .cbt-rows button[aria-pressed="true"] { border-color:rgba(69,227,236,.6); background:rgba(69,227,236,.13); }
 .cbt-rows button.is-timed::after { content:""; position:absolute; left:0; bottom:0; width:100%; height:3px; background:var(--cy); transform-origin:left; animation:cbt-fill var(--ms,3s) linear both; }
 .cbt-rows b { display:block; color:#fff; font:var(--head); font-size:16px; } .cbt-rows small { font-size:14.5px; line-height:1.3; }
-.cbt-ri { flex:none; display:grid; place-items:center; width:40px; height:40px; } .cbt-rows button:first-child .cbt-ri img { filter:brightness(1.5); } .cbt-ri img { max-width:100%; max-height:100%; object-fit:contain; }
+.cbt-ri { flex:none; display:grid; place-items:center; width:40px; height:40px; } .cbt[data-step="vault"] .cbt-rows button:first-child .cbt-ri img { filter:brightness(1.5); } .cbt-ri img { max-width:100%; max-height:100%; object-fit:contain; }
 .cbt[data-step="vault"] .cbt-stage { max-height:38dvh; }
 
 /* ---- Words ---- */
@@ -141,6 +164,11 @@
 .cbt-btn.is-next { background:var(--cy); color:#06222a; }
 .cbt-btn.is-buy { align-content:center; gap:3px; min-height:58px; background:var(--ap); color:#1a1206; font-size:18px; line-height:1.1; box-shadow:0 8px 24px rgba(255,182,92,.3); }
 .cbt-btn.is-buy small { font-size:14px; font-weight:700; }
+
+/* What the rewards are for */
+.cbt-uses { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:9px; text-align:left; }
+.cbt-uses > span { display:flex; align-items:center; gap:8px; padding:5px 8px; border-radius:12px; background:rgba(255,255,255,.05); color:#cfd9e4; font-size:13.5px; line-height:1.2; }
+.cbt-uses img { width:34px; height:34px; object-fit:contain; } .cbt-uses b { display:block; color:var(--cy); font:var(--head); font-size:15px; } .cbt-uses > span + span b { color:var(--ap); }
 
 /* The goals under the Pokédex: badge, name, what it pays */
 .cbt[data-step="dex"] .cbt-stage { max-height:27dvh; }
@@ -177,9 +205,12 @@
 
 /* The last step: what the total opens, and the guarantee */
 .cbt-opened { inset:auto 0 3%; display:grid; justify-items:center; animation:cbt-in-up .5s 1.7s both; }
-.cbt-opened > b { padding:.32em .95em .38em; border-radius:99px; border:1px solid rgba(255,182,92,.6); background:rgba(20,14,6,.9); color:#ffe2ba; font:var(--head); font-size:clamp(14px,4cqw,18px); white-space:nowrap; }
-.cbt-fan { position:absolute; left:0; right:0; bottom:100%; height:0; }
-.cbt-fan img { position:absolute; bottom:8px; left:50%; width:13%; margin-left:-6.5%; transform-origin:50% 130%; transform:rotate(calc((var(--i) - (var(--n) - 1) / 2) * 11deg)); filter:drop-shadow(0 6px 8px rgba(0,0,0,.6)); }
+.cbt-value { display:flex; align-items:center; gap:clamp(8px,3cqw,16px); padding:.3em .9em .4em; border-radius:16px; border:1px solid rgba(255,182,92,.65); background:rgba(14,10,4,.92); color:#ffe2ba; font:var(--head); font-size:clamp(14px,4cqw,19px); white-space:nowrap; box-shadow:0 8px 26px rgba(0,0,0,.5); }
+.cbt-value span { display:flex; align-items:baseline; gap:.35em; } .cbt-value small { font-size:.92em; } .cbt-value b { color:#fff; font-size:1.7em; line-height:1; } .cbt-value .is-get b { color:var(--ap); } .cbt-value svg { width:1.3em; height:1.3em; color:var(--cy); }
+/* Rip, sell back, rip again, in one line */
+.cbt-again { display:flex; align-items:center; gap:11px; margin:9px 0 0; padding:8px 12px 8px 10px; border-radius:12px; border:1px solid rgba(255,182,92,.45); background:rgba(255,182,92,.1); text-align:left; }
+.cbt-again > span { flex:none; display:flex; align-items:center; gap:4px; } .cbt-again img { height:34px; width:auto; } .cbt-again img.is-card { border-radius:2px; } .cbt-again img:last-child { height:28px; } .cbt-again svg { width:13px; height:13px; color:var(--ap); }
+.cbt-again p { margin:0; color:#ffe9cf; font-size:14px; line-height:1.3; } .cbt-again p b { display:block; color:var(--ap); font:var(--head); font-size:14.5px; }
 .cbt-safe { margin:9px 0 0; padding:8px 12px; border-radius:12px; border:1px solid rgba(69,227,236,.45); background:rgba(69,227,236,.1); color:#d9f7fa; font-size:14px; line-height:1.35; text-align:left; } .cbt-safe b { color:var(--cy); font:var(--head); font-size:14.5px; }
 
 /* ---- "Continue Tour" ---- */
@@ -212,7 +243,7 @@
 @media (max-width:389px) { .cbt-pill { border-radius:22px; } .cbt-pill small { white-space:normal; text-wrap:balance; } }
 @media (max-width:359px) { .cbt-btn { font-size:15px; padding:6px 8px; } .cbt-btn.is-try { font-size:14px; } }
 /* Short phones and phones on their side: the words matter more than the picture */
-@media (max-height:620px) and (max-width:819px) { .cbt { --up:max(26px, env(safe-area-inset-bottom, 0px) + 12px); } .cbt[data-step="vault"] .cbt-stage { max-height:17dvh; } .cbt[data-step="vault"] h2 { font-size:21px; } .cbt-rows { margin-top:4px; } .cbt[data-step="vault"] .cbt-k { display:none; } .cbt-rows { gap:5px; } .cbt-rows button { min-height:50px; padding-block:4px; } .cbt-rows small { font-size:13.5px; } .cbt-ri { width:32px; height:32px; } .cbt[data-step="dex"] .cbt-stage { max-height:23dvh; } .cbt[data-step="dex"] .cbt-k { display:none; } .cbt-goals li { min-height:40px; } .cbt-stage { max-height:36dvh; } .cbt-copy { padding-top:8px; } .cbt-note { margin-top:8px; padding:6px 10px; font-size:14px; } .cbt-foot { padding-top:10px; } .cbt[data-step="unlock"] .cbt-k { display:none; } .cbt[data-step="unlock"] .cbt-stage { max-height:19dvh; } }
+@media (max-height:620px) and (max-width:819px) { .cbt { --up:max(26px, env(safe-area-inset-bottom, 0px) + 12px); } .cbt:is([data-step="vault"],[data-step="packs"],[data-step="spins"],[data-step="dex"]) .cbt-stage { max-height:17dvh; } .cbt[data-step="intro"] .cbt-stage { max-height:32dvh; } .cbt:is([data-step="packs"],[data-step="spins"]) h2 { font-size:20px; } .cbt[data-step="vault"] h2 { font-size:21px; } .cbt-rows { margin-top:4px; } .cbt[data-step="vault"] .cbt-k { display:none; } .cbt-rows { gap:5px; } .cbt-rows button { min-height:50px; padding-block:4px; } .cbt-rows small { font-size:13.5px; } .cbt-ri { width:32px; height:32px; } .cbt[data-step="dex"] .cbt-stage { max-height:23dvh; } .cbt[data-step="dex"] .cbt-k { display:none; } .cbt-goals li { min-height:40px; } .cbt-stage { max-height:36dvh; } .cbt-copy { padding-top:8px; } .cbt-note { margin-top:8px; padding:6px 10px; font-size:14px; } .cbt-foot { padding-top:10px; } .cbt[data-step="unlock"] .cbt-k { display:none; } .cbt[data-step="unlock"] .cbt-stage { max-height:19dvh; } }
 
 @keyframes cbt-in { from { opacity:0; transform:translateX(calc(var(--dir,1) * 36px)); } }
 @keyframes cbt-fill { from { transform:scaleX(0); } }
@@ -262,3 +293,10 @@
 @media (prefers-reduced-motion:reduce) { .cbt-pill { animation:none; } }
 /* Never over a pack opening: its own button sits where this one would */
 html.cb-app-immersive .cbt-pill, body:has([data-theater], [data-rip], [data-latch-demo]) .cbt-pill { display:none; }
+
+/* A demo started from the tour: this bar takes the menu's place at the bottom until they go back */
+.cbt-return { position:fixed; z-index:2147482000; left:0; right:0; bottom:0; padding:12px 14px max(14px, env(safe-area-inset-bottom, 0px)); border-top:1px solid rgba(69,227,236,.4); background:#0a1420; box-shadow:0 -12px 40px rgba(0,0,0,.55); animation:cbt-in-up .4s both; }
+.cbt-return button { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; max-width:520px; min-height:56px; margin:0 auto; border:0; border-radius:16px; background:#FFB65C; color:#1a1206; cursor:pointer; font:800 19px/1.1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+.cbt-return button:focus-visible { outline:3px solid #45e3ec; outline-offset:3px; }
+@media (min-width:820px) { .cbt-return { left:50%; right:auto; bottom:22px; translate:-50% 0; width:340px; padding:0; border:0; border-radius:16px; background:none; } }
+html.cbt-demo :is(.cb-tabbar, .cb-dockbar, .cb-social-btn) { display:none!important; } html.cbt-demo body { padding-bottom:110px!important; }

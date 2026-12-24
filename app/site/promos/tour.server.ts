@@ -168,12 +168,11 @@ function packArt(id: string) {
   }
 }
 
-/** "Enough for 5 Mystery Packs": a pack of 1,000 Cardbits or more that this total opens at least twice, else whatever it opens. */
-export function opensWith(total: number, packs: { id: string; bits: number; left: number }[]) {
-  const n = (p: { bits: number }) => Math.floor(total / p.bits), fits = packs.filter((p) => p.bits > 0 && n(p) > 0 && p.left >= n(p));
-  const pick = fits.find((p) => p.bits >= 1000 && n(p) > 1) ?? fits.filter((p) => n(p) > 1).at(-1) ?? fits.at(-1);
-  return pick ? { id: pick.id, count: n(pick) } : null;
-}
+/** "Half of New Collectors Open 10 or More Packs on Their First $10": measured Dec 23 2026 on the 262 people whose first top-up
+ *  was $10, Dec 9 to 20 2026. Packs they paid for with Cardbits after it (sell backs and rewards included, free pack left out),
+ *  until they topped up again or 7 days passed: median 10, 54% opened 10 or more. Measure it again before changing it; null
+ *  takes the number out of the tour. */
+export const LOOP: { cents: number; packs: number } | null = { cents: 1000, packs: 10 };
 
 /** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */
 export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; now?: Date } = {}) {
@@ -200,7 +199,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
   // The free pack's card registers when it is opened; count it here too, so the step never says 0 beside a Pokémon card.
   const species = copy ? speciesOf(copy.name)[0] ?? null : null, dexCount = Math.max(entries, species ? 1 : 0);
   const byPrice = [...packs].sort((a, b) => a.priceBits - b.priceBits);
-  const shelf = byPrice.map((p) => ({ id: p.id, slug: packSlug(p.id), title: p.title, bits: p.priceBits, left: p.remaining, art: packArt(p.id) })).filter((p) => p.art);
+  const shelf = byPrice.map((p) => ({ id: p.id, slug: packSlug(p.id), title: p.title, bits: p.priceBits, art: packArt(p.id) })).filter((p) => p.art);
   // The quotes sit on the last step, and reaching it earns the reward, so it counts before it is saved too.
   const tour = held.lines.find((l) => l.key === "tour"), reward = open || !(preview || opened.length) ? 0 : tour?.bits ?? tourReward();
   const waiting = reward && !tour ? [...held.lines, { key: "tour", label: "Tour Reward", bits: reward }] : held.lines;
@@ -213,8 +212,9 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     openedFree: opened.length > 0,
     card: card?.image ? { name: card.name, image: card.image, tier: card.tier } : null,
     keepCard: keep,
-    packs: shelf.map(({ left: _left, ...p }) => p),
+    packs: shelf,
     rewardBits: reward || null,
+    loop: LOOP,
     guaranteeBits: protectedPack ? firstPackCap() : null,
     chat: community !== "locked",
     ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null },
@@ -222,7 +222,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     rewards: held.rewards,
     offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt } : null,
     freePack: spin?.offer ? { minDollars: spin.offer.minDollars, endsAt: spin.offer.endsAt } : null,
-    quotes: open ? [] : TOUR_AMOUNTS.map((b) => quoteFirstTopup(b, rules)).map((q) => ({ ...q, opens: opensWith(q.total, shelf) })),
+    quotes: open ? [] : TOUR_AMOUNTS.map((b) => quoteFirstTopup(b, rules)),
   };
 }
 export type TourData = Awaited<ReturnType<typeof tourData>>;

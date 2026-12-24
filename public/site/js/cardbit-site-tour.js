@@ -14,6 +14,10 @@
  * - Five steps (Trevor, 7:00 PM the same day: "Condense the tour to fit all of this, we want people to actually do it and it not
  *   be too long. We could do a reward, but it only unlocks on a top up"). Reaching the last one earns the Tour Reward, which waits
  *   as Locked Cardbits until the first top-up.
+ * - Words stand beside a picture on every step (Trevor, 7:44 PM the same day: "The text across the other slides probably needs
+ *   some visuals"). The last step says what the money becomes, "Pay $25, Get $40 in Cardbits", not how many packs it covers.
+ * - "Try a Demo Opening" goes to the demo page and back to the same step: a Back to Tour bar stands there the whole time, and
+ *   leaving the demo any other way opens the tour again (cardbit-site-unlocked.js).
  * - One scene is in the page at a time. Everything that moves is transform or opacity; reduced motion gets still pictures.
  * Styles: prefix cbt-. Scenes: public/site/img/tour (made in ChatGPT, Cardbit project).
  */
@@ -26,6 +30,7 @@
   const ss = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
   const IMG = '/site/img/tour/', LATCH = '/site/assets/cardbit-latch-';
   const PREVIEW = 'cbt-preview'; // staff preview: the place is kept on this device only
+  const BACK = 'cbt-back'; // a demo was started from the tour: the page it left from
   const pic = (src, cls, extra = '') => '<img class="' + cls + '" src="' + esc(src) + '" alt="" draggable="false"' + extra + '>';
   const bits = (px = 18) => '<img class="cbt-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(document.querySelector('.cb-wallet-link .cb-balance img')?.getAttribute('src') || '/site/assets/cardbit-bits-card-emblem.png') + '">';
   const usd = cents => '$' + (cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
@@ -42,13 +47,24 @@
   const slotAt = i => 'left:' + SLOTS.x[i % 3] + '%;top:' + SLOTS.y[i < 3 ? 0 : 1] + '%;width:' + SLOTS.w + '%';
   // Each step has one picture, or two that take turns (`views`: scene = background picture, art = what stands in it, ms = how long
   // it stays). The names over a two-picture step are buttons: tapping one shows it and stops the turns.
+  // "rows" steps: each picture has a row under it with its own small picture, and the row lights up with it.
   const CARD = d => d.card ? d.card.image : '/site/fast/card-back-en.webp';
+  // Rip, sell back, rip again, going round. The number is measured (tour.server.ts LOOP), never worked out from prices.
+  const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg>';
+  const loopText = d => d.loop ? 'Half of New Collectors Open ' + d.loop.packs + ' or More Packs on Their First ' + usd(d.loop.cents) + '.' : '';
+  function loopArt(d) {
+    const p = spread(d, 3), at = (c, src, t) => '<span class="cbt-stop is-' + c + '">' + pic(src, '') + '<b>' + t + '</b></span>';
+    return '<svg class="cbt-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40"/><circle class="is-run" cx="50" cy="50" r="40" pathLength="100"/></svg>' +
+      at('rip', (p[1] || p[0])?.art || CARD(d), 'Rip') + at('card', CARD(d), 'Reveal') + at('sell', IMG + 'stack.webp', 'Sell Back') +
+      (d.loop ? '<span class="cbt-count"><b>' + d.loop.packs + '+</b>Packs</span>' : '');
+  }
   const STEPS = [
     {
       id: 'intro', start: true,
       kicker: d => d.rewardBits ? 'Finish This Quick Tour' : 'New Here?',
       title: d => d.rewardBits ? 'Earn ' + fmt(d.rewardBits) + ' Cardbits' : 'See How Cardbit Works',
-      body: d => d.rewardBits ? 'Five Short Steps. We Save Your ' + fmt(d.rewardBits) + ' Cardbits at the End and Add Them to Your First Top-Up.' : 'Five Short Steps, Under a Minute.',
+      body: d => d.rewardBits ? 'We Save Them for You at the End and Add Them to Your First Top-Up.' : 'Five Short Steps, Under a Minute.',
+      extra: d => '<ol class="cbt-path">' + [[CARD(d), 'Your Card'], [spread(d, 3)[1]?.art || CARD(d), 'Packs'], ['/site/img/nav/pokedex.webp', 'Missions'], ['/site/assets/cardbit-spin-basic-happy.svg', 'Spins'], [IMG + 'stack.webp', 'Rewards']].map(([src, t], i) => '<li style="--i:' + i + '"><span>' + pic(src, '') + '</span>' + t + '</li>').join('') + '</ol>',
       views: [{ id: 'intro', scene: 'gate', art: d => '<span class="cbt-rays"></span>' + pic(IMG + 'stack.webp', 'cbt-stack') + pic(LATCH + 'cheer.webp', 'cbt-latch is-right') + (d.rewardBits ? '<b class="cbt-big">+' + fmt(d.rewardBits) + '</b>' : '') }],
     },
     {
@@ -63,22 +79,23 @@
       ],
     },
     {
-      id: 'packs', kicker: 'Opening Packs', next: 'Opening Packs',
-      title: () => 'Rip a Pack, or Try One Free',
-      body: d => '100 Cardbits = $1.' + (cheapest(d) ? ' Packs Start at ' + fmt(cheapest(d).bits) + ' and Show Their Odds.' : ' Every Pack Shows Its Odds.') + ' A Demo Opening Costs 0: Same Pack, Same Odds, You Just Don’t Keep Those Cards.',
+      id: 'packs', kicker: 'Opening Packs', next: 'Opening Packs', rows: true,
+      title: () => 'Rip, Sell Back, Rip Again',
+      body: () => '',
       views: [
-        { id: 'packs', name: 'Opening Packs', scene: 'stage', ms: 4500, art: d => {
+        { id: 'packs', scene: 'stage', ms: 4200, name: 'Rip a Pack', icon: d => spread(d, 3)[1]?.art || CARD(d), text: d => (cheapest(d) ? 'Packs Start at ' + fmt(cheapest(d).bits) + ' Cardbits (' + usd(cheapest(d).bits) + ') and Show Their Odds.' : 'Every Pack Shows Its Odds. 100 Cardbits = $1.'), art: d => {
           const p = spread(d, 3), one = (x, c) => x ? pic(x.art, 'cbt-pack ' + c) : '';
           return one(p[0], 'is-left') + one(p[2], 'is-right') + '<span class="cbt-burst"></span>' + pic('/site/fast/card-back-en.webp', 'cbt-pull') + one(p[1] || p[0], 'is-mid') + pic(LATCH + 'cheer.webp', 'cbt-latch is-right');
         } },
-        { id: 'demo', name: 'Demo Openings', scene: 'holo', ms: 4000, art: d => '<span class="cbt-holo">' + spread(d, 4).map((x, i) => pic(x.art, 'cbt-holo-pack', ' style="--i:' + i + '"')).join('') + '<i class="cbt-scan"></i></span><span class="cbt-free">' + bits(22) + '0</span>' },
+        { id: 'loop', scene: 'stage', ms: 5400, name: 'Sell Back and Rip Again', icon: () => IMG + 'stack.webp', text: d => loopText(d) || 'Cards You Don’t Want Turn Into Cardbits for the Next Pack.', art: loopArt },
+        { id: 'demo', scene: 'holo', ms: 4200, name: 'Try a Demo Opening', icon: d => dearest(d)?.art || CARD(d), text: () => 'Same Packs, Same Odds, Free to Try. You Don’t Keep Those Cards.', art: d => '<span class="cbt-holo">' + spread(d, 4).map((x, i) => pic(x.art, 'cbt-holo-pack', ' style="--i:' + i + '"')).join('') + '<i class="cbt-scan"></i></span><span class="cbt-free">' + bits(22) + '0</span>' },
       ],
       tryIt: d => dearest(d) ? { label: 'Try a Demo Opening', href: '/demo/' + encodeURIComponent(dearest(d).id) } : null,
     },
     {
       id: 'dex', kicker: 'Missions and Pokédex', next: 'Missions',
       title: () => 'Fill Your Pokédex, Earn Rewards',
-      body: () => 'Every New Pokémon You Pull Fills Your Pokédex. Goals Pay XP for More Free Spins, and Sparks for Cards in the Spark Shop.',
+      body: () => 'Every New Pokémon You Pull Fills Your Pokédex.',
       noteLast: true, note: d => d.unlocked ? '' : 'Daily and Weekly Missions Pay Out Right Away. These Pay Out After Your First Top-Up.',
       views: [{ id: 'dex', scene: 'dex', art: d => {
         const n = d.dex.card || 25, from = Math.min(Math.floor((n - 1) / 6) * 6 + 1, d.dex.size - 5), own = n - from;
@@ -87,26 +104,27 @@
           '<span class="cbt-found"><b>' + fmt(d.dex.count) + '</b> of ' + fmt(d.dex.size) + '</span>' +
           '<span class="cbt-pay is-xp">' + pic('/site/img/events/reward-xp.webp', '') + '<b>+' + fmt(d.dex.missions[0]?.xp) + '</b></span><span class="cbt-pay is-sparks">' + pic('/site/img/events/reward-sparks.webp', '') + '<b>+' + fmt(d.dex.missions[0]?.sparks) + '</b></span>' + pic('/site/img/idles/dexplorer-hype.svg', 'cbt-guide');
       } }],
-      extra: d => '<ul class="cbt-goals">' + d.dex.missions.map((m, i) => '<li class="' + (m.done ? 'is-done' : '') + '" style="--i:' + i + '"><span class="cbt-badge">' + (m.art ? pic(m.art, '') : '') + '</span><span class="cbt-goal"><b>' + esc(m.title) + '</b><small>' + esc(m.done ? 'Done' : caps(m.detail)) + '</small></span><span class="cbt-earn">' +
+      extra: d => '<div class="cbt-uses"><span>' + pic('/site/img/events/reward-xp.webp', '') + '<span><b>XP</b>More Free Spins</span></span><span>' + pic('/site/img/events/reward-sparks.webp', '') + '<span><b>Sparks</b>Spark Shop Cards</span></span></div>' +
+        '<ul class="cbt-goals">' + d.dex.missions.map((m, i) => '<li class="' + (m.done ? 'is-done' : '') + '" style="--i:' + i + '"><span class="cbt-badge">' + (m.art ? pic(m.art, '') : '') + '</span><span class="cbt-goal"><b>' + esc(m.title) + '</b><small>' + esc(m.done ? 'Done' : caps(m.detail)) + '</small></span><span class="cbt-earn">' +
         [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).map(t => '<b>' + t + '</b>').join('') + '</span></li>').join('') + '</ul>',
     },
     {
-      id: 'spins', kicker: 'Daily Spins and BitBots', next: 'Daily Spins',
-      title: () => 'Spin Daily, Pick Your BitBot',
-      body: () => 'Spin Once a Day for XP, Sparks or a Card, and up to Six Times as You Level Up. Your BitBot Is Your Face on Cardbit: Six Are Free Right Now.',
+      id: 'spins', kicker: 'Daily Spins and BitBots', next: 'Daily Spins', rows: true,
+      title: () => 'Come Back for Free Spins',
+      body: () => '',
       views: [
-        { id: 'spins', name: 'Daily Spins', scene: 'reel', ms: 4800, art: () => {
+        { id: 'spins', name: 'Spin Every Day', icon: () => '/site/assets/cardbit-spin-basic-happy.svg', text: () => 'Win XP, Sparks or a Card. One Spin a Day, up to Six as You Level Up.', scene: 'reel', ms: 4800, art: () => {
           const t = ['xp', 'sparks', 'card'], tile = k => '<span class="cbt-tile is-' + k + '">' + (k === 'card' ? pic('/site/fast/card-back-en.webp', '') : pic('/site/img/events/reward-' + k + '.webp', '')) + '</span>';
           return '<span class="cbt-reel"><span class="cbt-strip">' + Array.from({ length: 15 }, (_, i) => tile(t[i % 3])).join('') + '</span></span><span class="cbt-win"></span>' + pic('/site/assets/cardbit-spin-basic-happy.svg', 'cbt-spinner');
         } },
-        { id: 'bitbots', name: 'BitBots', scene: 'bots', ms: 3800, art: () => [['blazebit-play', 'is-left'], ['mossbit-hype', 'is-right'], ['latch-hype', 'is-mid']].map(([f, c]) => pic('/site/img/idles/' + f + '.svg', 'cbt-bot ' + c)).join('') },
+        { id: 'bitbots', name: 'Pick Your BitBot', icon: () => '/site/img/idles/latch-hype.svg', text: () => 'It’s Your Face on Cardbit. Six Are Free Right Now.', scene: 'bots', ms: 3800, art: () => [['blazebit-play', 'is-left'], ['mossbit-hype', 'is-right'], ['latch-hype', 'is-mid']].map(([f, c]) => pic('/site/img/idles/' + f + '.svg', 'cbt-bot ' + c)).join('') },
       ],
     },
     {
       id: 'unlock', kicker: d => d.rewardBits && !d.unlocked ? 'You Earned ' + fmt(d.rewardBits) + ' Cardbits' : 'Your First Top-Up', next: 'Your Rewards', last: true,
       title: d => d.unlocked ? 'Everything Is Unlocked' : 'Top Up to Claim All Your Rewards',
       body: d => d.unlocked ? 'You’ve Topped Up Already, So Every Feature and Reward Is Yours.' : '',
-      views: [{ id: 'unlock', scene: 'gate', art: () => '<span class="cbt-rays"></span>' + pic(IMG + 'stack.webp', 'cbt-stack') + '<span class="cbt-lockup">' + pic(IMG + 'lock.webp', 'is-shut') + pic(IMG + 'unlock.webp', 'is-open') + '</span><span class="cbt-opened" data-cbt-opened>' + openedHtml() + '</span>' }],
+      views: [{ id: 'unlock', scene: 'gate', art: () => '<span class="cbt-rays"></span>' + pic(IMG + 'stack.webp', 'cbt-stack') + '<span class="cbt-lockup">' + pic(IMG + 'lock.webp', 'is-shut') + pic(IMG + 'unlock.webp', 'is-open') + '</span><span class="cbt-opened" data-cbt-value>' + valueHtml() + '</span>' }],
       extra: unlockHtml,
     },
   ];
@@ -120,12 +138,11 @@
     if (data.freePack && q.cents >= data.freePack.minDollars * 100) rows.push('<li class="is-pack"><span>Free Pack</span><b>+1</b></li>');
     return rows.join('');
   }
-  // The packs this total covers, standing beside the Cardbits: "Enough for 5 Mystery Packs".
-  function openedHtml() {
-    const o = !data.unlocked && data.quotes.length && quote().opens, p = o && data.packs.find(x => x.id === o.id);
-    if (!p) return '';
-    const n = Math.min(5, o.count);
-    return '<span class="cbt-fan" style="--n:' + n + '">' + Array.from({ length: n }, (_, i) => pic(p.art, '', ' style="--i:' + i + '"')).join('') + '</span><b>Enough for ' + fmt(o.count) + ' ' + esc(p.title.replace(/ (Edition|Pack)$/, '')) + (o.count === 1 ? ' Pack' : ' Packs') + '</b>';
+  // What the money becomes. 100 Cardbits = $1, so the total reads as dollars of Cardbits.
+  function valueHtml() {
+    if (data.unlocked || !data.quotes.length) return '';
+    const q = quote();
+    return '<span class="cbt-value"><span><small>Pay</small><b>' + usd(q.cents) + '</b></span>' + ARROW + '<span class="is-get"><small>Get</small><b>' + usd(q.total) + '</b><small>in Cardbits</small></span></span>';
   }
   function unlockHtml(d) {
     if (d.unlocked || !d.quotes.length) return '';
@@ -135,6 +152,7 @@
     return '<div class="cbt-amts" role="group" aria-label="Pick a Top-Up">' + d.quotes.map(q => '<button type="button" data-cbt="amt" data-cents="' + q.cents + '" aria-pressed="' + (q.cents === pickedCents) + '">' + usd(q.cents) + '</button>').join('') + '</div>' +
       '<div class="cbt-get" aria-live="polite"><span>You Get</span><strong>' + bits(30) + '<span data-cbt-total>' + fmt(quote().total) + '</span></strong></div>' +
       '<ul class="cbt-lines">' + linesHtml(quote()) + '</ul>' +
+      '<div class="cbt-again"><span>' + pic(spread(d, 3)[1]?.art || CARD(d), 'is-pack') + ARROW + pic(CARD(d), 'is-card') + ARROW + pic(IMG + 'stack.webp', '') + '</span><p><b>Sell Back and Rip Again</b> ' + esc(loopText(d) || 'Cards You Don’t Want Turn Into Cardbits for the Next Pack.') + '</p></div>' +
       (d.guaranteeBits ? '<p class="cbt-safe"><b>First Pack Guarantee</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + fmt(d.guaranteeBits) + ' Bonus Cardbits.</p>' : '') +
       '<h3 class="cbt-h">It Also Unlocks</h3><ul class="cbt-opens">' + opens.map((t, i) => '<li style="--i:' + i + '"><span class="cbt-mini">' + pic(IMG + 'lock.webp', 'is-shut') + pic(IMG + 'unlock.webp', 'is-open') + '</span>' + esc(t) + '</li>').join('') + '</ul>';
   }
@@ -152,8 +170,8 @@
     pickedCents = cents;
     for (const b of dlg.querySelectorAll('[data-cbt="amt"]')) b.setAttribute('aria-pressed', String(Number(b.dataset.cents) === cents));
     dlg.querySelector('.cbt-lines').innerHTML = linesHtml(quote());
-    const op = dlg.querySelector('[data-cbt-opened]');
-    if (op) op.innerHTML = openedHtml();
+    const v = dlg.querySelector('[data-cbt-value]');
+    if (v) v.innerHTML = valueHtml();
     dlg.querySelector('[data-cbt="buy"]').innerHTML = buyHtml(cents);
     countTo(quote().total, from);
   }
@@ -182,7 +200,7 @@
     const t = s.tryIt && s.tryIt(data);
     return back + (t ? '<a class="cbt-btn is-try" data-cbt="try" href="' + esc(t.href) + '">' + esc(t.label) + '</a>' : '') + '<button type="button" class="cbt-btn is-next" data-cbt="next">' + (s.start ? 'Start the Tour' : 'Next: ' + esc(STEPS[at + 1].next)) + '</button>';
   }
-  const rowsHtml = s => '<div class="cbt-rows">' + s.views.map((v, k) => '<button type="button" data-cbt="view" data-view="' + k + '"><span class="cbt-ri">' + pic(IMG + v.icon + '.webp', '') + '</span><span><b>' + esc(v.name) + '</b><small>' + esc(v.text(data)) + '</small></span></button>').join('') + '</div>';
+  const rowsHtml = s => '<div class="cbt-rows">' + s.views.map((v, k) => '<button type="button" data-cbt="view" data-view="' + k + '"><span class="cbt-ri">' + pic(typeof v.icon === 'function' ? v.icon(data) : IMG + v.icon + '.webp', '') + '</span><span><b>' + esc(v.name) + '</b><small>' + esc(v.text(data)) + '</small></span></button>').join('') + '</div>';
   // One picture on the stage. dir: which way it slides (0 = the other picture of the same step, which fades).
   function show(i, dir, auto) {
     const s = STEPS[at], v = s.views[i], still = reduced(), stage = dlg.querySelector('.cbt-stage');
@@ -236,7 +254,7 @@
     else if (a === 'done') end('done');
     else if (a === 'view') show(Number(t.dataset.view), 0);
     else if (a === 'amt') pick(Number(t.dataset.cents));
-    else if (a === 'try') { if (!preview) save('step'); else ss.set(PREVIEW, String(at + 1)); }
+    else if (a === 'try') { save('step'); ss.set(BACK, location.pathname + location.search); }
     else if (a === 'buy') {
       const cents = quote().cents;
       end('buy');
@@ -304,5 +322,32 @@
     document.body.append(pillEl);
   }
   function away() { pillEl?.remove(); pillEl = null; }
-  window.CardbitTour = { open, pill, away, busy: () => !!dlg || opening, _go: go };
+
+  // ---- A demo started from the tour ------------------------------------------------------------------------
+  // The bar takes the menu's place at the bottom for the whole demo. It opens the tour at the step it was left on, at once, and
+  // the page under it goes back to where the tour was.
+  let barEl = null;
+  function bar(o = {}) {
+    preview = !!o.preview;
+    if (barEl || dlg) return;
+    barEl = document.createElement('div');
+    barEl.className = 'cbt-return';
+    barEl.innerHTML = '<button type="button"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back to Tour</span></button>';
+    barEl.firstChild.addEventListener('click', back);
+    document.documentElement.classList.add('cbt-demo');
+    document.body.append(barEl);
+    load({ preview }).catch(() => null); // ready before it is needed
+  }
+  function unbar() { barEl?.remove(); barEl = null; document.documentElement.classList.remove('cbt-demo'); }
+  async function back() {
+    const from = ss.get(BACK) || '/';
+    ss.set(BACK, '');
+    unbar();
+    const page = new URL(from, location.origin), store = window.CardbitStoreContext;
+    // The store changes its own pages without loading them; any other page is loaded, and opens the tour itself (?tour=1).
+    if (/^\/demo\//.test(location.pathname) && store?.go && page.pathname === '/') store.go('');
+    else if (page.pathname !== location.pathname) { page.searchParams.set('tour', '1'); location.assign(page.href); return; }
+    await open();
+  }
+  window.CardbitTour = { open, pill, away, bar, unbar, back, busy: () => !!dlg || opening, _go: go };
 })();

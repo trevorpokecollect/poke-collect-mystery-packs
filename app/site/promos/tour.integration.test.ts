@@ -11,7 +11,7 @@ import { FIRST_DOUBLE_CODE, _resetDouble } from "./first-double.server";
 import { savePromo } from "./promo-codes.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
 import { TOUR_REWARD_BITS } from "./buyer-offers";
-import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, opensWith, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
+import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
 import { heldView, unlockedWindowView } from "./unlocked-window.server";
@@ -26,16 +26,6 @@ describe("adding up a first top-up", () => {
   it("a 20% event and the +20% first top-up bonus never add up", () => {
     const q = quoteFirstTopup(5000, { ...none, offer: { pct: 20, capBits: null, endsAt: null }, event: { pct: 20, capBits: null, minDollars: null } }, { SITE_FIRST_TOPUP_BONUS: "on" });
     expect([q.total, q.lines.map((l) => l.key)]).toEqual([6000, ["topup", "event"]]);
-  });
-});
-
-describe("what a total opens", () => {
-  const packs = [["pixel", 400], ["mystery", 1000], ["gold", 3500]].map(([id, bits]) => ({ id: String(id), bits: Number(bits), left: 100 }));
-  it("Mystery Packs whenever it covers two", () => expect([2000, 5750, 11250].map((t) => opensWith(t, packs))).toEqual([{ id: "mystery", count: 2 }, { id: "mystery", count: 5 }, { id: "mystery", count: 11 }]));
-  it("smaller packs, or a pack with enough left", () => {
-    expect(opensWith(1450, packs)).toEqual({ id: "pixel", count: 3 });
-    expect(opensWith(11250, packs.map((p) => ({ ...p, left: p.id === "mystery" ? 5 : 100 })))).toEqual({ id: "gold", count: 3 });
-    expect(opensWith(100, packs)).toBeNull();
   });
 });
 

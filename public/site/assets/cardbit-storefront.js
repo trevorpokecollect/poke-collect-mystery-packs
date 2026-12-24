@@ -3084,14 +3084,16 @@
       const cards=sample?(lastSample={id:p.id,cards:demoCards(p)}).cards:o.cards.map(c=>({...c,copyId:c.id,image:artURL(c)}));
       try{
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
-        const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image,sample?null:o.id),/* SITE Shared Hit (Dec 12 2026) */ shareOpening:sample||!site()?null:o.id,finishLabel:sample?/* SITE */(account()?.moreDemos?'Try Another Pack':'Back to Pack'):'View These '+cards.length+' in My Vault',
-          onFinish:()=>/* SITE */ sample&&account()?.moreDemos?demoPicker():navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
+        const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image,sample?null:o.id),/* SITE Shared Hit (Dec 12 2026) */ shareOpening:sample||!site()?null:o.id,finishLabel:sample?/* SITE */(tourDemo()?'Back to Tour':account()?.moreDemos?'Try Another Pack':'Back to Pack'):'View These '+cards.length+' in My Vault',
+          onFinish:()=>/* SITE */ sample&&tourDemo()?(window.CardbitTour?window.CardbitTour.back():navigate('')):sample&&account()?.moreDemos?demoPicker():navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
           /* SITE */ freeCard:!sample&&!!o.welcome,/* SITE */ ...(site()?nextOpening(p,sample,o):{})});
         destroyOpening=()=>active?.destroy?.();
         /* SITE */ if(!sample&&site()&&window.CardbitBackToResults?.seen(o.id))active?.skip?.(); // back from a card page: straight to the saved results (Trevor, Dec 3 2026)
       }catch{theater.innerHTML=sample?demoSpread(p,cards):resultPage(o);}
     }
   }
+  /* SITE: a Demo Opening started from the new-collector tour goes back to the tour (cardbit-site-tour.js) */
+  function tourDemo(){try{return !!(site()&&sessionStorage.getItem('cbt-back'));}catch{return false;}}
   // End of an opening (Trevor, Nov 29): Open Another uses the normal purchase confirmation (Cardbits shown before
   // anything is spent); hidden once the edition sells out. Demo Openings start only from the pack page (Dec 11 2026).
   // After a Demo Opening, "Open a Real Pack" never buys on one tap (Dec 11 2026 fix): like the home buttons it goes to
