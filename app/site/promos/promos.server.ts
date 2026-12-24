@@ -70,8 +70,11 @@ async function welcomeLocked(db: PrismaClient | Tx, customerId: string) {
  * list; the list is single opt-in since Dec 13 2026, so no reply is needed). SITE_SMS_PAY_ON=consent restores the Dec 3 rule (paid when the number is entered).
  */
 export const smsPaysOnConfirm = (env: NodeJS.ProcessEnv = process.env) => env.SITE_SMS_PAY_ON !== "consent";
-const smsEarned = (m: { smsPhone: string | null; smsRequestedAt: Date | null; smsConfirmedAt: Date | null } | null) =>
-  !!(m?.smsPhone && m.smsRequestedAt && (!smsPaysOnConfirm() || m.smsConfirmedAt));
+/** Klaviyo is read every 5 minutes, so a number entered in the last 10 counts toward the first top-up already, shown and paid
+ *  alike (Dec 24 2026: right after the free pack, "Your First $10" was 300 short). After that it counts once confirmed. */
+const SMS_FRESH_MS = 10 * 60_000;
+export const smsEarned = (m: { smsPhone: string | null; smsRequestedAt: Date | null; smsConfirmedAt: Date | null; smsOptOutAt: Date | null } | null, now = Date.now()) =>
+  !!(m?.smsPhone && m.smsRequestedAt && (!smsPaysOnConfirm() || m.smsConfirmedAt || (now - m.smsRequestedAt.getTime() < SMS_FRESH_MS && !(m.smsOptOutAt && m.smsOptOutAt >= m.smsRequestedAt))));
 
 export async function settleWelcome(tx: Tx, customerId: string, ref: string) {
   if (!welcomeOn()) return { credited: 0 };

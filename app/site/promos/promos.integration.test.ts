@@ -8,9 +8,10 @@ import { customerView } from "../../giveaway/service.server";
 import {
   giveawaySignedUp,
   SITE_GIVEAWAY_SHOP as shop, confirmSms, joinEmail, leave, PromoError, requestSms, setSiteGiveaway,
-  settleDueSiteRounds, siteFundEntries, subscribedToEmail, usPhone, voidSiteFundEntries, welcomeView,
+  settleDueSiteRounds, settleWelcome, siteFundEntries, subscribedToEmail, usPhone, voidSiteFundEntries, welcomeView,
 } from "./promos.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
+import { signupLockedBits } from "./signup-lock.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -86,6 +87,26 @@ describe.skipIf(!url)("site promos", () => {
     await leave(db, a, "sms");
     expect((await requestSms(db, a, "2565550123", true)).credited).toBe(0); // rejoining pays nothing
     expect((await welcomeView(db, a)).sms).toMatchObject({ awardedAt: expect.any(String), confirmToEarn: false });
+  });
+
+  it("a number entered in the last 10 minutes counts toward the first top-up, shown and paid alike, and never twice (Dec 24 2026)", async () => {
+    const lock = process.env.SITE_SIGNUP_LOCK;
+    process.env.SITE_SIGNUP_LOCK = "on";
+    try {
+      await requestSms(db, a, "256-555-0125", true);
+      expect(await signupLockedBits(db, a)).toBe(300);
+      await db.siteMarketing.update({ where: { customerId: a.id }, data: { smsRequestedAt: new Date(Date.now() - 11 * 60_000) } });
+      expect(await signupLockedBits(db, a)).toBe(0); // the number never reached the text list
+      expect((await db.$transaction((tx) => settleWelcome(tx, a.id, "t0"))).credited).toBe(0);
+      await db.siteMarketing.update({ where: { customerId: a.id }, data: { smsRequestedAt: new Date() } });
+      expect((await db.$transaction((tx) => settleWelcome(tx, a.id, "t1"))).credited).toBe(300);
+      expect((await confirmSms(db, a.id, "+12565550125")).credited).toBe(0);
+      expect(await balanceOf(db, a.id)).toBe(300);
+      expect(await signupLockedBits(db, a)).toBe(0);
+    } finally {
+      if (lock === undefined) delete process.env.SITE_SIGNUP_LOCK;
+      else process.env.SITE_SIGNUP_LOCK = lock;
+    }
   });
 
   it("SITE_SMS_PAY_ON=consent pays the 300 when the number is entered (Dec 3 2026 rule)", async () => {
