@@ -1,13 +1,50 @@
 // "The Tour So Far" on the staff page /new-buyer-offers: how many collectors opened the tour, where the others stopped, and how
-// many paid afterwards. Read only; staff and test accounts are left out.
+// many paid afterwards, with how far the ones who tapped Top Up got in the Buy window. "Double Cardbits So Far" next to it: what
+// that offer itself sold, apart from everything else sold in the same hours. Read only; staff and test accounts are left out.
 import type { PrismaClient } from "@prisma/client";
 import { isTestEmail } from "../core/test-accounts.server";
+import type { Steps } from "../payments/checkout-steps.server";
+import { FIRST_DOUBLE_CODE } from "./first-double.server";
+import { FIRST_TOPUP_KEY } from "./first-topup.server";
 import type { TourState } from "./tour.server";
 
 const KEY = "site-tour:";
 const STEP_NAMES = ["Opening Screen", "Your Card", "Packs", "Missions", "Spins", "Rewards"];
 
-export type TourStats = { opened: number; finished: number; skipped: number; stopped: { step: string; count: number }[]; notNow: number; topUp: number; paid: number; paidCents: number };
+/** Everyone who tapped Top Up on the last step, counted once at the furthest point they reached. `amounts` = the last amount each
+ *  one had in the window; `leftSeconds` = half of those who closed it without trying to pay did so within this time. */
+export type BuyWindow = { none: number; left: number; card: number; tried: number; failed: number; paid: number; leftSeconds: number | null; amounts: { cents: number; count: number }[]; errors: { msg: string; count: number }[] };
+export type TourStats = { buy: BuyWindow; opened: number; finished: number; skipped: number; stopped: { step: string; count: number }[]; notNow: number; topUp: number; paid: number; paidCents: number };
+
+type WindowRow = { cents: number; status: string; createdAt: Date; checkoutSteps: unknown };
+const count = <K,>(m: Map<K, number>, k: K) => m.set(k, (m.get(k) ?? 0) + 1);
+const biggest = <K,>(m: Map<K, number>) => [...m].sort((a, b) => b[1] - a[1]);
+
+/** One entry per person: the Buy windows they opened after tapping Top Up, oldest first. */
+export function buyWindow(people: WindowRow[][]): BuyWindow {
+  const out: BuyWindow = { none: 0, left: 0, card: 0, tried: 0, failed: 0, paid: 0, leftSeconds: null, amounts: [], errors: [] };
+  const amounts = new Map<number, number>(), errors = new Map<string, number>(), closed: number[] = [];
+  for (const rows of people) {
+    if (!rows.length) { out.none++; continue; }
+    const paid = rows.find((r) => r.status !== "PENDING"), steps = rows.map((r) => (r.checkoutSteps ?? {}) as Steps);
+    const error = steps.filter((s) => s.error).pop()?.error?.msg;
+    count(amounts, (paid ?? rows[rows.length - 1]).cents);
+    if (paid) out.paid++;
+    else if (error) { out.failed++; count(errors, error); }
+    else if (steps.some((s) => s.tap)) out.tried++;
+    else if (steps.some((s) => s.card)) out.card++;
+    else {
+      out.left++;
+      const last = rows.length - 1, at = steps[last].closed;
+      if (at) closed.push((Date.parse(at) - rows[last].createdAt.getTime()) / 1000);
+    }
+  }
+  closed.sort((a, b) => a - b);
+  if (closed.length) out.leftSeconds = Math.max(1, Math.round(closed[Math.floor((closed.length - 1) / 2)]));
+  out.amounts = biggest(amounts).map(([cents, n]) => ({ cents, count: n }));
+  out.errors = biggest(errors).map(([msg, n]) => ({ msg, count: n }));
+  return out;
+}
 
 function readState(value: string): TourState | null {
   try {
@@ -29,10 +66,11 @@ export async function tourStats(db: PrismaClient): Promise<TourStats> {
   const [people, rewards, topups] = await Promise.all([
     db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } }),
     db.siteLockedBits.findMany({ where: { source: "tour", customerId: { in: ids } }, select: { customerId: true } }),
-    db.siteTopup.findMany({ where: { customerId: { in: ids }, status: "CREDITED" }, select: { customerId: true, cents: true, createdAt: true } }),
+    db.siteTopup.findMany({ where: { customerId: { in: ids } }, orderBy: { createdAt: "asc" }, select: { customerId: true, cents: true, createdAt: true, status: true, kind: true, checkoutSteps: true } }),
   ]);
   const finished = new Set(rewards.map((r) => r.customerId));
-  const out: TourStats = { opened: 0, finished: 0, skipped: 0, stopped: STEP_NAMES.map((step) => ({ step, count: 0 })), notNow: 0, topUp: 0, paid: 0, paidCents: 0 };
+  const windows: WindowRow[][] = [];
+  const out: TourStats = { buy: buyWindow([]), opened: 0, finished: 0, skipped: 0, stopped: STEP_NAMES.map((step) => ({ step, count: 0 })), notNow: 0, topUp: 0, paid: 0, paidCents: 0 };
   for (const { id, email } of people) {
     const s = states.get(id);
     if (!s?.startedAt || isTestEmail(email)) continue;
@@ -43,25 +81,92 @@ export async function tourStats(db: PrismaClient): Promise<TourStats> {
       if (s.skippedAt) out.skipped++;
       if (out.stopped[s.step]) out.stopped[s.step].count++;
     }
-    if (s.buyAt) out.topUp++;
+    if (s.buyAt) {
+      out.topUp++;
+      const tapped = Date.parse(s.buyAt) - 5_000; // the tap and the window it opens are two requests; either can land first
+      windows.push(topups.filter((t) => t.customerId === id && t.kind === "CARDBITS" && t.createdAt.getTime() >= tapped));
+    }
     else if (s.doneAt) out.notNow++;
-    const after = topups.filter((t) => t.customerId === id && t.createdAt >= start);
+    const after = topups.filter((t) => t.customerId === id && t.status === "CREDITED" && t.createdAt >= start);
     if (after.length) out.paid++;
     out.paidCents += after.reduce((n, t) => n + t.cents, 0);
   }
+  out.buy = buyWindow(windows);
   return out;
+}
+
+export type DoubleStats = { buyers: number; cents: number; bonusBits: number; usualBits: number; amounts: { cents: number; count: number }[]; laterCents: number; otherFirst: number; allCents: number };
+
+/** What Double Cardbits (promo code row FIRST100) sold, or null before it starts. `bonusBits` = everything paid on top of the
+ *  Cardbits bought, `usualBits` = what the normal +20% would have paid. `otherFirst` = first purchases in the same time that got
+ *  another first top-up bonus; `allCents` = everything sold on the site in that time. */
+export async function doubleStats(db: PrismaClient, now = new Date()): Promise<DoubleStats | null> {
+  const row = await db.sitePromoCode.findUnique({ where: { code: FIRST_DOUBLE_CODE }, select: { value: true, startsAt: true, endsAt: true } });
+  if (!row?.startsAt || !row.endsAt || now < row.startsAt) return null;
+  const sold = await db.siteTopup.findMany({ where: { createdAt: { gte: row.startsAt, lt: row.endsAt }, status: "CREDITED" }, select: { id: true, customerId: true, cents: true, baseBits: true, eventBits: true } });
+  const ids = [...new Set(sold.map((t) => t.customerId))];
+  const [people, bonuses] = await Promise.all([
+    db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } }),
+    db.siteLedger.findMany({ where: { idempotencyKey: { in: ids.map((id) => FIRST_TOPUP_KEY + id) } }, select: { ref: true, delta: true, note: true } }),
+  ]);
+  const staff = new Set(people.filter((p) => isTestEmail(p.email)).map((p) => p.id)), first = new Map(bonuses.map((b) => [b.ref, b]));
+  const out: DoubleStats = { buyers: 0, cents: 0, bonusBits: 0, usualBits: 0, amounts: [], laterCents: 0, otherFirst: 0, allCents: 0 };
+  const buyers = new Set<string>(), amounts = new Map<number, number>(), counted = sold.filter((t) => !staff.has(t.customerId));
+  for (const t of counted) {
+    out.allCents += t.cents;
+    const bonus = first.get(t.id);
+    if (!bonus) continue;
+    if (bonus.note !== `First Top-Up Bonus (+${row.value}%)`) { out.otherFirst++; continue; }
+    buyers.add(t.customerId);
+    out.buyers++;
+    out.cents += t.cents;
+    out.bonusBits += bonus.delta + t.eventBits;
+    out.usualBits += Math.floor(t.baseBits / 5);
+    count(amounts, t.cents);
+  }
+  out.laterCents = counted.filter((t) => buyers.has(t.customerId)).reduce((n, t) => n + t.cents, 0) - out.cents;
+  out.amounts = biggest(amounts).map(([cents, n]) => ({ cents, count: n }));
+  return out;
+}
+
+const num = (v: number) => v.toLocaleString("en-US");
+const usd = (cents: number) => `$${num(Math.round(cents / 100))}`;
+const text = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const amountList = (list: { cents: number; count: number }[]) => list.map((a) => `${usd(a.cents)} (${num(a.count)})`).join(", ");
+
+/** One paragraph for the staff page. */
+export function doubleStatsHtml(s: DoubleStats | null) {
+  if (!s) return "";
+  return (
+    `<p><b>Double Cardbits So Far:</b> ${num(s.buyers)} first-time ${s.buyers === 1 ? "buyer" : "buyers"} paid ${usd(s.cents)} with it` +
+    (s.amounts.length ? `: ${amountList(s.amounts)}. ` : ". ") +
+    (s.buyers ? `They got ${num(s.bonusBits)} Bonus Cardbits (${num(s.usualBits)} at the usual +20%) and have topped up ${usd(s.laterCents)} more since. ` : "") +
+    `${num(s.otherFirst)} other first-time ${s.otherFirst === 1 ? "buyer" : "buyers"} in the same time. The whole site sold ${usd(s.allCents)}, returning buyers included.</p>`
+  );
+}
+
+function buyWindowText(b: BuyWindow) {
+  const parts = [
+    [b.left, `closed the Buy window without trying to pay${b.leftSeconds ? ` (half within ${num(b.leftSeconds)} seconds)` : ""}`],
+    [b.card, "opened the card form and stopped"],
+    [b.tried, "tapped Pay or a wallet and didn’t finish"],
+    [b.failed, `saw a payment error${b.errors.length ? ` (${b.errors.slice(0, 3).map((e) => `${text(e.msg)}${e.count > 1 ? ` ×${e.count}` : ""}`).join("; ")})` : ""}`],
+    [b.none, "never got a Buy window"],
+    [b.paid, "paid"],
+  ] as const;
+  return `Of the ones who tapped Top Up, ${parts.filter(([v]) => v).map(([v, t]) => `${num(v)} ${t}`).join(", ")}.${b.amounts.length ? ` Last amount in the window: ${amountList(b.amounts)}.` : ""} `;
 }
 
 /** One paragraph for the staff page. */
 export function tourStatsHtml(s: TourStats) {
   if (!s.opened) return "";
-  const n = (v: number) => v.toLocaleString("en-US");
-  const share = (v: number) => `${n(v)} (${Math.round((v / s.opened) * 100)}%)`;
-  const left = s.stopped.filter((x) => x.count).map((x) => `${x.step} ${n(x.count)}`).join(", ");
+  const share = (v: number) => `${num(v)} (${Math.round((v / s.opened) * 100)}%)`;
+  const left = s.stopped.filter((x) => x.count).map((x) => `${x.step} ${num(x.count)}`).join(", ");
   return (
-    `<p><b>The Tour So Far:</b> ${n(s.opened)} opened it, ${share(s.finished)} finished, ${share(s.skipped)} skipped. ` +
+    `<p><b>The Tour So Far:</b> ${num(s.opened)} opened it, ${share(s.finished)} finished, ${share(s.skipped)} skipped. ` +
     (left ? `Not finished, by step: ${left}. ` : "") +
-    `On the last step, ${n(s.topUp)} tapped Top Up and ${n(s.notNow)} tapped Not Now. ` +
-    `${share(s.paid)} bought Cardbits after opening it, $${n(Math.round(s.paidCents / 100))} in total.</p>`
+    `On the last step, ${num(s.topUp)} tapped Top Up and ${num(s.notNow)} tapped Not Now. ` +
+    (s.topUp ? buyWindowText(s.buy) : "") +
+    `${share(s.paid)} bought Cardbits after opening it, ${usd(s.paidCents)} in total.</p>`
   );
 }

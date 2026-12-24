@@ -10,7 +10,7 @@ import { appNavTags, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { gatePage } from "../site/waitlist/gate.server";
 import { OFFER_COOKIE, hasOffer, offerMode, offerPreview, tourReward, type OfferPreview } from "../site/promos/buyer-offers";
-import { tourStats, tourStatsHtml } from "../site/promos/tour-stats.server";
+import { doubleStats, doubleStatsHtml, tourStats, tourStatsHtml } from "../site/promos/tour-stats.server";
 
 const PATH = "/new-buyer-offers";
 const DEMO = "/demo/cobalt"; // Mystery Pack
@@ -32,7 +32,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const show = q.get("show");
   if (show === "first" || show === "first3" || show === "second" || show === "double" || show === "card" || show === "cardlast" || show === "tour" || show === "loop") return go((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show), { "Set-Cookie": cookie(show) });
   const now = offerPreview(request.headers.get("cookie"));
-  const soFar = await tourStats(db).then(tourStatsHtml).catch(() => ""); // the page still opens without it
+  const [soFar, doubled] = await Promise.all([tourStats(db).then(tourStatsHtml), doubleStats(db).then(doubleStatsHtml)].map((p) => p.catch(() => ""))); // the page still opens without them
   const row = (v: OfferPreview, results: string) =>
     `<div class="row"><a class="main" href="${PATH}?show=${v}&to=results">${results}</a><a href="${PATH}?show=${v}&to=home">Home Page</a><a href="${PATH}?show=${v}&to=buy">Buy Window</a></div>`;
   return htmlResponse(
@@ -43,7 +43,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
         `<section><h2>Open Chat, Votes and Demo Openings</h2><p>The same account can chat, react and vote for the Pull of the Week, with 30 seconds between messages. The online list shows everyone signed in, and private profiles stay private. Demo Openings of any pack open from the home page and from the free pack’s page in My Vault, besides the pack pages. Trades, friend messages, codes and reward payouts stay locked. Messages you send are posted for everyone.</p><div class="row"><a class="main" href="${PATH}?show=tour&to=home">Home Page and Chat</a></div></section>` +
         `<section><h2>Buy Window: What a First $10 Opens</h2><p>An account that opened its free pack and never bought. The bonus box says that half of new collectors open 10 or more packs on their first $10.</p><div class="row"><a class="main" href="${PATH}?show=loop&to=buy">Buy Window</a></div></section>` +
         (hasOffer("pay-ship", customer) ? `<section><h2>Pay Postage to Ship</h2><p>Shipping stays 600 Cardbits, or free. This adds a second choice: pay the carrier’s own price by card. Pick a card, enter an address and tap Review Shipment to see it. See It With a Live Price also works when your shipment is free, and nothing can be paid or shipped from it. Ship Cards is the normal page: paying there is a real charge and makes a real shipment.</p><div class="row"><a class="main" href="/ship-together?see=postage">See It With a Live Price</a><a href="/ship-together">Ship Cards</a></div></section>` : "") +
-        `<section><h2>24 Hours: Double Cardbits on Your First Top-Up</h2><p>An account that opened its free pack and never bought. +100%, up to 5,000 Bonus Cardbits, with a $25 button. Replaces the +20% and any top-up bonus night.</p><div class="row"><a class="main" href="${PATH}?show=double&to=home">Home Page</a><a href="${PATH}?show=double&to=buy">Buy Window</a><a href="${PATH}?show=double&to=results">After a Pack</a></div></section>` +
+        `<section><h2>24 Hours: Double Cardbits on Your First Top-Up</h2><p>An account that opened its free pack and never bought. +100%, up to 5,000 Bonus Cardbits, with a $25 button. Replaces the +20% and any top-up bonus night.</p>${doubled}<div class="row"><a class="main" href="${PATH}?show=double&to=home">Home Page</a><a href="${PATH}?show=double&to=buy">Buy Window</a><a href="${PATH}?show=double&to=results">After a Pack</a></div></section>` +
         `<section><h2>Clearer Free Card Message, Mail Day Hits First</h2><p>An account that opened its free Welcome Pack and never bought. The bar and the results lead with how to keep the card, and Mail Day Hits sits above the packs on the home page. No new bonus.</p><div class="row"><a class="main" href="${PATH}?show=card&to=results">After a Free Pack</a><a href="${PATH}?show=card&to=home">Home Page</a><a href="${PATH}?show=cardlast&to=home">Last 2 Days</a></div></section>` +
         `<section><h2>Your First $10 Opens Two Packs</h2><p>A new account that has opened its free Welcome Pack and never bought. Skip the Demo Opening to see the offer under the cards.</p>${row("first", "After a Free Pack")}</section>` +
         `<section><h2>Bigger Size: Your First $10 Opens Three Packs</h2><p>The same offer with 1,300 Bonus Cardbits instead of 300.</p>${row("first3", "After a Free Pack")}</section>` +

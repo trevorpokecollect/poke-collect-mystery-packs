@@ -14,7 +14,7 @@ import { invalidateMailDayHits } from "./mailday-auto.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
 import { TOUR_REWARD_BITS } from "./buyer-offers";
 import { TOUR_AMOUNTS, TOUR_PHOTOS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
-import { tourStats, tourStatsHtml } from "./tour-stats.server";
+import { doubleStats, doubleStatsHtml, tourStats, tourStatsHtml } from "./tour-stats.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
 import { heldView, unlockedWindowView } from "./unlocked-window.server";
@@ -208,7 +208,41 @@ describe.skipIf(!url)("against payments", () => {
     await db.appValue.deleteMany({ where: { key: `site-tour:${staff.id}` } }); await db.siteCustomer.delete({ where: { id: staff.id } });
     expect(s).toMatchObject({ opened: 3, finished: 2, skipped: 1, topUp: 1, notNow: 1, paid: 1, paidCents: 2500 });
     expect(s.stopped.filter((x) => x.count)).toEqual([{ step: "Packs", count: 1 }]);
-    expect(tourStatsHtml(s)).toContain("3 opened it, 2 (67%) finished, 1 (33%) skipped. Not finished, by step: Packs 1. On the last step, 1 tapped Top Up and 1 tapped Not Now. 1 (33%) bought Cardbits after opening it, $25 in total.");
+    expect(tourStatsHtml(s)).toContain("3 opened it, 2 (67%) finished, 1 (33%) skipped. Not finished, by step: Packs 1. On the last step, 1 tapped Top Up and 1 tapped Not Now. Of the ones who tapped Top Up, 1 paid. Last amount in the window: $25 (1). 1 (33%) bought Cardbits after opening it, $25 in total.");
+  });
+  it("the staff page says how far each one got in the Buy window after tapping Top Up", async () => {
+    const at = (s: number) => new Date(Date.now() + s * 1000);
+    const open = async (id: string, cents: number, steps: object | null, from = 1) => db.siteTopup.create({ data: { customerId: id, cents, baseBits: cents, bonusBits: 0, billingState: "TX", billingZip: "75001", createdAt: at(from), ...(steps ? { checkoutSteps: steps } : {}) } });
+    const tapped = async (...windows: [number, object | null, number?][]) => {
+      const c = await person(); await recordTour(db, c.id, "start", 0); await recordTour(db, c.id, "buy", TOUR_STEPS - 1);
+      for (const w of windows) await open(c.id, ...w);
+      return c;
+    };
+    const earlier = await tapped(); await open(earlier.id, 5000, { tap: "x" }, -3600); // a window from before the tour doesn't count
+    await tapped([2500, { wallets: "none", closed: at(9).toISOString() }]);
+    await tapped([1000, { closed: at(31).toISOString() }]);
+    await tapped([2500, { wallets: "applePay", card: "x" }]);
+    await tapped([2500, { card: "x", tap: "x", taps: 1, cancel: "x" }], [1000, { closed: at(40).toISOString() }, 20]); // the furthest point counts
+    await tapped([1000, { tap: "x", error: { at: "x", msg: "Card <declined>" } }]);
+    const s = await tourStats(db);
+    expect(s.buy).toEqual({ none: 1, left: 2, card: 1, tried: 1, failed: 1, paid: 0, leftSeconds: 8, amounts: [{ cents: 1000, count: 3 }, { cents: 2500, count: 2 }], errors: [{ msg: "Card <declined>", count: 1 }] });
+    expect([s.topUp, s.paid]).toEqual([6, 0]);
+    expect(tourStatsHtml(s)).toContain("Of the ones who tapped Top Up, 2 closed the Buy window without trying to pay (half within 8 seconds), 1 opened the card form and stopped, 1 tapped Pay or a wallet and didn’t finish, 1 saw a payment error (Card &#60;declined&#62;), 1 never got a Buy window. Last amount in the window: $10 (3), $25 (2).");
+  });
+  it("the staff page keeps what Double Cardbits sold apart from the rest of the site", async () => {
+    expect(await doubleStats(db)).toBeNull();
+    const back = await person(), newer = await person(false);
+    await db.siteTopup.create({ data: { customerId: back.id, ...topupPackage(1000)!, status: "CREDITED", billingState: "TX", billingZip: "75001", createdAt: new Date(Date.now() - 90 * H) } });
+    await double(); await event(10);
+    const a = await person(), b = await person();
+    await pay(a.id, 1000); await pay(a.id, 2500); await pay(b.id, 1000); await pay(back.id, 10000); await pay(newer.id, 5000);
+    const staff = await db.siteCustomer.create({ data: { email: `double-${Date.now()}@cardbit.com` } }); await pay(staff.id, 5000);
+    const s = await doubleStats(db);
+    await db.siteCustomer.delete({ where: { id: staff.id } });
+    // Both got 2,000 for $10, the event's 100 included; the rest is not the offer's.
+    expect(s).toEqual({ buyers: 2, cents: 2000, bonusBits: 2000, usualBits: 400, amounts: [{ cents: 1000, count: 2 }], laterCents: 2500, otherFirst: 1, allCents: 19500 });
+    expect(doubleStatsHtml(s)).toContain("2 first-time buyers paid $20 with it: $10 (2). They got 2,000 Bonus Cardbits (400 at the usual +20%) and have topped up $25 more since. 1 other first-time buyer in the same time. The whole site sold $195, returning buyers included.");
+    expect(await doubleStats(db, new Date(Date.now() - 2 * H))).toBeNull(); // not started yet
   });
   it("the shipping picture shows only photos still public on Mail Day Hits, in their own order", async () => {
     const c = await person(), px = Buffer.from([0]);
