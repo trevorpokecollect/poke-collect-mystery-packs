@@ -487,7 +487,7 @@
           '<div class="ct-bar-track" role="progressbar" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="'+goal+'" aria-valuenow="'+Math.min(now, goal)+'"><i style="width:'+from.toFixed(1)+'%" data-to="'+to.toFixed(1)+'%"></i></div></div>';
       };
       requestAnimationFrame(() => ctx.root().querySelectorAll('.ct-bar-track i[data-to]').forEach(i => { i.style.width = i.dataset.to; i.removeAttribute('data-to'); }));
-      return '<div class="ct-free'+(free ? ' is-free' : '')+'"><p class="ct-free-head">'+(free ? icon('check',16)+'Free Shipping Unlocked' : 'Free Shipping at '+FREE_CARDS+'+ Cards or '+FREE_VALUE.toLocaleString('en-US')+' Cardbits in Card Value')+'</p>'+
+      return '<div class="ct-free'+(free ? ' is-free' : '')+'"><p class="ct-free-head">'+(free ? icon('check',16)+'Free Shipping Unlocked' : '<span>Free Shipping at '+FREE_CARDS+'+ Cards or '+FREE_VALUE.toLocaleString('en-US')+' Cardbits in Card Value</span>')+'</p>'+
         bar('cards', 'Cards', n, FREE_CARDS, Math.min(n, FREE_CARDS)+' of '+FREE_CARDS)+
         bar('value', 'Card Value', v, FREE_VALUE, (v >= FREE_VALUE ? FREE_VALUE : v).toLocaleString('en-US')+' of '+FREE_VALUE.toLocaleString('en-US'))+
         (free ? '' : '<p class="cb-micro">Fill Either Bar to Ship Free.</p>'+holidayNote()+firstShipProgress())+'</div>';
