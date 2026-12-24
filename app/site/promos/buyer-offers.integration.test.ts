@@ -10,7 +10,8 @@ import { siteFacts } from "../help/facts.server";
 import { knowledge } from "../help/knowledge.server";
 import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
 import { topupCreditedBits } from "../payments/topup-credit.server";
-import { hasOffer, inOfferHalf, offerMode, offerPreview, previewOffers, twoPackBits, withOfferCopy } from "./buyer-offers";
+import { hasOffer, inOfferHalf, offerCopyOn, offerMode, offerPreview, previewOffers, roundTwoBackDates, roundTwoBackWindow, twoPackBits, withOfferCopy } from "./buyer-offers";
+import { selfExclude, setLimit, startCoolOff } from "../play/limits.server";
 import { ROUND_TWO_KEY, roundTwoOffer } from "./round-two.server";
 import { TWO_PACK_KEY } from "./two-pack.server";
 
@@ -90,6 +91,27 @@ describe("switches", () => {
     expect(previewOffers(real, "second", 0, {})).toMatchObject({ bits: 60, firstTopup: null, roundTwo: { bits: 1000, minDollars: 25, endsAt: new Date(69 * H).toISOString() } });
     expect(previewOffers(real, "second", 0, { SITE_ROUND_TWO: "off" }).roundTwo).toBeNull();
   });
+  it("Round Two for past buyers: no start (or one without a time zone) means nobody has it and no copy shows", () => {
+    for (const v of [undefined, "", "soon", "2026-12-28", "2026-12-28T17:00:00"]) expect(roundTwoBackWindow({ SITE_ROUND_TWO_BACK_FROM: v })).toBeNull();
+    const env = { SITE_ROUND_TWO_BACK: "on", SITE_ROUND_TWO_BACK_FROM: "2026-12-28T17:00:00-06:00" };
+    expect(roundTwoBackWindow(env)).toEqual({ startsAt: new Date("2026-12-28T23:00:00Z"), endsAt: new Date("2027-01-04T23:00:00Z") });
+    expect(roundTwoBackDates(env)).toEqual({ from: "December 28, 2026, 5 PM CT", to: "January 4, 2027, 5 PM CT" });
+    expect([offerMode("round-two-back", {}), offerCopyOn("round-two-back", env), offerCopyOn("round-two-back", { ...env, SITE_ROUND_TWO_BACK_FROM: "" }), offerCopyOn("round-two-back", { ...env, SITE_ROUND_TWO_BACK: "staff" })]).toEqual(["staff", true, false, false]);
+    const texts = () => [withSeasonCopy(read("how-it-works"), true), withSeasonCopy(read("policies"), true), siteFacts(true), knowledge()];
+    for (const t of texts()) expect(t).not.toMatch(/past buyers|\[BACK_/i);
+    const prev = { ...process.env };
+    Object.assign(process.env, env);
+    try {
+      for (const t of texts()) { expect(t).toMatch(/for past buyers/i); expect(t).toMatch(/January 4, 2027, 5 PM CT/); expect(t).not.toMatch(/\[BACK_|<!--round-two/); }
+    } finally { process.env = prev; }
+  });
+  it("Round Two for past buyers: its own staff preview, with 7 days and the $25 button", () => {
+    expect(offerPreview("a=1; cb_offer=back")).toBe("back");
+    const p = previewOffers({ id: "s", bits: 5000 }, "back", 0, {});
+    expect(p).toMatchObject({ offerPreview: "second", bits: 60, buy25: true, firstTopup: null, firstPack: null, roundTwo: { bits: 1000, minDollars: 25, endsAt: new Date(165 * H).toISOString() } });
+    expect(previewOffers({}, "back", 0, { SITE_ROUND_TWO: "off" }).roundTwo).not.toBeNull();
+    expect(previewOffers({}, "back", 0, { SITE_ROUND_TWO_BACK: "off" })).toMatchObject({ roundTwo: null, buy25: false });
+  });
   it("free card message and Mail Day Hits first: staff only until switched on, and the preview shows no Two-Pack Offer", () => {
     const staff = { id: "s", email: "a@cardbit.com" }, buyer = { id: "c1", email: "someone@example.com" };
     for (const [offer, key] of [["keep-card", "SITE_KEEP_CARD"], ["hits-first", "SITE_HITS_FIRST"]] as const) {
@@ -112,6 +134,7 @@ describe.skipIf(!url)("payments", () => {
     await db.siteTopup.deleteMany();
     await db.siteLedger.deleteMany();
     await db.siteWallet.deleteMany();
+    await db.sitePlayControl.deleteMany();
     await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@offers.test" } } });
   };
   const person = async () => (await db.siteCustomer.create({ data: { email: `p${++n}-${Date.now()}@offers.test` } })).id;
@@ -231,5 +254,123 @@ describe.skipIf(!url)("payments", () => {
     await Promise.allSettled([send("Settled", a, "pay_a"), send("Settled", b, "pay_b")]);
     for (const [t, p] of [[a, "pay_a"], [b, "pay_b"]] as const) await send("Settled", t, p).catch(() => null); // the processor retries a failed webhook
     expect((await balanceOf(db, id)) - before).toBe(2500 + 2500 + 1000);
+  });
+
+  // Past one-time buyers (Dec 24 2026): the 7 days started a day ago; everyone here first bought ten days ago unless stated.
+  describe("Round Two for past one-time buyers", () => {
+    const start = new Date(Math.floor(Date.now() / 1000) * 1000 - 24 * H), ends = new Date(start.getTime() + 7 * 24 * H), ago = (h: number) => ({ createdAt: new Date(Date.now() - h * H) });
+    const offered = { bits: 1000, minDollars: 25, endsAt: ends.toISOString(), back: true };
+    const open = (over: Record<string, string> = {}) => Object.assign(process.env, { SITE_ROUND_TWO: "staff", SITE_ROUND_TWO_BACK: "on", SITE_ROUND_TWO_BACK_FROM: start.toISOString(), ...over });
+    const past = async (h = 240, extra: Record<string, unknown> = {}) => { const who = await person(); await pay(who, 1000, { ...ago(h), ...extra }); return who; };
+    beforeEach(() => open());
+
+    it("pays 1,000 once on a $25+ top-up; a smaller one doesn't use it up", async () => {
+      const who = await past();
+      expect(await round(who)).toEqual(offered);
+      expect((await pay(who, 1000)).got).toBe(1000);
+      expect(await round(who)).toEqual(offered);
+      const { t, got } = await pay(who, 2500);
+      expect(got).toBe(3500);
+      expect((await topupCreditedBits(db, await db.siteTopup.findUniqueOrThrow({ where: { id: t.id } }))).extras.map((x) => [x.label, x.bits])).toEqual([["Round Two Bonus", 1000]]);
+      expect(await send("Settled", t, `pay_${t.id}`)).toBe("replay");
+      expect(await round(who)).toBeNull();
+      expect((await pay(who, 5000)).got).toBe(5000);
+    });
+
+    it("customers get nothing in the staff preview, when off, or without a start", async () => {
+      const who = await past();
+      for (const over of [{ SITE_ROUND_TWO_BACK: "staff" }, { SITE_ROUND_TWO_BACK: "off" }, { SITE_ROUND_TWO_BACK_FROM: "" }] as Record<string, string>[]) {
+        open(over);
+        expect(await round(who)).toBeNull();
+      }
+      expect((await pay(who, 2500)).got).toBe(2500);
+    });
+
+    it("only accounts with exactly one purchase, over 72 hours old when it began", async () => {
+      expect(await round(id)).toBeNull(); // never bought
+      expect((await pay(id, 2500)).got).toBe(2500 + 500 + 300); // a first purchase now gets the first top-up offers, not this
+      expect(await round(id)).toBeNull();
+      const twice = await past(); await pay(twice, 1000, ago(200));
+      expect(await round(twice)).toBeNull();
+      expect([await round(await past(24 + 73)), await round(await past(24 + 71)), await round(await past(2))]).toEqual([offered, null, null]);
+    });
+
+    it("runs its 7 days: the checkout has to start in that time", async () => {
+      const who = await past(), at = (d: Date) => round(who, d);
+      expect([await at(new Date(start.getTime() - 1)), await at(start), await at(new Date(ends.getTime() - 1)), await at(ends)]).toEqual([null, offered, offered, null]);
+      expect((await pay(who, 2500, { createdAt: new Date(start.getTime() - H) })).got).toBe(2500);
+      const late = await past();
+      open({ SITE_ROUND_TWO_BACK_FROM: new Date(Date.now() - 7 * 24 * H - H).toISOString() }); // ended an hour ago
+      expect(await round(late)).toBeNull();
+      expect((await pay(late, 2500)).got).toBe(2500);
+      const paying = await past(300);
+      expect((await pay(paying, 2500, ago(2))).got).toBe(3500); // started before the end, confirmed after it
+    });
+
+    it("leaves out anyone who ever set a limit, a cool-off or a self-exclusion, in both Round Two offers", async () => {
+      const set: ((who: string) => Promise<unknown>)[] = [
+        (who) => setLimit(db, who, "topup:week", 5000),
+        (who) => setLimit(db, who, "spend:day", 1000),
+        (who) => startCoolOff(db, who, 24, new Date(Date.now() - 90 * H)), // over by now
+        (who) => selfExclude(db, who, 6, new Date(Date.now() - 400 * 24 * H)), // over by now
+      ];
+      for (const control of set) {
+        const who = await past();
+        expect(await round(who)).toEqual(offered);
+        await control(who);
+        expect(await round(who)).toBeNull();
+        expect((await pay(who, 2500, { createdAt: new Date(Date.now() + 1000) })).got).toBe(2500);
+        open({ SITE_ROUND_TWO: "on" });
+        const recent = await person(); await pay(recent, 1000);
+        expect(await round(recent)).not.toBeNull();
+        await control(recent);
+        expect(await round(recent)).toBeNull();
+        open();
+      }
+    });
+
+    it("a limit set after the checkout started doesn't take away the bonus that checkout showed", async () => {
+      const who = await past(), t = await topup(who, 2500, ago(0.2)), before = await balanceOf(db, who);
+      await setLimit(db, who, "topup:week", 5000);
+      await send("Settled", t, "pay_late");
+      expect((await balanceOf(db, who)) - before).toBe(3500);
+    });
+
+    it("once per person across both offers, cards and devices; a refund or chargeback takes it back for good", async () => {
+      for (const kind of ["Refund", "Card Payment Chargeback Opened"]) {
+        const who = await past(240, { cardFingerprint: `fp_${kind}` }), twin = await past(240, { deviceId: `dev_${kind}` });
+        const { t, got } = await pay(who, 2500, { cardFingerprint: `fp_${kind}`, deviceId: `dev_${kind}` });
+        expect(got).toBe(3500);
+        expect(await round(twin)).toBeNull();
+        expect((await pay(twin, 2500)).got).toBe(2500);
+        const before = await balanceOf(db, who);
+        await send(kind, t, `pay_${t.id}`);
+        expect(before - (await balanceOf(db, who))).toBe(3500);
+        expect(await round(who)).toBeNull();
+      }
+      open({ SITE_ROUND_TWO: "on" });
+      const early = await past(); // earned the 72-hour bonus back then: never a second one
+      await pay(early, 2500, ago(200));
+      expect(await db.siteLedger.count({ where: { idempotencyKey: ROUND_TWO_KEY + early } })).toBe(1);
+      expect(await round(early)).toBeNull();
+    });
+
+    it("an earlier refund, a frozen account and a promo code follow the Round Two rules", async () => {
+      const refunded = await past(); const { t } = await pay(refunded, 1000, ago(230));
+      await send("Refund", t, `pay_${t.id}`);
+      expect(await round(refunded)).toBeNull();
+      const frozen = await past();
+      await db.siteCustomer.update({ where: { id: frozen }, data: { frozenAt: new Date() } });
+      expect(await round(frozen)).toBeNull();
+      expect((await pay(await past(), 2500, { bonusBits: 375, promoBits: 375 })).got).toBe(3500);
+      expect((await pay(await past(), 2500, { bonusBits: 250, eventBits: 250 })).got).toBe(3750);
+    });
+
+    it("two $25 payments settling at once pay one bonus", async () => {
+      const who = await past(), [a, b] = [await topup(who, 2500), await topup(who, 2500)], before = await balanceOf(db, who);
+      await Promise.allSettled([send("Settled", a, "pay_x"), send("Settled", b, "pay_y")]);
+      for (const [t, p] of [[a, "pay_x"], [b, "pay_y"]] as const) await send("Settled", t, p).catch(() => null);
+      expect((await balanceOf(db, who)) - before).toBe(2500 + 2500 + 1000);
+    });
   });
 });

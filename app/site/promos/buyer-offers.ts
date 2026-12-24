@@ -6,6 +6,10 @@
 //                     SITE_TWO_PACK_BITS sets another size (1300 = three packs); the site counts the packs itself.
 //   Round Two Bonus   +1,000 Bonus Cardbits on a later top-up of $25 or more within 72 hours of the first one. Paid in
 //                     round-two.server.ts. The Buy window also gets a $25 button for these accounts.
+//   Round Two, past buyers   the same one-time bonus for accounts that bought once before it opened and never came back for a
+//                     second top-up (Dec 24 2026: most of them still visit). SITE_ROUND_TWO_BACK is its switch and
+//                     SITE_ROUND_TWO_BACK_FROM its start, with a time zone (2026-12-28T17:00:00-06:00). It runs ROUND_TWO_BACK_DAYS
+//                     from there; without a start nobody gets it, staff included, and only the staff preview shows it.
 //
 // SITE_TWO_PACK_OFFER and SITE_ROUND_TWO (Railway), each on its own:
 //   staff (default)  only staff and company accounts. Customers see nothing.
@@ -39,7 +43,7 @@ import { createHash } from "node:crypto";
 import { isTestEmail } from "../core/test-accounts.server";
 
 type Env = Record<string, string | undefined>;
-export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop" | "tour-ten" | "pay-ship";
+export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop" | "tour-ten" | "pay-ship" | "round-two-back";
 export type OfferMode = "off" | "staff" | "half" | "on";
 
 export const TWO_PACK_DEFAULT = 300;
@@ -48,8 +52,15 @@ export function twoPackBits(env: Env = process.env) {
   return Number.isInteger(n) && n >= 100 && n <= 5000 ? n : TWO_PACK_DEFAULT;
 }
 export const ROUND_TWO = { bits: 1000, minDollars: 25, hours: 72 } as const;
+export const ROUND_TWO_BACK_DAYS = 7;
+/** When Round Two is open to past one-time buyers, or null. A start without a time zone is refused: the server runs on UTC. */
+export function roundTwoBackWindow(env: Env = process.env) {
+  const v = String(env.SITE_ROUND_TWO_BACK_FROM ?? "").trim();
+  const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(v) ? Date.parse(v) : NaN;
+  return Number.isFinite(at) ? { startsAt: new Date(at), endsAt: new Date(at + ROUND_TWO_BACK_DAYS * 86_400_000) } : null;
+}
 
-const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP", "tour-ten": "SITE_TOUR_TEN", "pay-ship": "SITE_PAY_SHIP" };
+const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP", "tour-ten": "SITE_TOUR_TEN", "pay-ship": "SITE_PAY_SHIP", "round-two-back": "SITE_ROUND_TWO_BACK" };
 
 export function offerMode(offer: OfferId, env: Env = process.env): OfferMode {
   const v = String(env[SWITCH[offer]] ?? "").trim().toLowerCase();
@@ -79,7 +90,7 @@ export function hasOffer(offer: OfferId, customer: { id: string; email: string }
 export const LOOP: { cents: number; packs: number } | null = { cents: 1000, packs: 10 };
 
 /** Staff preview on one device, set by /new-buyer-offers: that browser shows a brand-new account ("first", or "first3" for the
- *  three-pack size) or one that just spent its first $10 ("second"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
+ *  three-pack size), one that just spent its first $10 ("second") or one that bought once weeks ago ("back"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
 export const OFFER_COOKIE = "cb_offer";
 /** The staff preview's sample collector sold one card back: this much of it waits for the first top-up. */
 export const PREVIEW_SOLD_BITS = 120;
@@ -89,9 +100,9 @@ export function tourReward(env: Env = process.env) {
   const n = Number(env.SITE_TOUR_REWARD ?? TOUR_REWARD_BITS);
   return Number.isInteger(n) && n > 0 && n <= 1000 ? n : 0;
 }
-export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast" | "tour" | "hour" | "loop" | "visit";
+export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast" | "tour" | "hour" | "loop" | "visit" | "back";
 export function offerPreview(cookie: string | null | undefined): OfferPreview | null {
-  const m = /(?:^|;\s*)cb_offer=(first3?|second|double|card(?:last)?|tour|loop|visit|hour(?=\.\d))(?:\.\d{10})?(?:;|$)/.exec(cookie ?? "");
+  const m = /(?:^|;\s*)cb_offer=(first3?|second|back|double|card(?:last)?|tour|loop|visit|hour(?=\.\d))(?:\.\d{10})?(?:;|$)/.exec(cookie ?? "");
   return m ? (m[1] as OfferPreview) : null;
 }
 /** The staff preview of the One-Hour Bonus keeps its end in the cookie (cb_offer=hour.<unix seconds>), so its clock never starts over. */
@@ -101,10 +112,10 @@ export function previewHourEnds(cookie: string | null | undefined, now = Date.no
 }
 
 /** The signed-in state as the preview shows it: a new account after its free Welcome Pack (500 sign-up Cardbits waiting), or
- *  one whose first $10 is spent. Everything else on the account stays real. Only an offer that isn't switched off shows. */
+ *  one whose first $10 is spent, just now or weeks ago. Everything else on the account stays real. Only an offer that isn't switched off shows. */
 export function previewOffers<T extends object>(account: T, which: OfferPreview, now = Date.now(), env: Env = process.env, ends?: string | null) {
-  const first = which !== "second", on = offerMode(first ? "two-pack" : "round-two", env) !== "off";
-  const base = { ...account, offerPreview: which === "double" ? "double" : first ? "first" : "second", bits: first ? 0 : 60, topupLock: null, passInvite: null, welcomeBuyback: null, milestoneBoost: null, buy25: offerMode("round-two", env) !== "off" };
+  const back = which === "back", first = which !== "second" && !back, on = offerMode(first ? "two-pack" : back ? "round-two-back" : "round-two", env) !== "off";
+  const base = { ...account, offerPreview: which === "double" ? "double" : first ? "first" : "second", bits: first ? 0 : 60, topupLock: null, passInvite: null, welcomeBuyback: null, milestoneBoost: null, buy25: back ? on : offerMode("round-two", env) !== "off" };
   // The free Welcome Pack card with 6 days left, or in its last 2 days, with the offers customers have today (no Two-Pack Offer).
   if (which === "card" || which === "cardlast")
     return { ...base, offerPreview: "card", roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0 }, welcomeBuyback: { at: new Date(now + (which === "card" ? 144 : 36) * 3600_000).toISOString(), cards: 1, keep: true } };
@@ -119,16 +130,22 @@ export function previewOffers<T extends object>(account: T, which: OfferPreview,
   if (which === "double") return { ...base, buy25: true, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 100, capBits: 5000, basePct: 20, boost: true, endsAt: ends ?? new Date(now + 23.6 * 3600_000).toISOString(), lockedBits: 500, signupBits: 500, sellBackBits: 0 } };
   return first
     ? { ...base, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0, ...(on ? { twoPackBits: which === "first3" ? 1300 : twoPackBits(env) } : {}) } }
-    : { ...base, firstPack: null, firstTopup: null, roundTwo: on ? { bits: ROUND_TWO.bits, minDollars: ROUND_TWO.minDollars, endsAt: new Date(now + (ROUND_TWO.hours - 3) * 3600_000).toISOString() } : null };
+    : { ...base, firstPack: null, firstTopup: null, roundTwo: on ? { bits: ROUND_TWO.bits, minDollars: ROUND_TWO.minDollars, endsAt: new Date(now + ((back ? ROUND_TWO_BACK_DAYS * 24 : ROUND_TWO.hours) - 3) * 3600_000).toISOString() } : null };
 }
 
-/** How It Works and Policies copy between <!--two-pack:start--> and <!--two-pack:end--> (same for round-two and tour) shows once any
- *  customer can get the offer, never during the staff preview. */
-export const offerCopyOn = (offer: OfferId, env: Env = process.env) => ["half", "on"].includes(offerMode(offer, env));
+/** How It Works and Policies copy between <!--two-pack:start--> and <!--two-pack:end--> (same for round-two, round-two-back and tour) shows once any
+ *  customer can get the offer, never during the staff preview. The one for past buyers names its dates, so it also needs a start. */
+export const offerCopyOn = (offer: OfferId, env: Env = process.env) => ["half", "on"].includes(offerMode(offer, env)) && (offer !== "round-two-back" || !!roundTwoBackWindow(env));
+const ctDate = (d: Date) => `${d.toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).replace(" at ", ", ").replace(":00", "")} CT`;
+export function roundTwoBackDates(env: Env = process.env) {
+  const w = roundTwoBackWindow(env);
+  return w ? { from: ctDate(w.startsAt), to: ctDate(w.endsAt) } : null;
+}
 export function withOfferCopy(html: string, on: (offer: OfferId) => boolean = offerCopyOn) {
-  for (const offer of ["two-pack", "round-two", "tour", "hour", "pay-ship"] as const)
+  for (const offer of ["two-pack", "round-two", "round-two-back", "tour", "hour", "pay-ship"] as const)
     html = on(offer) ? html.replace(new RegExp(`<!--${offer}:(?:start|end)-->`, "g"), "") : html.replace(new RegExp(`<!--${offer}:start-->[\\s\\S]*?<!--${offer}:end-->`, "g"), "");
   const packs = Math.floor((1700 + twoPackBits()) / 1000); // $10 + 20% + 500 sign-up Cardbits + this bonus, in 1,000-Cardbit packs
-  return html.replaceAll("[TOUR_BITS]", tourReward().toLocaleString("en-US")).replaceAll("[OFFER_BITS]", twoPackBits().toLocaleString("en-US")).replaceAll("[OFFER_TOTAL]", (1700 + twoPackBits()).toLocaleString("en-US")).replaceAll("[OFFER_PACKS]", packWord(packs));
+  const back = roundTwoBackDates();
+  return html.replaceAll("[BACK_FROM]", back?.from ?? "").replaceAll("[BACK_TO]", back?.to ?? "").replaceAll("[TOUR_BITS]", tourReward().toLocaleString("en-US")).replaceAll("[OFFER_BITS]", twoPackBits().toLocaleString("en-US")).replaceAll("[OFFER_TOTAL]", (1700 + twoPackBits()).toLocaleString("en-US")).replaceAll("[OFFER_PACKS]", packWord(packs));
 }
 export const packWord = (n: number) => ["", "One", "Two", "Three", "Four", "Five"][n] ?? String(n);

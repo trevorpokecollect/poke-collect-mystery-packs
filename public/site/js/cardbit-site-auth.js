@@ -533,7 +533,7 @@
       '<span class="cbx-ft-sub">' + (noStackEvent() ? 'Today’s +' + Number(noStackEvent().pct) + '% Bonus' : '+' + Number(f.pct) + '% First Top-Up Bonus') + ' Plus ' + num(f.twoPackBits) + ' More. Once per Account.</span>' +
       (lockedOf(f) ? '<span class="cbx-ft-unlock">It Also Unlocks Your ' + num(lockedOf(f)) + ' Locked Cardbits and Your Earned Rewards.</span>' : '') + '</span>';
   };
-  // Round Two Bonus: account.roundTwo {bits, minDollars, endsAt} for 72 hours after the first purchase: a flat bonus on the
+  // Round Two Bonus: account.roundTwo {bits, minDollars, endsAt} for 72 hours after the first purchase, or 7 days for past one-time buyers: a flat bonus on the
   // next top-up of $25 or more. A promo code counts toward it (the buyer gets the bigger of the two).
   const roundTwo = () => { const v = liveAcct()?.roundTwo; return v && Date.parse(v.endsAt) > Date.now() ? v : null; };
   const roundTwoBonus = (bits, promoBits = 0) => { const v = roundTwo(); return v && bits >= Number(v.minDollars) * 100 ? Math.max(0, Number(v.bits) - Math.max(0, promoBits)) : 0; };
@@ -1340,7 +1340,7 @@
   const shortWhen = iso => { try { const d = new Date(iso); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' }) + ', ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }).replace(':00', '') + ' CT'; } catch { return ''; } };
   const shortDay = iso => { try { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' }); } catch { return ''; } };
   // One bar at a time: the Welcome Pack sell back date, else the first top-up offer, else Round Two.
-  const ROUND_TWO_HIDE = 'cardbit:round-two-hidden';
+  const ROUND_TWO_HIDE = 'cardbit:round-two-hidden'; // its X keeps it away for the whole offer: past buyers have it for 7 days
   function topupBar() {
     const root = document.getElementById('cardbit-store');
     if (!root) return;
@@ -1410,12 +1410,12 @@
         '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="first" aria-label="Hide for Now">×</button>' };
     }
     const r = session.get(ROUND_TWO_HIDE) ? null : roundTwo();
-    if (!r) return null;
+    if (!r || local.get(ROUND_TWO_HIDE) === r.endsAt) return null;
     return { sig: 'r2:' + r.endsAt, label: 'Round Two Bonus', html:
       '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Round Two: +' + num(r.bits) + ' Bonus Cardbits</b> on Your Next Top-Up of $' + num(r.minDollars) + ' or More. Ends in ' + countdown(r.endsAt) + '</span>' +
       '<span class="cbx-topbar-short"><b>+' + num(r.bits) + ' Bonus on $' + num(r.minDollars) + '</b> <span class="cbx-nowrap">' + countdown(r.endsAt) + ' Left</span></span></p>' +
       '<button type="button" class="cbx-topbar-buy" data-cb-buy-cardbits="' + Number(r.minDollars) * 100 + '">Top Up<span class="cbx-topbar-long"> $' + num(r.minDollars) + '</span></button>' +
-      '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="round-two" aria-label="Hide for Now">×</button>' };
+      '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="round-two" aria-label="Hide">×</button>' };
   }
   // My Cardbits lists four amounts with only the 5% bonus counted, and said "No Bonus" on a night with one (Dec 24 2026). Each shows
   // what the Buy window would say for this account.
@@ -1449,6 +1449,7 @@
     const x = e.target.closest?.('[data-cbx-topbar-x]');
     if (!x) return;
     const k = x.dataset.cbxTopbarX;
+    if (k === 'round-two') local.set(ROUND_TWO_HIDE, roundTwo()?.endsAt);
     session.set(k === 'buyback' ? BUYBACK_HIDE : k === 'round-two' ? ROUND_TWO_HIDE : TOPBAR_HIDE, '1'); topupBar();
   });
 
