@@ -22,6 +22,18 @@ export function levelUnlocks(): Record<number, string[]> {
   return out;
 }
 
+/** Packs bought in the last 15 minutes, for the toasts to wait on (Dec 24 2026). A pull is saved when its pack is bought, before
+ *  the customer has seen it, so a check in between would announce the card first. Read this AFTER unlocksView: anything that
+ *  view already knows is then in this list. Only ids and how long to hold; never which card. */
+export const UNOPENED_HOLD_MS = 15 * 60_000;
+export async function recentlyBought(db: PrismaClient, customerId: string, now = Date.now()) {
+  const rows = await db.siteOpening.findMany({
+    where: { customerId, revealedAt: { gte: new Date(now - UNOPENED_HOLD_MS) }, sealed: false, demo: false, reversedAt: null },
+    orderBy: { revealedAt: "desc" }, take: 60, select: { id: true, revealedAt: true },
+  });
+  return rows.map((o) => ({ id: o.id, holdMs: Math.min(UNOPENED_HOLD_MS, Math.max(1000, o.revealedAt!.getTime() + UNOPENED_HOLD_MS - now)) }));
+}
+
 export async function unlocksView(db: PrismaClient, customerId: string) {
   const [view, profile] = await Promise.all([
     missionsView(db, customerId),

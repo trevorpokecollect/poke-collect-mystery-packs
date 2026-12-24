@@ -660,7 +660,7 @@
 
     go.addEventListener('click', async () => {
       if (!tier || tier.result || spinning || c.busy()) return;
-      spinning = true; c.busy(true);
+      spinning = true; c.busy(true); modalEl.classList.add('is-spinning'); // is-spinning: no reward toasts until it lands (cardbit-site-unlocks.js)
       go.disabled = true; go.textContent = 'Spinning…'; mstatus.textContent = '';
       audio.wake(); const loaded = soundOn() ? audio.load() : Promise.resolve();
       stage.launch(); loaded.then(() => { if (spinning) audio.airStart(); });
@@ -668,7 +668,7 @@
       let data;
       try { data = await c.call({ action: 'spin', tier: tier.id }); }
       catch (e) {
-        stage.abort(); audio.stopAll(); spinning = false; c.busy(false);
+        stage.abort(); audio.stopAll(); spinning = false; c.busy(false); modalEl.classList.remove('is-spinning');
         skip.hidden = true; go.hidden = false; go.disabled = false; go.textContent = 'Spin';
         mstatus.textContent = c.friendly(e, "Spins Aren't Available Right Now. Please Try Again Later."); return;
       }
@@ -678,7 +678,7 @@
         c.render(data);
         const st = c.state(); if (st) st.lastSpinStreak = data.result && data.result.spinStreak;
         tier = ((data.spins || []).find(t => t.id === tier.id)) || tier;
-        showResult(prize, !!data.result.replay); spinning = false; c.busy(false);
+        showResult(prize, !!data.result.replay); spinning = false; c.busy(false); modalEl.classList.remove('is-spinning');
         if (!data.result.replay) { try { window.dispatchEvent(new CustomEvent('cardbit:spin-done')); } catch {} setTimeout(() => window.CardbitMissions?.refresh?.(), 2200); }
       };
       // the stage calls onImpact when the reel hits (or on Skip); the caption and buttons follow a beat later

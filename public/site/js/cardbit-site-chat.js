@@ -599,7 +599,13 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     pullsAt = Date.now();
     try {
       const r = await fetch('/api/recent?limit=24&potw=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-      if (r.ok) { const j = await r.json(); pulls = (j.pulls || []).filter(p => BIG[p.tier]); potw = j.potw || null; }
+      if (r.ok) {
+        const j = await r.json(), had = new Set(pulls.map(p => p.id));
+        // A pull is in this feed from the moment its pack is bought. While an opening is on the page, new ones wait: one may be this collector's own card, still face down.
+        const wait = !!window.CardbitUnlocks?.ripping?.(), isNew = p => !had.has(p.id) && Date.now() - Date.parse(p.at) < 15 * 60_000;
+        pulls = (j.pulls || []).filter(p => BIG[p.tier] && !(wait && isNew(p)));
+        potw = j.potw || null;
+      }
       await loadPullReacts();
     } catch (_) { /* next time */ }
   }
