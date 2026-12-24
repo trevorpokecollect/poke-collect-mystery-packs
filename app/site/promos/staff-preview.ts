@@ -2,7 +2,7 @@
 // to normal"). A preview from /new-buyer-offers lives in the tab it was opened in: a new tab, or the site opened again later,
 // is the normal site. While one is on, a strip at the top of every page says so and ends it with one tap.
 const PARAM = "staff-preview";
-const COOKIES = ["cb_offer", "cb_first"]; // buyer-offers.ts, first-visit.ts
+const COOKIES = ["cb_offer", "cb_first", "cb_adp"]; // buyer-offers.ts, first-visit.ts, ad-pack.ts
 /** The longest a preview lasts, even in a tab that stays open. */
 export const PREVIEW_SECONDS = 3600;
 

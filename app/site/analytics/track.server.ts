@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { cookieValue, currentCustomer } from "../core/auth.server";
 import { staffEmails } from "../shipping/staff.server";
+import { landingLabel } from "../promos/ad-pack";
 import { clientIp, defaultGeoLookup, isPrivateIp, type GeoLookup } from "../region.server";
 
 export const VISITOR_COOKIE = "cb_vid";
@@ -263,7 +264,7 @@ export async function recordPulse(request: Request, body: unknown, deps: PulseDe
         staff,
         startedAt: now,
         lastSeenAt: now,
-        landingPath: loc.path,
+        landingPath: landingLabel(loc.path, loc.search, request.headers.get("cookie"), env),
         exitPath: loc.path,
         pageviews: 1,
         ...attribution,

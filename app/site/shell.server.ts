@@ -397,8 +397,9 @@ const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fast
 export const fontHints = () =>
   `<link rel="preload" href="${fastUrl("atkinson.woff2")}" as="font" type="font/woff2" crossorigin>` +
   `<link rel="preload" href="${assetUrl("cardbit-outfit-800-latin.woff2")}" as="font" type="font/woff2" crossorigin>`;
-function speedHints(indexPath?: string): string {
+function speedHints(indexPath?: string, top?: string): string {
   const tags = [fontHints()];
+  if (top != null) return [...tags, top].join("\n    "); // that block is the first screen, not the banner
   const pack = /^\/packs\/([a-z]+)$/.exec(indexPath || "")?.[1];
   if (pack && (PACK_THUMB_IDS as readonly string[]).includes(pack) && files[`cardbit-latch-pack-${pack}.webp`]) {
     const thumb = fastUrl(`pack-${pack}.webp`);
@@ -482,6 +483,8 @@ export interface ShellOptions {
   seo?: string;
   /** Extra <head> tags (home page structured data). */
   head?: string;
+  /** A first screen above the store, drawn at once, so the page skips the Shuffling loader (promos/ad-pack.ts). */
+  top?: { html: string; hints: string } | null;
 }
 
 /** Home/storefront first load (Dec 14 2026, Trevor: "the home page still loads slow"): extras that nothing on the first
@@ -525,7 +528,7 @@ export function storefrontShell(opts: ShellOptions = {}): string {
   return cssBundle(lateScripts(storefrontShellHtml(opts)));
 }
 
-function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}, share, indexPath, seo = "", head = "" }: ShellOptions = {}): string {
+function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}, share, indexPath, seo = "", head = "", top = null }: ShellOptions = {}): string {
   const attrs: Record<string, string> = {
     id: "cardbit-store",
     "data-routing": "path",
@@ -614,7 +617,7 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     ${shareMeta(share ?? { ...HOME_SHARE, title })}${head ? `\n    ${head}` : ""}
     ${FAVICON_TAGS}
     ${LOADER_HEAD}
-    ${speedHints(indexPath)}
+    ${speedHints(indexPath, top?.hints)}
     ${styles}
     <style>
       body { margin: 0; background: #101619; color: #f6faf9; }
@@ -643,11 +646,11 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     ${pulseTag()}
     ${appNavTags()}
   </head>
-  <body>
+  <body>${top ? `\n    ${top.html}` : ""}
     <div ${rootAttrs}>
       <div class="cb-loading" data-cb-boot>${seo}</div>
     </div>
-    ${loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
+    ${top ? "" : loaderMarkup({ wait: ["shop"], maxMs: 6000 })}
     <script>(function(){var b=document.querySelector('[data-cb-boot]');if(!b)return cbLoaderReady('shop');var r=b.parentNode;new MutationObserver(function(_,o){if(!r.contains(b)){o.disconnect();cbLoaderReady('shop')}}).observe(r,{childList:true,subtree:true})})();</script>
     <noscript><p>Enable JavaScript to Browse the Cards or Open a Pack.</p><a href="mailto:Support@cardbit.com">Support@cardbit.com</a></noscript>
     ${withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(withPullReactCopy(howItWorks), seasonOn()), subscriptionsReady()))).replaceAll("{{GIVEAWAY_PAID_RATE}}", String(siteRates(drawWindow(new Date()).day).paidPer100)).replaceAll("{{GIVEAWAY_PAID_MIN}}", String(siteRates(drawWindow(new Date()).day).paidPer100 * 10))}

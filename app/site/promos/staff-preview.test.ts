@@ -25,7 +25,7 @@ const ON = { cb_site: "x", cb_offer: "visit", cb_first: "1" };
 
 describe("staff preview", () => {
   it("does nothing for customers", () => {
-    for (const jar of [{}, { cb_site: "x" }, { cb_site: "x", cb_offer: "" }]) expect(run(jar, "/packs?free-pack=1")).toEqual({ cookies: Object.keys(jar), strip: [], url: "/packs?free-pack=1", tab: {} });
+    for (const jar of [{}, { cb_site: "x" }, { cb_site: "x", cb_offer: "" }] as Record<string, string>[]) expect(run(jar, "/packs?free-pack=1")).toEqual({ cookies: Object.keys(jar), strip: [], url: "/packs?free-pack=1", tab: {} });
   });
   it("stays on in the tab it started in, with a strip that ends it, and tidies the address", () => {
     const start = run(ON, previewLink("/packs?free-pack=1"));

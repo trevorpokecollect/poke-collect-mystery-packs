@@ -10,6 +10,7 @@ import { SITE_ENABLED, htmlResponse, storefrontShell } from "./site/shell.server
 import "./site/boot.server";
 import { homeJsonLd, pageSeo, seoBlock } from "./site/seo-content.server";
 import db from "./db.server";
+import { adPackFor } from "./site/promos/ad-pack.server";
 import { gatePass, previewRedirect } from "./site/waitlist/gate.server";
 import { waitlistResponse } from "./site/waitlist/page.server";
 
@@ -32,8 +33,9 @@ export default async function handleRequest(
     if (preview) return preview;
     if (!gatePass(request)) return waitlistResponse();
     // Search: page text, pack links and Organization data for crawlers (Dec 11 2026, seo-content.server.ts).
-    const seo = await pageSeo(db, "");
-    return htmlResponse(storefrontShell({ title: "cardbit · Open Pokémon Packs Online", indexPath: "/", seo: seoBlock(seo.html), head: homeJsonLd() }));
+    // Ad clicks: the free pack first (SITE_AD_PACK, ad-pack.ts).
+    const [seo, adPack] = await Promise.all([pageSeo(db, ""), adPackFor(db, request).catch(() => null)]);
+    return htmlResponse(storefrontShell({ title: "cardbit · Open Pokémon Packs Online", indexPath: "/", seo: seoBlock(seo.html), head: homeJsonLd(), top: adPack }));
   }
   addDocumentResponseHeaders(request, responseHeaders);
   const userAgent = request.headers.get("user-agent");

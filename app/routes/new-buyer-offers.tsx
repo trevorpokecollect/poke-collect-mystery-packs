@@ -10,6 +10,8 @@ import { appNavTags, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { gatePage } from "../site/waitlist/gate.server";
 import { OFFER_COOKIE, hasOffer, offerMode, offerPreview, tourReward, type OfferPreview } from "../site/promos/buyer-offers";
+import { adPackMode } from "../site/promos/ad-pack";
+import { adPackCookie, adPackStats, adPackStatsHtml } from "../site/promos/ad-pack.server";
 import { FIRST_COOKIE, firstVisitMode } from "../site/promos/first-visit";
 import { PREVIEW_SECONDS, previewLink } from "../site/promos/staff-preview";
 import { doubleStats, doubleStatsHtml, tourStats, tourStatsHtml } from "../site/promos/tour-stats.server";
@@ -35,14 +37,15 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!customer) return go(`/sign-in?return_to=${encodeURIComponent(PATH)}`);
   if (!isTestEmail(customer.email)) return go("/");
   const q = new URL(request.url).searchParams;
-  if (q.get("stop") === "1") return go(PATH, [cookie(null), visitCookie(false)]);
+  if (q.get("stop") === "1") return go(PATH, [cookie(null), visitCookie(false), adPackCookie(false, 0)]);
   const show = q.get("show");
   // The free pack window's sample spin ends on that pack's Demo Opening, as the account the tour is for.
   const pack = q.get("pack") ?? "";
-  if (show === "visit" && firstVisitMode() !== "off") return /^[\w-]{1,64}$/.test(pack) ? go(previewLink(`/demo/${pack}`), [cookie("tour"), visitCookie(true)]) : go(previewLink(PLACES.spin("visit")), [cookie("visit"), visitCookie(true)]);
+  if (show === "visit" && firstVisitMode() !== "off") return /^[\w-]{1,64}$/.test(pack) ? go(previewLink(`/demo/${pack}`), [cookie("tour"), visitCookie(true)]) : go(previewLink(PLACES.spin("visit")), [cookie("visit"), visitCookie(true), adPackCookie(false, 0)]);
+  if (show === "ad" && adPackMode() !== "off") return go(previewLink("/"), [adPackCookie(true, PREVIEW_SECONDS)]);
   if (show === "first" || show === "first3" || show === "second" || show === "double" || show === "card" || show === "cardlast" || show === "tour" || show === "loop") return go(previewLink((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show)), [cookie(show)]);
   const now = offerPreview(request.headers.get("cookie"));
-  const [soFar, doubled] = await Promise.all([tourStats(db).then(tourStatsHtml), doubleStats(db).then(doubleStatsHtml)].map((p) => p.catch(() => ""))); // the page still opens without them
+  const [soFar, doubled, adClicks] = await Promise.all([tourStats(db).then(tourStatsHtml), doubleStats(db).then(doubleStatsHtml), adPackStats(db).then(adPackStatsHtml)].map((p) => p.catch(() => ""))); // the page still opens without them
   const row = (v: OfferPreview, results: string) =>
     `<div class="row"><a class="main" href="${PATH}?show=${v}&to=results">${results}</a><a href="${PATH}?show=${v}&to=home">Home Page</a><a href="${PATH}?show=${v}&to=buy">Buy Window</a></div>`;
   const ten = { off: "", staff: " <b>Only Staff See This Part:</b> the last step opens on $10 instead of $25, and its button says how many Cardbits that is worth.", half: " Half of new collectors start the last step on $10 instead of $25.", on: "" }[offerMode("tour-ten")];
@@ -50,6 +53,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     simplePage(
       "New Buyer Offers",
       `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or anything on it that isn’t turned on. Pick one and this tab shows the site the way that buyer would see it. It ends when you close the tab, after an hour, or with the strip at the top of the page. ${now ? `<b class="on">Now Showing: ${now === "double" ? "24-Hour Double Cardbits" : now === "second" ? "Second Purchase" : now === "card" ? "Clearer Free Card Message" : now === "cardlast" ? "Free Card, Last 2 Days" : now === "tour" ? "New-Collector Tour and Open Chat" : now === "loop" ? "What a First $10 Opens" : now === "visit" ? "The Free Pack’s First Visit" : now === "hour" ? "New-Collector Tour, One-Hour Bonus" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
+        (adPackMode() === "off" ? "" : `<section><h2>Free Pack Page for Ad Clicks</h2><p>${{ staff: "<b>Only Staff See This.</b>", half: "Half of the people who come from an ad see it.", on: "Everyone who comes from an ad sees it.", off: "" }[adPackMode()]} The free pack fills the first screen, and the normal home page is right below it. The ads and their links stay the same. Get My Free Pack opens the sample spin here; a new visitor signs in first.</p>${adClicks}<div class="row"><a class="main" href="${PATH}?show=ad">See the Free Pack Page</a></div></section>`) +
         (firstVisitMode() === "off" ? "" : `<section><h2>The Free Pack’s First Visit</h2><p>${firstVisitMode() === "on" ? "On for everyone." : "<b>Only Staff See This.</b>"} The email and text step on one screen, a spin, then results with a bigger card and the tour button. This spin is a sample: it ends on a Demo Opening and saves nothing. For the first screen and sign-in, open cardbit.com in a private tab.</p><div class="row"><a class="main" href="${PATH}?show=visit">Free Pack Window, Results and Tour</a></div></section>`) +
         `<section><h2>New-Collector Tour</h2><p>Five short steps for an account that opened its free Welcome Pack and never bought. Finishing adds ${tourReward()} Bonus Cardbits that unlock with the first top-up. It opens by itself on the first page after the free pack, once. Your place is kept only on this device. Tap Not Now on the last step to see the One-Hour Bonus: +50% on a first top-up for the next hour, added to any Top-Up Bonus running that day.${ten}</p>${soFar}<div class="row"><a class="main" href="${PATH}?show=tour&to=tour">Watch the Tour</a><a href="${PATH}?show=tour&to=results">After a Free Pack</a></div></section>` +
         `<section><h2>Open Chat, Votes and Demo Openings</h2><p>The same account can chat, react and vote for the Pull of the Week, with 30 seconds between messages. The online list shows everyone signed in, and private profiles stay private. Demo Openings of any pack open from the home page and from the free pack’s page in My Vault, besides the pack pages. Trades, friend messages, codes and reward payouts stay locked. Messages you send are posted for everyone.</p><div class="row"><a class="main" href="${PATH}?show=tour&to=home">Home Page and Chat</a></div></section>` +

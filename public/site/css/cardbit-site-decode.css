@@ -648,7 +648,7 @@ video.cbd-slab-vid.is-src{opacity:0!important}
   :is(#cardbit-store,html) .cbd-hero .cbd-side :is(.cbd-sell,.cbd-btn){min-height:44px;font-size:15px}
   .cbd-side-row{flex-direction:row}
   :is(#cardbit-store,html) .cbd-hero .cbd-side-row .cbd-btn{flex:1 1 auto;width:auto;font-size:14px}
-  .cbd-free .cbd-actbar{max-width:640px}
+  .cbd-free .cbd-actbar{max-width:720px}
 }
 @media (min-width:601px) and (max-height:790px){
   .cbd-hero>h2{font-size:20px}

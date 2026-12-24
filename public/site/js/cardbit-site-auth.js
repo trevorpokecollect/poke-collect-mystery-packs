@@ -138,7 +138,26 @@
     document.documentElement.classList.add('cbx-lock');
     freezePage();
     focusFirst();
+    if (!window.CardbitSiteSession) keepOpen(dlg);
     return dlg;
+  }
+  // Opened before the store has its data (the free pack page for ad clicks): drawing the store replaces everything in it, this
+  // window too, so it goes back in with what was typed.
+  function keepOpen(d) {
+    const root = store(), until = Date.now() + 30_000;
+    if (!root) return;
+    let field = document.activeElement;
+    d.addEventListener('focusin', e => { field = e.target; });
+    new MutationObserver((_, o) => {
+      if (dlg !== d || Date.now() > until) { o.disconnect(); return; }
+      if (d.isConnected) return;
+      if (window.CardbitSiteSession) o.disconnect();
+      d.style.animation = 'none';
+      d.removeAttribute('open');
+      root.append(d);
+      d.showModal();
+      field?.focus?.({ preventScroll: true });
+    }).observe(root, { childList: true });
   }
   function focusFirst() {
     const first = dlg?.querySelector('[data-cbx-focus]') || dlg?.querySelector('input:not([type=hidden]),select,button:not(.cbx-x)');
