@@ -3112,21 +3112,16 @@
     if(!live||!(Number(live.remaining)>0))return fb?{firstBuy:fb}:{};
     return {onOpenAnother:()=>sample?homeOpen(live.id):review('open',live.id),openAnotherBits:live.priceBits,...(fb?{firstBuy:fb}:{})};
   }
-  /* SITE: next-pack offer after the free Welcome Pack (Trevor, Dec 8 2026: "sell the next pack right after the free one",
-     no purchase under $10). Only for collectors who have never bought Cardbits. Suggests one in-stock pack that $10 plus
-     the +20% First Top-Up Bonus covers (1,000-1,200 Cardbits): the pack they just got if it fits, else the priciest that
-     fits. The button is the normal purchase review, which becomes Buy & Open when the balance is short. */
+  /* SITE: the offer after the free Welcome Pack (Trevor, Dec 8 2026: "sell the next pack right after the free one"). Only for
+     collectors who have never bought Cardbits. It named one pack and its $10 price until Dec 24 2026, when Trevor picked "Your First $10":
+     everything that $10 adds (cardbit-site-auth.js firstTen), because the pack alone made the first purchase look expensive. */
   function firstBuyPack(p,o){
-    if(!site()||!o?.welcome)return null;
-    const acct=state?.account; if(!acct||acct.firstPack?.status!=='on_buy')return null;
-    const ok=x=>x&&Number(x.remaining)>0&&Number(x.priceBits)>=1000&&Number(x.priceBits)<=1200;
+    if(!site()||!o?.welcome||state?.account?.firstPack?.status!=='on_buy')return null;
     const same=known(state?.packs,p?.id);
     // Two-Pack Offer (Trevor, Dec 23 2026): when the account's first $10 covers two or more of a pack, offer them in one Buy & Open.
     const two=window.CardbitSiteAuth?.twoPackOffer?.(same);
     if(two?.pack&&window.CardbitMultiPack?.setQty){const x=two.pack;return {two:true,count:two.count,word:two.word,same:x===same,total:two.total,id:x.id,title:packTitle(x).replace(/ Edition$/,''),image:wrapper(x),priceBits:Number(x.priceBits),onBuy:()=>{window.CardbitMultiPack.setQty(x.id,two.count);review('open',x.id);}};}
-    const pick=ok(same)?same:(state?.packs||[]).filter(ok).sort((a,b)=>Number(b.priceBits)-Number(a.priceBits))[0];
-    if(!pick)return null;
-    return {id:pick.id,title:packTitle(pick),image:wrapper(pick),priceBits:Number(pick.priceBits),same:pick===same,onBuy:()=>review('open',pick.id)};
+    return window.CardbitSiteAuth?.firstTen?.()?{ten:true}:null;
   }
   // Back-to-back openings (Trevor, Nov 30 2026): plays one stored opening with the same player, rewards and Sell Back
   // as a single reveal. It only shows saved results, so Next, Skip All and refresh never award anything new.

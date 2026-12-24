@@ -544,6 +544,17 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 .cbd-offer-s{font:400 12px/1.3 'Cardbit Atkinson','Atkinson Hyperlegible Next',system-ui,sans-serif;color:#b6c4c5}
 .cbd-offer>*{order:0!important}.cbd-offer-btn{flex:none;white-space:nowrap;order:2!important}
 @media (max-width:600px){.cbd-offer{flex-wrap:wrap;gap:6px 10px;padding:8px}.cbd-offer-pack{width:36px}.cbd-offer-t{font-size:15px}.cbd-offer-s{font-size:11.5px}.cbd-offer-btn{flex:1 0 100%;justify-content:center}}
+/* "Your First $10" (Dec 24 2026): the whole total beside its button, what it is made of under it */
+:is(#cardbit-store,html) .cbd-offer.cbd-offer-ten{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px 16px;padding:9px 12px}
+.cbd-offer-ten .cbd-offer-copy{display:flex;flex-direction:column;gap:3px}
+.cbd-offer-ten .cbd-offer-t{display:flex;align-items:center;gap:6px;font-size:26px;line-height:1;white-space:nowrap}
+.cbd-offer-ten .cbd-offer-t img{width:26px;height:26px}.cbd-offer-ten .cbd-offer-t span{font-size:17px}
+:is(#cardbit-store,html) .cbd-offer-ten .cbd-offer-btn{grid-area:1/3;min-height:46px;padding:0 22px;font-size:16px}
+.cbd-ten-parts{grid-area:1/2;display:flex;margin:0;padding:6px 0;border-radius:9px;background:rgba(0,230,225,.08);list-style:none}
+.cbd-ten-parts li{flex:1 1 auto;min-width:0;margin:0;padding:0 6px;text-align:center;font:400 12px/1.2 'Cardbit Atkinson','Atkinson Hyperlegible Next',system-ui,sans-serif;color:#b6c4c5}
+.cbd-ten-parts li+li{border-left:1px solid rgba(0,230,225,.22)}
+.cbd-ten-parts b{display:block;font:800 15px/1.1 var(--cbd-display);color:#f6faf9}
+.cbd-offer-ten .cbd-offer-s{grid-column:1/-1;margin:0;text-align:center;text-wrap:balance;font-size:12.5px;color:#d5e0e0}
 /* Graded slab pull (Trevor, Dec 14 2026): a platinum glass sweep and frame while the slab is detected, a white light sweep on the
    reveal, and a platinum "… SLAB" banner. */
 .cbd-slabfx::after{content:'';position:absolute;inset:0;z-index:4;pointer-events:none;box-shadow:inset 0 0 0 3px rgba(234,252,255,.6),inset 0 0 70px rgba(69,227,236,.4);background:linear-gradient(115deg,transparent 36%,rgba(234,252,255,.34) 48%,rgba(69,227,236,.16) 54%,transparent 64%);background-size:260% 100%;animation:cbd-slabsweep .62s linear infinite}
@@ -615,6 +626,12 @@ video.cbd-slab-vid.is-src{opacity:0!important}
   .cbd-free .cbd-offer-t{grid-area:2/2}
   .cbd-free .cbd-offer-s{grid-area:3/1/4/4;font-size:11.5px;line-height:1.28}
   :is(#cardbit-store,html) .cbd-free.cbd-fit .cbd-actbar .cbd-offer-btn{grid-area:2/3;flex:none;min-height:42px;padding:0 13px;font-size:14.5px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-offer.cbd-offer-ten{grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;padding:8px 9px}
+  .cbd-offer-ten .cbd-offer-copy{display:flex}
+  .cbd-offer-ten .cbd-offer-t{font-size:23px;gap:5px}.cbd-offer-ten .cbd-offer-t img{width:23px;height:23px}.cbd-offer-ten .cbd-offer-t span{font-size:14.5px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-offer-ten .cbd-offer-btn{grid-area:1/2;flex:none;min-height:44px;padding:0 15px;font-size:15px}
+  .cbd-ten-parts{grid-area:2/1/3/-1;padding:5px 0}.cbd-ten-parts li{padding:0 3px;font-size:10.5px}.cbd-ten-parts b{font-size:13.5px}
+  .cbd-free .cbd-offer-ten .cbd-offer-s,.cbd-offer-ten .cbd-offer-s{grid-area:3/1/4/-1;font-size:11.5px;line-height:1.25}
   /* Three small buttons that fit, and stop short of the chat bubble. */
   :is(#cardbit-store,html) .cbd-free.cbd-fit .cbd-actbar .cbd-acts .cbd-btn{flex:1 1 auto;padding:0 6px;font-size:12.5px;white-space:nowrap}
   :is(#cardbit-store,html) .cbd-free.cbd-fit .cbd-actbar .cbem-react{flex:0 0 44px;width:44px;padding:0;font-size:0;justify-content:center}
@@ -632,8 +649,13 @@ video.cbd-slab-vid.is-src{opacity:0!important}
   :is(#cardbit-store,html) .cbd-free.cbd-fit:not(.cbd-hero) :is(.cbd-btn.cbd-sellall,.cbd-actbar .cbd-btn.cbd-tour){min-height:36px}
   :is(#cardbit-store,html) .cbd-free.cbd-fit:not(.cbd-hero) .cbd-actbar .cbd-tour .cbd-tour-latch{width:28px;height:32px}
 }
-@media (max-width:375px){:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-tour{gap:7px;padding-right:7px;font-size:14px}:is(#cardbit-store,html) .cbd-tour .cbd-price{padding:4px 8px;font-size:12.5px}}
+@media (max-width:375px){.cbd-offer-ten .cbd-offer-t{font-size:20px}.cbd-offer-ten .cbd-offer-t img{width:20px;height:20px}.cbd-offer-ten .cbd-offer-t span{font-size:13px}:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-tour{gap:7px;padding-right:7px;font-size:14px}:is(#cardbit-store,html) .cbd-tour .cbd-price{padding:4px 8px;font-size:12.5px}}
+/* No room for the line about packs: five cards on a phone, or a short screen. The total, its parts and the button stay. */
+@media (max-width:600px) and (max-height:760px){.cbd-free:not(.cbd-hero) .cbd-offer-ten .cbd-offer-s{display:none}}
 @media (max-width:600px) and (max-height:640px){
+  .cbd-free .cbd-offer-ten .cbd-offer-s{display:none}
+  :is(#cardbit-store,html) .cbd-fit .cbd-offer.cbd-offer-ten{gap:4px 8px;padding:6px 9px}.cbd-ten-parts{padding:3px 0}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-offer-ten .cbd-offer-btn{min-height:40px}
   /* Share is still on the card's page in My Vault. */
   .cbd-side-row>:nth-child(2){display:none!important}
   .cbd-side,.cbd-side-row{gap:6px}.cbd-side-id strong{font-size:17px}.cbd-side .cbd-pv{font-size:16px;margin:0}

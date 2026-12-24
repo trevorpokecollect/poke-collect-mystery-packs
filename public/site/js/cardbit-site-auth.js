@@ -512,6 +512,20 @@
     if (count < 2) return { total, count: 0, pack: null };
     return { total, count, word: packWord(count), pack: opens(prefer) === count ? prefer : packs.filter(p => opens(p) === count).sort((a, b) => Number(b.priceBits) - Number(a.priceBits))[0] };
   };
+  // "Your First $10" on the free pack's results (Trevor, Dec 24 2026): everything a first $10 puts in the wallet, part by part, by the
+  // same functions as You Get in this window. Null once the account has bought.
+  const firstTen = () => {
+    const f = firstTopup(); if (!f) return null;
+    const bits = TOPUP_MIN, un = unlockNow(), ev = eventBonus(bits), first = firstTopupBonus(bits), dbl = !!f.boost && !f.stacks && first > 0; // Double Cardbits counts the event
+    const parts = [
+      { key: 'paid', label: 'Your $10', bits: bits + bonusFor(bits) },
+      { key: 'first', label: dbl && Number(f.pct) === 100 ? 'Double Cardbits' : 'First Top-Up', bits: dbl ? first + ev : first },
+      { key: 'event', label: 'Today’s Bonus', bits: dbl ? 0 : ev },
+      { key: 'more', label: 'New Collector', bits: twoPackBonus(bits) },
+      { key: 'locked', label: 'Unlocked', bits: un.signup + un.sell },
+    ].filter(p => p.bits > 0);
+    return { cents: bits, total: parts.reduce((sum, p) => sum + p.bits, 0), parts, opens: liveAcct()?.firstOpens || null };
+  };
   const twoPackLine = () => {
     const f = firstTopup(), o = twoPackOffer();
     if (!o) return '';
@@ -1305,7 +1319,7 @@
     }
   }, true);
 
-  window.CardbitSiteAuth = Object.freeze({ signIn, away, buy, close, claim: maybeClaim, coverFor: need => coverFor(need), twoPackOffer, roundTwoCard });
+  window.CardbitSiteAuth = Object.freeze({ signIn, away, buy, close, claim: maybeClaim, coverFor: need => coverFor(need), firstTen, twoPackOffer, roundTwoCard });
 
   // ---------- First Top-Up bar + Top-Up Lock (Trevor, Dec 6 2026) ----------
   // "A very slim banner at the top of the page for new accounts that lets them know their first top-up gets the 20%
