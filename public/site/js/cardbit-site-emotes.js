@@ -329,7 +329,8 @@
     btn.setAttribute('aria-expanded', 'true');
     const place = () => {
       const b = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
-      box.style.left = Math.max(10, Math.min(innerWidth - w - 10, b.left + b.width / 2 - w / 2)) + 'px';
+      // Centered on the button, 10px in from each side and clear of a camera at the side (closed folding iPhone).
+      box.style.left = 'max(10px + env(safe-area-inset-left, 0px), min(' + (innerWidth - w - 10) + 'px - env(safe-area-inset-right, 0px), ' + (b.left + b.width / 2 - w / 2) + 'px))';
       const top = b.top - h - 8;
       box.style.top = Math.max(10, top >= 70 ? top : Math.min(b.bottom + 8, innerHeight - h - 10)) + 'px';
     };

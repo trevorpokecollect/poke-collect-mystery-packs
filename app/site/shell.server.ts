@@ -89,6 +89,7 @@ import siteMythicAlertSource from "../../public/site/js/cardbit-site-mythic-aler
 import siteMythicAlertCssSource from "../../public/site/css/cardbit-site-mythic-alert.css?raw";
 import siteDropSource from "../../public/site/js/cardbit-site-drop.js?raw";
 import siteDropCssSource from "../../public/site/css/cardbit-site-drop.css?raw";
+import siteSidesCssSource from "../../public/site/css/cardbit-site-sides.css?raw";
 import siteUnlocksCssSource from "../../public/site/css/cardbit-site-unlocks.css?raw";
 import siteUnlockedSource from "../../public/site/js/cardbit-site-unlocked.js?raw";
 import siteUnlockedCssSource from "../../public/site/css/cardbit-site-unlocked.css?raw";
@@ -209,6 +210,7 @@ const SITE_REVIEW_V = version(siteReviewSource + siteReviewCssSource);
 const SITE_UNLOCKS_V = version(siteUnlocksSource + siteUnlocksCssSource); // reward unlock toasts (Dec 4 2026)
 const SITE_MYTHIC_ALERT_V = version(siteMythicAlertSource + siteMythicAlertCssSource); // site-wide Mythic pull announcement (Dec 11 2026)
 const SITE_DROP_V = version(siteDropSource + siteDropCssSource); // Grail Escape nightly event (Dec 11 2026)
+const SITE_SIDES_V = version(siteSidesCssSource); // Room for a side camera: folding iPhone, phones turned sideways (Dec 24 2026)
 const SITE_UNLOCKED_V = version(siteUnlockedSource + siteUnlockedCssSource); // Everything Unlocked window after the first top-up (Dec 6 2026)
 // New-collector tour (Dec 23 2026): never in the page itself. cardbit-site-unlocked.js loads it when the tour opens.
 const SITE_TOUR_V = version(siteTourSource + siteTourCssSource);
@@ -288,7 +290,9 @@ export const appNavTags = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-mythic-alert.css?v=${SITE_MYTHIC_ALERT_V}"><script src="/site/js/cardbit-site-mythic-alert.js?v=${SITE_MYTHIC_ALERT_V}" defer></script>` +
   // Timed chase countdowns (Timed Mythics, Box Hunt, Pack Chase) read /api/drop through this script. Grail Escape was
   // retired Dec 21 2026 (Trevor: "too gimmicky and takes up too much screen space"), so /api/drop's `drop` is always null.
-  `<link rel="stylesheet" href="/site/css/cardbit-site-drop.css?v=${SITE_DROP_V}"><script src="/site/js/cardbit-site-drop.js?v=${SITE_DROP_V}" defer></script>`;
+  `<link rel="stylesheet" href="/site/css/cardbit-site-drop.css?v=${SITE_DROP_V}"><script src="/site/js/cardbit-site-drop.js?v=${SITE_DROP_V}" defer></script>` +
+  // Last on purpose: it moves windows, sheets and bars clear of a camera at the side of the screen.
+  `<link rel="stylesheet" href="/site/css/cardbit-site-sides.css?v=${SITE_SIDES_V}">`;
 
 /** Ad pixel IDs from Railway variables (Trevor 2026-11-25: Meta, TikTok, Google Ads). Malformed values are ignored. */
 export function adPixels(env: NodeJS.ProcessEnv = process.env) {

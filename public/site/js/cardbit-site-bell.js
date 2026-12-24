@@ -173,6 +173,8 @@
       '<a class="cbb-foot" href="/chase">Manage Your Want List on Chase</a>';
   }
 
+  // 8px in from the edge, and clear of a camera at the side of the screen (closed folding iPhone).
+  const EDGE = 'calc(8px + env(safe-area-inset-right, 0px))';
   function place() {
     if (!panel || !btn) return;
     const phone = window.innerWidth <= 640;
@@ -181,14 +183,14 @@
       const a = anchor.getBoundingClientRect();
       panel.style.top = 'auto';
       panel.style.bottom = Math.round(window.innerHeight - a.top + 8) + 'px';
-      panel.style.right = '8px';
+      panel.style.right = EDGE;
       panel.style.maxHeight = Math.max(240, Math.round(a.top - 24)) + 'px';
       return;
     }
     panel.style.bottom = ''; panel.style.maxHeight = '';
     const r = btn.getBoundingClientRect();
     panel.style.top = Math.round(r.bottom + 8) + 'px';
-    panel.style.right = phone ? '8px' : Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+    panel.style.right = phone ? EDGE : Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
   }
 
   async function show() {

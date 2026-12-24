@@ -23,6 +23,10 @@ body:has(dialog[open]:not(.cb-chat-zoom)) .cb-chat{display:none}
   /* room for the corner toggle: logo starts at least 84px from the left (header gutter is 5vw) */
   body:has(.cb-chat) .cb-header .cb-head{padding-left:max(0px,calc(84px - 5vw))}
 }
+/* Up to 730px the header gutter is 18px, not 5vw, and the corner toggle sat on the logo (open folding iPhone, small tablets). */
+@media (min-width:641px) and (max-width:730px){
+  body:has(.cb-chat) .cb-header .cb-head{padding-left:66px}
+}
 .cb-chat-btn-online:empty{display:none}
 .cb-chat-unread{position:absolute;top:-7px;right:-9px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--ch-cyan);color:#062022;font:800 .75rem/22px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px #0008}
 .cb-chat-unread[hidden]{display:none}
@@ -315,10 +319,12 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-peek-open:hover{border-color:var(--ch-cyan-2)}
 .cb-chat-peek-x{position:absolute;top:4px;right:4px;width:32px;height:32px;border:0;border-radius:8px;background:none;color:#9fb0b3;font-size:1.3rem;line-height:1;cursor:pointer}
 .cb-chat-peek-x:hover{color:#f4f7f7;background:#ffffff14}
-html.cb-chat-open .cb-chat-peek{display:none}
+html.cb-chat-open .cb-chat-peek,body:has(.cb-help.is-open) .cb-chat-peek,body:has(.cb-launch.is-open) .cb-chat-peek{display:none}
 @keyframes cb-chat-peek-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @media (max-width:640px){
   .cb-chat-peek{top:auto;left:max(15px,env(safe-area-inset-left));bottom:calc(var(--ch-bottom,16px) + 58px);max-width:calc(100vw - 30px);animation-name:cb-chat-peek-up}
+  /* The tab bar grows by the home indicator's height on newer iPhones, and the notice used to cover its icons there. */
+  html.cb-app:not(.cb-app-immersive) .cb-chat-peek{bottom:max(calc(var(--ch-bottom,16px) + 58px),calc(var(--cb-tabbar-total) + 4px))}
   @keyframes cb-chat-peek-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 }
 @media (prefers-reduced-motion:reduce){.cb-chat-peek{animation:none}}
