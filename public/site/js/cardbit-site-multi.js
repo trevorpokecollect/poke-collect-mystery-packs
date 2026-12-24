@@ -321,7 +321,7 @@
 
   /* ---------- combined summary ---------- */
   function summary(host, ctx, list, opts, reversedCount) {
-    window.CardbitRevealRewards?.release?.();
+    window.CardbitRevealRewards?.release?.(list.filter(o => !o.sealed).map(o => o.id));
     const st = ctx.state();
     const fresh = id => (st.openings || []).find(o => String(o.id) === String(id)) || null;
     const openings = list.map(o => fresh(o.id) || o);

@@ -10,7 +10,7 @@ import { gateApi } from "../site/waitlist/gate.server";
 import { MissionError, claimMission, missionsView } from "../site/engage/missions.server";
 import { ensureSlug } from "../site/engage/profiles.server";
 import { dexSummary } from "../site/engage/dex.server";
-import { unlocksView } from "../site/engage/unlocks.server";
+import { recentlyBought, unlocksView } from "../site/engage/unlocks.server";
 import { unlockedWindowView } from "../site/promos/unlocked-window.server";
 import { hasOffer } from "../site/promos/buyer-offers";
 import { tourPrompt, tourRewardLeft } from "../site/promos/tour.server";
@@ -31,7 +31,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const q = new URL(request.url).searchParams;
   if (q.get("summary") === "1") return json(await dexSummary(db, customer.id));
   // ?unlocks=1: reward unlock toasts (Dec 4 2026), app/site/engage/unlocks.server.ts.
-  if (q.get("unlocks") === "1") return json(await unlocksView(db, customer.id));
+  // opened comes second on purpose: it lists every pack the view could know about (recentlyBought).
+  if (q.get("unlocks") === "1") {
+    const view = await unlocksView(db, customer.id);
+    return json({ ...view, opened: await recentlyBought(db, customer.id) });
+  }
   // ?first=1: the "Everything Unlocked" window after the first top-up (Dec 6 2026), app/site/promos/unlocked-window.server.ts.
   // Never paid: `tour` says whether the new-collector tour opens by itself or waits as a button, and tourBits what finishing it still earns (tour.server.ts, Dec 23 2026).
   if (q.get("first") === "1") {
