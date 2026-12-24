@@ -9,6 +9,7 @@ import {
   currentCustomer,
   issueEmailCode,
   safeReturn,
+  siteOrigin,
   verifyEmailCode,
 } from "../site/core/auth.server";
 import { sendEmail } from "../site/email/outbox.server";
@@ -19,6 +20,7 @@ import { signInProviders } from "../site/core/oauth.server";
 import { welcomePackOn, welcomeSignupOn } from "../site/promos/welcome-pack.server";
 import { firstTopupConfig } from "../site/promos/first-topup.server";
 import { firstVisitOn } from "../site/promos/first-visit";
+import { appChromeOn, chromeGoogleLink } from "../site/promos/app-chrome";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 
@@ -37,12 +39,12 @@ const PROVIDER_BTN = {
 // `codeFirst`: the email code above the provider buttons, inside Facebook's and Instagram's own browsers (first-visit.ts).
 const APP_BROWSER = /FBAN|FBAV|FB_IAB|Instagram|BytedanceWebview|musical_ly|Snapchat|Pinterest/i;
 const codeFirst = (request: Request) => firstVisitOn(request) && APP_BROWSER.test(request.headers.get("user-agent") ?? "");
-function page(o: { returnTo: string; step: "email" | "code"; email?: string; error?: string; note?: string; codeFirst?: boolean }) {
+function page(o: { returnTo: string; step: "email" | "code"; email?: string; error?: string; note?: string; codeFirst?: boolean; chrome?: boolean }) {
   const rt = esc(o.returnTo);
   const err = o.error ? `<p class="err" role="alert">${esc(o.error)}</p>` : "";
   const note = o.note ? `<p class="note" role="status">${esc(o.note)}</p>` : "";
   const providers = `${(["google", ...signInProviders().filter((p) => p !== "google")] as const)
-          .map((p) => { const [cls, icon, label] = PROVIDER_BTN[p]; return `<a class="btn ${cls}" href="/auth/${p}?return_to=${encodeURIComponent(o.returnTo)}">${icon}<span>${label}</span></a>`; })
+          .map((p) => { const [cls, icon, label] = PROVIDER_BTN[p]; return `<a class="btn ${cls}" href="${p === "google" && o.chrome ? esc(chromeGoogleLink(siteOrigin(), o.returnTo)) : `/auth/${p}?return_to=${encodeURIComponent(o.returnTo)}`}">${icon}<span>${label}</span></a>`; })
           .join("\n         ")}`;
   const or = `<div class="or"><span>or</span></div>`;
   const byEmail = `<form method="post"><input type="hidden" name="intent" value="send"><input type="hidden" name="return_to" value="${rt}">
@@ -85,7 +87,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const fresh = url.searchParams.get("fresh") === "1";
   if (!fresh && (await currentCustomer(db, request))) return Response.redirect(new URL(returnTo, url).toString(), 303);
   const note = fresh ? "Staff tools need a fresh sign-in. Sign in again to continue." : undefined;
-  return html(page({ codeFirst: codeFirst(request), returnTo, step: "email", note, error: url.searchParams.get("error") || undefined }));
+  return html(page({ codeFirst: codeFirst(request), chrome: appChromeOn(request), returnTo, step: "email", note, error: url.searchParams.get("error") || undefined }));
 }
 
 // The storefront's sign-in dialog posts here with Accept: application/json and gets JSON back
@@ -124,6 +126,6 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!known) console.error("sign-in failed", e);
     const message = known ? (e as Error).message : "Sign-in is unavailable right now. Please try again.";
     if (asJson) return json({ error: message }, e instanceof GuardRefused ? 429 : known ? 400 : 500);
-    return html(page({ codeFirst: codeFirst(request), returnTo, step: f.get("intent") === "send" ? "email" : "code", email, error: message }), 400);
+    return html(page({ codeFirst: codeFirst(request), chrome: appChromeOn(request), returnTo, step: f.get("intent") === "send" ? "email" : "code", email, error: message }), 400);
   }
 }

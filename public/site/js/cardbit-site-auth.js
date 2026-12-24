@@ -179,6 +179,42 @@
   const APP_BROWSER = /FBAN|FBAV|FB_IAB|Instagram|BytedanceWebview|musical_ly|Snapchat|Pinterest/i.test(navigator.userAgent);
   const CODE_FIRST = FV && APP_BROWSER;
   const TRIED_KEY = 'cardbit:provider-tried';
+  // On Android a tapped link can open Chrome, where the phone's Google account is (app-chrome.ts). Chrome starts with nothing this
+  // browser saved, so the address carries it: the ad's tags, a friend's code, an email's code and the top-up they were making.
+  const CHROME = document.documentElement.dataset.ac === '1' && /Android/.test(navigator.userAgent) && /FBAN|FBAV|FB_IAB|Instagram/.test(navigator.userAgent) && !/CardbitApp\//.test(navigator.userAgent);
+  const LANDING_KEY = 'cardbit:landing';
+  if (CHROME) try {
+    const q = new URLSearchParams(location.search), keep = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'fbclid'].filter(k => q.get(k)).map(k => [k, q.get(k)]);
+    if (keep.length) session.set(LANDING_KEY, JSON.stringify(keep));
+  } catch {}
+  function chromeReturn(path) {
+    const u = new URL(path, location.origin), put = (k, v) => {
+      if (!v || u.searchParams.has(k)) return;
+      const had = u.search; u.searchParams.set(k, v);
+      if ((u.pathname + u.search).length > 500) u.search = had; // safeReturn's limit
+    };
+    const buying = /^buy:(\d*)$/.exec(signInState.after || ''), ref = local.get('cbRef');
+    if (buying && buying[1]) put('cb_buy', buying[1]);
+    if (ref && ref.code && Date.now() - Number(ref.at || 0) < 30 * 864e5) put('ref', String(ref.code));
+    put('promo', savedPromo());
+    try { JSON.parse(session.get(LANDING_KEY) || '[]').forEach(([k, v]) => put(k, v)); } catch {}
+    return u.pathname + u.search;
+  }
+  function chromeLink() {
+    const q = '?return_to=' + encodeURIComponent(chromeReturn(signInState.returnTo || here())) + '&age=1';
+    return 'intent://' + location.host + '/auth/google/app' + q + '#Intent;scheme=' + location.protocol.slice(0, -1) + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.origin + '/auth/google' + q) + ';end';
+  }
+  // Left behind in the app after Chrome opened, or when it didn't.
+  function chromeStep() {
+    const back = signInState.returnTo || here(), free = /[?&]free-pack=1\b/.test(back) && window.cardbitWelcomeOn;
+    open('Sign In',
+      head('Sign In', 'Finish in Chrome', free ? 'Sign In With Google There and Open Your Free Pack.' : 'Sign In With Google There and Pick Up Where You Left Off.') +
+      '<a class="cb-primary cbx-wide cbx-chrome" data-cbx="chrome-again" href="' + esc(chromeLink()) + '">Open Chrome Again</a>' +
+      '<div class="cbx-or"><span>Chrome Didn’t Open?</span></div>' +
+      '<button type="button" class="cb-secondary cbx-wide" data-cbx="change-email">Get a Code by Email</button>' +
+      '<div class="cbx-links cbx-chrome-links"><a class="cbx-link" data-cbx="provider-here" href="/auth/google?return_to=' + encodeURIComponent(back) + '&age=1">Use Google Here Instead</a></div>',
+      'cbx-signin');
+  }
   let signInState = { returnTo: null, after: null, email: '' };
   function signIn(opts = {}) {
     signInState = { returnTo: opts.returnTo ? sameOrigin(opts.returnTo) : null, after: opts.after || null, email: signInState.email || '', age: false };
@@ -206,6 +242,7 @@
     wireInviteBox();
     if (error) setError(error);
   }
+  const triedProvider = name => { if (CODE_FIRST) session.set(TRIED_KEY, JSON.stringify({ at: Date.now(), name, returnTo: signInState.returnTo, after: signInState.after })); };
   // Back on the site still signed out after leaving for Google, Apple or Discord inside an app's browser: open the window again, once.
   async function providerBack() {
     let t = null; try { t = JSON.parse(session.get(TRIED_KEY)); } catch {}
@@ -1201,10 +1238,12 @@
       else if (act === 'claim-done') { e.preventDefault(); close(); location.assign(t.getAttribute('href') || '/packs'); }
       else if (act === 'provider') {
         if (!ageTicked()) { e.preventDefault(); return; }
+        if (CHROME && /^\/auth\/google\?/.test(t.getAttribute('href'))) { t.href = chromeLink(); setTimeout(chromeStep, 700); return; }
         if (signInState.after) session.set(AFTER_KEY, signInState.after);
         t.href = t.getAttribute('href').replace(/&age=1$/, '') + '&age=1';
-        if (CODE_FIRST) session.set(TRIED_KEY, JSON.stringify({ at: Date.now(), name: (/^\/auth\/(\w)(\w+)/.exec(t.getAttribute('href')) || []).slice(1).map((x, i) => i ? x : x.toUpperCase()).join(''), returnTo: signInState.returnTo, after: signInState.after }));
+        triedProvider((/^\/auth\/(\w)(\w+)/.exec(t.getAttribute('href')) || []).slice(1).map((x, i) => i ? x : x.toUpperCase()).join(''));
       }
+      else if (act === 'provider-here') { if (signInState.after) session.set(AFTER_KEY, signInState.after); triedProvider('Google'); }
       return;
     }
     const href = t.tagName === 'A' ? t.getAttribute('href') || '' : '';

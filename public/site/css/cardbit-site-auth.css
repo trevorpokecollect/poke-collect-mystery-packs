@@ -54,6 +54,7 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-note{margin:2px 0 0;color:var(--cb-gold,#73e6dc);font-size:14px}
 #cardbit-store .cbx-links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px}
 #cardbit-store .cbx-link{padding:4px 0;border:0;background:none;color:var(--cb-accent,#00e6e1);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#cardbit-store .cbx-chrome-links{justify-content:center}
 #cardbit-store .cbx-fine{margin:16px 0 0;text-align:center;color:#8fa0a3;font-size:12px;line-height:1.5}
 #cardbit-store .cbx-fine a{color:var(--cb-muted,#b6c4c5)}
 #cardbit-store .cbx-spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:cbx-rot .7s linear infinite}
