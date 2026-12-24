@@ -13,7 +13,7 @@ import { dexSummary } from "../site/engage/dex.server";
 import { unlocksView } from "../site/engage/unlocks.server";
 import { unlockedWindowView } from "../site/promos/unlocked-window.server";
 import { hasOffer } from "../site/promos/buyer-offers";
-import { tourPrompt } from "../site/promos/tour.server";
+import { tourPrompt, tourRewardLeft } from "../site/promos/tour.server";
 import { MilestoneError, claimMilestones, milestoneView } from "../site/promos/milestones.server";
 import { PotwError, potwView, votePotw } from "../site/engage/pull-of-week.server";
 import { GoalError, claimCommunityGoal, communityGoalsView } from "../site/engage/community-goals.server";
@@ -33,11 +33,12 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // ?unlocks=1: reward unlock toasts (Dec 4 2026), app/site/engage/unlocks.server.ts.
   if (q.get("unlocks") === "1") return json(await unlocksView(db, customer.id));
   // ?first=1: the "Everything Unlocked" window after the first top-up (Dec 6 2026), app/site/promos/unlocked-window.server.ts.
-  // Never paid: `tour` says whether the new-collector tour opens by itself or waits as "Continue Tour" (tour.server.ts, Dec 23 2026).
+  // Never paid: `tour` says whether the new-collector tour opens by itself or waits as a button, and tourBits what finishing it still earns (tour.server.ts, Dec 23 2026).
   if (q.get("first") === "1") {
     const v = await unlockedWindowView(db, customer);
     if (!("locked" in v) || !hasOffer("tour", customer)) return json(v);
-    return json({ ...v, tourOn: true, tour: await tourPrompt(db, customer).catch(() => null) });
+    const [tour, tourBits] = await Promise.all([tourPrompt(db, customer).catch(() => null), tourRewardLeft(db, customer).catch(() => 0)]);
+    return json({ ...v, tourOn: true, tour, tourBits });
   }
   // topupLocked: one-time rewards wait for the first top-up, so the page shows locked claim buttons (Dec 6 2026).
   // milestones: Collector Milestones card on /rewards (Dec 6 2026), app/site/promos/milestones.server.ts.

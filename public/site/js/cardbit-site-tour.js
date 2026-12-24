@@ -5,8 +5,9 @@
  * easy to understand with graphics").
  *
  * - Never part of the page: cardbit-site-unlocked.js loads this file and cardbit-site-tour.css when the tour opens.
- * - Data: GET /api/tour (app/site/promos/tour.server.ts). Its place is saved with POST /api/tour. Skip, Esc and finishing end it
- *   for good on every device; leaving halfway leaves a small "Continue Tour" button.
+ * - Data: GET /api/tour (app/site/promos/tour.server.ts). Its place is saved with POST /api/tour. After Skip, Esc or finishing
+ *   it never opens by itself again. Leaving halfway leaves a small "Continue Tour" button; skipping it with the reward unearned
+ *   leaves "Earn 500 Cardbits" there and a notice in the bell (Trevor, 7:30 PM the same day). × takes the button away for good.
  * - The last step's totals come from the server, by the same rules that credit the payment.
  * - Five steps (Trevor, 7:00 PM the same day: "Condense the tour to fit all of this, we want people to actually do it and it not
  *   be too long. We could do a reward, but it only unlocks on a top up"). Reaching the last one earns the Tour Reward, which waits
@@ -93,7 +94,7 @@
     },
     {
       id: 'unlock', kicker: 'Your First Top-Up', last: true,
-      title: d => d.unlocked ? 'Everything Is Unlocked' : 'One Top-Up Unlocks Everything',
+      title: d => d.unlocked ? 'Everything Is Unlocked' : 'Top Up to Claim All Your Rewards',
       body: d => d.unlocked ? 'You’ve Topped Up Already, So Every Feature and Reward Is Yours.' : '',
       views: [{ id: 'unlock', scene: 'gate', art: () => '<span class="cbt-rays"></span>' + pic(IMG + 'stack.webp', 'cbt-stack') + '<span class="cbt-lockup">' + pic(IMG + 'lock.webp', 'is-shut') + pic(IMG + 'unlock.webp', 'is-open') + '</span><span class="cbt-opened" data-cbt-opened>' + openedHtml() + '</span>' }],
       extra: unlockHtml,
@@ -143,15 +144,16 @@
     dlg.querySelector('.cbt-lines').innerHTML = linesHtml(quote());
     const op = dlg.querySelector('[data-cbt-opened]');
     if (op) op.innerHTML = openedHtml();
-    dlg.querySelector('[data-cbt="buy"]').textContent = 'Top Up ' + usd(cents);
+    dlg.querySelector('[data-cbt="buy"]').innerHTML = buyHtml(cents);
     countTo(quote().total, from);
   }
 
   // ---- Window ---------------------------------------------------------------------------------------
+  const buyHtml = cents => '<span>Top Up ' + usd(cents) + '</span><small>Claim All Your Rewards</small>';
   function save(action) {
-    if (preview) { ss.set(PREVIEW, action === 'skip' || action === 'done' || action === 'buy' ? 'end' : String(at + 1)); return; }
+    if (preview) { ss.set(PREVIEW, action === 'skip' ? 'skip' : action === 'hide' || action === 'done' || action === 'buy' ? 'end' : String(at + 1)); return; }
     fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action, step: at }) })
-      .then(r => r.ok ? r.json() : null).then(r => r?.granted > 0 && earned(r.granted)).catch(() => null);
+      .then(r => r.ok ? r.json() : null).then(r => { if (r?.granted > 0) earned(r.granted); if (action === 'skip') window.CardbitBell?.refresh?.(); }).catch(() => null);
   }
   // The Tour Reward was just added: the wallet's lock chip and the Buy window count it without a reload.
   function earned(n) {
@@ -166,7 +168,7 @@
     const back = at ? '<button type="button" class="cbt-btn is-back" data-cbt="back" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>' : '';
     if (s.last) return data.unlocked || !data.quotes.length
       ? back + '<button type="button" class="cbt-btn is-next" data-cbt="done">Start Collecting</button>'
-      : back + '<button type="button" class="cbt-btn is-try" data-cbt="done">Not Now</button><button type="button" class="cbt-btn is-buy" data-cbt="buy">Top Up ' + usd(quote().cents) + '</button>';
+      : back + '<button type="button" class="cbt-btn is-buy" data-cbt="buy">' + buyHtml(quote().cents) + '</button>';
     const t = s.tryIt && s.tryIt(data);
     return back + (t ? '<a class="cbt-btn is-try" data-cbt="try" href="' + esc(t.href) + '">' + esc(t.label) + '</a>' : '') + '<button type="button" class="cbt-btn is-next" data-cbt="next">' + (at ? 'Next' : 'Show Me') + '</button>';
   }
@@ -193,6 +195,8 @@
     dlg.querySelectorAll('.cbt-bars i').forEach((b, i) => b.classList.toggle('is-on', i <= at));
     dlg.querySelector('.cbt-n').textContent = (at + 1) + ' of ' + STEPS.length;
     dlg.querySelector('.cbt-prize')?.classList.toggle('is-won', at === LAST);
+    // The last step has everything already, so leaving it there is a finish, not a skip.
+    const out = dlg.querySelector('.cbt-skip'), over = !!s.last; out.dataset.cbt = over ? 'done' : 'skip'; out.textContent = !over ? 'Skip Tour' : data.unlocked || !data.quotes.length ? 'Close' : 'Not Now';
     show(0, dir || 1, true);
     const copy = dlg.querySelector('.cbt-copy');
     const noteP = note ? '<p class="cbt-note">' + esc(note) + '</p>' : '', more = s.extra ? s.extra(data) : '';
@@ -207,7 +211,10 @@
     dlg.querySelector('#cbt-title')?.focus({ preventScroll: true });
   }
   function shut() { const d = dlg; dlg = null; cancelAnimationFrame(countRaf); clearTimeout(swap); clearTimeout(turn); if (d) { try { d.close(); } catch (e) { /* not modal */ } d.remove(); } }
-  function end(action) { save(action); shut(); away(); }
+  function end(action) {
+    save(action); shut(); away();
+    if (action === 'skip' && data.rewardBits && !data.unlocked) pill({ preview, earn: true, bits: data.rewardBits });
+  }
   function onClick(e) {
     const t = e.target.closest('[data-cbt]');
     if (!t) return;
@@ -234,11 +241,11 @@
     dlg = document.createElement('dialog');
     dlg.className = 'cbt' + (reduced() ? ' is-still' : '');
     dlg.setAttribute('aria-labelledby', 'cbt-title');
-    dlg.innerHTML = '<div class="cbt-top"><div class="cbt-bars" aria-hidden="true">' + STEPS.map(() => '<i></i>').join('') + '</div><span class="cbt-n"></span>' + (data.rewardBits ? '<span class="cbt-prize" role="img" aria-label="Finish for ' + fmt(data.rewardBits) + ' Bonus Cardbits">' + bits(16) + '<b>+' + fmt(data.rewardBits) + '</b></span>' : '') + '<button type="button" class="cbt-skip"data-cbt="skip">Skip Tour</button></div>' +
+    dlg.innerHTML = '<div class="cbt-top"><div class="cbt-bars" aria-hidden="true">' + STEPS.map(() => '<i></i>').join('') + '</div><span class="cbt-n"></span>' + (data.rewardBits ? '<span class="cbt-prize" role="img" aria-label="Finish for ' + fmt(data.rewardBits) + ' Bonus Cardbits">' + bits(16) + '<b>+' + fmt(data.rewardBits) + '</b></span>' : '') + '<button type="button" class="cbt-skip" data-cbt="skip">Skip Tour</button></div>' +
       '<div class="cbt-stage"><div class="cbt-views" role="group" aria-label="Pictures"></div></div><div class="cbt-copy"></div><div class="cbt-foot"></div>';
     document.body.append(dlg);
     dlg.addEventListener('click', onClick);
-    dlg.addEventListener('cancel', e => { e.preventDefault(); end('skip'); });
+    dlg.addEventListener('cancel', e => { e.preventDefault(); end(at === LAST ? 'done' : 'skip'); });
     dlg.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); });
     swipe(dlg.querySelector('.cbt-stage'));
     draw(1);
@@ -247,7 +254,7 @@
     dlg.querySelector('[data-cbt="next"],[data-cbt="buy"],[data-cbt="done"]')?.focus({ preventScroll: true });
   }
 
-  // ---- Opening it, and the "Continue Tour" button ---------------------------------------------------
+  // ---- Opening it, and its button ("Continue Tour", or "Earn 500 Cardbits" once skipped) ---------------------------------------------------
   async function load(o) {
     preview = !!o.preview;
     const r = await fetch('/api/tour' + (preview ? '?preview=1' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => null);
@@ -267,17 +274,20 @@
       away(); render(); save('start');
     } finally { opening = false; }
   }
-  function pill(o = {}) {
+  async function pill(o = {}) {
     preview = !!o.preview;
     if (dlg || pillEl) return;
+    let n = Number(o.bits) || 0;
+    if (preview && !n && await load({ preview })) n = data.rewardBits || 0;
+    if (dlg || pillEl || (o.earn && !n)) return;
     pillEl = document.createElement('div');
     pillEl.className = 'cbt-pill';
-    pillEl.innerHTML = '<button type="button" data-cbt-pill="go">' + pic(LATCH + 'cheer.webp', '', ' width="34" height="36"') + '<span>Continue Tour</span></button><button type="button" data-cbt-pill="x" aria-label="End the Tour">×</button>';
+    pillEl.innerHTML = '<button type="button" data-cbt-pill="go">' + pic(LATCH + 'cheer.webp', '', ' width="34" height="36"') + '<span><b>' + (o.earn ? 'Earn ' + fmt(n) + ' Cardbits' : 'Continue Tour') + '</b>' + (n ? '<small>' + (o.earn ? 'Finish the Tour, Unlocks on Your First Top-Up' : 'Finish to Earn ' + fmt(n) + ' Cardbits') + '</small>' : '') + '</span></button><button type="button" data-cbt-pill="x" aria-label="Hide This">×</button>';
     pillEl.addEventListener('click', async e => {
       const b = e.target.closest('[data-cbt-pill]');
       if (!b) return;
       if (b.dataset.cbtPill === 'go') return open();
-      if (preview) ss.set(PREVIEW, 'end'); else fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'skip' }) }).catch(() => null);
+      if (preview) ss.set(PREVIEW, 'end'); else fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'hide' }) }).catch(() => null);
       away();
     });
     document.body.append(pillEl);

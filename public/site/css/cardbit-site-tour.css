@@ -120,7 +120,8 @@
 .cbt-btn.is-back { flex:0 0 46px; padding:0; background:rgba(255,255,255,.08); color:#d8e0ea; }
 .cbt-btn.is-try { border:1px solid rgba(69,227,236,.5); background:rgba(69,227,236,.08); color:#b6f7fb; font-size:15px; }
 .cbt-btn.is-next { background:var(--cy); color:#06222a; }
-.cbt-btn.is-buy { flex-grow:1.6; background:var(--ap); color:#1a1206; box-shadow:0 8px 24px rgba(255,182,92,.3); }
+.cbt-btn.is-buy { align-content:center; gap:3px; min-height:58px; background:var(--ap); color:#1a1206; font-size:18px; line-height:1.1; box-shadow:0 8px 24px rgba(255,182,92,.3); }
+.cbt-btn.is-buy small { font-size:14px; font-weight:700; }
 
 /* The goals under the Pokédex: badge, name, what it pays */
 .cbt[data-step="dex"] .cbt-stage { max-height:31dvh; }
@@ -163,9 +164,11 @@
 .cbt-safe { margin:9px 0 0; padding:8px 12px; border-radius:12px; border:1px solid rgba(69,227,236,.45); background:rgba(69,227,236,.1); color:#d9f7fa; font-size:14px; line-height:1.35; text-align:left; } .cbt-safe b { color:var(--cy); font:var(--head); font-size:14.5px; }
 
 /* ---- "Continue Tour" ---- */
-.cbt-pill { position:fixed; z-index:868; left:50%; bottom:calc(var(--cb-tabbar-total, 0px) + var(--cb-dock-h, 0px) + 14px); transform:translateX(-50%); display:flex; align-items:center; border-radius:99px; border:1px solid rgba(69,227,236,.6); background:#10202d; box-shadow:0 10px 30px rgba(0,0,0,.5); animation:cbt-pillin .45s cubic-bezier(.2,1.3,.4,1) both; }
+.cbt-pill { position:fixed; z-index:868; left:50%; bottom:calc(var(--cb-tabbar-total, 0px) + var(--cb-dock-h, 0px) + 14px); transform:translateX(-50%); display:flex; align-items:center; width:max-content; max-width:calc(100vw - 16px); border-radius:99px; border:1px solid rgba(69,227,236,.6); background:#10202d; box-shadow:0 10px 30px rgba(0,0,0,.5); animation:cbt-pillin .45s cubic-bezier(.2,1.3,.4,1) both; }
 .cbt-pill button { min-height:46px; border:0; background:none; color:#eafcff; cursor:pointer; font:800 15px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; white-space:nowrap; }
-.cbt-pill button:first-child { display:flex; align-items:center; gap:8px; padding:0 6px 0 10px; border-radius:99px 0 0 99px; }
+.cbt-pill button:first-child { display:flex; align-items:center; gap:9px; padding:6px 4px 6px 12px; border-radius:99px 0 0 99px; text-align:left; }
+.cbt-pill b { display:block; font-weight:800; }
+.cbt-pill small { display:block; margin-top:4px; color:#b6c4d2; font:600 12.5px/1.2 'Atkinson Hyperlegible Next',system-ui,sans-serif; }
 .cbt-pill button:last-child { width:44px; border-radius:0 99px 99px 0; color:#aab6c7; font:400 22px/1 system-ui; }
 
 /* ---- Tablets on their side and desktop: picture left, words right ---- */
@@ -187,6 +190,7 @@
   .cbt-pill { bottom:22px; }
 }
 @media (min-width:820px) and (max-width:979px) { .cbt[data-step="unlock"] .cbt-k { display:none; } .cbt[data-step="unlock"] h2 { font-size:21px; } .cbt-goals li:nth-child(2) { display:none; } .cbt[data-step="dex"] h2 { font-size:24px; } }
+@media (max-width:389px) { .cbt-pill { border-radius:22px; } .cbt-pill small { white-space:normal; text-wrap:balance; } }
 @media (max-width:359px) { .cbt-btn { font-size:15px; padding:6px 8px; } .cbt-btn.is-try { font-size:14px; } }
 /* Short phones and phones on their side: the words matter more than the picture */
 @media (max-height:620px) and (max-width:819px) { .cbt[data-step="dex"] .cbt-stage { max-height:23dvh; } .cbt[data-step="dex"] .cbt-k { display:none; } .cbt-goals li { min-height:40px; } .cbt-stage { max-height:36dvh; } .cbt-copy { padding-top:8px; } .cbt-note { margin-top:8px; padding:6px 10px; font-size:14px; } .cbt-foot { padding-top:10px; } .cbt[data-step="unlock"] .cbt-k { display:none; } .cbt[data-step="unlock"] .cbt-stage { max-height:19dvh; } }

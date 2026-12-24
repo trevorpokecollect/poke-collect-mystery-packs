@@ -11,7 +11,7 @@ import { FIRST_DOUBLE_CODE, _resetDouble } from "./first-double.server";
 import { savePromo } from "./promo-codes.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
 import { TOUR_REWARD_BITS } from "./buyer-offers";
-import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, opensWith, quoteFirstTopup, recordTour, tourData, tourPrompt, tourState } from "./tour.server";
+import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, opensWith, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
 import { heldView, unlockedWindowView } from "./unlocked-window.server";
@@ -134,7 +134,7 @@ describe.skipIf(!url)("against payments", () => {
     expect([await tourPrompt(db, c), (await tourData(db, c)).step]).toEqual(["resume", 3]);
     await recordTour(db, c.id, "step", 99); // nonsense from a browser keeps the last place
     expect((await tourState(db, c.id)).step).toBe(3);
-    await recordTour(db, c.id, "skip", 3); await recordTour(db, c.id, "start", 0);
+    await recordTour(db, c.id, "hide", 3); await recordTour(db, c.id, "start", 0);
     expect(await tourPrompt(db, c)).toBeNull();
     const d = await person(); await recordTour(db, d.id, "buy", TOUR_STEPS - 1);
     expect(await tourPrompt(db, d)).toBeNull();
@@ -158,6 +158,20 @@ describe.skipIf(!url)("against payments", () => {
     expect(await db.siteLockedBits.findMany({ where: { customerId: c.id, releasedAt: null }, select: { bits: true, source: true } })).toEqual([{ bits: TOUR_REWARD_BITS, source: "tour" }]);
     process.env.SITE_TOUR_REWARD = "0"; const d = await person();
     expect([await grantTourReward(db, d), (await tourData(db, d)).rewardBits]).toEqual([0, null]);
+  });
+  it("skipping it leaves a way back until the reward is earned: a button, and one notice in the bell", async () => {
+    const c = await person(), notices = (id: string) => db.siteNotice.findMany({ where: { customerId: id }, select: { title: true, href: true } });
+    await recordTour(db, c.id, "start", 0); await recordTour(db, c.id, "skip", 1);
+    await remindTour(db, c); await remindTour(db, c);
+    expect([await tourPrompt(db, c), await notices(c.id)]).toEqual(["earn", [{ title: "Earn 500 Cardbits: Finish the Tour", href: "/?tour=1" }]]);
+    expect(await tourData(db, c)).toMatchObject({ step: 1, ended: false }); // it goes on where they left
+    await recordTour(db, c.id, "step", TOUR_STEPS - 1); await grantTourReward(db, c);
+    expect([await tourPrompt(db, c), await notices(c.id), (await tourData(db, c)).ended]).toEqual([null, [], true]);
+    await remindTour(db, c); expect(await notices(c.id)).toEqual([]);
+    const paid = await person(); await recordTour(db, paid.id, "skip", 0); await pay(paid.id, 1000); await remindTour(db, paid);
+    expect([await tourPrompt(db, paid), await notices(paid.id)]).toEqual([null, []]);
+    const off = await person(); await recordTour(db, off.id, "skip", 0);
+    process.env.SITE_TOUR_REWARD = "0"; expect([await tourPrompt(db, off), await remindTour(db, off)]).toEqual([null, null]);
   });
   it("the First Pack Guarantee shows only before the first purchase", async () => {
     const c = await person();

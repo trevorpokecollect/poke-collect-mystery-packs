@@ -38,7 +38,7 @@
   const BITS = (px = 16) => '<img class="cbuw-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(imgSrc('.cb-wallet-link .cb-balance img', '/site/assets/cardbit-bits-card-emblem.png')) + '">';
   const SPARK = (px = 16) => '<img class="cbuw-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(imgSrc('.cb-sparks-link img', '/site/assets/cardbit-sparks.svg')) + '">';
   const bitsAmt = (n, sign = '', px = 16) => '<span class="cbuw-amt">' + BITS(px) + sign + fmt(n) + '</span>';
-  let tourOn = false, wasLocked = false, data = null, dlg = null, asking = null, held = null;
+  let tourOn = false, tourBits = 0, wasLocked = false, data = null, dlg = null, asking = null, held = null;
 
   function signedIn() {
     if (window.CardbitSiteSession && window.CardbitSiteSession.signedIn === false) return false;
@@ -53,7 +53,7 @@
         const v = await r.json();
         if (v.locked) { wasLocked = true; held = v.held || null; paintChip(); } else if (held) { held = null; paintChip(); }
         if (v.done) ss.set(DONE, '1');
-        tourOn = !!v.tourOn;
+        tourOn = !!v.tourOn; tourBits = Number(v.tourBits) || 0;
         if (v.tour) tourSoon(v.tour); else if ('tour' in v) window.CardbitTour?.away();
         return v;
       } catch (e) { return null; } finally { setTimeout(() => { asking = null; }, 0); }
@@ -214,7 +214,7 @@
       (h.bonusPct ? '<p class="cbuw-plus"><b>+' + h.bonusPct + '% Bonus Cardbits</b> on Your First Top-Up, Any Amount.</p>' : '') +
       '<p class="cbuw-also">Also Unlocks Live Chat, Friend Messages, Card Trades, the Spark Shop and Bonus Codes.</p>' +
       '<div class="cbuw-foot"><button type="button" class="cbuw-btn cbuw-claim" data-cbuw="buy">Top Up to Unlock</button>' +
-      (tourOn ? '<button type="button" class="cbuw-tour" data-cbuw="tour">Take the Tour</button>' : '') +
+      (tourOn ? '<button type="button" class="cbuw-tour" data-cbuw="tour">Take the Tour' + (tourBits ? ' and Earn ' + fmt(tourBits) + ' Cardbits' : '') + '</button>' : '') +
       '<p class="cbuw-fine">Daily Spins, Check-In and the Daily Giveaway’s Free Entry Stay Open Without Buying. <a href="/policies#first-topup-unlocks">Details</a></p></div>';
     document.body.append(dlg);
     dlg.addEventListener('click', onClick);
@@ -249,8 +249,9 @@
   window.CardbitUnlocked = { takeOver, show: maybeShow, openHeld, _preview: h => { wasLocked = true; held = h; paintChip(); } };
 
   // ---- New-collector tour (Trevor, Dec 23 2026) ------------------------------------------------------
-  // cardbit-site-tour.js and its styles load only here, when the tour opens or its "Continue Tour" button shows:
-  //   - /api/missions?first=1 says so for an account that opened its free pack and never paid ("open" once, then "resume");
+  // cardbit-site-tour.js and its styles load only here, when the tour opens or its button shows:
+  //   - /api/missions?first=1 says so for an account that opened its free pack and never paid ("open" once, then "resume"
+  //     for "Continue Tour", or "earn" for "Earn 500 Cardbits" once it was skipped);
   //   - /?tour=1 opens it for any account that has the tour;
   //   - a staff device with the /new-buyer-offers tour preview (cookie cb_offer=tour) sees it as a new collector would.
   const tourPreview = () => /(?:^|;\s*)cb_offer=tour(?:;|$)/.test(document.cookie);
@@ -275,7 +276,7 @@
     const go = () => {
       if (window.CardbitTour?.busy()) return;
       if (!quietPage()) { if (++tries < 400) tourWait = setTimeout(go, 1500); return; }
-      loadTour(() => window.CardbitTour[mode === 'open' ? 'open' : 'pill']({ preview: tourPreview() }));
+      loadTour(() => window.CardbitTour[mode === 'open' ? 'open' : 'pill']({ preview: tourPreview(), earn: mode === 'earn', bits: tourBits }));
     };
     tourWait = setTimeout(go, mode === 'open' ? 1200 : 400);
   }
@@ -291,7 +292,7 @@
     if (new URLSearchParams(location.search).get('tour') === '1') { tourLink = true; ss.set('cbt-preview', ''); return tourSoon('open'); }
     if (!tourPreview()) return;
     const at = ss.get('cbt-preview');
-    if (at !== 'end') tourSoon(at ? 'resume' : 'open');
+    if (at !== 'end') tourSoon(at === 'skip' ? 'earn' : at ? 'resume' : 'open');
   }
 
   function boot() {

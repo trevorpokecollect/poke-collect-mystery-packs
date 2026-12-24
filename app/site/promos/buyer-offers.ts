@@ -63,7 +63,7 @@ export function hasOffer(offer: OfferId, customer: { id: string; email: string }
  *  three-pack size) or one that just spent its first $10 ("second"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
 export const OFFER_COOKIE = "cb_offer";
 /** What finishing the tour adds to a first top-up (tour.server.ts). SITE_TOUR_REWARD changes it; 0 turns it off. */
-export const TOUR_REWARD_BITS = 250;
+export const TOUR_REWARD_BITS = 500; // Trevor, Dec 23 2026 7:30 PM CT: "Let’s change it to 500 cardbits"
 export function tourReward(env: Env = process.env) {
   const n = Number(env.SITE_TOUR_REWARD ?? TOUR_REWARD_BITS);
   return Number.isInteger(n) && n > 0 && n <= 1000 ? n : 0;

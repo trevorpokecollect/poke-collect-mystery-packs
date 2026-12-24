@@ -4,7 +4,10 @@
 // bonuses"). Drawn by public/site/js/cardbit-site-tour.js, which loads only when someone opens the tour.
 //
 // Who gets it by itself: SITE_TOUR accounts (buyer-offers.ts) that opened their free Welcome Pack and never paid. It opens once.
-// Skip, close or finish ends it for good on every device; leaving halfway leaves a small "Continue Tour" button instead.
+// Skip, close or finish means it never opens by itself again, on any device. Leaving halfway leaves a small "Continue Tour" button.
+// Skipping it before the reward is earned leaves "Earn 500 Cardbits" in that place and a notice in the bell (Trevor, Dec 23 2026:
+// "If they skip the tour, there should be a notification somewhere to earn 500 cardbits to take you back to the tour"). The
+// button's × takes the button away for good; the notice stays until the reward is earned.
 // Anyone with the offer can reopen it from /?tour=1.
 //
 // Reaching the last step earns the Tour Reward once (Trevor, Dec 23 2026: "We could do a reward, but it only unlocks on a top
@@ -20,6 +23,7 @@ import { badgeArt } from "../engage/badge-art";
 import { REFERRAL_TERMS, linkedAccounts, referralFriendAmount, referralsOn } from "../engage/referrals.server";
 import { topupBonusFor } from "../core/ledger.server";
 import { isTestEmail } from "../core/test-accounts.server";
+import { addNotice } from "../engage/notices.server";
 import { SHIPPING_FEE_BITS } from "../shipping/policy";
 import { cardView, shopCatalog } from "../store/store.server";
 import { packSlug } from "../seo-content.server";
@@ -46,7 +50,7 @@ export const TOUR_STEPS = 5;
 export const TOUR_AMOUNTS = [1000, 2500, 5000] as const; // cents, and the Cardbits they buy
 
 // ---- Progress: AppValue "site-tour:<customer id>" ----
-export type TourState = { step: number; startedAt?: string; skippedAt?: string; doneAt?: string; buyAt?: string };
+export type TourState = { step: number; startedAt?: string; skippedAt?: string; hiddenAt?: string; doneAt?: string; buyAt?: string };
 const keyOf = (customerId: string) => `site-tour:${customerId}`;
 export async function tourState(db: Db, customerId: string): Promise<TourState> {
   const row = await db.appValue.findUnique({ where: { key: keyOf(customerId) } });
@@ -58,15 +62,16 @@ export async function tourState(db: Db, customerId: string): Promise<TourState> 
   }
 }
 
-export const TOUR_ACTIONS = ["start", "step", "skip", "done", "buy"] as const;
+export const TOUR_ACTIONS = ["start", "step", "skip", "hide", "done", "buy"] as const;
 export type TourAction = (typeof TOUR_ACTIONS)[number];
-/** Saves where the collector is. Skip and done are final: the tour never opens by itself again. */
+/** Saves where the collector is. After skip, hide or done the tour never opens by itself again; hide also takes its button away. */
 export async function recordTour(db: Db, customerId: string, action: TourAction, step: unknown, now = new Date()) {
   const s = await tourState(db, customerId), at = now.toISOString();
   const n = Number(step);
   if (Number.isInteger(n) && n >= 0 && n < TOUR_STEPS) s.step = n;
   s.startedAt ??= at;
-  if (action === "skip") s.skippedAt ??= at;
+  if (action === "skip" || action === "hide") s.skippedAt ??= at;
+  if (action === "hide") s.hiddenAt ??= at;
   if (action === "done") s.doneAt ??= at;
   if (action === "buy") { s.buyAt ??= at; s.doneAt ??= at; }
   const value = JSON.stringify(s);
@@ -79,14 +84,31 @@ export async function grantTourReward(db: PrismaClient, customer: Customer, env:
   const bits = tourReward(env), idempotencyKey = `tour:${customer.id}`;
   if (!bits || (await unlocked(db, customer)) || !(await welcomeOpeningIds(db, customer.id)).length) return 0;
   const { count } = await db.siteLockedBits.createMany({ data: [{ customerId: customer.id, bits, source: "tour", idempotencyKey }], skipDuplicates: true });
+  if (count) await db.siteNotice.deleteMany({ where: { customerId: customer.id, dedupeKey: `${customer.id}:${REMINDER}` } }); // earned: the reminder is done
   return count ? bits : 0;
 }
 
-/** What a page does by itself for an account that never paid: open the tour, show "Continue Tour", or nothing. */
-export async function tourPrompt(db: PrismaClient, customer: Customer, env: Env = process.env): Promise<"open" | "resume" | null> {
+/** The Tour Reward this account can still earn, else 0. */
+export async function tourRewardLeft(db: PrismaClient, customer: Customer, env: Env = process.env) {
+  const bits = tourReward(env);
+  if (!bits || (await db.siteLockedBits.findUnique({ where: { idempotencyKey: `tour:${customer.id}` }, select: { id: true } }))) return 0;
+  return (await unlocked(db, customer)) || !(await welcomeOpeningIds(db, customer.id)).length ? 0 : bits;
+}
+
+const REMINDER = "tour-reward-left";
+/** Skipped with the reward unearned: one notice in the bell, once ever, that leads back to the tour. */
+export async function remindTour(db: PrismaClient, customer: Customer, env: Env = process.env) {
+  const bits = await tourRewardLeft(db, customer, env), n = bits.toLocaleString("en-US");
+  if (!bits) return null;
+  return addNotice(db, customer.id, { kind: "tour", title: `Earn ${n} Cardbits: Finish the Tour`, body: `Finish the short tour before your first top-up and we’ll add ${n} Bonus Cardbits to it.`, href: "/?tour=1", dedupeKey: REMINDER });
+}
+
+/** What a page does by itself for an account that never paid: open the tour, show "Continue Tour" or "Earn 500 Cardbits", or nothing. */
+export async function tourPrompt(db: PrismaClient, customer: Customer, env: Env = process.env): Promise<"open" | "resume" | "earn" | null> {
   if (!hasOffer("tour", customer, env) || !welcomePackOn(env)) return null;
   const s = await tourState(db, customer.id);
-  if (s.skippedAt || s.doneAt) return null;
+  if (s.doneAt || s.hiddenAt) return null;
+  if (s.skippedAt) return (await tourRewardLeft(db, customer, env)) ? "earn" : null;
   if (s.startedAt) return "resume";
   return (await welcomeOpeningIds(db, customer.id)).length ? "open" : null;
 }
@@ -185,7 +207,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
   const rules: QuoteRules = { offer, event, twoPack: hasOffer("two-pack", customer) && !preview ? twoPackBits() : 0, friend, held: waiting };
   return {
     step: state.step,
-    ended: !!(state.skippedAt || state.doneAt),
+    ended: !!state.doneAt || (!!state.skippedAt && !!tour), // skipped with the reward unearned: it goes on where they left
     ...(preview ? { preview: true } : {}),
     unlocked: open,
     openedFree: opened.length > 0,

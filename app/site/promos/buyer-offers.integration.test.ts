@@ -59,12 +59,12 @@ describe("switches", () => {
     const prev = { ...process.env };
     process.env.SITE_TOUR = "on";
     try {
-      expect(withSeasonCopy(read("how-it-works"), true)).toMatch(/Take the Tour.*250 bonus Cardbits/);
-      expect(withSeasonCopy(read("policies"), true)).toMatch(/Tour Reward.*250 bonus Cardbits/);
-      expect(siteFacts(true)).toMatch(/New-collector tour.*250 bonus Cardbits/);
+      expect(withSeasonCopy(read("how-it-works"), true)).toMatch(/Take the Tour.*500 bonus Cardbits/);
+      expect(withSeasonCopy(read("policies"), true)).toMatch(/Tour Reward.*500 bonus Cardbits/);
+      expect(siteFacts(true)).toMatch(/New-collector tour.*500 bonus Cardbits/);
       expect(knowledge()).toMatch(/Tour Reward/);
-      process.env.SITE_TOUR_REWARD = "500";
-      expect(withSeasonCopy(read("policies"), true)).toMatch(/earn 500 bonus Cardbits/);
+      process.env.SITE_TOUR_REWARD = "250";
+      expect(withSeasonCopy(read("policies"), true)).toMatch(/earn 250 bonus Cardbits/);
     } finally { process.env = prev; }
   });
   it("staff preview: only its own cookie, and it only changes the account as drawn", () => {
