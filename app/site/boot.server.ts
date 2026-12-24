@@ -11,6 +11,10 @@ import { startTrackingClock } from "./shipping/tracking-sync.server";
 import { siteShippingDeps } from "./shipping/wire.server";
 import dbForTracking from "../db.server";
 startTrackingClock(dbForTracking, () => siteShippingDeps(process.env, "shippo"));
+// Pay to Ship (Dec 23 2026): every 5 minutes, finish any paid postage whose shipment or refund didn't go through at once.
+import { startPostageSweep } from "./shipping/pay-ship.server";
+import { siteStripe, siteStripeConfig } from "./payments/stripe-site.server";
+startPostageSweep(dbForTracking, () => siteShippingDeps(), () => { const c = siteStripeConfig(); return c ? siteStripe(c) : null; });
 
 // Hourly automatic buyback restock (verified restocks). Production only; SITE_AUTO_RESTOCK=off disables it.
 import db from "../db.server";

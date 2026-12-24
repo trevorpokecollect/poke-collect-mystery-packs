@@ -92,6 +92,8 @@ import siteDropCssSource from "../../public/site/css/cardbit-site-drop.css?raw";
 import siteUnlocksCssSource from "../../public/site/css/cardbit-site-unlocks.css?raw";
 import siteUnlockedSource from "../../public/site/js/cardbit-site-unlocked.js?raw";
 import siteUnlockedCssSource from "../../public/site/css/cardbit-site-unlocked.css?raw";
+import sitePostageSource from "../../public/site/js/cardbit-site-postage.js?raw";
+import sitePostageCssSource from "../../public/site/css/cardbit-site-postage.css?raw";
 import siteTourSource from "../../public/site/js/cardbit-site-tour.js?raw";
 import siteTourCssSource from "../../public/site/css/cardbit-site-tour.css?raw";
 import siteReplaySource from "../../public/site/js/cardbit-site-replay.js?raw";
@@ -207,6 +209,7 @@ const SITE_DROP_V = version(siteDropSource + siteDropCssSource); // Grail Escape
 const SITE_UNLOCKED_V = version(siteUnlockedSource + siteUnlockedCssSource); // Everything Unlocked window after the first top-up (Dec 6 2026)
 // New-collector tour (Dec 23 2026): never in the page itself. cardbit-site-unlocked.js loads it when the tour opens.
 const SITE_TOUR_V = version(siteTourSource + siteTourCssSource);
+const SITE_POSTAGE_V = version(sitePostageSource + sitePostageCssSource); // loaded by cardbit-collector-tools.js for accounts with account.payShip
 const SITE_MISSIONS_V = version(siteMissionsSource + siteMissionsCssSource);
 const SITE_BITBOTS_V = version(siteBitbotsSource + siteBitbotsCssSource);
 // Rip Replays (Dec 12 2026): replay page controller + the share dialog's Replay Link / Save Video (cardbit-site-replay.js).
@@ -573,7 +576,7 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
         : name === "cardbit-market-chart.js"
         ? "" // loaded with the portfolio, after the page is up (portfolioLateTag)
         : `<script src="${assetUrl(name)}" defer></script>`,
-  ).join("\n    ") + `\n    <script src="/site/js/cardbit-site-pay.js?v=${SITE_PAY_V}" defer></script>` +
+  ).join("\n    ") + `\n    <script src="/site/js/cardbit-site-pay.js?v=${SITE_PAY_V}" data-postage="${SITE_POSTAGE_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-play.js?v=${SITE_PLAY_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-upright.js?v=${SITE_UPRIGHT_V}" defer></script>` +

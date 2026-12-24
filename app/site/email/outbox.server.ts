@@ -120,6 +120,7 @@ export function shipmentNotifier(deps: EmailDeps) {
         shipmentId: s.id,
         cards,
         feeKind: s.feeKind as "FREE" | "CARDBITS" | "USD",
+        feeCents: s.feeCents,
         processBy: s.processBy.toISOString(),
         address: { name: a.name, street1: a.street1, street2: a.street2, city: a.city, state: a.state, zip: a.zip },
       }, s.id);

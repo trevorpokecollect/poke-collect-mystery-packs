@@ -60,7 +60,7 @@ const day = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "America/Chic
 function feeText(s: SiteShipment) {
   if (s.feeKind === "FREE") return "Free";
   if (s.feeKind === "CARDBITS") return `${(s.feeBits || 600).toLocaleString("en-US")} Cardbits`;
-  return usd(s.feeCents || 600);
+  return usd(s.feeCents);
 }
 
 /** "Dhelmise - 091/084 · Holofoil (ME05: Pitch Black)" or "Surfing Pikachu V 008/025 · Holofoil (Celebrations)" → name + detail line. */

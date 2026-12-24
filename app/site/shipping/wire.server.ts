@@ -15,11 +15,18 @@ import { shipHoldFor } from "./hold.server";
 import { easypostFromEnv } from "./easypost.server";
 import { shippoFromEnv, type ShippingProvider } from "./shippo.server";
 import type { CopyStore, FeePayer } from "./types";
+import { postagePaid, refundPostageFor } from "./pay-ship.server";
+import { embeddedCheckout, siteStripe, siteStripeConfig, topupProvider } from "../payments/stripe-site.server";
 
 let registered: { copies: CopyStore; fees: FeePayer } | null = null;
 
 export function registerSiteShipping(parts: { copies: CopyStore; fees: FeePayer }) {
   registered = parts;
+}
+
+/** Pay to Ship needs live rates and Stripe's in-window card form. */
+export function payShipReady(env: NodeJS.ProcessEnv = process.env) {
+  return topupProvider(env) === "stripe" && embeddedCheckout(siteStripeConfig(env)) && labelProviderFromEnv(env) !== null;
 }
 
 /** Site routes are dark unless this service runs as the standalone site. */
@@ -51,7 +58,7 @@ export function siteShippingDeps(env: NodeJS.ProcessEnv = process.env, provider?
   return {
     db: prisma,
     copies: registered.copies,
-    fees: registered.fees,
+    fees: { ...registered.fees, verifyUsd: (paymentRef, cents, customerId) => postagePaid(prisma, paymentRef, cents, customerId) },
     provider: labelProviderFromEnv(env, provider ?? labelProviderName(env)),
     geo: defaultGeoLookup(env),
     notify: shipmentNotifier({ db: prisma, mailer, env }),
@@ -71,6 +78,11 @@ export function siteShippingDeps(env: NodeJS.ProcessEnv = process.env, provider?
     holidayShip: { available: (customer, now) => holidayShipFor(prisma, customer, now, { fresh: true }), claim: claimHolidayShip },
     // Welcome Pack cards of never-paid accounts ship for the regular fee (Dec 11 2026).
     welcomeFee: (customer, copyIds) => welcomeShipFeeCopyIds(prisma, customer, copyIds, env),
+    refundPostage: async (shipmentId) => {
+      const config = siteStripeConfig(env);
+      if (!config) throw new Error("Stripe isn't set up.");
+      return refundPostageFor({ db: prisma }, siteStripe(config), shipmentId);
+    },
     hold: (input, now) => shipHoldFor(prisma, input, now),
   };
 }

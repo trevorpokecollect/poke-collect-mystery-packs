@@ -92,6 +92,8 @@ export type ShippingDeps = {
   };
   /** Welcome Pack cards from a never-paid account among copyIds (promos/welcome-buyback.server.ts). Left out, no gate. */
   welcomeFee?: (customer: { id: string; email: string }, copyIds: string[]) => Promise<string[]>;
+  /** Refunds postage paid by card once its shipment is canceled (pay-ship.server.ts). */
+  refundPostage?: (shipmentId: string) => Promise<unknown>;
   /** Targeted shipping hold (hold.server.ts). Left out, shipments are never held. */
   hold?: (input: { customerId: string; valueBits: number; staff: boolean }, now: Date) => Promise<ShipHold>;
 };
@@ -178,22 +180,25 @@ export type CreateShipmentInput = {
   paymentRef?: string | null;
   /** Client-supplied key (one per "Ship these cards" click). Replays return the same shipment. */
   idempotencyKey: string;
+  /**
+   * Pay to Ship (pay-ship.server.ts): the carrier's own postage, already paid by card for this shipment. The amount was
+   * quoted live for this address and parcel, and the address and region were checked with that quote.
+   */
+  postage?: { cents: number; carrier: string; service: string };
 };
 
-export async function createShipment(deps: ShippingDeps, input: CreateShipmentInput) {
+type FeeInput = Pick<CreateShipmentInput, "customerId" | "customerEmail" | "copyIds" | "staffTest" | "method" | "postage">;
+
+/** What this shipment costs, and which free-shipping perk (if any) it would use up. Shared by the postage quote. */
+export async function resolveFee(deps: ShippingDeps, input: FeeInput, at: Date) {
   const { db } = deps;
-  const key = `ship:${input.customerId}:${input.idempotencyKey}`.slice(0, 190);
-
-  const existing = await db.siteShipment.findUnique({ where: { idempotencyKey: key }, include: { items: true } });
-  if (existing) {
-    if (existing.customerId !== input.customerId) throw new ShippingError("Shipment not found.", "NOT_FOUND");
-    return { shipment: existing, replay: true };
-  }
-
-  const copyIds = [...new Set(input.copyIds)];
-  if (copyIds.length !== input.copyIds.length)
-    throw new ShippingError("A card was picked twice.", "DUPLICATE_COPY");
+  const { copyIds } = input;
   const valueBits = await shipmentValueBits(db, input.customerId, copyIds);
+  // Postage already paid by card: that is the fee, and no free-shipping perk is used up.
+  if (input.method === "USD" && input.postage) {
+    shippingFee(copyIds.length, "USD", 0); // card-count limits
+    return { valueBits, fee: { kind: "USD", bits: 0, cents: input.postage.cents } as ShippingFee, holidayShip: null, firstShip: false, passPerk: null };
+  }
   let fee: ShippingFee = shippingFee(copyIds.length, input.method, valueBits);
   // Welcome Pack rule (Trevor, Dec 11 2026): a shipment with a free Welcome Pack card from an account that has never
   // topped up pays the regular fee; the 30-card/10,000-value rule and every free-shipping perk below are skipped.
@@ -210,7 +215,6 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
   // dep wired (tests), the event applies to every ship request as before.
   let holidayShip: { eventId: string } | null = null;
   if (!welcomeFee && fee.kind !== "FREE") {
-    const at = deps.now?.() ?? new Date();
     if (deps.holidayShip) {
       const h = await deps.holidayShip.available({ id: input.customerId, email: input.customerEmail, staff: !!input.staffTest }, at);
       if (h?.state === "ready") { holidayShip = { eventId: h.eventId }; fee = { kind: "FREE", bits: 0, cents: 0 }; }
@@ -219,8 +223,26 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
   // Free First Shipment ($25 spent): used before a Pack Pass monthly free shipment, so members keep theirs.
   const firstShip = !welcomeFee && fee.kind !== "FREE" && deps.firstShip ? (await deps.firstShip.available(input.customerId))?.status === "ready" : false;
   if (firstShip) fee = { kind: "FREE", bits: 0, cents: 0 };
-  const passPerk = !welcomeFee && fee.kind !== "FREE" && deps.passShip ? await deps.passShip.available(input.customerId, deps.now?.() ?? new Date()) : null;
+  const passPerk = !welcomeFee && fee.kind !== "FREE" && deps.passShip ? await deps.passShip.available(input.customerId, at) : null;
   if (passPerk) fee = { kind: "FREE", bits: 0, cents: 0 };
+  return { valueBits, fee, holidayShip, firstShip, passPerk };
+}
+
+export async function createShipment(deps: ShippingDeps, input: CreateShipmentInput) {
+  const { db } = deps;
+  const key = `ship:${input.customerId}:${input.idempotencyKey}`.slice(0, 190);
+
+  const existing = await db.siteShipment.findUnique({ where: { idempotencyKey: key }, include: { items: true } });
+  if (existing) {
+    if (existing.customerId !== input.customerId) throw new ShippingError("Shipment not found.", "NOT_FOUND");
+    return { shipment: existing, replay: true };
+  }
+
+  const copyIds = [...new Set(input.copyIds)];
+  if (copyIds.length !== input.copyIds.length)
+    throw new ShippingError("A card was picked twice.", "DUPLICATE_COPY");
+  const at = deps.now?.() ?? new Date();
+  const { valueBits, fee, holidayShip, firstShip, passPerk } = await resolveFee(deps, { ...input, copyIds }, at);
 
   const billing = input.billing ?? { country: input.address.country, state: input.address.state };
   await assertAllowedRegion(
@@ -232,13 +254,14 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
     },
     // Staff test accounts (SITE_STAFF_EMAILS) skip only the connection check, so the team can test from
     // the Madison, AL office. The delivery address must still be a real address outside the excluded states.
-    input.staffTest ? null : deps.geo,
+    // Paid postage: the connection was checked before the payment, and the payment confirmation has none of its own.
+    input.staffTest || input.postage ? null : deps.geo,
   );
 
   // Carrier address validation. Without a provider (local dev) we keep the typed address unvalidated.
   let address = input.address;
-  let validated = false;
-  if (deps.provider) {
+  let validated = Boolean(input.postage);
+  if (deps.provider && !input.postage) {
     const check = await deps.provider.validateAddress(input.address);
     if (!check.valid)
       throw new ShippingError(
@@ -263,7 +286,7 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
     const ok = input.paymentRef
       ? await deps.fees.verifyUsd(input.paymentRef, fee.cents, input.customerId, `ship:${key}`)
       : false;
-    if (!ok) throw new FeePaymentError("We couldn't confirm the $6 shipping payment.", "PAYMENT_NOT_VERIFIED");
+    if (!ok) throw new FeePaymentError("We couldn't confirm the shipping payment.", "PAYMENT_NOT_VERIFIED");
   }
 
   const now = deps.now?.() ?? new Date();
@@ -331,7 +354,7 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
           fromStatus: null,
           toStatus: "PAID",
           actor: `customer:${input.customerId}`,
-          detail: { fee, validated, cards: copyIds.length, ...(passPerk ? { passFreeShip: passPerk } : {}), ...(firstShip ? { firstShipFree: true } : {}), ...(holidayShip ? { holidayFreeShip: holidayShip.eventId } : {}), ...(hold.reasons.length ? { hold: { until: hold.holdUntil?.toISOString() ?? null, approvalNeeded: hold.approvalNeeded, reasons: hold.reasons } } : {}) },
+          detail: { fee, validated, cards: copyIds.length, ...(passPerk ? { passFreeShip: passPerk } : {}), ...(firstShip ? { firstShipFree: true } : {}), ...(holidayShip ? { holidayFreeShip: holidayShip.eventId } : {}), ...(input.postage ? { postage: input.postage } : {}), ...(hold.reasons.length ? { hold: { until: hold.holdUntil?.toISOString() ?? null, approvalNeeded: hold.approvalNeeded, reasons: hold.reasons } } : {}) },
         },
       });
       return tx.siteShipment.update({
@@ -357,7 +380,8 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
 
 export async function cancelShipment(deps: ShippingDeps, shipmentId: string, actor: string, reason: string) {
   const { db } = deps;
-  return db.$transaction(async (tx) => {
+  let refundPostage = false;
+  const out = await db.$transaction(async (tx) => {
     const s = await tx.siteShipment.findUnique({ where: { id: shipmentId }, include: { items: true } });
     if (!s) throw new ShippingError("Shipment not found.", "NOT_FOUND");
     if (s.status === "CANCELED") return s;
@@ -370,11 +394,16 @@ export async function cancelShipment(deps: ShippingDeps, shipmentId: string, act
     await deps.copies.release(tx, s.id, s.items.map((i) => i.copyId));
     if (s.feeKind === "CARDBITS" && s.feeBits > 0)
       await deps.fees.refundBits(tx, s.customerId, s.feeBits, `shipfee-refund:${s.id}`, `Canceled shipment ${s.id}`);
+    // Postage paid by card goes back to the card. Marked here, refunded right after (and retried by the sweep).
+    if (s.feeKind === "USD" && s.paymentRef)
+      refundPostage = (await tx.siteShipPayment.updateMany({ where: { paymentId: s.paymentRef, status: { in: ["PAID", "USED"] } }, data: { status: "REFUND_DUE", reason: "canceled", shipmentId: s.id } })).count > 0;
     await tx.siteShipmentEvent.create({
       data: { shipmentId: s.id, kind: "canceled", fromStatus: s.status, toStatus: "CANCELED", actor, detail: { reason } },
     });
     return tx.siteShipment.findUniqueOrThrow({ where: { id: s.id }, include: { items: true } });
   });
+  if (refundPostage) await deps.refundPostage?.(shipmentId).catch((e: Error) => console.error("[pay-ship] refund after cancel failed; the sweep retries it", e.message));
+  return out;
 }
 
 /**
@@ -392,6 +421,7 @@ export async function restoreShipment(deps: ShippingDeps, shipmentId: string, ac
     if (s.status !== "CANCELED") throw new ShippingError("Only a canceled shipment can be restored.", "WRONG_STATE");
     if (s.shippoTransactionId || s.trackingNumber) throw new ShippingError("This shipment had a label. Ask the customer to request shipping again.", "WRONG_STATE");
     if (!s.items.length) throw new ShippingError("This shipment has no cards to restore.", "WRONG_STATE");
+    if (s.feeKind === "USD") throw new ShippingError("The postage was refunded to the customer's card. Ask the customer to request shipping again.", "WRONG_STATE");
     const claimed = await tx.siteShipment.updateMany({ where: { id: shipmentId, status: "CANCELED" }, data: { status: "PAID", canceledAt: null } });
     if (claimed.count !== 1) throw new ShippingError("This shipment changed. Refresh it.", "WRONG_STATE");
     await deps.copies.lockForShipment(tx, s.customerId, s.items.map((i) => i.copyId), s.id);
@@ -481,14 +511,18 @@ export function pickRate(rates: Rate[], services?: string[] | null): Rate | null
  */
 export async function shipmentContents(db: ShippingDeps["db"], s: Pick<SiteShipment, "id" | "customerId" | "cardCount">) {
   const items = await db.siteShipmentItem.findMany({ where: { shipmentId: s.id }, select: { copyId: true } });
-  const ids = items.map((i) => i.copyId);
+  return contentsOf(db, s.customerId, items.map((i) => i.copyId), s.cardCount);
+}
+
+/** The same for cards that aren't on a shipment yet (the postage quote). */
+export async function contentsOf(db: ShippingDeps["db"], customerId: string, ids: string[], cardCount = ids.length) {
   const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { kind: true, weightOz: true } }) : [];
   const slabs = copies.filter((c) => c.kind === "slab");
   const sealed = copies.filter((c) => c.kind === "sealed");
   const itemOz = slabs.reduce((n, c) => n + (c.weightOz ?? SLAB_OZ), 0) + sealed.reduce((n, c) => n + (c.weightOz ?? SEALED_OZ), 0);
-  const valueBits = await shipmentValueBits(db, s.customerId, ids);
+  const valueBits = await shipmentValueBits(db, customerId, ids);
   return {
-    cards: Math.max(0, s.cardCount - slabs.length - sealed.length),
+    cards: Math.max(0, cardCount - slabs.length - sealed.length),
     items: { slabs: slabs.length, sealed: sealed.length, itemOz } satisfies ShipItems,
     extras: shipExtras(valueBits), // 100 Cardbits = $1, so Cardbits = cents
   };

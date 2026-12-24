@@ -7,6 +7,8 @@ import { eventId } from "../site/payments/coinflow.server";
 import { topupReceiptSender } from "../site/payments/receipts.server";
 import { handleSiteStripeEvent, siteStripe, siteStripeConfig } from "../site/payments/stripe-site.server";
 import { handleStripePassEvent, reverseStripePassPayment, type PassHooks } from "../site/payments/stripe-subscriptions.server";
+import { handlePostageEvent } from "../site/shipping/pay-ship.server";
+import { siteShippingDeps } from "../site/shipping/wire.server";
 import { sendPlanCanceledEmail, sendPlanPaymentEmail } from "../site/play/plan-emails.server";
 
 export const loader = () => new Response("Not found", { status: 404 });
@@ -41,6 +43,8 @@ export async function action({ request }: ActionFunctionArgs) {
   // Pack Pass first (subscription checkouts, invoices, subscription changes); everything else is a top-up.
   // Refunds and disputes try top-ups first, then Pack Pass payments.
   let result = await handleStripePassEvent(db, stripe, config, event, planHooks);
+  // Postage paid by card (Pay to Ship) is neither: it has its own record and buys no Cardbits.
+  if (result === null) result = await handlePostageEvent(() => siteShippingDeps(), db, stripe, config, event);
   if (result === null) result = await handleSiteStripeEvent({ db, onCredited: topupReceiptSender() }, stripe, config, event);
   if (/^ignored:(unknown_payment|no_payment)/.test(result)) result = (await reverseStripePassPayment(db, stripe, event)) ?? result;
   await db.siteWebhookEvent.update({ where: { id }, data: { result, processedAt: new Date() } });

@@ -57,6 +57,8 @@ export type EmailData = {
     shipmentId: string;
     cards: string[];
     feeKind: "FREE" | "CARDBITS" | "USD";
+    /** USD: the postage paid by card. */
+    feeCents?: number;
     processBy: string;
     address: EmailAddress;
   };
@@ -594,7 +596,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     case "shipment_created": {
       const d = data as EmailData["shipment_created"];
       const n = d.cards.length;
-      const fee = d.feeKind === "FREE" ? "Free shipping" : d.feeKind === "CARDBITS" ? "600 Cardbits" : "$6.00";
+      const fee = d.feeKind === "FREE" ? "Free shipping" : d.feeKind === "CARDBITS" ? "600 Cardbits" : `$${((d.feeCents ?? 0) / 100).toFixed(2)}`;
       const preheader = `We'll ship ${n} card${n === 1 ? "" : "s"} by ${fmtDate(d.processBy)}.`;
       const view = `${base}/shipments/${encodeURIComponent(d.shipmentId)}`;
       return {

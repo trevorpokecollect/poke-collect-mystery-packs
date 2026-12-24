@@ -474,6 +474,21 @@
     // Free Welcome Pack cards from accounts that never topped up never ship free (Dec 11 2026; server re-checks).
     const welcomeShip = () => { const ids = get().account?.welcomeShipFee?.copyIds || []; return ids.some(id => selected.has(id)); };
     const fee = (n, v) => welcomeShip() ? SHIP_FEE_BITS : freeShip(n, v) || prizeShip() || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
+    // Pay to Ship: the carrier's live postage by card instead of 600 Cardbits (cardbit-site-postage.js, loaded only for accounts that have it).
+    const payShip = () => get().account?.payShip === true;
+    let postageJs = null;
+    function loadPostage() {
+      if (root.CardbitPostage) return Promise.resolve(root.CardbitPostage);
+      return postageJs ||= new Promise((ok, no) => {
+        const v = document.querySelector('script[data-postage]')?.dataset.postage || '', css = document.createElement('link'), js = document.createElement('script');
+        css.rel = 'stylesheet'; css.href = '/site/css/cardbit-site-postage.css?v=' + v;
+        js.src = '/site/js/cardbit-site-postage.js?v=' + v;
+        js.onload = () => root.CardbitPostage ? ok(root.CardbitPostage) : no(Error('postage')); js.onerror = () => { postageJs = null; no(Error('postage')); };
+        document.head.append(css, js);
+      });
+    }
+    // Back from a bank or wallet page: finish the postage payment once, then drop it from the address bar.
+    if (siteShip()) { const m = /[?&]postage=([a-z0-9]{10,40})(?:&|$)/.exec(location.search); if (m) { history.replaceState(history.state, '', location.pathname); const go = n => root.CardbitStoreContext && get()?.account ? loadPostage().then(p => p.resume(m[1])).catch(() => {}) : n && setTimeout(go, 400, n - 1); setTimeout(go, 400, 30); } }
     let barWas = {cards:0, value:0};
     function freeBars(n, v) {
       if (n > 0 && welcomeShip()) return '<div class="ct-free"><p class="ct-free-head">'+icon('ship',16)+'Shipping a Free Pack Card</p><p class="cb-micro">This Shipment Has a Card From Your Free Welcome Pack, So Shipping Is '+bits(SHIP_FEE_BITS)+'. Once You Top Up, the Usual Free Shipping Rules Apply.</p></div>';
@@ -513,7 +528,7 @@
     function siteSummary() {
       const n = selected.size, v = valueOfIds([...selected]), cost = fee(n, v), balance = get().account?.bits ?? 0;
       const line = !n ? '—' : cost ? bits(cost) : (!freeShip(n, v) && prizeShip() ? 'Free: Giveaway Prize' : !freeShip(n, v) && holidayShip() ? 'Free Shipping Day' : !freeShip(n, v) && firstReady() ? (milestoneShip() ? 'Free Milestone Shipment' : 'Free First Shipment') : passShip() && !freeShip(n, v) ? 'Free With Pack Pass' : 'Free Shipping');
-      const short = n && cost > balance;
+      const short = n && cost > balance && !payShip();
       return '<p class="ct-price"><span aria-live="polite">'+n+' Selected</span><strong>'+line+'</strong></p>'+
         freeBars(n, v)+
         (short ? '<p class="cb-micro cb-error">You Need '+bits(cost - balance)+' More.</p>'+link('cardbits','Buy Cardbits','cb-secondary') : '')+
@@ -524,7 +539,7 @@
         const o=(get().openings||[]).find(o=>o.id===c.openingId),origin=o?(packTitle({id:o.packId})+' Opening'):'Card Shop';
         return '<label class="ct-copy"><input type="checkbox" data-parcel-copy value="'+esc(c.id)+'" '+(selected.has(c.id)?'checked':'')+'>'+art(c)+'<span><strong>'+esc(c.name)+'</strong><small>'+esc([c.number,c.printing].filter(Boolean).join(' · '))+'</small><small>'+esc(origin)+'</small></span></label>';
       }).join('')+'</fieldset><aside class="ct-quote"><h2>Plan a Shipment</h2>'+addressForm()+'<div data-parcel-summary>'+siteSummary()+'</div>'+
-        '<p class="cb-sub">'+bits(SHIP_FEE_BITS)+' per Shipment, Free at '+FREE_CARDS+'+ Cards or '+FREE_VALUE.toLocaleString('en-US')+' Cardbits in Card Value. Processed Within 48 Hours.</p></aside></div>'+parcelList()+'</div>';
+        '<p class="cb-sub">'+bits(SHIP_FEE_BITS)+' per Shipment'+(payShip() ? ' or the Carrier’s Postage by Card' : '')+', Free at '+FREE_CARDS+'+ Cards or '+FREE_VALUE.toLocaleString('en-US')+' Cardbits in Card Value. Processed Within 48 Hours.</p></aside></div>'+parcelList()+'</div>';
     }
     function siteReview() {
       if(!selected.size)return;
@@ -538,18 +553,37 @@
       }
       const ids=[...selected].sort(), a={...address}, cost=fee(ids.length, valueOfIds(ids)), balance=get().account?.bits ?? 0;
       review={copyIds:ids,address:a,key:JSON.stringify([ids,a.name,a.street1,a.street2,a.city,a.state,a.zip])};
-      const cards=get().binder.filter(c=>ids.includes(c.id));
+      const cards=get().binder.filter(c=>ids.includes(c.id)), choose=cost>0&&payShip();
       ctx.modal('<h2>Review Your Shipment</h2><p>'+ids.length+' '+(ids.length===1?'Card':'Cards')+' in One Parcel.</p>'+
         '<address class="ct-review-address">'+[a.name,a.street1,a.street2,(a.city||'')+', '+a.state+' '+a.zip].filter(Boolean).map(esc).join('<br>')+'</address>'+
         '<ul class="ct-review-cards">'+cards.map(c=>'<li>'+esc(c.name)+' <small>'+esc(c.number||'')+'</small></li>').join('')+'</ul>'+
-        ctx.facts([['Shipping',cost?bits(cost):(!freeShip(ids.length, valueOfIds(ids)) && !holidayShip() && firstReady() ? 'Free (First Shipment)' : 'Free')],['Current Balance',bits(balance)],['Balance After',bits(balance-cost)]])+
+        (choose ? '<div data-postage-choice></div>' : ctx.facts([['Shipping',cost?bits(cost):(!freeShip(ids.length, valueOfIds(ids)) && !holidayShip() && firstReady() ? 'Free (First Shipment)' : 'Free')],['Current Balance',bits(balance)],['Balance After',bits(balance-cost)]]))+
         '<p class="cb-sub">These Cards Leave Your Vault and Can No Longer Be Sold Back. We Process Shipments Within 48 Hours.</p>'+
         '<div data-dialog-error role="status"></div><div class="cb-dialog-actions">'+btn('cancel','Back','cb-secondary')+btn('parcel-confirm','Confirm Shipment','cb-primary')+'</div>');
       ctx.dialog().setAttribute('aria-label','Review Your Shipment');
+      if (choose) chooseShipPay(review, ctx.dialog(), cost, balance);
+    }
+    function chooseShipPay(item, dialog, cost, balance) {
+      const box=dialog.querySelector('[data-postage-choice]'), confirm=dialog.querySelector('[data-cb-do="parcel-confirm"]');
+      confirm.disabled=balance<cost;
+      loadPostage().then(p => {
+        if(!box.isConnected||review!==item)return;
+        item.pay=p.choices(box,item,{feeBits:cost,balance,locked:Boolean(get().account?.topupLock),
+          setConfirm:(label,on)=>{confirm.textContent=label;confirm.disabled=!on;},
+          onFree:()=>{ctx.refresh().then(()=>siteReview());}});
+      }).catch(()=>{ if(box.isConnected)box.innerHTML=ctx.facts([['Shipping',bits(cost)],['Current Balance',bits(balance)],['Balance After',balance<cost?null:bits(balance-cost)]]); });
     }
     async function siteCommit() {
       if(!review||ctx.busy())return;
-      const item=review;ctx.setBusy(true);const confirm=ctx.dialog()?.querySelector('[data-cb-do="parcel-confirm"]');if(confirm){confirm.disabled=true;confirm.textContent='Processing…';}
+      const item=review;
+      if(item.pay?.method()==='postage'){
+        const quote=item.pay.quote(),b=ctx.dialog()?.querySelector('[data-cb-do="parcel-confirm"]');if(!quote)return;
+        if(b){b.disabled=true;b.textContent='One Moment…';}
+        try{ await root.CardbitPostage.pay(quote,item,{onBack:siteReview,onShipped:()=>{selected.clear();review=null;}}); }
+        catch(e){ if(b){b.disabled=false;b.textContent='Continue to Payment';} ctx.error(e); }
+        return;
+      }
+      ctx.setBusy(true);const confirm=ctx.dialog()?.querySelector('[data-cb-do="parcel-confirm"]');if(confirm){confirm.disabled=true;confirm.textContent='Processing…';}
       try{
         const result=await root.CardbitStore.action({action:'ship-group',copyIds:item.copyIds,address:item.address,method:'CARDBITS',requestId:ctx.requestId('ship-group',item.key)});
         ctx.setState(result.state);ctx.requestId('ship-group',item.key,true);selected.clear();review=null;ctx.setBusy(false);

@@ -243,7 +243,7 @@
           (p.tracking?.number ? esc([p.tracking.company || p.tracking.carrier,'Tracking Number '+p.tracking.number].filter(Boolean).join(' · ')) : 'Tracking Will Appear Here When a Carrier Number Is Available.') + '</p>' +
           (trackURL(p) ? '<a class="cb-primary cc-track" target="_blank" rel="noopener noreferrer" href="' + esc(trackURL(p)) + '">Track Package</a>' : '') + '</div></div>' +
           facts([['Requested',p.at ? date(p.at) : 'Date Unavailable'],['Selected Cards',p.copyIds.length],['Destination',dest?.label || (typeof p.destination==='string' ? p.destination : null)],
-            /* SITE */ ['Shipping',root.CardbitStore?.site ? (p.feeBits ? Number(p.feeBits).toLocaleString('en-US')+' Cardbits' : 'Free') : 'Calculated at Shipping Checkout'],['Parcel Reference',p.earlier ? null : p.id]]) +
+            /* SITE */ ['Shipping',root.CardbitStore?.site ? (p.feeBits ? Number(p.feeBits).toLocaleString('en-US')+' Cardbits' : p.feeKind==='USD' && p.rateCents ? '$'+(p.rateCents/100).toFixed(2)+' Postage' : 'Free') : 'Calculated at Shipping Checkout'],['Parcel Reference',p.earlier ? null : p.id]]) +
           '<div class="cb-actions">' + contact('Cardbit Package ' + (p.tracking?.number || p.id)) + '</div>' +
           '<section class="cb-separated">' + sectionHd('Cards in This Shipment') + tiles(cards) + '</section>');
       }

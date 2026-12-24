@@ -17,5 +17,5 @@ export const ledgerFeePayer: FeePayer = {
     const { entry } = await applyLedger(tx, { customerId, delta: bits, kind: "REFUND", idempotencyKey, note: memo });
     return { ledgerId: entry.id };
   },
-  // verifyUsd intentionally absent: USD shipping fees stay off until Trevor decides on card payments.
+  // Postage paid by card is checked against its own payment record: shipping/wire.server.ts adds verifyUsd.
 };
