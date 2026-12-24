@@ -1185,9 +1185,13 @@
       if (buyBtn && !buyBtn.classList.contains('cbd-primary')) { if (paidBtn) extra.push(paidBtn); extra.push(buyBtn); }
       else { if (buyBtn) extra.push(buyBtn); if (paidBtn) extra.push(paidBtn); }
       if (extra.length) {
-        // The new buttons lead; the page's own button steps down to a secondary style.
-        primary.classList.remove('cbd-primary');
+        // The new buttons lead; the page's own button steps down to a secondary style. Between packs of a back-to-back run
+        // Buy Cardbits is the only new one and doesn't lead, so Next Pack stays the lead.
+        const lead = offer || extra.find(x => x.classList.contains('cbd-primary'));
+        if (lead) primary.classList.remove('cbd-primary'); else extra.unshift(primary);
         const row = document.createElement('div'); row.className = 'cbd-acts cbd-acts-next'; row.append(...extra);
+        // Phones: the lead button and the second one share the first row (cardbit-site-decode.css).
+        if (!offer && extra.length > 1) { row.classList.add('cbd-pair'); extra[1].classList.add('cbd-second'); }
         acts.before(row);
         if (nudge) row.before(nudge);
         if (offer) { row.before(offer); offer.querySelector('button').focus({ preventScroll: true }); }
