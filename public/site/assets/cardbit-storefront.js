@@ -1435,19 +1435,22 @@
      "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['xmas',xmasBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    // Christmas Eve (Trevor, Dec 24 2026: "too many banners"): while the Golden Ticket event runs, the 12 Days bar counts
+    // toward the two as well. It ranks above the Top-Up Bonus bar, so tonight's bars are never more than two.
+    const eve=!!state.xmasEve?.live, hb=holidayBar();
+    const bars=[['xmas',xmasBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()],['holiday',eve?hb:'']].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
     // Trevor, Dec 20 2026 10:23 AM CT: "make sure that either bar replaces the double giveaway bar while they're live":
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['xmas','frenzy','rush','hunt','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['xmas','frenzy','rush','hunt','present','stock','deals','inv','holiday','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.
     // Pack Pass first month off (Dec 21 2026): Trevor asked for its own bar tonight, on top of the others.
     const pb=passOffBar(); if (pb) show=show.concat([['passoff',pb]]);
-    const hb=holidayBar(); if (hb) show=show.concat([['holiday',hb]]);
+    if (hb&&!eve) show=show.concat([['holiday',hb]]);
     return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:half(b[1])).join('')+'</div>':'';
   }
   const heroLitePhone = (() => {
