@@ -48,6 +48,7 @@ import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus 
 import { hasOffer, LOOP, twoPackBits } from "../promos/buyer-offers";
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { doubleOffer } from "../promos/first-double.server";
+import { firstCodes } from "../promos/first-code.server";
 import { roundTwoOffer } from "../promos/round-two.server";
 import { nightDealsView, topupEventView } from "../promos/topup-event.server";
 import { roundPrize } from "../promos/giveaway-prizes.server";
@@ -531,6 +532,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     firstTopup ? Promise.resolve(null) : roundTwoOffer(db, customer, { now }).catch(() => null),
   ]);
   const dbl = await doubleOffer(db).catch(() => null); // Double Cardbits (Dec 23 2026): once it has started, every account has the $25 button
+  await firstCodes(db).catch(() => []); // keeps the email code's copy in Policies, How It Works and Ask Latch current (30 s cache)
   const welcomeSet = new Set(welcomeIds);
   const welcomeReady = welcomePackOn() && (!welcomeIds.length || (process.env.CARDBIT_DRAFT_SITE === "on" && process.env.SITE_WELCOME_PACK_RETEST === "on"));
   const shipmentOf = new Map<string, string>();
