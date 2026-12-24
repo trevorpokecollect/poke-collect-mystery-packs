@@ -69,6 +69,11 @@ describe("switches", () => {
   });
   it("staff preview: only its own cookie, and it only changes the account as drawn", () => {
     expect([twoPackBits({}), twoPackBits({ SITE_TWO_PACK_BITS: "1300" }), twoPackBits({ SITE_TWO_PACK_BITS: "99999" })]).toEqual([300, 1300, 300]);
+    // The first $10 line in the Buy window (SITE_BUY_LOOP): its own preview, gone when switched off, never in the others.
+    expect(offerPreview("cb_offer=loop")).toBe("loop");
+    expect(previewOffers({}, "loop", 0, {})).toMatchObject({ firstTopup: { pct: 20, loop: { cents: 1000, packs: 10 } } });
+    for (const v of ["first", "tour", "double"] as const) expect(previewOffers({}, v, 0, {}).firstTopup).not.toHaveProperty("loop");
+    expect(previewOffers({}, "loop", 0, { SITE_BUY_LOOP: "off" }).firstTopup).not.toHaveProperty("loop");
     expect(previewOffers({}, "first3", 0, {})).toMatchObject({ offerPreview: "first", firstTopup: { twoPackBits: 1300 } });
     expect([offerPreview("a=1; cb_offer=first"), offerPreview("cb_offer=second; b=2"), offerPreview("cb_offer=x"), offerPreview(null)]).toEqual(["first", "second", null, null]);
     const real = { id: "s", email: "a@cardbit.com", bits: 5000 };

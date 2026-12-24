@@ -29,11 +29,13 @@
 //                    pack picker that opens the usual /demo pages). They spend zero Cardbits and award nothing, exactly like the ones on the pack pages.
 //   SITE_HOUR_OFFER  +50% on a first top-up for one hour after "Not Now" on the tour's last step (hour-offer.server.ts). Not set =
 //                    whoever has the tour.
+//   SITE_BUY_LOOP    the Buy window tells someone who never paid how many packs a first $10 usually opens (LOOP below; state
+//                    account.firstTopup.loop). Dec 23 2026: 95% of them close the window without touching a payment button.
 import { createHash } from "node:crypto";
 import { isTestEmail } from "../core/test-accounts.server";
 
 type Env = Record<string, string | undefined>;
-export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour";
+export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop";
 export type OfferMode = "off" | "staff" | "half" | "on";
 
 export const TWO_PACK_DEFAULT = 300;
@@ -43,7 +45,7 @@ export function twoPackBits(env: Env = process.env) {
 }
 export const ROUND_TWO = { bits: 1000, minDollars: 25, hours: 72 } as const;
 
-const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER" };
+const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP" };
 
 export function offerMode(offer: OfferId, env: Env = process.env): OfferMode {
   const v = String(env[SWITCH[offer]] ?? "").trim().toLowerCase();
@@ -66,6 +68,12 @@ export function hasOffer(offer: OfferId, customer: { id: string; email: string }
   return mode === "half" && inOfferHalf(offer, customer.id);
 }
 
+/** "Half of New Collectors Open 10 or More Packs on Their First $10": measured Dec 23 2026 on the 262 people whose first top-up
+ *  was $10, Dec 9 to 20 2026. Packs they paid for with Cardbits after it (sell backs and rewards included, free pack left out),
+ *  until they topped up again or 7 days passed: median 10, 54% opened 10 or more. Measure it again before changing it; null
+ *  takes the number out of the tour and the Buy window. */
+export const LOOP: { cents: number; packs: number } | null = { cents: 1000, packs: 10 };
+
 /** Staff preview on one device, set by /new-buyer-offers: that browser shows a brand-new account ("first", or "first3" for the
  *  three-pack size) or one that just spent its first $10 ("second"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
 export const OFFER_COOKIE = "cb_offer";
@@ -77,9 +85,9 @@ export function tourReward(env: Env = process.env) {
   const n = Number(env.SITE_TOUR_REWARD ?? TOUR_REWARD_BITS);
   return Number.isInteger(n) && n > 0 && n <= 1000 ? n : 0;
 }
-export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast" | "tour" | "hour";
+export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast" | "tour" | "hour" | "loop";
 export function offerPreview(cookie: string | null | undefined): OfferPreview | null {
-  const m = /(?:^|;\s*)cb_offer=(first3?|second|double|card(?:last)?|tour|hour(?=\.\d))(?:\.\d{10})?(?:;|$)/.exec(cookie ?? "");
+  const m = /(?:^|;\s*)cb_offer=(first3?|second|double|card(?:last)?|tour|loop|hour(?=\.\d))(?:\.\d{10})?(?:;|$)/.exec(cookie ?? "");
   return m ? (m[1] as OfferPreview) : null;
 }
 /** The staff preview of the One-Hour Bonus keeps its end in the cookie (cb_offer=hour.<unix seconds>), so its clock never starts over. */
@@ -100,6 +108,7 @@ export function previewOffers<T extends object>(account: T, which: OfferPreview,
   // window adds up to what the tour's last step says (tour.server.ts PREVIEW_HELD).
   if (which === "tour" || which === "hour")
     return { ...base, offerPreview: "tour", ...(offerMode("more-demos", env) !== "off" ? { moreDemos: true } : {}), roundTwo: null, topupLock: { sellBackBits: tourReward(env) + PREVIEW_SOLD_BITS }, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500 + tourReward(env) + PREVIEW_SOLD_BITS, signupBits: 500, sellBackBits: tourReward(env) + PREVIEW_SOLD_BITS, ...(which === "hour" && ends ? { pct: 50, capBits: 2500, basePct: 20, boost: true, endsAt: ends } : {}) }, ...(which === "hour" && ends ? { buy25: true } : {}) };
+  if (which === "loop") return { ...base, buy25: false, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0, ...(LOOP && offerMode("buy-loop", env) !== "off" ? { loop: LOOP } : {}) } };
   // Double Cardbits (first-double.server.ts): the 24-hour offer as an account that opened its free pack earlier sees it.
   if (which === "double") return { ...base, buy25: true, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 100, capBits: 5000, basePct: 20, boost: true, endsAt: ends ?? new Date(now + 23.6 * 3600_000).toISOString(), lockedBits: 500, signupBits: 500, sellBackBits: 0 } };
   return first

@@ -29,7 +29,7 @@ import { cardView, shopCatalog } from "../store/store.server";
 import { packSlug } from "../seo-content.server";
 import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
 import { fastUrl } from "../fast-assets";
-import { hasOffer, PREVIEW_SOLD_BITS, tourReward, twoPackBits } from "./buyer-offers";
+import { hasOffer, LOOP, PREVIEW_SOLD_BITS, tourReward, twoPackBits } from "./buyer-offers";
 import { doubleBits } from "./first-double.server";
 import { HOUR_OFFER, startHour } from "./hour-offer.server";
 import { firstPackCap, firstPackOn, firstPackStatus } from "./first-pack.server";
@@ -180,12 +180,6 @@ function packArt(id: string) {
     return null;
   }
 }
-
-/** "Half of New Collectors Open 10 or More Packs on Their First $10": measured Dec 23 2026 on the 262 people whose first top-up
- *  was $10, Dec 9 to 20 2026. Packs they paid for with Cardbits after it (sell backs and rewards included, free pack left out),
- *  until they topped up again or 7 days passed: median 10, 54% opened 10 or more. Measure it again before changing it; null
- *  takes the number out of the tour. */
-export const LOOP: { cents: number; packs: number } | null = { cents: 1000, packs: 10 };
 
 /** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */
 export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; later?: boolean; now?: Date } = {}) {
