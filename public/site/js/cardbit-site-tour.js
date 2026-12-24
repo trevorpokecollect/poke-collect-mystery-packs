@@ -321,7 +321,7 @@
     else if (a === 'done') end('done');
     else if (a === 'view') show(Number(t.dataset.view), 0);
     else if (a === 'amt') pick(Number(t.dataset.cents));
-    else if (a === 'try') { save('step'); ss.set(BACK, location.pathname + location.search); }
+    else if (a === 'try') { save('step'); ss.set(BACK, /^\/(open|demo|rip)/.test(location.pathname) ? '/' : location.pathname + location.search); } // started on a pack's results: going back there would play the pack again
     else if (a === 'buy') {
       const cents = quote().cents;
       end('buy');

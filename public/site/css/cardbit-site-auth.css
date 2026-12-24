@@ -354,3 +354,7 @@ dialog[data-stripe-backdrop-id][open]{max-height:calc(100dvh - 16px - var(--cb-t
 #cardbit-store .cbx-r2-switch:hover{background:#ffc67f}
 #cardbit-store .cbx-preview-note{margin:8px 0 0;text-align:center}
 @media (min-width:641px){#cardbit-store .cbx-topbar-buy .cbx-topbar-long{display:inline}}
+/* First visit (Dec 24 2026): the email code above the provider buttons, inside an app's own browser */
+#cardbit-store .cbx-codefirst .cbx-form{margin:0}
+#cardbit-store .cbx-codefirst .cbx-form>label{margin-top:0}
+#cardbit-store .cbx-codefirst .cbx-or{margin:14px 0 12px}

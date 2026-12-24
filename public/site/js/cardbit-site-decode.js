@@ -959,8 +959,13 @@
       skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;
       const sb = !quiet && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
+      // The free Welcome Pack's results (Dec 24 2026, first-visit.ts): one card stands large beside its details, the tour starts from
+      // here, and the reward pop-ups wait until these results are left (cardbit-site-unlocks.js looks for .cbd-free).
+      const free = document.documentElement.dataset.fv === '1' && !replay && !!(options.freeCard || options.firstBuy), hero = free && cards.length === 1;
+      box.classList.toggle('cbd-free', free); box.classList.toggle('cbd-hero', hero);
       const total = cards.reduce((a, c) => a + bitsOf(c), 0);
       box.innerHTML = '<h2>' + (replay ? esc(String(replay.by || 'Their')) + '’s ' : 'Your ') + esc(name) + ' Pulls</h2><div class="cbd-pulls"></div>' + (total ? '<div class="cbd-total"><span>Total Cardbit Value</span>' + bitsChip('cbd-bits cbd-sum') + '</div>' : '') + '<div class="cbd-rewards"></div><div class="cbd-acts"></div>';
+      if (hero) box.querySelector('h2').textContent = 'Your ' + name.replace(/ Edition$/, ' Pack') + ' Pull';
       stage.append(box); void box.offsetWidth; box.classList.add('on');
       const pulls = box.querySelector('.cbd-pulls');
       // Mythic pulls show first (Dec 10 2026); everything else keeps its pull order.
@@ -1186,9 +1191,36 @@
       } else if (offer) { primary.classList.remove('cbd-primary'); acts.before(offer); offer.querySelector('button').focus({ preventScroll: true }); }
       else primary.focus({ preventScroll: true });
       if (keep) box.querySelector('.cbd-acts').before(keep);
+      if (free) freeResults(box, { hero, card: cards[0], acts, paidBtn });
       // Emote reactions (Trevor, Dec 1 2026): a "React" row; on a paid opening the reaction shows on these pulls in Live Pulls.
       if (!replay) { try { window.CardbitEmotes?.resultsBar(box, { cards, sample: !!sample }); } catch (e) { console.error(e); } }
       fitSummary(box);
+    }
+
+    // The free pack's results: a single card's tier, name, value, Sell Back, Add to Binder and Share sit beside it, so the card gets
+    // the height they used to take. Below it: the tour, the next pack, then the small buttons.
+    function freeResults(box, o) {
+      const pulls = box.querySelector('.cbd-pulls'), next = box.querySelector('.cbd-acts-next');
+      if (o.paidBtn && next?.contains(o.paidBtn) && next.children.length === 1) { o.acts.prepend(o.paidBtn); next.remove(); }
+      if (o.hero) {
+        const c = o.card, v = bitsOf(c); let cell = pulls.firstElementChild;
+        if (!cell.classList.contains('cbd-cell')) { const wrap = document.createElement('div'); wrap.className = 'cbd-cell in' + (c.mythic ? ' is-mythic' : ''); wrap.style.setProperty('--tc', tc(c.tier || 'Common')); cell.replaceWith(wrap); wrap.append(cell); cell = wrap; }
+        const side = document.createElement('div'); side.className = 'cbd-side';
+        side.innerHTML = '<p class="cbd-side-id" aria-hidden="true"><b>' + (c.mythic ? '<img class="cbd-gem" alt="" src="/site/img/tiers/mythic-v1.webp" width="14" height="14">' : '') + esc(c.tier || '') + '</b><strong>' + esc(shortName(c)) + '</strong></p>' + (v ? '<i class="cbd-pv" aria-hidden="true">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '');
+        const share = [...o.acts.children].find(b => b.textContent === 'Share'), row = box.querySelector('.cbd-binderrow');
+        side.append(...[cell.querySelector('.cbd-sell'), row?.firstElementChild, share].filter(Boolean));
+        row?.remove(); cell.append(side);
+      }
+      // "Take the Quick Tour": only for an account that has the tour and hasn't finished it (cardbit-site-unlocked.js asks the server).
+      window.CardbitUnlocked?.tour?.offer().then(t => {
+        const bar = box.querySelector('.cbd-actbar');
+        if (!t || !bar || S.destroyed || !box.isConnected) return;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-tour';
+        b.innerHTML = '<img class="cbd-tour-latch" alt="" src="/site/assets/cardbit-latch-cheer.webp"><span>' + (t.mode === 'resume' ? 'Continue the Tour' : 'Take the Quick Tour') + '</span>' + (t.bits ? '<span class="cbd-price">Earn ' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(t.bits) + '</span>' : '');
+        b.setAttribute('aria-label', (t.mode === 'resume' ? 'Continue the Tour' : 'Take the Quick Tour') + (t.bits ? ' and Earn ' + fmtBits(t.bits) + ' Cardbits' : ''));
+        on(b, 'click', () => window.CardbitUnlocked.tour.open());
+        bar.prepend(b);
+      });
     }
 
     // No scrolling on the results (Trevor, Nov 30): the total, Sell All and the pack rewards share one compact row,

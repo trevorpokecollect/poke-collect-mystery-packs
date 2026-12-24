@@ -18,6 +18,7 @@ import { esc, simplePage } from "../site/core/simple-page";
 import { signInProviders } from "../site/core/oauth.server";
 import { welcomePackOn, welcomeSignupOn } from "../site/promos/welcome-pack.server";
 import { firstTopupConfig } from "../site/promos/first-topup.server";
+import { firstVisitOn } from "../site/promos/first-visit";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 
@@ -33,19 +34,23 @@ const PROVIDER_BTN = {
 
 // Full-page fallback (no JavaScript, or a direct link). The storefront normally shows the
 // same steps in a small window over the page (public/site/js/cardbit-site-auth.js).
-function page(o: { returnTo: string; step: "email" | "code"; email?: string; error?: string; note?: string }) {
+// `codeFirst`: the email code above the provider buttons, inside Facebook's and Instagram's own browsers (first-visit.ts).
+const APP_BROWSER = /FBAN|FBAV|FB_IAB|Instagram|BytedanceWebview|musical_ly|Snapchat|Pinterest/i;
+const codeFirst = (request: Request) => firstVisitOn(request) && APP_BROWSER.test(request.headers.get("user-agent") ?? "");
+function page(o: { returnTo: string; step: "email" | "code"; email?: string; error?: string; note?: string; codeFirst?: boolean }) {
   const rt = esc(o.returnTo);
   const err = o.error ? `<p class="err" role="alert">${esc(o.error)}</p>` : "";
   const note = o.note ? `<p class="note" role="status">${esc(o.note)}</p>` : "";
+  const providers = `${(["google", ...signInProviders().filter((p) => p !== "google")] as const)
+          .map((p) => { const [cls, icon, label] = PROVIDER_BTN[p]; return `<a class="btn ${cls}" href="/auth/${p}?return_to=${encodeURIComponent(o.returnTo)}">${icon}<span>${label}</span></a>`; })
+          .join("\n         ")}`;
+  const or = `<div class="or"><span>or</span></div>`;
+  const byEmail = `<form method="post"><input type="hidden" name="intent" value="send"><input type="hidden" name="return_to" value="${rt}">
+         <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required value="${esc(o.email || "")}">
+         <button class="btn" type="submit">Email Me a Sign-In Code</button></form>`;
   const body =
     o.step === "email"
-      ? `${(["google", ...signInProviders().filter((p) => p !== "google")] as const)
-          .map((p) => { const [cls, icon, label] = PROVIDER_BTN[p]; return `<a class="btn ${cls}" href="/auth/${p}?return_to=${encodeURIComponent(o.returnTo)}">${icon}<span>${label}</span></a>`; })
-          .join("\n         ")}
-         <div class="or"><span>or</span></div>
-         <form method="post"><input type="hidden" name="intent" value="send"><input type="hidden" name="return_to" value="${rt}">
-         <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required value="${esc(o.email || "")}">
-         <button class="btn" type="submit">Email Me a Sign-In Code</button></form>
+      ? `${(o.codeFirst ? [byEmail, or, providers] : [providers, or, byEmail]).join("\n         ")}
          <p class="fine">By Continuing You Agree to the <a href="/policies">Terms and Privacy Policy</a>.</p>`
       : `<form method="post"><input type="hidden" name="intent" value="verify"><input type="hidden" name="return_to" value="${rt}">
          <input type="hidden" name="email" value="${esc(o.email || "")}">
@@ -80,7 +85,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const fresh = url.searchParams.get("fresh") === "1";
   if (!fresh && (await currentCustomer(db, request))) return Response.redirect(new URL(returnTo, url).toString(), 303);
   const note = fresh ? "Staff tools need a fresh sign-in. Sign in again to continue." : undefined;
-  return html(page({ returnTo, step: "email", note, error: url.searchParams.get("error") || undefined }));
+  return html(page({ codeFirst: codeFirst(request), returnTo, step: "email", note, error: url.searchParams.get("error") || undefined }));
 }
 
 // The storefront's sign-in dialog posts here with Accept: application/json and gets JSON back
@@ -119,6 +124,6 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!known) console.error("sign-in failed", e);
     const message = known ? (e as Error).message : "Sign-in is unavailable right now. Please try again.";
     if (asJson) return json({ error: message }, e instanceof GuardRefused ? 429 : known ? 400 : 500);
-    return html(page({ returnTo, step: f.get("intent") === "send" ? "email" : "code", email, error: message }), 400);
+    return html(page({ codeFirst: codeFirst(request), returnTo, step: f.get("intent") === "send" ? "email" : "code", email, error: message }), 400);
   }
 }

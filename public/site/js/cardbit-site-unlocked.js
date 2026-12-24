@@ -294,6 +294,21 @@
     tourLink = !buying; tourSoon(buying ? 'resume' : 'open', 250);
     return true;
   }
+  // The free pack's results start it with their own button (cardbit-site-decode.js freeResults, Dec 24 2026), so it isn't only met after
+  // leaving them. It still never opens by itself there, and leaving without a tap opens it on the next page as before.
+  const tourOffer = {
+    async offer() {
+      if (tourPreview()) {
+        if (ss.get('cbt-preview') === 'end') return null;
+        const r = await fetch('/api/tour?preview=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => null);
+        return r && r.ok ? { mode: 'open', bits: Number((await r.json()).rewardBits) || 0 } : null;
+      }
+      const v = await ask();
+      return v && v.tour ? { mode: v.tour, bits: tourBits } : null;
+    },
+    open() { clearTimeout(tourWait); loadTour(() => window.CardbitTour.open({ preview: tourPreview() })); },
+  };
+  window.CardbitUnlocked.tour = tourOffer;
   function moved() { if (demoTour()) return; const left = wasOpening && !onOpening(); wasOpening = onOpening(); if (left && tourOn && wasLocked) setTimeout(ask, 300); }
   for (const m of ['pushState', 'replaceState']) { const was = history[m]; history[m] = function () { const v = was.apply(this, arguments); try { moved(); } catch (e) { /* never break a page change */ } return v; }; }
   window.addEventListener('popstate', moved);
