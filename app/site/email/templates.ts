@@ -91,7 +91,7 @@ export type EmailData = {
   /** images: same order as cards (the customer's own card pictures, shown big at the top). */
   welcome_expiring: { cards: string[]; deadline: string; days: number; images?: (string | null)[] };
   /** Daily Giveaway win (Dec 8 2026 rotating prizes): a card in the Vault, or Cardbits credited. */
-  giveaway_won: { day: string; kind: "card" | "bits"; title: string; image?: string | null; bits?: number | null; substitute?: boolean };
+  giveaway_won: { day: string; kind: "card" | "bits"; title: string; image?: string | null; bits?: number | null; substitute?: boolean; mega?: boolean };
   /** Weekly Leaderboard prize credited automatically when the Week closes (Dec 14 2026). week = its Monday. */
   leaderboard_prize: { week: string; label: string; rank: number; bits: number; balanceBits: number };
   /** F6: referral reward paid (both sides). */
@@ -926,10 +926,10 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
         ? `You won the ${when} Daily Giveaway. ${d.title} is already in your Vault. Ship it home free, keep it there, or sell it back for Cardbits.`
         : d.substitute
           ? `You won the ${when} Daily Giveaway. The prize card couldn't be delivered, so under the Official Rules we added ${bits(d.bits ?? 0)} (its full value) to your balance.`
-          : `You won the ${when} Daily Giveaway. We added ${bits(d.bits ?? 0)} to your balance.`;
+          : `You won the ${d.mega ? "Christmas Eve Mega" : `${when} Daily`} Giveaway. We added ${bits(d.bits ?? 0)} to your balance.`;
       const preheader = `You won ${prize}.`;
       return {
-        subject: `You Won The Daily Giveaway: ${prize}`,
+        subject: `You Won The ${d.mega ? "Mega" : "Daily"} Giveaway: ${prize}`,
         preheader,
         html: layout({
           base,
@@ -937,7 +937,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           ...(card && img
             ? { showcase: [{ image: img, title: d.title, href: `${base}/vault` }] }
             : { hero: hero("cb-hero-cardbits-v2.jpg", "Latch stands under a shower of Cardbits.", `${base}/vault`) }),
-          kicker: "Daily Giveaway Winner",
+          kicker: d.mega ? "Mega Giveaway Winner" : "Daily Giveaway Winner",
           heading: `You Won ${prize}`,
           intro: esc(intro),
           body: card ? small("Giveaway prize cards ship free. Request shipping from My Vault; we pack and send within 48 hours.") : "",

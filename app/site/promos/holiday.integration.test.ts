@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   ADVENT_EVENT, CATCH_UP_DOOR, HolidayError, LEVELS, MEGA_CLOSES, MEGA_DAY, MEGA_SHOP, adventMax, adventView, doorReward, doorRewardText, ensureAdventNotice, holidayForOpening,
-  joinMega, megaView, openAdventDoor, reverseHolidayForOpening, setHolidaySettings, settleMega,
+  notifyMegaWinners, joinMega, megaView, openAdventDoor, reverseHolidayForOpening, setHolidaySettings, settleMega,
 } from "./holiday.server";
 import { TWELVE_DAYS, TWELVE_DAYS_PLAN, clearEventCache, dealText, liveEvent, loadTwelveDays } from "../engage/events.server";
 import { logMailIn } from "./mail-in.server";
@@ -184,6 +184,26 @@ describe.skipIf(!url)("holiday events", () => {
     expect(round.winnerIds).toEqual([expect.objectContaining({ customerId: a, place: 1, prize: 25_000 })]);
     expect(await bal(a)).toBe(25_000 + 0); // Thu Dec 10 door pays Sparks + XP, no Cardbits
     expect(await bal(staff)).toBe(0);
+    // Every winner gets one email (Official Rules A7), and later passes send nothing.
+    const sent: unknown[] = [];
+    const send = async (...x: unknown[]) => { sent.push(x); };
+    expect(await notifyMegaWinners(db, send)).toBe(1);
+    expect(await notifyMegaWinners(db, send)).toBe(0);
+    expect(sent).toEqual([["hol-a@example.com", { day: MEGA_DAY, kind: "bits", title: "25,000 Cardbits", bits: 25_000, mega: true }, "mega-won:2026:1"]]);
     expect((await db.siteAdventClaim.count({ where: { event: ADVENT_EVENT } }))).toBe(3);
+  });
+
+  it("from the drawing on, Door 24 shows and pays no Mega entries", async () => {
+    const before = new Date(MEGA_CLOSES.getTime() - 60_000), after = new Date(MEGA_CLOSES.getTime() + 60_000);
+    const door = async (now: Date) => (await adventView(db, a, now)).doors.find((d) => d.door === 24)!;
+    expect((await door(before)).reward).toEqual({ bits: 150, entries: 20 });
+    expect((await door(after)).reward).toEqual({ bits: 150 });
+    await db.siteNotice.deleteMany({ where: { customerId: a } });
+    await ensureAdventNotice(db, a, after);
+    expect((await db.siteNotice.findFirstOrThrow({ where: { customerId: a, kind: "advent" } })).body).toContain("gift: 150 Bonus Cardbits. Open it");
+    const c = await db.siteCustomer.findUniqueOrThrow({ where: { id: a } });
+    await openAdventDoor(db, c, 24, { now: after });
+    expect((await door(after)).got).toMatchObject({ bits: 150, entries: 0 });
+    expect((await megaView(db, a, after)).open).toBe(false);
   });
 });

@@ -497,7 +497,7 @@ async function render(request: Request, err?: string, status = 200) {
   const hero = JSON.stringify({
     rig: assetUrl("cardbit-latch-rig-cut.webp"), box: art("box-red"), lid: art("gift-lid"), base: art("gift-base"),
     bits: assetUrl("cardbit-bits-card-emblem.png"), sparks: assetUrl("cardbit-sparks.svg"), card: assetUrl("cardbit-card-back-en.webp"), ticket: art("icon-ticket"),
-    door: todayDoor?.door ?? 0, entries: mega.on ? (todayDoor?.reward.entries ?? perDoor) : 0,
+    door: todayDoor?.door ?? 0, entries: mega.open ? (todayDoor?.reward.entries ?? perDoor) : 0,
   });
 
   const need = Math.max(0, ADVENT_CARD_MIN_DOORS - advent.opened);
@@ -507,7 +507,7 @@ async function render(request: Request, err?: string, status = 200) {
     : "";
   const how = `<ol class="hd-how" aria-label="How the Advent Calendar works">
     <li>${ico("gift", "", 128)}<div><b>Open a Door Every Day</b><span>Each door has Cardbits, Sparks or XP.</span></div></li>
-    ${mega.on ? `<li class="ent">${ico("ticket", "", 128)}<div><b>Every Door = +${perDoor} Entries</b><span>Into the Christmas Eve Mega Giveaway for ${num(mega.prizes[0] ?? 0)} Cardbits.</span></div></li>` : ""}
+    ${mega.open ? `<li class="ent">${ico("ticket", "", 128)}<div><b>Every Door = +${perDoor} Entries</b><span>Into the Christmas Eve Mega Giveaway for ${num(mega.prizes[0] ?? 0)} Cardbits.</span></div></li>` : mega.drawn ? `<li class="ent">${ico("trophy", "", 128)}<div><b>Mega Giveaway Drawn</b><span>${mega.winnerCount} winners shared ${num(mega.prizes.slice(0, mega.winnerCount).reduce((a, b) => a + b, 0))} Cardbits.</span></div></li>` : ""}
     <li>${ico("card", "", 128)}<div><b>Open ${ADVENT_CARD_MIN_DOORS}, Get a Pokémon Card</b><span>For collectors who've bought Cardbits. Latch leaves it in your Vault on Christmas Day.</span></div></li>
   </ol>`;
   const adventSec = `<section class="hd-sec" id="advent" aria-labelledby="hd-advent">
@@ -552,18 +552,18 @@ async function render(request: Request, err?: string, status = 200) {
     : customer
       ? `<div class="hd-you"><div class="tix">${ico("ticket", "", 128)}<div class="hd-total">${num(mega.entries)}<small>Your Entries · ${num(fromDoors)} from doors · ${num(mega.byKind.purchase ?? 0)} from top-ups · ${num((mega.byKind["12days"] ?? 0) + (mega.byKind["mail-in"] ?? 0))} other</small></div></div>
          <div>${mega.joined ? `<h3>You're in the Drawing</h3><p>Keep opening doors to add more entries.</p>` : `<h3>Join Once to Count Your Entries</h3><p>Entries you earn before joining still count.</p>`}${mega.held ? `<p style="margin-top:6px">Your entries are under review. Email Support@cardbit.com.</p>` : ""}</div>
-         ${mega.joined ? `<span class="hd-in">✓ You're In</span>` : mega.on ? joinForm : ""}</div>`
+         ${mega.joined ? `<span class="hd-in">✓ You're In</span>` : mega.open ? joinForm : ""}</div>`
       : `<div class="hd-you">${ico("ticket", "", 128).replace("<img", '<img style="width:58px;height:58px"')}<div><h3>Get in on It</h3><p>Sign in, open doors and join to collect entries.</p></div><a class="hd-btn red" href="/sign-in?return_to=${encodeURIComponent(PATH)}">Sign In</a></div>`;
   const megaSec = `<section class="hd-sec" id="mega" aria-labelledby="hd-mega">
     <h2 id="hd-mega">${ico("trophy")} Christmas Eve Mega Giveaway</h2>
     <p class="hd-sub">${mega.prizes.length} winners share ${num(total)} Cardbits. No purchase necessary.</p>
     <div class="hd-mega">
       <div class="prize"><div class="hd-prizeart" aria-hidden="true"><span class="rays"></span><span class="glow"></span><img class="bx" src="${art("box-gold")}" alt="" width="320" height="320"><img class="tk t1" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><img class="tk t2" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><img class="tk t3" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><i class="sp" style="left:14%;top:22%"></i><i class="sp" style="right:12%;top:12%;animation-delay:.8s"></i><i class="sp" style="right:22%;top:48%;animation-delay:1.5s"></i></div>
-        <span class="when">${ico("calendar")} Drawing Thu, Dec 24 · 8 PM CT</span>
+        <span class="when">${ico("calendar")} ${mega.drawn ? "Drawn" : "Drawing"} Thu, Dec 24 · 8 PM CT</span>
         <p class="hd-big"><img src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="60" height="70">${num(mega.prizes[0] ?? 0)}</p><span>Cardbits Grand Prize</span>
         ${mega.prizes.length > 1 ? `<p class="hd-plus">+ <b>${mega.prizes.length - 1} more prizes</b> of ${num(mega.prizes[1])} Cardbits</p>` : ""}
       </div>
-      <div><h3 style="font:800 1.15rem 'Cardbit Outfit',sans-serif;margin:0 0 10px">How to Get Entries</h3>
+      <div><h3 style="font:800 1.15rem 'Cardbit Outfit',sans-serif;margin:0 0 10px">${mega.open || !mega.drawn ? "How to Get Entries" : "How Entries Were Earned"}</h3>
         <ul class="hd-ways">
           <li class="top">${ico("gift", "", 128)}<div><b>Open Advent Doors</b><span>Every door Dec 7–24 plus the Bonus Door. Christmas Eve's door gives ${num(perDoor + L.eve.entries)}.</span></div><em>+${perDoor}<small>per door</small></em></li>
           <li>${ico("coins", "", 128)}<div><b>Top Up Cardbits</b><span>Paid Cardbits only, not bonuses.</span></div><em>+1<small>per 100</small></em></li>
@@ -590,8 +590,8 @@ async function render(request: Request, err?: string, status = 200) {
       `<style>${CSS}</style><div class="hd">
       ${lights()}
       <div class="hd-hero"><canvas class="hd-snowfx" aria-hidden="true"></canvas>
-        <div class="txt"><span class="hd-kick">${ico("calendar")} Dec 7–25</span><h1>Latch's <em>Holiday</em> Countdown</h1><p class="hd-lead">Open a gift every day until Christmas.${mega.on ? ` Every door also adds <b>${perDoor} entries</b> to the Mega Giveaway.` : ""}</p>
-          <div class="hd-count"><a class="big" href="#advent">${daysLeft > 0 ? `${daysLeft} Days to Christmas` : "Happy Holidays!"}</a><a href="#advent">${ico("gift")} Advent</a><a href="#twelve">${ico("tree")} 12 Days</a><a href="#mega">${ico("trophy")} Mega Giveaway</a></div></div>
+        <div class="txt"><span class="hd-kick">${ico("calendar")} Dec 7–25</span><h1>Latch's <em>Holiday</em> Countdown</h1><p class="hd-lead">Open a gift every day until Christmas.${mega.open ? ` Every door also adds <b>${perDoor} entries</b> to the Mega Giveaway.` : ""}</p>
+          <div class="hd-count"><a class="big" href="#advent">${daysLeft > 0 ? `${daysLeft} ${daysLeft === 1 ? "Day" : "Days"} to Christmas` : "Happy Holidays!"}</a><a href="#advent">${ico("gift")} Advent</a><a href="#twelve">${ico("tree")} 12 Days</a><a href="#mega">${ico("trophy")} Mega Giveaway</a></div></div>
         <div class="hd-stage" aria-hidden="true" data-hero="${esc(hero)}"><img class="hd-tree" src="${art("tree-big")}" alt="" width="384" height="384"><div class="hd-act">${latch()}<div class="hd-hgift"><span class="rays"></span><span class="fl"></span><img class="cl" src="${art("box-red")}" alt="" width="320" height="320"><img class="op" src="${art("box-open")}" alt="" width="320" height="320"><img class="pop pb" src="${assetUrl("cardbit-bits-card-emblem.png")}" alt="" width="120" height="140"><img class="pop pc hd-cb" src="${assetUrl("cardbit-card-back-en.webp")}" alt="" width="120" height="167"></div></div><img class="hd-pile" src="${art("gift-pile")}" alt="" width="256" height="256"></div>
         <div class="hd-ground"></div>
       </div>

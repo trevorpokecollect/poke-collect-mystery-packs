@@ -167,6 +167,12 @@ export function doorReward(level: HolidayLevel, door: number): DoorReward {
   return { bits: L.weekdayBits, entries: L.doorEntries };
 }
 
+/** What a door pays right now: from the Mega drawing (Dec 24 8 PM CT) on, doors stop adding entries, so none are shown. */
+export function doorRewardAt(level: HolidayLevel, door: number, now = new Date()): DoorReward {
+  const { entries, ...rest } = doorReward(level, door);
+  return entries && now < MEGA_CLOSES ? { ...rest, entries } : rest;
+}
+
 /** The most one collector can earn (Official Rules + How It Works). */
 export function adventMax(level: HolidayLevel) {
   const out = { bits: 0, sparks: 0, xp: 0, entries: 0 };
@@ -203,7 +209,7 @@ export async function adventView(db: PrismaClient, customerId: string | null, no
     const c = byDoor.get(door);
     return {
       door, day: door === CATCH_UP_DOOR ? `${doorDay(ADVENT_FIRST)}..${doorDay(CATCH_UP_LAST_DAY)}` : doorDay(door), state,
-      reward: doorReward(s.level, door),
+      reward: doorRewardAt(s.level, door, now),
       ...(c ? { got: { bits: c.bits, sparks: c.sparks, xp: c.xp, entries: c.entries, card: c.copyId ? cards.get(c.copyId) ?? null : null } } : {}),
     };
   };
@@ -259,7 +265,7 @@ export async function ensureAdventNotice(db: PrismaClient, customerId: string, n
   return addNotice(db, customerId, {
     kind: "advent",
     title: door === 25 ? "Door 25 Is Open: Merry Christmas!" : `Door ${door} Is Open`,
-    body: `Today's Holiday Advent Calendar gift: ${doorRewardText(doorReward(s.level, door))}. Open it before midnight CT.`,
+    body: `Today's Holiday Advent Calendar gift: ${doorRewardText(doorRewardAt(s.level, door, now))}. Open it before midnight CT.`,
     href: "/holiday",
     dedupeKey,
   });
@@ -490,6 +496,8 @@ export async function megaView(db: PrismaClient, customerId: string | null, now 
 export async function settleMega(db: PrismaClient, clock = () => new Date()) {
   const s = await holidaySettings(db, true);
   if (!s.mega || clock() < MEGA_CLOSES) return false;
+  const drawn = await db.cardbitGiveawayRound.findUnique({ where: { shop_day: { shop: MEGA_SHOP, day: MEGA_DAY } }, select: { closedAt: true } });
+  if (!drawn || drawn.closedAt) return false; // nothing to draw: skip the desk lock
   return db.$transaction(
     async (tx) => {
       await lockDesk(tx, MEGA_SHOP);
@@ -534,6 +542,27 @@ export async function settleMega(db: PrismaClient, clock = () => new Date()) {
     },
     { timeout: 60_000 },
   );
+}
+
+/**
+ * Email every Mega winner once (Official Rules A7: winners are notified by email). Runs after the draw, outside its
+ * transaction. The outbox dedupes per place, so a retry never sends twice; notifiedAt stops later passes.
+ */
+export async function notifyMegaWinners(db: PrismaClient, send: (to: string, data: { day: string; kind: "bits"; title: string; bits: number; mega: true }, key: string) => Promise<unknown>) {
+  const where = { shop_day: { shop: MEGA_SHOP, day: MEGA_DAY } };
+  const round = await db.cardbitGiveawayRound.findUnique({ where, select: { closedAt: true, notifiedAt: true, winnerIds: true } });
+  if (!round?.closedAt || round.notifiedAt) return 0;
+  const winners = Array.isArray(round.winnerIds) ? (round.winnerIds as { customerId: string; place: number; prize: number }[]) : [];
+  const emails = new Map((await db.siteCustomer.findMany({ where: { id: { in: winners.map((w) => w.customerId) } }, select: { id: true, email: true } })).map((c) => [c.id, c.email]));
+  let n = 0;
+  for (const w of winners) {
+    const to = emails.get(w.customerId);
+    if (!to) continue;
+    await send(to, { day: MEGA_DAY, kind: "bits", title: `${w.prize.toLocaleString("en-US")} Cardbits`, bits: w.prize, mega: true }, "mega-won:2026:" + w.place);
+    n++;
+  }
+  await db.cardbitGiveawayRound.update({ where, data: { notifiedAt: new Date() } });
+  return n;
 }
 
 /** Staff overview: entrants, entries by source, joined count, winners after the draw. */

@@ -6,7 +6,7 @@ import { json, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { memo } from "../site/core/memo.server";
 import { eventsView } from "../site/engage/events.server";
-import { doorReward, holidaySettings, openDoorsOn } from "../site/promos/holiday.server";
+import { doorRewardAt, holidaySettings, megaOpen, openDoorsOn } from "../site/promos/holiday.server";
 import { cardbitDay } from "../lib/cardbit-levels";
 import { daysTo2027, newYearLive, newYearMode, previewDay } from "../site/promos/new-year-mode";
 import { isTestEmail } from "../site/core/test-accounts.server";
@@ -30,7 +30,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     ]);
     // Holiday events (Dec 7-25): today's Advent door for the site bar when no deal is live.
     const door = hs.advent ? openDoorsOn(cardbitDay(at)).today : null;
-    return { events, limited: packs.map((p) => ({ id: p.id, label: p.limitedLabel || "Limited", until: p.limitedUntil!.toISOString() })), holiday: door ? { door, mega: hs.mega, entries: hs.mega ? doorReward(hs.level, door).entries ?? 0 : 0 } : null, fresh: freshPacks(onSale, at) };
+    return { events, limited: packs.map((p) => ({ id: p.id, label: p.limitedLabel || "Limited", until: p.limitedUntil!.toISOString() })), holiday: door ? { door, mega: hs.mega && megaOpen(at), entries: hs.mega ? doorRewardAt(hs.level, door, at).entries ?? 0 : 0 } : null, fresh: freshPacks(onSale, at) };
   });
   // Staff preview (Trevor, Dec 16 2026): a signed-in staff account sees tonight's events as already live (startsAt = now)
   // from noon CT until 6 PM. Only requests that carry a session cookie are looked up; everyone else gets the shared list.
