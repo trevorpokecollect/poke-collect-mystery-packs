@@ -3077,7 +3077,12 @@
     /* SITE */ const ripHost=root.querySelector('[data-rip]');
     if(ripHost){const rip=window.CardbitMultiPack.mount(ripHost,context,{ids:id,step:sub,play:playOpening,edition:p=>({name:packTitle(p),image:wrapper(p)})});destroyOpening=()=>rip.destroy();}
     const theater=root.querySelector('[data-theater]');
-    if(theater){
+    /* SITE (Dec 24 2026): a refresh can draw before the opening player's script (cardbit-site-decode.js) has run, and the
+       page then played the pack with the old player. Wait for the page's scripts, then draw it once more. */
+    if(theater&&site()&&playerLate()){
+      theater.innerHTML='<div class="cb-loading" role="status">'+icon('pack',30)+'Loading Your Pack…</div>';
+      document.addEventListener('DOMContentLoaded',()=>{playerWaited=true;if(theater.isConnected)render();},{once:true});
+    } else if(theater){
       const sample=theater.dataset.theater==='sample';
       const o=sample?null:known(state.openings,id),p=known(state.packs,sample?id:o.packId)||{id:o.packId};
       const edition={...p,...skin(p.id),id:p.id,presentation:'storefront',image:wrapper(p),color:skin(p.id).hue};
@@ -3092,6 +3097,9 @@
       }catch{theater.innerHTML=sample?demoSpread(p,cards):resultPage(o);}
     }
   }
+  var playerWaited; // var: the first draw can run before this line
+  document.addEventListener('DOMContentLoaded',()=>{playerWaited=true;},{once:true});
+  function playerLate(){return !playerWaited&&document.readyState!=='complete'&&!window.CardbitDecodeOpening&&!!document.querySelector('script[src*="/cardbit-site-decode.js"]');}
   /* SITE: a Demo Opening started from the new-collector tour goes back to the tour (cardbit-site-tour.js) */
   function tourDemo(){try{return !!(site()&&sessionStorage.getItem('cbt-back'));}catch{return false;}}
   // End of an opening (Trevor, Nov 29): Open Another uses the normal purchase confirmation (Cardbits shown before
