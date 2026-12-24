@@ -92,5 +92,9 @@ describe("the page", () => {
     expect(home).toContain('id="cbl"');
     expect(page).toMatch(/Get My Free Pack<\/a><a class="cbfp-on" href="\/" data-on>Continue to Cardbit<\/a>/);
     expect(home).not.toContain("cb-first-pack");
+    // Its button needs the sign-in script, so that one runs before Home's own; the normal Home keeps its order.
+    const auth = "/site/js/cardbit-site-auth.js", first = (html: string) => /<script src="([^"?]+)[^>]* defer>/.exec(html)?.[1];
+    expect([page, home].map((html) => html.split(auth).length - 1)).toEqual([1, 1]);
+    expect([first(page) === auth, first(home) === auth]).toEqual([true, false]);
   });
 });

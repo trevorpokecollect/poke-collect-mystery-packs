@@ -572,6 +572,9 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     `<link rel="stylesheet" href="/site/css/cardbit-site-card3d.css?v=${SITE_CARD3D_V}">`,
     `<link rel="stylesheet" href="/site/css/cardbit-site-giftbox.css?v=${SITE_GIFTBOX_CSS_V}">`,
   ].join("\n    ");
+  // Under a first screen of its own (free pack page) the sign-in script comes first, because its button is the only thing on
+  // that screen: waiting its turn behind Home's scripts, a slow phone opened sign-in 4.7 s after the tap instead of 0.3 s.
+  const authTag = `<script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>`;
   const scripts = SCRIPTS.map((name) =>
     name === "SITE_STORE"
       ? `<script src="/site/js/cardbit-site-store.js?v=${SITE_STORE_V}" defer></script><script src="/site/js/cardbit-site-exchange.js?v=${SITE_EXCHANGE_V}" defer></script>`
@@ -583,7 +586,7 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
         ? "" // loaded with the portfolio, after the page is up (portfolioLateTag)
         : `<script src="${assetUrl(name)}" defer></script>`,
   ).join("\n    ") + `\n    <script src="/site/js/cardbit-site-pay.js?v=${SITE_PAY_V}" data-postage="${SITE_POSTAGE_V}" defer></script>` +
-    `\n    <script src="/site/js/cardbit-site-auth.js?v=${SITE_AUTH_V}" defer></script>` +
+    (top ? "" : `\n    ${authTag}`) +
     `\n    <script src="/site/js/cardbit-site-play.js?v=${SITE_PLAY_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-upright.js?v=${SITE_UPRIGHT_V}" defer></script>` +
     `\n    <script src="/site/js/cardbit-site-sealed.js?v=${SITE_SEALED_V}" defer></script>` +
@@ -617,7 +620,7 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     ${shareMeta(share ?? { ...HOME_SHARE, title })}${head ? `\n    ${head}` : ""}
     ${FAVICON_TAGS}
     ${LOADER_HEAD}
-    ${speedHints(indexPath, top?.hints)}
+    ${speedHints(indexPath, top?.hints)}${top ? `\n    ${authTag}` : ""}
     ${styles}
     <style>
       body { margin: 0; background: #101619; color: #f6faf9; }

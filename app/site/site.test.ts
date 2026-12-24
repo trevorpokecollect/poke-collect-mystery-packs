@@ -133,6 +133,8 @@ describe("Cardbit site pages", () => {
     expect(hero).toContain("card-gold-charizard-ex-151-199.webp', tier: 4");
     expect(hero).toContain("HOW_CARD = 'card-mystery-nidoking-151-174.webp', HOW_TIER = 2, HOW_SELL = 1384");
     expect(hero).toContain("if (!ready) { want = true; load(); return; }");
+    // A banner that loaded out of sight plays from its first frame when it comes into view (Dec 24 2026, "the banner was frozen").
+    expect(hero).toMatch(/if \(stilled\) \{ stilled = false; scene\.reset\(\); T = 0; first = true; \}\s+running = true;/);
     expect(hero).not.toMatch(/coinSprite|GOLD, \.13/);
     expect(js).toContain("if (elapsed >= dur) show(index + 1);");
     expect(js).toContain('<span class="cbh-bits">');

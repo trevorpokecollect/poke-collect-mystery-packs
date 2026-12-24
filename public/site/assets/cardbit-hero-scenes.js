@@ -1094,7 +1094,8 @@
       raf = requestAnimationFrame(frame);
     }
     // Reduced motion: fast-forward to a composed moment and hold it.
-    function still() { if (!ready || !W) return; scene.reset(); T = 0; first = true; const step = 1 / 15; while (T < scene.stillAt) { T += step; draw(step); } }
+    let stilled = false;
+    function still() { if (!ready || !W) return; scene.reset(); T = 0; first = true; const step = 1 / 15; while (T < scene.stillAt) { T += step; draw(step); } stilled = true; }
     // The giveaway prize card can arrive after a still frame (reduced motion / paused): redraw once its picture loads.
     if (kind === 'giveaway') addEventListener('cardbit:giveaway-prize', () => { const u = window.CardbitGiveawayPrize?.url; image(u).then(() => { prizeCard(); setTimeout(() => { if (!running) still(); }, 0); }); });
     // Same for the New Year's firework footage: a still frame drawn before it loaded is drawn again (cardbit-site-season.js).
@@ -1103,9 +1104,14 @@
     // nothing for a while (a lost animation frame request), so the art picks up again instead of staying on one frame.
     let drawnAt = 0;
     function kick() { if (!running) return; if (raf) cancelAnimationFrame(raf); last = 0; drawnAt = performance.now(); raf = requestAnimationFrame(frame); }
-    function start() { if (running) return; if (!ready) { want = true; load(); return; } if (reduced()) { still(); return; } running = true; last = 0; drawnAt = performance.now(); raf = requestAnimationFrame(frame); }
+    function start() { if (running) return; if (!ready) { want = true; load(); return; } if (reduced()) { still(); return; }
+      // A banner that loaded or was resized out of sight sits on its finished picture. Coming into view it plays from the
+      // beginning; carrying on from there, the art stopped after about a second while the slide's own clock had 5 more to go
+      // (Dec 24 2026, Trevor: "the banner was frozen", with the free pack page above it).
+      if (stilled) { stilled = false; scene.reset(); T = 0; first = true; }
+      running = true; last = 0; drawnAt = performance.now(); raf = requestAnimationFrame(frame); }
     function stop() { want = false; running = false; if (raf) cancelAnimationFrame(raf); raf = 0; }
-    function restart() { stop(); scene.reset(true); T = 0; first = true; start(); }
+    function restart() { stop(); scene.reset(true); T = 0; first = true; stilled = false; start(); }
     let loading = null, want = false;
     const hold = opts.holdAfter ? Math.max(1.5, Math.min(opts.holdAfter, (scene.stillAt || 0) + 1.5)) : 0;
     function load() {

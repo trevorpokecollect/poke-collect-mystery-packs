@@ -111,7 +111,10 @@ function css(n: number) {
 .cbfp-fine{max-width:640px;margin-top:clamp(14px,2.2vh,22px)!important;color:#93a7aa;font-size:12px;line-height:1.45}
 /* The cookie box is up to 175 px tall: on a short screen the buttons go above the reel, so they are never under it. */
 @media (max-width:350px){.cbfp-top a span{display:none}}
-@media (max-height:625px){.cbfp-top~*{order:3}.cbfp .cbfp-k,.cbfp .cbfp-h,.cbfp .cbfp-s{order:0}.cbfp .cbfp-go{order:1;margin-top:12px}.cbfp .cbfp-on{order:1}}
+/* Up to 383 px wide the cookie text takes one more line. */
+@media (max-width:383px) and (max-height:690px){.cbfp{--ph:clamp(90px,33vh - 118px,330px);--ph:clamp(90px,33svh - 118px,330px)}.cbfp .cbfp-on{margin-top:10px}}
+@media (max-height:625px),(max-width:350px) and (max-height:690px){.cbfp-top~*{order:3}.cbfp .cbfp-k,.cbfp .cbfp-h,.cbfp .cbfp-s{order:0}.cbfp .cbfp-go{order:1;margin-top:12px}.cbfp .cbfp-on{order:1}}
+@media (max-height:500px){.cbfp .cbfp-k,.cbfp .cbfp-s{display:none}.cbfp .cbfp-go{min-height:50px;margin-top:6px}.cbfp .cbfp-on{margin-top:8px}}
 @media (min-width:700px){.cbfp{--ph:clamp(150px,33vh,330px);--ph:clamp(150px,33svh,330px)}.cbfp-top img{width:150px;height:30px}.cbfp-k{font-size:13px}.cbfp-s{max-width:46em}.cbfp-steps li{flex-direction:row;justify-content:center;gap:9px;font-size:15px}}
 @keyframes cbfpReel{${reel}}
 @keyframes cbfpPop{0%,${pct(0.64 / n)}{transform:none;opacity:1}${pct(1 / n)},${pct(1 - 0.36 / n)}{transform:scale(.84);opacity:.62}to{transform:none;opacity:1}}
