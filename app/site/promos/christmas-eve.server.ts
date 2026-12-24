@@ -206,7 +206,9 @@ export async function xmasForOpening(tx: Tx, who: Who, openingId: string, pack: 
         await tx.appValue.upsert({ where: { key: tk }, create: { key: tk, value: JSON.stringify(list) }, update: { value: JSON.stringify(list) } });
       }
       if (winD && next.dropped < dropCap(c, next)) {
-        const copy = await tx.siteCopy.findFirst({ where: { restockId: dropLock(c), status: "DRAFT", ownerId: null }, orderBy: [{ retailBits: "asc" }, { id: "asc" }] });
+        // Any locked pack at random: by id they came out one set at a time (all of one kind first).
+        const free = await tx.siteCopy.findMany({ where: { restockId: dropLock(c), status: "DRAFT", ownerId: null }, select: { id: true } });
+        const copy = free.length ? await tx.siteCopy.findUnique({ where: { id: free[randomInt(0, free.length)].id } }) : null;
         if (copy) {
           const n = await tx.siteCopy.updateMany({ where: { id: copy.id, restockId: dropLock(c), status: "DRAFT", ownerId: null }, data: { status: "VAULTED", ownerId: who.customerId, restockId: null, orderId: openingId, autoRestock: false } });
           if (n.count === 1) {
