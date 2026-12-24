@@ -1,0 +1,129 @@
+// Timed event announcements (Trevor, Dec 24 2026: "I'm trying to get everything done early so I don't have to work
+// later"). At its time each post goes out twice: in the Cardbit Discord #announcements with @everyone (the same webhook
+// as the daily door post, DISCORD_ADVENT_WEBHOOK_URL) and as a pinned staff announcement in chat (both rooms).
+// Each half is claimed in AppValue before it goes out, so restarts, copies and retries never post twice; a failed half
+// frees its claim and the next tick tries again. A post never goes out before its event is live, and never after `until`.
+// Kill switch: SITE_EVENT_POSTS=off.
+import type { PrismaClient } from "@prisma/client";
+import { siteOrigin } from "../core/auth.server";
+import { spotlightEvents } from "../engage/spotlight.server";
+import { postAnnouncement } from "../play/chat-announce.server";
+import { xmasEveConfig } from "../promos/christmas-eve.server";
+
+type Env = NodeJS.ProcessEnv;
+export type EventPost = {
+  id: string;
+  at: string;
+  until: string;
+  body: string;
+  /** Used instead of `body` when a chase named in it is no longer loaded. */
+  plain?: string;
+  pin: { until: string; link: string; label: string };
+  live?: (env: Env, now: Date) => boolean;
+  /** Chase ids the body names. */
+  names?: string[];
+};
+
+const during = (e: { startsAt: string; endsAt: string } | null | undefined, now: Date) => Boolean(e) && now.getTime() >= Date.parse(e!.startsAt) && now.getTime() < Date.parse(e!.endsAt);
+
+export const EVENT_POSTS: readonly EventPost[] = [
+  {
+    id: "2026-12-24-golden-tickets",
+    at: "2026-12-24T22:05:00Z",
+    until: "2026-12-24T23:00:00Z",
+    body: "Golden Tickets are live! Five are hidden in packs until midnight CT. Find one and pick any slab in the Golden Ticket Vault. 100 sealed booster packs are hidden too, and every top-up gets 10% Bonus Cardbits. Mega Giveaway draw at 8 PM CT, then Chase Frenzy. cardbit.com",
+    pin: { until: "2026-12-25T06:00:00Z", link: "/packs", label: "Open a Pack" },
+    live: (env, now) => during(xmasEveConfig(env), now),
+  },
+  {
+    id: "2026-12-24-last-call",
+    at: "2026-12-25T01:45:00Z",
+    until: "2026-12-25T01:57:00Z",
+    body: "Last call for the Mega Giveaway! 11 winners at 8 PM CT, 25,000 Cardbits for first. Join free on the Holiday page and open today's door for 20 entries. Chase Frenzy starts at 8 too: Latios PSA 8 in Grail, Mega Dragonite ex in Gold. Rocket's Mewtwo PSA 8 hits Gold at 9. cardbit.com",
+    plain: "Last call for the Mega Giveaway! 11 winners at 8 PM CT, 25,000 Cardbits for first. Join free on the Holiday page and open today's door for 20 entries. Chase Frenzy starts at 8 too. cardbit.com",
+    names: ["chase-2026-12-24-latios", "chase-2026-12-24-dragonite", "chase-2026-12-24-mewtwo"],
+    pin: { until: "2026-12-25T02:02:00Z", link: "/holiday", label: "Holiday Page" },
+  },
+  {
+    id: "2026-12-25-merry-christmas",
+    at: "2026-12-25T17:05:00Z",
+    until: "2026-12-25T19:00:00Z",
+    body: "Merry Christmas! Every top-up gets 20% Bonus Cardbits today, and every paid pack earns Double XP + Double Sparks, until midnight CT. Door 25 is open on the Holiday page. Tonight from 6 to 10 PM CT, 18 sealed booster boxes are hidden in the Booster Mystery Box. cardbit.com",
+    pin: { until: "2026-12-26T00:05:00Z", link: "/packs", label: "Open a Pack" },
+  },
+  {
+    id: "2026-12-25-box-hunt",
+    at: "2026-12-26T00:05:00Z",
+    until: "2026-12-26T01:00:00Z",
+    body: "Box Hunt is live until 10 PM CT! 18 sealed booster boxes are hidden in the Booster Mystery Box: Perfect Order, MEGA 30th Celebration, Delta Reign, Pitch Black and Mega Dream ex. One of each is in at a time, and when one gets pulled, the next one goes in. cardbit.com",
+    pin: { until: "2026-12-26T04:00:00Z", link: "/packs", label: "Open a Pack" },
+    live: (env, now) => during(spotlightEvents(env).find((e) => e.id.startsWith("box-hunt-2026-12-25")), now),
+  },
+];
+
+export const eventPostsConfigured = (env: Env = process.env) => Boolean(env.DISCORD_ADVENT_WEBHOOK_URL) && env.SITE_EVENT_POSTS !== "off";
+
+const KEY = (id: string, half: "discord" | "pin") => `cardbit-site:event-post:${id}:${half}`;
+const claim = (db: PrismaClient, key: string, now: Date) =>
+  db.appValue.create({ data: { key, value: JSON.stringify({ at: now.toISOString() }) } }).then(() => true, () => false);
+const free = (db: PrismaClient, key: string) => db.appValue.delete({ where: { key } }).catch(() => undefined);
+
+/** True while every chase the post names is still loaded: in the list, free, and not canceled or skipped. */
+async function namesLoaded(db: PrismaClient, names: string[], env: Env) {
+  const events = spotlightEvents(env).filter((e) => names.includes(e.id));
+  if (events.length < names.length) return false;
+  const [copies, rows] = await Promise.all([
+    db.siteCopy.findMany({ where: { id: { in: events.map((e) => e.copyId) } }, select: { ownerId: true, status: true } }),
+    db.appValue.findMany({ where: { key: { in: names.map((n) => "cardbit-site:spotlight:" + n) } } }),
+  ]);
+  return copies.length === events.length && copies.every((c) => !c.ownerId && ["DRAFT", "FOR_SALE"].includes(c.status)) && !rows.some((r) => /"status":"(CANCELED|SKIPPED)"/.test(r.value));
+}
+
+export function eventDiscordMessage(body: string, origin = siteOrigin()) {
+  return {
+    username: "Cardbit",
+    avatar_url: `${origin}/site/img/app/icon-192.png`,
+    content: `@everyone ${body.replace(/\bcardbit\.com$/, "https://cardbit.com")}`,
+    allowed_mentions: { parse: ["everyone"] },
+  };
+}
+
+/** Sends whatever is due. Returns one line per due post (for logs and tests). */
+export async function runEventPosts(db: PrismaClient, fetcher: typeof fetch = fetch, env: Env = process.env, now = new Date(), posts: readonly EventPost[] = EVENT_POSTS) {
+  if (!eventPostsConfigured(env)) return [];
+  const out: string[] = [];
+  for (const p of posts) {
+    if (now.getTime() < Date.parse(p.at) || now.getTime() >= Date.parse(p.until)) continue;
+    const done = new Set((await db.appValue.findMany({ where: { key: { in: [KEY(p.id, "discord"), KEY(p.id, "pin")] } }, select: { key: true } })).map((r) => r.key));
+    if (done.size === 2) continue;
+    if (p.live && !p.live(env, now)) { out.push(`${p.id}: waiting, the event is not live`); console.error(`[event-posts] ${p.id} is waiting: its event is not live`); continue; }
+    const body = p.names && p.plain && !(await namesLoaded(db, p.names, env)) ? p.plain : p.body;
+    if (!done.has(KEY(p.id, "discord")) && (await claim(db, KEY(p.id, "discord"), now))) {
+      const res = await fetcher(`${env.DISCORD_ADVENT_WEBHOOK_URL}?wait=true`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(eventDiscordMessage(body)),
+      }).catch(() => null);
+      if (res?.ok) out.push(`${p.id}: discord posted`);
+      else {
+        // No answer at all may still have posted, so only a clear refusal is tried again.
+        if (res) await free(db, KEY(p.id, "discord"));
+        console.error("[event-posts] discord failed", p.id, res ? `HTTP ${res.status}` : "network");
+        out.push(`${p.id}: discord failed`);
+      }
+    }
+    if (!done.has(KEY(p.id, "pin")) && (await claim(db, KEY(p.id, "pin"), now))) {
+      try {
+        const a = await postAnnouncement(db, { body, rooms: "both", hours: 24, linkLabel: p.pin.label, link: p.pin.link }, "site:event-posts", now);
+        await db.siteChatAnnouncement.update({ where: { id: a.id }, data: { endsAt: new Date(p.pin.until) } });
+        out.push(`${p.id}: pinned`);
+      } catch (e) {
+        await free(db, KEY(p.id, "pin"));
+        console.error("[event-posts] pin failed", p.id, (e as Error).message);
+        out.push(`${p.id}: pin failed`);
+      }
+    }
+  }
+  if (out.length) console.log("[event-posts]", out.join("; "));
+  return out;
+}

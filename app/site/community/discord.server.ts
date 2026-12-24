@@ -18,6 +18,7 @@ import { activeTier, activeTiers } from "../play/subscriptions.server";
 import { siteOrigin } from "../core/auth.server";
 import { SITE_SHOP, alias } from "../rewards/rewards.server";
 import { adventDiscordConfigured, runAdventDiscord } from "./advent-discord.server";
+import { eventPostsConfigured, runEventPosts } from "./event-posts.server";
 import { onceAcrossCopies } from "../core/lease.server";
 import { dropsDiscordConfigured, giveawayDiscordConfigured, runDropsDiscord, runGiveawayDiscord } from "./drops-discord.server";
 
@@ -415,7 +416,8 @@ let roleTimer: NodeJS.Timeout | null = null;
 let feedTimer: NodeJS.Timeout | null = null;
 let adventTimer: NodeJS.Timeout | null = null;
 let dropsTimer: NodeJS.Timeout | null = null;
-let roleRunning = false, feedRunning = false, adventRunning = false, dropsRunning = false;
+let eventTimer: NodeJS.Timeout | null = null;
+let roleRunning = false, feedRunning = false, adventRunning = false, dropsRunning = false, eventRunning = false;
 
 export function startDiscordClocks(db: PrismaClient) {
   if (process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production") return;
@@ -452,6 +454,18 @@ export function startDiscordClocks(db: PrismaClient) {
     };
     adventTimer = setInterval(tick, 5 * 60_000);
     adventTimer.unref();
+  }
+  // Timed event announcements: #announcements + the chat pin (Trevor, Dec 24 2026).
+  if (!eventTimer && eventPostsConfigured()) {
+    const tick = () => {
+      if (eventRunning) return;
+      eventRunning = true;
+      void onceAcrossCopies(db, "event-posts", 20_000, () => runEventPosts(db))
+        .catch((e) => console.error("[event-posts] clock failed", (e as Error).message))
+        .finally(() => (eventRunning = false));
+    };
+    eventTimer = setInterval(tick, 30_000);
+    eventTimer.unref();
   }
   // Daily Giveaway → #giveaways and new packs / Mythic restocks / events → #drops (Trevor, Dec 11 2026).
   if (!dropsTimer && (giveawayDiscordConfigured() || dropsDiscordConfigured())) {
