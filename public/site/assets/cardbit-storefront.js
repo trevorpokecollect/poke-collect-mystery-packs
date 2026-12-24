@@ -1889,7 +1889,7 @@
     const shelf = counter.length ? '<div class="cb-shelf">'+shelfTiles(counter)+'</div>' :
       empty('No Packs Available','Check Back for the Next Release.');
     return /* SITE U7 */memberStrip()+heroCarousel()+'<div class="cb-wrap cb-stack cb-home-stack">'+/* SITE: Live Pulls under the packs; Top Chases shelved for now, Buy buttons on the pack cards instead (Trevor, Dec 5 2026) */(site() ? promoStrip() : '')+/* SITE: Chase Reel above Shop Packs (Dec 11 2026) */(site() ? chaseReel() : '')+
-      /* SITE */(site() ? eventBars() : '')+'<section id="cb-pack-counter" tabindex="-1">'+sectionHd(shelfTitle())+shelf+'</section>'+(site() ? pullFeed() : '')+
+      /* SITE */(site() ? eventBars() : '')+'<section id="cb-pack-counter" tabindex="-1">'+(account()?.moreDemos&&demoPacks().length?'<div class="cb-section-head"><h2>'+esc(shelfTitle())+'</h2>'+btn('demos',icon('play',14)+'Demo Openings','cb-textlink cb-demos-link')+'</div>':sectionHd(shelfTitle()))+shelf+'</section>'+(site() ? pullFeed() : '')+
       (root.dataset.welcomeShelf !== 'false' ? window.CardbitWelcome?.teaser('home') || '' : '')+/* SITE: Shop Singles row removed from the home page (Trevor, Dec 18 2026); the Card Shop stays at /shop */'</div>';
   }
 
@@ -2860,6 +2860,14 @@
   let afterLogin=null;
   /* SITE: home page buy buttons (Big Chases Open Pack, Shop Packs + featured box Buy pills) go to the pack page, or
      Buy Cardbits for the difference when the balance is short; they never open a pack (Trevor, Dec 11 2026). */
+  /* SITE: Demo Openings of any pack from the home page and the free pack's page in My Vault (SITE_MORE_DEMOS, Dec 23 2026:
+     "we're too harsh in what all is locked before a payment"). Same demo as the pack page: 0 Cardbits, no card. */
+  function demoPacks(){return shelfPacks().filter(p=>Number(p.remaining)>0);}
+  function demoPicker(){
+    modal('<p class="cb-kicker">Demo Openings</p><h2>Try Any Pack for 0 Cardbits</h2><p>Same Cards and Odds as the Pack. You Just Don’t Keep Those Cards.</p><div class="cb-demos">'+
+      demoPacks().map(p=>link('demo/'+enc(p.id),'<img alt="" src="'+esc(wrapperThumb(p))+'" loading="lazy" decoding="async"><b>'+esc(packTitle(p).replace(/ Edition$/,''))+'</b>','cb-demos-pack','aria-label="'+esc('Demo Opening: '+packTitle(p))+'"')).join('')+'</div>');
+    dialog?.setAttribute('aria-label','Demo Openings');
+  }
   function homeOpen(id){
     const p=known(state?.packs,id);if(!p)return;
     const need=Number(p.priceBits)-Number(account()?.bits||0);
@@ -3076,8 +3084,8 @@
       const cards=sample?(lastSample={id:p.id,cards:demoCards(p)}).cards:o.cards.map(c=>({...c,copyId:c.id,image:artURL(c)}));
       try{
         if(!window.CardbitOpening?.mount||!cards.length)throw Error('Opening Player Unavailable');
-        const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image,sample?null:o.id),/* SITE Shared Hit (Dec 12 2026) */ shareOpening:sample||!site()?null:o.id,finishLabel:sample?'Back to Pack':'View These '+cards.length+' in My Vault',
-          onFinish:()=>navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
+        const active=window.CardbitOpening.mount(theater,{edition,cards,demo:false,sample,asset,onShare:()=>collectors.share(edition.name,cards,edition.image,sample?null:o.id),/* SITE Shared Hit (Dec 12 2026) */ shareOpening:sample||!site()?null:o.id,finishLabel:sample?/* SITE */(account()?.moreDemos?'Try Another Pack':'Back to Pack'):'View These '+cards.length+' in My Vault',
+          onFinish:()=>/* SITE */ sample&&account()?.moreDemos?demoPicker():navigate(sample?'packs/'+enc(p.id):'vault/opening/'+enc(o.id)),/* SITE */ onSpread:sample||!site()?null:()=>window.CardbitRevealRewards?.node(o),/* SITE */ sellBack:sample||!site()||!window.CardbitSellBack?null:window.CardbitSellBack.create(context,o.id),onInspect:sample?sampleInspect:c=>{/* SITE */ if(site())window.CardbitBackToResults?.mark(o.id,c.copyId||c.id);navigate('binder/'+enc(c.copyId||c.id));},
           /* SITE */ freeCard:!sample&&!!o.welcome,/* SITE */ ...(site()?nextOpening(p,sample,o):{})});
         destroyOpening=()=>active?.destroy?.();
         /* SITE */ if(!sample&&site()&&window.CardbitBackToResults?.seen(o.id))active?.skip?.(); // back from a card page: straight to the saved results (Trevor, Dec 3 2026)
@@ -3195,6 +3203,7 @@
       /* SITE */ case 'chase-open':homeOpen(el.dataset.id);break;
       /* SITE */ case 'slab-detail':{const c=(known(state?.packs,el.dataset.pack)?.cards||[]).find(x=>String(x.id)===el.dataset.id);if(c)slabInspect(c);break;}
       case 'retry': refresh();break;
+      /* SITE */ case 'demos': demoPicker();break;
       case 'review':/* SITE: home Buy pills (Dec 11 2026) */if(site()&&el.dataset.action==='open'&&el.closest('.cb-home-stack')){homeOpen(el.dataset.id);break;}review(el.dataset.action,el.dataset.id,Number(el.dataset.amount)||undefined);break;
       case 'close':case 'cancel':closeDialog();pendingAction=null;afterLogin=null;break;
       case 'confirm':submitAction();break;

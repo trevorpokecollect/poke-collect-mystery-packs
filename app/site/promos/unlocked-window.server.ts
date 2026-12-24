@@ -17,7 +17,7 @@ import { REFERRAL_FRIEND_KEY } from "../engage/referrals.server";
 import { signupLockedBits } from "./signup-lock.server";
 import { TWO_PACK_KEY } from "./two-pack.server";
 import { foundingView } from "../waitlist/waitlist.server";
-import { lockedBits, topupLockOn, unlocked } from "./unlock.server";
+import { topupLockOn, unlocked } from "./unlock.server";
 
 /** Top-up locks went live at 11:58 AM CT Dec 6 2026; earlier first purchases never saw anything locked. */
 export const UNLOCKED_WINDOW_FROM = new Date("2026-12-06T17:58:00Z");
@@ -34,6 +34,12 @@ export const UNLOCKED_FEATURES = [
 ] as const;
 
 type Customer = { id: string; email: string };
+
+/** Locked Cardbits as lines: what waits from Sell Back, and the new-collector tour's reward (tour.server.ts). */
+const lockedLines = (rows: { source: string; _sum: { bits: number | null } }[]) => {
+  const sum = (tour: boolean) => rows.reduce((n, r) => n + ((r.source === "tour") === tour ? r._sum.bits ?? 0 : 0), 0);
+  return [{ key: "tour", label: "Tour Reward", bits: sum(true) }, { key: "locked", label: "Locked Cardbits From Sell Back", bits: sum(false) }];
+};
 
 export async function unlockedWindowView(db: PrismaClient, customer: Customer, now = new Date()) {
   if (!topupLockOn()) return { show: false as const, done: true };
@@ -56,7 +62,7 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
     usePass ? Promise.resolve(null) : db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:bonus` } }),
     usePass ? Promise.resolve(null) : db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:event` } }),
     db.siteLedger.findMany({ where: { customerId: customer.id, ref: t.id, kind: "BONUS" }, select: { idempotencyKey: true, delta: true } }),
-    db.siteLockedBits.aggregate({ where: { customerId: customer.id, releasedRef: t.id }, _sum: { bits: true } }),
+    db.siteLockedBits.groupBy({ by: ["source"], where: { customerId: customer.id, releasedRef: t.id }, _sum: { bits: true } }),
     unlocksView(db, customer.id),
     balanceOf(db, customer.id),
   ]);
@@ -72,7 +78,7 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
     { key: "boost", label: "Top-Up Boost", bits: sum("milestone-boost:") },
     { key: "welcome", label: "Sign-Up Rewards", bits: sum("welcome:") },
     { key: "founding", label: "Founding Collector Cardbits", bits: sum("founding:") },
-    { key: "locked", label: "Locked Cardbits From Sell Back", bits: locked._sum.bits ?? 0 },
+    ...lockedLines(locked),
   ].filter((l) => l.bits > 0);
 
   // One-time rewards only: Daily and Weekly missions were claimable all along.
@@ -106,13 +112,13 @@ export async function heldView(db: PrismaClient, customer: Customer) {
   const [signup, founding, sell, view, first] = await Promise.all([
     signupLockedBits(db, customer).catch(() => 0),
     foundingView(db, customer).catch(() => null),
-    lockedBits(db, customer.id),
+    db.siteLockedBits.groupBy({ by: ["source"], where: { customerId: customer.id, releasedAt: null }, _sum: { bits: true } }),
     unlocksView(db, customer.id),
     firstTopupOffer(db, customer.id).catch(() => null),
   ]);
   const lines = [
     { key: founding ? "founding" : "welcome", label: founding ? "Founding Collector Cardbits" : "Sign-Up Rewards", bits: signup },
-    { key: "locked", label: "Locked Cardbits From Sell Back", bits: sell },
+    ...lockedLines(sell),
   ].filter((l) => l.bits > 0);
   const ready = view.ready.filter((m) => m.kind === "mission" || m.kind === "achievement");
   const cfg = firstTopupConfig();

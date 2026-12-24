@@ -217,6 +217,7 @@
         '<label class="cc-search">' + icon('search') + '<input type="search" data-vault-search aria-label="Search My Vault" placeholder="Search Your Cards" value="' +
         esc(vaultSearch) + '"></label><div data-vault-results data-scope="' + esc(scope) + '" data-opening="' + esc(openingId) + '">' +
         vaultCards(scope,openingId) + '</div>' +
+        /* SITE: more Demo Openings (SITE_MORE_DEMOS) */ (opening?.welcome && get().account?.moreDemos ? '<div class="cb-demos-note"><div><b>Want to Open Another?</b><p>Try Any Pack for 0 Cardbits. Same Cards and Odds, You Just Don’t Keep Those Cards.</p></div>' + btn('demos',icon('play',15) + 'Demo Openings') + '</div>' : '') +
         /* SITE */ (root.CardbitStore?.site && !opening && scope!=='shipping' ? '<cardbit-vault-portfolio class="sv-portfolio" data-source="wallet"></cardbit-vault-portfolio>' : ''));
     }
     /* SITE */ root.CardbitSiteRefreshVault = () => updateVault();

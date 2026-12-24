@@ -8,7 +8,7 @@ import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { isTestEmail } from "../site/core/test-accounts.server";
 import { hasOffer } from "../site/promos/buyer-offers";
-import { TOUR_ACTIONS, recordTour, tourData, type TourAction } from "../site/promos/tour.server";
+import { TOUR_ACTIONS, TOUR_STEPS, grantTourReward, recordTour, tourData, type TourAction } from "../site/promos/tour.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
@@ -31,5 +31,6 @@ export async function action({ request }: ActionFunctionArgs) {
   const act = TOUR_ACTIONS.includes(input?.action as TourAction) ? (input!.action as TourAction) : null;
   if (!act) return json({ error: "Unknown action." }, 400);
   const s = await recordTour(db, customer.id, act, input?.step);
-  return json({ ok: true, step: s.step, ended: !!(s.skippedAt || s.doneAt) });
+  const granted = act !== "skip" && s.step === TOUR_STEPS - 1 ? await grantTourReward(db, customer) : 0;
+  return json({ ok: true, granted, step: s.step, ended: !!(s.skippedAt || s.doneAt) });
 }

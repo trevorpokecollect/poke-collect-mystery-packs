@@ -10,9 +10,11 @@ import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
 import { FIRST_DOUBLE_CODE, _resetDouble } from "./first-double.server";
 import { savePromo } from "./promo-codes.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
-import { TOUR_AMOUNTS, quoteFirstTopup, recordTour, tourData, tourPrompt, tourState } from "./tour.server";
+import { TOUR_REWARD_BITS } from "./buyer-offers";
+import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, opensWith, quoteFirstTopup, recordTour, tourData, tourPrompt, tourState } from "./tour.server";
 import { topupEventBonus } from "./topup-event.server";
-import { FREE_CHAT_GAP_MS, communityAccess, communityLock } from "./unlock.server";
+import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
+import { heldView, unlockedWindowView } from "./unlocked-window.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -24,6 +26,16 @@ describe("adding up a first top-up", () => {
   it("a 20% event and the +20% first top-up bonus never add up", () => {
     const q = quoteFirstTopup(5000, { ...none, offer: { pct: 20, capBits: null, endsAt: null }, event: { pct: 20, capBits: null, minDollars: null } }, { SITE_FIRST_TOPUP_BONUS: "on" });
     expect([q.total, q.lines.map((l) => l.key)]).toEqual([6000, ["topup", "event"]]);
+  });
+});
+
+describe("what a total opens", () => {
+  const packs = [["pixel", 400], ["mystery", 1000], ["gold", 3500]].map(([id, bits]) => ({ id: String(id), bits: Number(bits), left: 100 }));
+  it("Mystery Packs whenever it covers two", () => expect([2000, 5750, 11250].map((t) => opensWith(t, packs))).toEqual([{ id: "mystery", count: 2 }, { id: "mystery", count: 5 }, { id: "mystery", count: 11 }]));
+  it("smaller packs, or a pack with enough left", () => {
+    expect(opensWith(1450, packs)).toEqual({ id: "pixel", count: 3 });
+    expect(opensWith(11250, packs.map((p) => ({ ...p, left: p.id === "mystery" ? 5 : 100 })))).toEqual({ id: "gold", count: 3 });
+    expect(opensWith(100, packs)).toBeNull();
   });
 });
 
@@ -61,17 +73,22 @@ describe.skipIf(!url)("against payments", () => {
     await handleCoinflowEvent({ db }, { eventType: "Settled", data: { id: `pay_${t.id}`, subtotal: { cents: t.cents, currency: "USD" }, webhookInfo: { topupId: t.id, customerId } } });
     return (await balanceOf(db, customerId)) - before;
   };
-  /** Every amount the tour offers, each paid by its own new account: quoted = credited. */
+  /** Every amount the tour offers, each paid by its own new account that finished the tour: quoted = credited. Returns the
+   *  totals without the Tour Reward, which every one of them includes. */
   const agrees = async (setup: (c: { id: string; email: string; createdAt: Date }) => Promise<unknown> = async () => null) => {
     const totals: number[] = [];
     for (const bits of TOUR_AMOUNTS) {
       const c = await person();
       await setup(c);
+      const early = (await tourData(db, c)).quotes.find((x) => x.bits === bits)!;
+      expect(await grantTourReward(db, c)).toBe(TOUR_REWARD_BITS);
       const q = (await tourData(db, c)).quotes.find((x) => x.bits === bits)!;
+      expect(q.total).toBe(early.total); // the last step says the same before and after the reward is saved
+      expect(q.lines).toContainEqual({ key: "tour", label: "Tour Reward", bits: TOUR_REWARD_BITS });
       expect(q.lines.reduce((s, l) => s + l.bits, 0)).toBe(q.total);
       expect(await pay(c.id, bits)).toBe(q.total);
       expect((await tourData(db, c)).quotes).toEqual([]); // paid: nothing left to sell
-      totals.push(q.total);
+      totals.push(q.total - TOUR_REWARD_BITS);
     }
     return totals;
   };
@@ -81,7 +98,7 @@ describe.skipIf(!url)("against payments", () => {
   });
   beforeEach(async () => {
     process.env = { ...prev, SITE_FIRST_TOPUP_BONUS: "on", SITE_TOPUP_LOCK: "on", SITE_SIGNUP_LOCK: "on", CARDBIT_SITE_WELCOME: "on", SITE_WELCOME_PACK: "on", SITE_TOUR: "on", SITE_FREE_CHAT: "on", SITE_TWO_PACK_OFFER: "off" };
-    for (const k of ["SITE_FIRST_TOPUP_CAP", "SITE_FIRST_TOPUP_HOURS", "SITE_FIRST_TOPUP_FROM", "SITE_FIRST_TOPUP_PCT", "SITE_ROUND_TWO"]) delete process.env[k];
+    for (const k of ["SITE_FIRST_TOPUP_CAP", "SITE_FIRST_TOPUP_HOURS", "SITE_FIRST_TOPUP_FROM", "SITE_FIRST_TOPUP_PCT", "SITE_ROUND_TWO", "SITE_TOUR_REWARD"]) delete process.env[k];
     await wipe();
   });
   afterAll(async () => { process.env = prev; await wipe(); await db.sitePack.deleteMany({ where: { id: "tour-pack" } }); await db.$disconnect(); });
@@ -113,15 +130,40 @@ describe.skipIf(!url)("against payments", () => {
     const before = await person(false), c = await person();
     expect(await tourPrompt(db, before)).toBeNull();
     expect(await tourPrompt(db, c)).toBe("open");
-    await recordTour(db, c.id, "start", 0); await recordTour(db, c.id, "step", 3);
+    await recordTour(db, c.id, "start", 0); await recordTour(db, c.id, "step", 3); // step 4 of 5
     expect([await tourPrompt(db, c), (await tourData(db, c)).step]).toEqual(["resume", 3]);
     await recordTour(db, c.id, "step", 99); // nonsense from a browser keeps the last place
     expect((await tourState(db, c.id)).step).toBe(3);
     await recordTour(db, c.id, "skip", 3); await recordTour(db, c.id, "start", 0);
     expect(await tourPrompt(db, c)).toBeNull();
-    const d = await person(); await recordTour(db, d.id, "buy", 6);
+    const d = await person(); await recordTour(db, d.id, "buy", TOUR_STEPS - 1);
     expect(await tourPrompt(db, d)).toBeNull();
     process.env.SITE_TOUR = "staff"; expect(await tourPrompt(db, await person())).toBeNull();
+  });
+
+  it("the Tour Reward: once, only after the free pack, locked until the first top-up, and locked again by a refund", async () => {
+    const before = await person(false), c = await person();
+    expect([await grantTourReward(db, before), (await tourData(db, before)).rewardBits]).toEqual([0, null]);
+    expect(await Promise.all([1, 2, 3].map(() => grantTourReward(db, c)))).toContain(TOUR_REWARD_BITS);
+    expect(await grantTourReward(db, c)).toBe(0);
+    expect([await db.siteLockedBits.count({ where: { customerId: c.id } }), await balanceOf(db, c.id)]).toEqual([1, 0]);
+    expect((await heldView(db, c)).lines).toEqual([{ key: "tour", label: "Tour Reward", bits: TOUR_REWARD_BITS }]);
+    await pay(c.id, 1000);
+    expect(await db.siteLedger.findMany({ where: { customerId: c.id, note: { startsWith: "Tour Reward" } }, select: { kind: true, delta: true } })).toEqual([{ kind: "BONUS", delta: TOUR_REWARD_BITS }]);
+    const w = await unlockedWindowView(db, c);
+    expect(w.show && w.lines.find((l) => l.key === "tour")?.bits).toBe(TOUR_REWARD_BITS);
+    expect(await grantTourReward(db, c)).toBe(0); // already paid
+    const t = (await db.siteTopup.findFirst({ where: { customerId: c.id } }))!;
+    await db.$transaction((tx) => clawUnlocks(tx, t, "REFUND"));
+    expect(await db.siteLockedBits.findMany({ where: { customerId: c.id, releasedAt: null }, select: { bits: true, source: true } })).toEqual([{ bits: TOUR_REWARD_BITS, source: "tour" }]);
+    process.env.SITE_TOUR_REWARD = "0"; const d = await person();
+    expect([await grantTourReward(db, d), (await tourData(db, d)).rewardBits]).toEqual([0, null]);
+  });
+  it("the First Pack Guarantee shows only before the first purchase", async () => {
+    const c = await person();
+    expect((await tourData(db, c)).guaranteeBits).toBe(1200);
+    await pay(c.id, 1000);
+    expect((await tourData(db, c)).guaranteeBits).toBeNull();
   });
 
   it("chat opens with the free pack, slower; what pays out stays locked", async () => {

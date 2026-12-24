@@ -232,6 +232,7 @@
   let reaskT = 0;
   const reask = () => { if (!wasLocked) return; clearTimeout(reaskT); reaskT = setTimeout(() => { asking = null; ask(); }, 1200); };
   window.addEventListener('cardbit:opening-done', reask);
+  window.addEventListener('cardbit:tour-reward', reask);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reask(); });
 
   // ---- Hooks ----------------------------------------------------------------------------------------

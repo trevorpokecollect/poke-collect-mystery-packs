@@ -10,7 +10,7 @@ vi.mock("../engage/unlocks.server", () => ({
     ],
   }),
 }));
-vi.mock("./unlock.server", () => ({ topupLockOn: () => true, unlocked: async () => false, lockedBits: async () => 340 }));
+vi.mock("./unlock.server", () => ({ topupLockOn: () => true, unlocked: async () => false }));
 vi.mock("./signup-lock.server", () => ({ signupLockedBits: async () => 500 }));
 vi.mock("../waitlist/waitlist.server", () => ({ foundingView: async () => null }));
 
@@ -33,7 +33,7 @@ function fakeDb(topup: { id: string; baseBits: number } | null, at = after, pass
         { idempotencyKey: "welcome:sms:c1", delta: 300 },
       ],
     },
-    siteLockedBits: { aggregate: async () => ({ _sum: { bits: 140 } }) },
+    siteLockedBits: { groupBy: async (q: { where: { releasedRef?: string } }) => [{ source: "buyback", _sum: { bits: q.where.releasedRef ? 140 : 340 } }] },
     siteWallet: { findUnique: async () => ({ balance: 2140 }) },
   } as never;
 }

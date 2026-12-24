@@ -2196,3 +2196,17 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbi-frenzy .cbd-cycle img{animation:none}}
 @media (min-width:900px){ .cbi-xmas .cbx-slab img { width:30px; height:50px; } }
 #cardbit-store .cbi-xmas .cbx-odds[open] { flex-basis:100%; }
+/* Demo Openings of any pack (SITE_MORE_DEMOS, Dec 23 2026): the link beside Shop Packs, the pack picker and the free pack's page. */
+#cardbit-store .cb-demos-link{flex:none;border:0;background:none;padding:0 2px;color:#45e3ec;cursor:pointer}
+#cardbit-store .cb-section-head:has(>.cb-demos-link){justify-content:flex-start}#cardbit-store .cb-section-head:has(>.cb-demos-link)>:last-child:not(.cb-demos-link){margin-left:auto}
+#cardbit-store .cb-dialog:has(.cb-demos){width:640px}
+#cardbit-store .cb-dialog:has(.cb-demos) h2{font-size:clamp(23px,6vw,30px);line-height:1.1;text-wrap:balance}
+.cb-demos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+#cardbit-store .cb-demos-pack{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px 10px;border:1px solid #2b3c42;border-radius:12px;background:#0f1a1e;color:#f6faf9;text-align:center;text-decoration:none}
+#cardbit-store .cb-demos-pack:is(:hover,:focus-visible){border-color:#45e3ec}
+.cb-demos-pack img{height:104px;width:auto;max-width:100%;object-fit:contain}
+.cb-demos-pack b{font:800 13px/1.15 'Cardbit Outfit','Outfit',system-ui,sans-serif;text-wrap:balance}
+.cb-demos-note{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 0 0;padding:14px 16px;border:1px solid #2b3c42;border-radius:12px;background:#0f1a1e}
+.cb-demos-note b{font:800 16px/1.2 'Cardbit Outfit','Outfit',system-ui,sans-serif;color:#f6faf9}.cb-demos-note p{margin:3px 0 0;font-size:13.5px;line-height:1.4;color:#b6c4c5}
+#cardbit-store .cb-demos-note>button{flex:none;white-space:nowrap}
+@media (max-width:640px){#cardbit-store .cb-section-head:has(>.cb-demos-link){flex-wrap:wrap;row-gap:2px}#cardbit-store .cb-section-head>.cb-demos-link{order:3;flex-basis:100%;min-height:36px;justify-content:flex-start;font-size:15px}.cb-demos{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cb-demos-pack img{height:84px}.cb-demos-note{flex-wrap:wrap}#cardbit-store .cb-demos-note>button{width:100%;justify-content:center}}

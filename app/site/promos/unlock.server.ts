@@ -85,9 +85,10 @@ export async function releaseLocked(tx: Tx, customerId: string, topupId: string,
   let credited = 0;
   for (const r of rows) {
     if (r.bits > 0) {
+      const tour = r.source === "tour"; // the new-collector tour's reward is a bonus, not a Sell Back (tour.server.ts)
       const { replay } = await applyLedger(tx, {
-        customerId, delta: r.bits, kind: "BUYBACK", idempotencyKey: `locked:${r.id}`, ref: r.ref ?? topupId,
-        note: "Locked Cardbits Unlocked by First Top-Up",
+        customerId, delta: r.bits, kind: tour ? "BONUS" : "BUYBACK", idempotencyKey: `locked:${r.id}`, ref: r.ref ?? topupId,
+        note: tour ? "Tour Reward Unlocked by First Top-Up" : "Locked Cardbits Unlocked by First Top-Up",
       });
       if (!replay) credited += r.bits;
     }

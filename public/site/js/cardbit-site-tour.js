@@ -8,6 +8,9 @@
  * - Data: GET /api/tour (app/site/promos/tour.server.ts). Its place is saved with POST /api/tour. Skip, Esc and finishing end it
  *   for good on every device; leaving halfway leaves a small "Continue Tour" button.
  * - The last step's totals come from the server, by the same rules that credit the payment.
+ * - Five steps (Trevor, 7:00 PM the same day: "Condense the tour to fit all of this, we want people to actually do it and it not
+ *   be too long. We could do a reward, but it only unlocks on a top up"). Reaching the last one earns the Tour Reward, which waits
+ *   as Locked Cardbits until the first top-up.
  * - One scene is in the page at a time. Everything that moves is transform or opacity; reduced motion gets still pictures.
  * Styles: prefix cbt-. Scenes: public/site/img/tour (made in ChatGPT, Cardbit project).
  */
@@ -24,88 +27,104 @@
   const bits = (px = 18) => '<img class="cbt-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(document.querySelector('.cb-wallet-link .cb-balance img')?.getAttribute('src') || '/site/assets/cardbit-bits-card-emblem.png') + '">';
   const usd = cents => '$' + (cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
 
-  let data = null, dlg = null, at = 0, preview = false, pillEl = null, pickedCents = 2500, swap = 0, countRaf = 0, opening = false;
+  let data = null, dlg = null, at = 0, preview = false, pillEl = null, pickedCents = 2500, swap = 0, turn = 0, countRaf = 0, opening = false;
 
-  // ---- The seven steps ----------------------------------------------------------------------------
-  // scene: background picture; art: what stands in it; body: text under the title; tryIt: a place to go and look.
+  // ---- The five steps -----------------------------------------------------------------------------
+  // body: text under the title; note: the boxed line; extra: what stands under them; tryIt: a place to go and look.
   const cheapest = d => d.packs[0], dearest = d => d.packs[d.packs.length - 1];
   const spread = (d, n) => { const p = d.packs; if (p.length <= n) return p; return Array.from({ length: n }, (_, i) => p[Math.round(i * (p.length - 1) / (n - 1))]); };
+  const caps = s => String(s).replace(/(^|[\s-])([a-z])([\w’']*)/g, (m, a, b, c) => (a && /^(a|an|in|of|the|to)$/.test(b + c) ? m : a + b.toUpperCase() + c));
+  // The Pokédex step: six numbers in a row, and the collector's own card goes in its own place.
+  const SLOTS = { x: [20.25, 41.1, 61.95], y: [12.55, 49.85], w: 17.9 }; // % of the picture (img/tour/dex.webp)
+  const slotAt = i => 'left:' + SLOTS.x[i % 3] + '%;top:' + SLOTS.y[i < 3 ? 0 : 1] + '%;width:' + SLOTS.w + '%';
+  // Each step has one picture, or two that take turns (`views`: scene = background picture, art = what stands in it, ms = how long
+  // it stays). The names over a two-picture step are buttons: tapping one shows it and stops the turns.
+  const CARD = d => d.card ? d.card.image : '/site/fast/card-back-en.webp';
   const STEPS = [
     {
-      id: 'vault', scene: 'vault', kicker: 'Your Card',
+      id: 'vault', kicker: 'Your Card',
       title: d => d.openedFree && d.card ? 'Your Card Is in My Vault' : 'Your Cards Live in My Vault',
-      body: () => 'Every Card You Pull Waits for You Here. Keep It, Sell It Back for Cardbits, or Have It Shipped Home.',
-      note: d => d.keepCard ? 'Any Top-Up Keeps Your Free Pack Card for Good.' : '',
-      art: d => '<span class="cbt-halo"></span><span class="cbt-card cbt-rise">' + pic(d.card ? d.card.image : '/site/fast/card-back-en.webp', 'cbt-card-img') + '<i class="cbt-shine"></i></span>' +
-        '<span class="cbt-tags"><b>Keep</b><b>Sell Back</b><b>Ship</b></span>',
+      body: d => 'Keep It, Sell It Back for Cardbits, or Ship It Home for ' + fmt(d.ship.bits) + ' Cardbits.' + (d.ship.freeAfterCents ? ' Your First Shipment Is Free Once You’ve Spent ' + usd(d.ship.freeAfterCents) + '.' : ''),
+      note: d => d.rewardBits ? 'Finish This Tour to Add ' + fmt(d.rewardBits) + ' Bonus Cardbits to Your First Top-Up.' : d.keepCard ? 'Any Top-Up Keeps Your Free Pack Card for Good.' : '',
+      views: [
+        { id: 'vault', name: 'My Vault', scene: 'vault', ms: 3600, art: d => '<span class="cbt-halo"></span><span class="cbt-card cbt-rise">' + pic(CARD(d), 'cbt-card-img') + '<i class="cbt-shine"></i></span><span class="cbt-tags"><b>Keep</b><b>Sell Back</b><b>Ship</b></span>' },
+        { id: 'ship', name: 'Shipping', scene: 'ship', ms: 4200, art: d => '<span class="cbt-drop">' + pic(CARD(d), 'cbt-card-img') + '</span>' + pic(IMG + 'ship.webp', 'cbt-front') + pic(LATCH + 'share-present.webp', 'cbt-latch is-door') },
+      ],
     },
     {
-      id: 'packs', scene: 'stage', kicker: 'Opening Packs',
-      title: () => 'Pick a Pack and Rip It Open',
-      body: d => '100 Cardbits = $1. ' + (cheapest(d) ? 'Packs Start at ' + fmt(cheapest(d).bits) + ' Cardbits, and ' : '') + (cheapest(d) ? 'Every Pack Shows Its Odds Before You Buy.' : 'Every Pack Shows Its Odds Before You Buy.'),
-      art: d => {
-        const p = spread(d, 3), one = (x, c) => x ? pic(x.art, 'cbt-pack ' + c) : '';
-        return one(p[0], 'is-left') + one(p[2], 'is-right') + '<span class="cbt-burst"></span>' + pic('/site/fast/card-back-en.webp', 'cbt-pull') + one(p[1] || p[0], 'is-mid') + pic(LATCH + 'cheer.webp', 'cbt-latch is-right');
-      },
-    },
-    {
-      id: 'demo', scene: 'holo', kicker: 'Demo Openings',
-      title: () => 'Try Any Pack for Free',
-      body: () => 'A Demo Opening Plays the Whole Rip for 0 Cardbits, With the Same Cards and Odds as the Pack. You Just Don’t Keep Those Cards.',
-      art: d => '<span class="cbt-holo">' + spread(d, 4).map((x, i) => pic(x.art, 'cbt-holo-pack', ' style="--i:' + i + '"')).join('') + '<i class="cbt-scan"></i></span><span class="cbt-free">' + bits(22) + '0</span>',
+      id: 'packs', kicker: 'Opening Packs',
+      title: () => 'Rip a Pack, or Try One Free',
+      body: d => '100 Cardbits = $1.' + (cheapest(d) ? ' Packs Start at ' + fmt(cheapest(d).bits) + ' and Show Their Odds.' : ' Every Pack Shows Its Odds.') + ' A Demo Opening Costs 0: Same Pack, Same Odds, You Just Don’t Keep Those Cards.',
+      views: [
+        { id: 'packs', name: 'Opening Packs', scene: 'stage', ms: 4500, art: d => {
+          const p = spread(d, 3), one = (x, c) => x ? pic(x.art, 'cbt-pack ' + c) : '';
+          return one(p[0], 'is-left') + one(p[2], 'is-right') + '<span class="cbt-burst"></span>' + pic('/site/fast/card-back-en.webp', 'cbt-pull') + one(p[1] || p[0], 'is-mid') + pic(LATCH + 'cheer.webp', 'cbt-latch is-right');
+        } },
+        { id: 'demo', name: 'Demo Openings', scene: 'holo', ms: 4000, art: d => '<span class="cbt-holo">' + spread(d, 4).map((x, i) => pic(x.art, 'cbt-holo-pack', ' style="--i:' + i + '"')).join('') + '<i class="cbt-scan"></i></span><span class="cbt-free">' + bits(22) + '0</span>' },
+      ],
       tryIt: d => dearest(d) ? { label: 'Try a Demo Opening', href: '/demo/' + encodeURIComponent(dearest(d).id) } : null,
     },
     {
-      id: 'missions', scene: 'reel', kicker: 'Missions and Daily Spins',
-      title: () => 'Free Spins Every Day',
-      body: () => 'Spin Once a Day for XP, Sparks or a Card. Missions Pay XP and Sparks as You Collect.',
-      note: d => d.unlocked ? '' : 'Missions You Finish Now Pay Out After Your First Top-Up.',
-      art: () => {
-        const t = ['xp', 'sparks', 'card'], tile = k => '<span class="cbt-tile is-' + k + '">' + (k === 'card' ? pic('/site/fast/card-back-en.webp', '') : pic('/site/img/events/reward-' + k + '.webp', '')) + '</span>';
-        return '<span class="cbt-reel"><span class="cbt-strip">' + Array.from({ length: 15 }, (_, i) => tile(t[i % 3])).join('') + '</span></span><span class="cbt-win"></span>' +
-          '<span class="cbt-list">' + pic(IMG + 'list.webp', '') + '<i></i><i></i><i></i></span>' + pic('/site/assets/cardbit-spin-basic-happy.svg', 'cbt-spinner');
-      },
-      tryIt: () => ({ label: 'See Your Rewards', href: '/rewards' }),
+      id: 'dex', kicker: 'Missions and Pokédex',
+      title: () => 'Fill Your Pokédex, Earn Rewards',
+      body: () => 'Every New Pokémon You Pull Fills Your Pokédex. Goals Pay XP for More Free Spins, and Sparks for Cards in the Spark Shop.',
+      noteLast: true, note: d => d.unlocked ? '' : 'Daily and Weekly Missions Pay Out Right Away. These Pay Out After Your First Top-Up.',
+      views: [{ id: 'dex', scene: 'dex', art: d => {
+        const n = d.dex.card || 25, from = Math.min(Math.floor((n - 1) / 6) * 6 + 1, d.dex.size - 5), own = n - from;
+        return Array.from({ length: 6 }, (_, i) => '<span class="cbt-slot" style="' + slotAt(i) + '">' + String(from + i).padStart(3, '0') + '</span>').join('') +
+          '<span class="cbt-entry" style="' + slotAt(own) + ';--dx:' + (1 - own % 3) + ';--dy:' + (own < 3 ? 1 : -1) + '">' + pic(d.dex.card ? CARD(d) : '/site/fast/card-back-en.webp', 'cbt-card-img') + '<i class="cbt-shine"></i></span>' +
+          '<span class="cbt-found"><b>' + fmt(d.dex.count) + '</b> of ' + fmt(d.dex.size) + '</span>' +
+          '<span class="cbt-pay is-xp">' + pic('/site/img/events/reward-xp.webp', '') + '<b>+' + fmt(d.dex.missions[0]?.xp) + '</b></span><span class="cbt-pay is-sparks">' + pic('/site/img/events/reward-sparks.webp', '') + '<b>+' + fmt(d.dex.missions[0]?.sparks) + '</b></span>' + pic('/site/img/idles/dexplorer-hype.svg', 'cbt-guide');
+      } }],
+      extra: d => '<ul class="cbt-goals">' + d.dex.missions.map((m, i) => '<li class="' + (m.done ? 'is-done' : '') + '" style="--i:' + i + '"><span class="cbt-badge">' + (m.art ? pic(m.art, '') : '') + '</span><span class="cbt-goal"><b>' + esc(m.title) + '</b><small>' + esc(m.done ? 'Done' : caps(m.detail)) + '</small></span><span class="cbt-earn">' +
+        [m.xp && '+' + fmt(m.xp) + ' XP', m.sparks && '+' + fmt(m.sparks) + ' Sparks'].filter(Boolean).map(t => '<b>' + t + '</b>').join('') + '</span></li>').join('') + '</ul>',
     },
     {
-      id: 'bitbots', scene: 'bots', kicker: 'BitBots',
-      title: () => 'Pick Your BitBot',
-      body: () => 'Your BitBot Is Your Face on Cardbit. Six Are Free Right Now, and New Ones Join as You Level Up.',
-      art: () => [['blazebit-play', 'is-left'], ['mossbit-hype', 'is-right'], ['latch-hype', 'is-mid']].map(([f, c]) => pic('/site/img/idles/' + f + '.svg', 'cbt-bot ' + c)).join(''),
-      tryIt: () => ({ label: 'Meet the BitBots', href: '/bitbots' }),
+      id: 'spins', kicker: 'Daily Spins and BitBots',
+      title: () => 'Spin Daily, Pick Your BitBot',
+      body: () => 'Spin Once a Day for XP, Sparks or a Card, and up to Six Times as You Level Up. Your BitBot Is Your Face on Cardbit: Six Are Free Right Now.',
+      views: [
+        { id: 'spins', name: 'Daily Spins', scene: 'reel', ms: 4800, art: () => {
+          const t = ['xp', 'sparks', 'card'], tile = k => '<span class="cbt-tile is-' + k + '">' + (k === 'card' ? pic('/site/fast/card-back-en.webp', '') : pic('/site/img/events/reward-' + k + '.webp', '')) + '</span>';
+          return '<span class="cbt-reel"><span class="cbt-strip">' + Array.from({ length: 15 }, (_, i) => tile(t[i % 3])).join('') + '</span></span><span class="cbt-win"></span>' + pic('/site/assets/cardbit-spin-basic-happy.svg', 'cbt-spinner');
+        } },
+        { id: 'bitbots', name: 'BitBots', scene: 'bots', ms: 3800, art: () => [['blazebit-play', 'is-left'], ['mossbit-hype', 'is-right'], ['latch-hype', 'is-mid']].map(([f, c]) => pic('/site/img/idles/' + f + '.svg', 'cbt-bot ' + c)).join('') },
+      ],
     },
     {
-      id: 'ship', scene: 'ship', kicker: 'Shipping',
-      title: () => 'Get Your Cards Shipped Home',
-      body: d => 'Every Card Goes Out in a Sleeve and Top Loader for ' + fmt(d.ship.bits) + ' Cardbits a Shipment.' + (d.ship.freeAfterCents ? ' Once You’ve Spent ' + usd(d.ship.freeAfterCents) + ', Your First Shipment Is Free.' : ''),
-      art: d => '<span class="cbt-drop">' + pic(d.card ? d.card.image : '/site/fast/card-back-en.webp', 'cbt-card-img') + '</span>' + pic(IMG + 'ship.webp', 'cbt-front') + pic(LATCH + 'share-present.webp', 'cbt-latch is-door'),
-    },
-    {
-      id: 'unlock', scene: 'gate', kicker: 'Your First Top-Up', last: true,
+      id: 'unlock', kicker: 'Your First Top-Up', last: true,
       title: d => d.unlocked ? 'Everything Is Unlocked' : 'One Top-Up Unlocks Everything',
       body: d => d.unlocked ? 'You’ve Topped Up Already, So Every Feature and Reward Is Yours.' : '',
-      art: () => '<span class="cbt-rays"></span>' + pic(IMG + 'stack.webp', 'cbt-stack') + '<span class="cbt-lockup">' + pic(IMG + 'lock.webp', 'is-shut') + pic(IMG + 'unlock.webp', 'is-open') + '</span>',
+      views: [{ id: 'unlock', scene: 'gate', art: () => '<span class="cbt-rays"></span>' + pic(IMG + 'stack.webp', 'cbt-stack') + '<span class="cbt-lockup">' + pic(IMG + 'lock.webp', 'is-shut') + pic(IMG + 'unlock.webp', 'is-open') + '</span><span class="cbt-opened" data-cbt-opened>' + openedHtml() + '</span>' }],
       extra: unlockHtml,
     },
   ];
   const LAST = STEPS.length - 1;
 
-  // ---- Step 7: what the first top-up adds and opens -------------------------------------------------
+  // ---- The last step: what the first top-up adds and opens -------------------------------------------------
   const quote = () => data.quotes.find(q => q.cents === pickedCents) || data.quotes[0];
   function linesHtml(q) {
-    const rows = q.lines.map(l => '<li class="is-' + esc(l.key) + '"><span>' + esc(l.label) + '</span><b>' + (l.key === 'topup' ? '' : '+') + fmt(l.bits) + '</b></li>');
+    const o = data.offer, ends = o?.boost && o.endsAt ? '<small>Ends ' + esc(new Date(o.endsAt).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })) + '</small>' : '';
+    const rows = q.lines.map(l => '<li class="is-' + esc(l.key) + '"><span>' + esc(l.label) + (l.key === 'first' ? ends : '') + '</span><b>' + (l.key === 'topup' ? '' : '+') + fmt(l.bits) + '</b></li>');
     if (data.freePack && q.cents >= data.freePack.minDollars * 100) rows.push('<li class="is-pack"><span>Free Pack</span><b>+1</b></li>');
     return rows.join('');
+  }
+  // The packs this total covers, standing beside the Cardbits: "Enough for 5 Mystery Packs".
+  function openedHtml() {
+    const o = !data.unlocked && data.quotes.length && quote().opens, p = o && data.packs.find(x => x.id === o.id);
+    if (!p) return '';
+    const n = Math.min(5, o.count);
+    return '<span class="cbt-fan" style="--n:' + n + '">' + Array.from({ length: n }, (_, i) => pic(p.art, '', ' style="--i:' + i + '"')).join('') + '</span><b>Enough for ' + fmt(o.count) + ' ' + esc(p.title.replace(/ (Edition|Pack)$/, '')) + (o.count === 1 ? ' Pack' : ' Packs') + '</b>';
   }
   function unlockHtml(d) {
     if (d.unlocked || !d.quotes.length) return '';
     const r = d.rewards || {}, got = [r.xp && '+' + fmt(r.xp) + ' XP', r.sparks && '+' + fmt(r.sparks) + ' Sparks'].filter(Boolean).join(', ');
-    const opens = [d.keepCard && 'Your Free Pack Card Stays Yours', r.count ? r.count + (r.count === 1 ? ' Reward' : ' Rewards') + ' You Earned' + (got ? ': ' + got : '') : 'Mission and Badge Rewards',
+    const opens = [d.keepCard && 'Your Free Pack Card Stays Yours', r.count ? r.count + (r.count === 1 ? ' Reward' : ' Rewards') + (got ? ': ' + got : ' You Earned') : 'Mission and Badge Rewards',
       d.chat ? 'Friend Messages' : 'Live Chat and Friend Messages', 'Card Trades', 'Spark Shop', 'Bonus Codes'].filter(Boolean);
-    const ends = d.offer?.boost && d.offer.endsAt ? '<p class="cbt-ends">Double Cardbits Ends @ ' + esc(new Date(d.offer.endsAt).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' : '';
     return '<div class="cbt-amts" role="group" aria-label="Pick a Top-Up">' + d.quotes.map(q => '<button type="button" data-cbt="amt" data-cents="' + q.cents + '" aria-pressed="' + (q.cents === pickedCents) + '">' + usd(q.cents) + '</button>').join('') + '</div>' +
       '<div class="cbt-get" aria-live="polite"><span>You Get</span><strong>' + bits(30) + '<span data-cbt-total>' + fmt(quote().total) + '</span></strong></div>' +
-      '<ul class="cbt-lines">' + linesHtml(quote()) + '</ul>' + ends +
+      '<ul class="cbt-lines">' + linesHtml(quote()) + '</ul>' +
+      (d.guaranteeBits ? '<p class="cbt-safe"><b>First Pack Guarantee</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + fmt(d.guaranteeBits) + ' Bonus Cardbits.</p>' : '') +
       '<h3 class="cbt-h">It Also Unlocks</h3><ul class="cbt-opens">' + opens.map((t, i) => '<li style="--i:' + i + '"><span class="cbt-mini">' + pic(IMG + 'lock.webp', 'is-shut') + pic(IMG + 'unlock.webp', 'is-open') + '</span>' + esc(t) + '</li>').join('') + '</ul>';
   }
   function countTo(to, from) {
@@ -122,6 +141,8 @@
     pickedCents = cents;
     for (const b of dlg.querySelectorAll('[data-cbt="amt"]')) b.setAttribute('aria-pressed', String(Number(b.dataset.cents) === cents));
     dlg.querySelector('.cbt-lines').innerHTML = linesHtml(quote());
+    const op = dlg.querySelector('[data-cbt-opened]');
+    if (op) op.innerHTML = openedHtml();
     dlg.querySelector('[data-cbt="buy"]').textContent = 'Top Up ' + usd(cents);
     countTo(quote().total, from);
   }
@@ -129,7 +150,17 @@
   // ---- Window ---------------------------------------------------------------------------------------
   function save(action) {
     if (preview) { ss.set(PREVIEW, action === 'skip' || action === 'done' || action === 'buy' ? 'end' : String(at + 1)); return; }
-    fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action, step: at }) }).catch(() => null);
+    fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action, step: at }) })
+      .then(r => r.ok ? r.json() : null).then(r => r?.granted > 0 && earned(r.granted)).catch(() => null);
+  }
+  // The Tour Reward was just added: the wallet's lock chip and the Buy window count it without a reload.
+  function earned(n) {
+    try {
+      const a = window.CardbitStoreContext?.state?.()?.account;
+      if (a?.firstTopup) for (const k of ['lockedBits', 'sellBackBits']) a.firstTopup[k] = (Number(a.firstTopup[k]) || 0) + n;
+      if (a?.topupLock) a.topupLock.sellBackBits = (Number(a.topupLock.sellBackBits) || 0) + n;
+    } catch (e) { /* the next page has it */ }
+    window.dispatchEvent(new Event('cardbit:tour-reward'));
   }
   function footHtml(s) {
     const back = at ? '<button type="button" class="cbt-btn is-back" data-cbt="back" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>' : '';
@@ -139,32 +170,43 @@
     const t = s.tryIt && s.tryIt(data);
     return back + (t ? '<a class="cbt-btn is-try" data-cbt="try" href="' + esc(t.href) + '">' + esc(t.label) + '</a>' : '') + '<button type="button" class="cbt-btn is-next" data-cbt="next">' + (at ? 'Next' : 'Show Me') + '</button>';
   }
+  // One picture on the stage. dir: which way it slides (0 = the other picture of the same step, which fades).
+  function show(i, dir, auto) {
+    const s = STEPS[at], v = s.views[i], still = reduced(), stage = dlg.querySelector('.cbt-stage');
+    clearTimeout(swap); clearTimeout(turn);
+    stage.querySelectorAll('.is-out').forEach(x => x.remove());
+    const old = stage.querySelector('.cbt-scene'), sc = document.createElement('div');
+    sc.className = 'cbt-scene is-' + v.id + (dir ? '' : ' is-fade'); sc.style.setProperty('--dir', dir < 0 ? -1 : 1);
+    sc.innerHTML = '<div class="cbt-frame" aria-hidden="true">' + pic(IMG + v.scene + '.webp', 'cbt-bg') + v.art(data) + '</div>';
+    stage.prepend(sc);
+    if (old) { if (still) old.remove(); else { old.style.setProperty('--dir', dir < 0 ? -1 : 1); old.classList.toggle('is-fade', !dir); old.classList.add('is-out'); swap = setTimeout(() => old.remove(), 420); } }
+    const tabs = dlg.querySelector('.cbt-views');
+    if (tabs.dataset.of !== s.id) { tabs.dataset.of = s.id; tabs.innerHTML = s.views.length < 2 ? '' : s.views.map((x, k) => '<button type="button" data-cbt="view" data-view="' + k + '">' + esc(x.name) + '</button>').join(''); }
+    [...tabs.children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+    const next = s.views[i + 1] || STEPS[at + 1]?.views[0];
+    if (next) { const im = new Image(); im.src = IMG + next.scene + '.webp'; }
+    if (auto && !still && s.views.length > 1) turn = setTimeout(() => { if (dlg) show((i + 1) % s.views.length, 0, true); }, v.ms);
+  }
   function draw(dir) {
-    const s = STEPS[at], note = s.note && s.note(data), body = s.body(data), still = reduced();
-    clearTimeout(swap);
+    const s = STEPS[at], note = s.note && s.note(data), body = s.body(data);
     dlg.dataset.step = s.id;
     dlg.querySelectorAll('.cbt-bars i').forEach((b, i) => b.classList.toggle('is-on', i <= at));
     dlg.querySelector('.cbt-n').textContent = (at + 1) + ' of ' + STEPS.length;
-    const stage = dlg.querySelector('.cbt-stage'), old = stage.querySelector('.cbt-scene:not(.is-out)');
-    const sc = document.createElement('div');
-    sc.className = 'cbt-scene is-' + s.id; sc.style.setProperty('--dir', dir < 0 ? -1 : 1);
-    sc.innerHTML = '<div class="cbt-frame">' + pic(IMG + s.scene + '.webp', 'cbt-bg') + s.art(data) + '</div>';
-    stage.append(sc);
-    if (old) { if (still) old.remove(); else { old.style.setProperty('--dir', dir < 0 ? -1 : 1); old.classList.add('is-out'); swap = setTimeout(() => stage.querySelectorAll('.is-out').forEach(x => x.remove()), 420); } }
+    dlg.querySelector('.cbt-prize')?.classList.toggle('is-won', at === LAST);
+    show(0, dir || 1, true);
     const copy = dlg.querySelector('.cbt-copy');
-    copy.innerHTML = '<p class="cbt-k">' + esc(s.kicker) + '</p><h2 id="cbt-title" tabindex="-1">' + esc(s.title(data)) + '</h2>' + (body ? '<p class="cbt-d">' + esc(body) + '</p>' : '') + (note ? '<p class="cbt-note">' + esc(note) + '</p>' : '') + (s.extra ? s.extra(data) : '');
+    const noteP = note ? '<p class="cbt-note">' + esc(note) + '</p>' : '', more = s.extra ? s.extra(data) : '';
+    copy.innerHTML = '<p class="cbt-k">' + esc(s.kicker) + '</p><h2 id="cbt-title" tabindex="-1">' + esc(s.title(data)) + '</h2>' + (body ? '<p class="cbt-d">' + esc(body) + '</p>' : '') + (s.noteLast ? more + noteP : noteP + more);
     copy.scrollTop = 0;
     dlg.querySelector('.cbt-foot').innerHTML = footHtml(s);
     if (s.last && !data.unlocked && data.quotes.length) countTo(quote().total, 0);
-    const next = STEPS[at + 1];
-    if (next) { const im = new Image(); im.src = IMG + next.scene + '.webp'; }
   }
   function go(n) {
     if (n < 0 || n > LAST || n === at) return;
     const dir = n - at; at = n; draw(dir); save('step');
     dlg.querySelector('#cbt-title')?.focus({ preventScroll: true });
   }
-  function shut() { const d = dlg; dlg = null; cancelAnimationFrame(countRaf); clearTimeout(swap); if (d) { try { d.close(); } catch (e) { /* not modal */ } d.remove(); } }
+  function shut() { const d = dlg; dlg = null; cancelAnimationFrame(countRaf); clearTimeout(swap); clearTimeout(turn); if (d) { try { d.close(); } catch (e) { /* not modal */ } d.remove(); } }
   function end(action) { save(action); shut(); away(); }
   function onClick(e) {
     const t = e.target.closest('[data-cbt]');
@@ -174,6 +216,7 @@
     else if (a === 'back') go(at - 1);
     else if (a === 'skip') end('skip');
     else if (a === 'done') end('done');
+    else if (a === 'view') show(Number(t.dataset.view), 0);
     else if (a === 'amt') pick(Number(t.dataset.cents));
     else if (a === 'try') { if (!preview) save('step'); else ss.set(PREVIEW, String(at + 1)); }
     else if (a === 'buy') {
@@ -191,8 +234,8 @@
     dlg = document.createElement('dialog');
     dlg.className = 'cbt' + (reduced() ? ' is-still' : '');
     dlg.setAttribute('aria-labelledby', 'cbt-title');
-    dlg.innerHTML = '<div class="cbt-top"><div class="cbt-bars" aria-hidden="true">' + STEPS.map(() => '<i></i>').join('') + '</div><span class="cbt-n"></span><button type="button" class="cbt-skip" data-cbt="skip">Skip Tour</button></div>' +
-      '<div class="cbt-stage" aria-hidden="true"></div><div class="cbt-copy"></div><div class="cbt-foot"></div>';
+    dlg.innerHTML = '<div class="cbt-top"><div class="cbt-bars" aria-hidden="true">' + STEPS.map(() => '<i></i>').join('') + '</div><span class="cbt-n"></span>' + (data.rewardBits ? '<span class="cbt-prize" role="img" aria-label="Finish for ' + fmt(data.rewardBits) + ' Bonus Cardbits">' + bits(16) + '<b>+' + fmt(data.rewardBits) + '</b></span>' : '') + '<button type="button" class="cbt-skip"data-cbt="skip">Skip Tour</button></div>' +
+      '<div class="cbt-stage"><div class="cbt-views" role="group" aria-label="Pictures"></div></div><div class="cbt-copy"></div><div class="cbt-foot"></div>';
     document.body.append(dlg);
     dlg.addEventListener('click', onClick);
     dlg.addEventListener('cancel', e => { e.preventDefault(); end('skip'); });
