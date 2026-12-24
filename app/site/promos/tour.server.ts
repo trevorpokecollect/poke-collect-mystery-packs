@@ -24,7 +24,7 @@ import { REFERRAL_TERMS, linkedAccounts, referralFriendAmount, referralsOn } fro
 import { topupBonusFor } from "../core/ledger.server";
 import { isTestEmail } from "../core/test-accounts.server";
 import { addNotice } from "../engage/notices.server";
-import { SHIPPING_FEE_BITS } from "../shipping/policy";
+import { FREE_SHIPPING_CARDS } from "../shipping/policy";
 import { cardView, shopCatalog } from "../store/store.server";
 import { packSlug } from "../seo-content.server";
 import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
@@ -46,7 +46,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 type Env = Record<string, string | undefined>;
 type Customer = { id: string; email: string };
 
-export const TOUR_STEPS = 5;
+export const TOUR_STEPS = 6; // the opening screen (the 500 Cardbits) and five steps
 export const TOUR_AMOUNTS = [1000, 2500, 5000] as const; // cents, and the Cardbits they buy
 
 // ---- Progress: AppValue "site-tour:<customer id>" ----
@@ -217,7 +217,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     rewardBits: reward || null,
     guaranteeBits: protectedPack ? firstPackCap() : null,
     chat: community !== "locked",
-    ship: { bits: SHIPPING_FEE_BITS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null },
+    ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null },
     dex: { card: species, count: dexCount, size: DEX_SIZE, missions: tourMissions(dexCount) },
     rewards: held.rewards,
     offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt } : null,
