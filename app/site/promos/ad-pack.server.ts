@@ -1,9 +1,11 @@
 // The free pack page for ad clicks (ad-pack.ts): which packs its reel shows, when Home draws it, and how the half test is going.
 import type { PrismaClient } from "@prisma/client";
+import { siteOrigin } from "../core/auth.server";
 import { packEnded } from "../core/restock.server";
 import { testCustomerIds } from "../core/test-accounts.server";
 import { packSlug } from "../seo-content.server";
-import { AD_COOKIE, adPackArm, adPackBlock, adPackLanding, adPackPreview, reelOrder, type AdPackArm } from "./ad-pack";
+import { AD_COOKIE, adPackArm, adPackBlock, adPackLanding, adPackPreview, adPackTrying, reelOrder, type AdPackArm } from "./ad-pack";
+import { awayFor } from "./app-chrome";
 import { smsJoined } from "./sms-consent";
 import { freeSpinKind, slabInvasionKinds, welcomePackOn } from "./welcome-pack.server";
 
@@ -22,9 +24,10 @@ async function reelPacks(db: PrismaClient) {
 /** What goes ahead of Home for this request, or null for the normal Home. */
 export async function adPackFor(db: PrismaClient, request: Request) {
   if (!welcomePackOn()) return null;
-  const { search } = new URL(request.url), cookie = request.headers.get("cookie"), preview = adPackPreview(cookie);
-  if (!preview && adPackArm(search, cookie) !== "page") return null;
-  return adPackBlock(await reelPacks(db).catch(() => packs?.slugs ?? []), search, preview);
+  const { search } = new URL(request.url), cookie = request.headers.get("cookie"), trying = adPackTrying(search), preview = !trying && adPackPreview(cookie);
+  if (!trying && !preview && adPackArm(search, cookie) !== "page") return null;
+  const to = awayFor(request, trying);
+  return adPackBlock(await reelPacks(db).catch(() => packs?.slugs ?? []), search, preview, to && { to, origin: siteOrigin() });
 }
 
 export const adPackCookie = (on: boolean, seconds: number) => `${AD_COOKIE}=${on ? 1 : ""}; Path=/; Max-Age=${on ? seconds : 0}; SameSite=Lax; Secure`;
@@ -33,14 +36,14 @@ export type AdPackStats = Record<AdPackArm, { clicks: number; signedIn: number; 
 const DAYS = 14;
 
 /** Ad clicks in the last 14 days by first screen, and how many people went on to sign in, join texts and open the free pack.
- *  Someone who finished in Chrome counts for the screen the ad opened on. Staff and test accounts are left out. */
+ *  Someone who finished in Chrome or Safari counts for the screen the ad opened on. Staff and test accounts are left out. */
 export async function adPackStats(db: PrismaClient, now = new Date()): Promise<AdPackStats> {
   const since = new Date(now.getTime() - DAYS * 86_400_000), testers = new Set(await testCustomerIds(db));
   const one = async (arm: AdPackArm) => {
     const land = adPackLanding(arm), visit = { staff: false, startedAt: { gte: since } };
     const [clicks, known] = await Promise.all([
       db.siteVisit.count({ where: { ...visit, landingPath: land.click } }),
-      db.siteVisit.findMany({ where: { ...visit, landingPath: { in: [land.click, land.chrome] }, customerId: { not: null } }, orderBy: { startedAt: "asc" }, select: { customerId: true, startedAt: true } }),
+      db.siteVisit.findMany({ where: { ...visit, landingPath: { in: [land.click, ...land.again] }, customerId: { not: null } }, orderBy: { startedAt: "asc" }, select: { customerId: true, startedAt: true } }),
     ]);
     const first = new Map<string, Date>();
     for (const v of known) if (!testers.has(v.customerId!) && !first.has(v.customerId!)) first.set(v.customerId!, v.startedAt);

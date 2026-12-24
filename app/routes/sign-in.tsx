@@ -21,6 +21,7 @@ import { welcomePackOn, welcomeSignupOn } from "../site/promos/welcome-pack.serv
 import { firstTopupConfig } from "../site/promos/first-topup.server";
 import { firstVisitOn } from "../site/promos/first-visit";
 import { appChromeOn, chromeGoogleLink } from "../site/promos/app-chrome";
+import { fastUrl } from "../site/fast-assets";
 
 const on = () => process.env.CARDBIT_SITE === "on";
 
@@ -39,7 +40,22 @@ const PROVIDER_BTN = {
 // `codeFirst`: the email code above the provider buttons, inside Facebook's and Instagram's own browsers (first-visit.ts).
 const APP_BROWSER = /FBAN|FBAV|FB_IAB|Instagram|BytedanceWebview|musical_ly|Snapchat|Pinterest/i;
 const codeFirst = (request: Request) => firstVisitOn(request) && APP_BROWSER.test(request.headers.get("user-agent") ?? "");
-function page(o: { returnTo: string; step: "email" | "code"; email?: string; error?: string; note?: string; codeFirst?: boolean; chrome?: boolean }) {
+// `app`: /sign-in/app, where the free pack page's button lands in Chrome or Safari from inside Facebook and Instagram (Dec 24 2026,
+// app-chrome.ts). It opens in a browser that has nothing of the site yet, so it is this light page, dressed as the sign-in window
+// they would have seen: what they came for, the age tick (so nobody is asked again after), and nothing else.
+const isApp = (request: Request) => new URL(request.url).pathname === "/sign-in/app";
+const AGE_MSG = "Confirm You’re 18 or Older to Continue.";
+const APP_HEAD = `<style>
+body{align-content:center}main h1{font-size:clamp(1.2rem,5.9vw,1.65rem)}
+.ap-packs{display:flex;justify-content:center;height:118px;margin:-4px 0 12px}.ap-packs img{width:auto;height:112px;margin:0 -7px;filter:drop-shadow(0 8px 14px #0009)}.ap-packs img:nth-child(1){transform:rotate(-9deg) translateY(7px)}.ap-packs img:nth-child(2){position:relative;z-index:1;height:118px}.ap-packs img:nth-child(3){transform:rotate(9deg) translateY(7px)}
+.ap-age{display:flex;align-items:flex-start;gap:10px;margin:0 0 4px;padding:12px;border:1px solid #2b4448;border-radius:10px;background:#0d1416;font-weight:400;font-size:.95rem;line-height:1.4;cursor:pointer}.ap-age input{flex:none;width:24px;min-height:24px;height:24px;margin:0;padding:0;accent-color:#00e6e1}
+</style>`;
+/** The tick goes along with whichever way they sign in; without it, the tick is asked for right there. */
+const APP_SCRIPT = `<script>(function(){if(/[?&]cc=/.test(location.search))history.replaceState(null,"",location.pathname+location.search.replace(/([?&])cc=[^&]*&?/,"$1").replace(/[?&]$/,""));var b=document.getElementById("ap-age"),m=document.getElementById("ap-msg");
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('a[href^="/auth/"],a[href^="intent:"]');if(!a)return;if(!b.checked){e.preventDefault();m.hidden=false;b.focus();return}if(!/^intent:/.test(a.getAttribute("href"))&&!/&age=1$/.test(a.href))a.href+="&age=1"});
+document.addEventListener("submit",function(e){if(!b.checked){e.preventDefault();m.hidden=false;b.focus();return}var i=e.target.querySelector("input[name=age]");i.value="1"},true);
+b.addEventListener("change",function(){if(b.checked)m.hidden=true})})()</script>`;
+function page(o: { returnTo: string; step: "email" | "code"; email?: string; error?: string; note?: string; codeFirst?: boolean; chrome?: boolean; app?: boolean; age?: boolean }) {
   const rt = esc(o.returnTo);
   const err = o.error ? `<p class="err" role="alert">${esc(o.error)}</p>` : "";
   const note = o.note ? `<p class="note" role="status">${esc(o.note)}</p>` : "";
@@ -47,20 +63,26 @@ function page(o: { returnTo: string; step: "email" | "code"; email?: string; err
           .map((p) => { const [cls, icon, label] = PROVIDER_BTN[p]; return `<a class="btn ${cls}" href="${p === "google" && o.chrome ? esc(chromeGoogleLink(siteOrigin(), o.returnTo)) : `/auth/${p}?return_to=${encodeURIComponent(o.returnTo)}`}">${icon}<span>${label}</span></a>`; })
           .join("\n         ")}`;
   const or = `<div class="or"><span>or</span></div>`;
-  const byEmail = `<form method="post"><input type="hidden" name="intent" value="send"><input type="hidden" name="return_to" value="${rt}">
+  const age = o.app ? `<input type="hidden" name="age" value="${o.age ? 1 : ""}">` : "";
+  const byEmail = `<form method="post"${o.app ? " novalidate" : ""}><input type="hidden" name="intent" value="send"><input type="hidden" name="return_to" value="${rt}">${age}
          <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required value="${esc(o.email || "")}">
          <button class="btn" type="submit">Email Me a Sign-In Code</button></form>`;
   const body =
     o.step === "email"
       ? `${(o.codeFirst ? [byEmail, or, providers] : [providers, or, byEmail]).join("\n         ")}
-         <p class="fine">By Continuing You Agree to the <a href="/policies">Terms and Privacy Policy</a>.</p>`
-      : `<form method="post"><input type="hidden" name="intent" value="verify"><input type="hidden" name="return_to" value="${rt}">
+         ${o.app ? "" : `<p class="fine">By Continuing You Agree to the <a href="/policies">Terms and Privacy Policy</a>.</p>`}`
+      : `<form method="post"><input type="hidden" name="intent" value="verify"><input type="hidden" name="return_to" value="${rt}">${age}
          <input type="hidden" name="email" value="${esc(o.email || "")}">
          <label for="code">6-Digit Code Sent to ${esc(o.email || "")}</label>
          <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
          <button class="btn" type="submit">Sign In</button></form>
-         <form method="post"><input type="hidden" name="intent" value="send"><input type="hidden" name="return_to" value="${rt}">
+         <form method="post"><input type="hidden" name="intent" value="send"><input type="hidden" name="return_to" value="${rt}">${age}
          <input type="hidden" name="email" value="${esc(o.email || "")}"><button class="link" type="submit">Send a New Code</button></form>`;
+  if (o.app && o.step === "email") {
+    const free = welcomePackOn() && /[?&]free-pack=1(?:&|$)/.test(o.returnTo);
+    return simplePage("Sign In", `${free ? `<div class="ap-packs" aria-hidden="true">${["gold", "booster", "crown"].map((s) => `<img src="${fastUrl(`pack-${s}-side.webp`)}" alt="">`).join("")}</div>` : ""}<h1>${free ? "Sign In for Your Free Pack" : "Sign In to Cardbit"}</h1><p class="sub">New Here? Signing In Creates Your Account.${free ? " Then Join Our Emails and Text Alerts and Spin for One Free Pack." : ""}</p>
+         <label class="ap-age"><input type="checkbox" id="ap-age"${o.age ? " checked" : ""}><span>I’m 18 or Older and Agree to the <a href="/policies" target="_blank" rel="noopener">Terms and Privacy Policy</a>.</span></label><p class="err" id="ap-msg" role="alert" hidden>${AGE_MSG}</p>${err}${note}${body}${APP_SCRIPT}`, APP_HEAD, { back: false });
+  }
   return simplePage("Sign In", `<h1>Sign In to Cardbit</h1><p class="sub">New Here? Signing In Creates Your Account.</p>${o.step === "email" ? offer() : ""}${err}${note}${body}`);
 }
 
@@ -87,7 +109,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const fresh = url.searchParams.get("fresh") === "1";
   if (!fresh && (await currentCustomer(db, request))) return Response.redirect(new URL(returnTo, url).toString(), 303);
   const note = fresh ? "Staff tools need a fresh sign-in. Sign in again to continue." : undefined;
-  return html(page({ codeFirst: codeFirst(request), chrome: appChromeOn(request), returnTo, step: "email", note, error: url.searchParams.get("error") || undefined }));
+  return html(page({ codeFirst: codeFirst(request), chrome: appChromeOn(request), app: isApp(request), returnTo, step: "email", note, error: url.searchParams.get("error") || undefined }));
 }
 
 // The storefront's sign-in dialog posts here with Accept: application/json and gets JSON back
@@ -102,6 +124,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const f = await request.formData();
   const returnTo = safeReturn(String(f.get("return_to") || ""));
   const email = String(f.get("email") || "").slice(0, 254);
+  const app = isApp(request), age = f.get("age") === "1";
   try {
     if (f.get("intent") === "send") {
       await assertSignInRate(db, clientIp(request));
@@ -114,10 +137,10 @@ export async function action({ request }: ActionFunctionArgs) {
         issued.id,
       );
       if (asJson) return json({ ok: true, step: "code", email: issued.email });
-      return html(page({ returnTo, step: "code", email: issued.email, note: "We emailed you a 6-digit code." }));
+      return html(page({ app, age, returnTo, step: "code", email: issued.email, note: "We emailed you a 6-digit code." }));
     }
     const customer = await verifyEmailCode(db, email, String(f.get("code") || ""));
-    await recordSignupAge(db, customer.id, f.get("age") === "1");
+    await recordSignupAge(db, customer.id, age);
     const cookie = await createSession(db, customer.id, request);
     if (asJson) return json({ ok: true, signedIn: true, returnTo }, 200, { "Set-Cookie": cookie });
     return new Response(null, { status: 303, headers: { Location: returnTo, "Set-Cookie": cookie } });
@@ -126,6 +149,6 @@ export async function action({ request }: ActionFunctionArgs) {
     if (!known) console.error("sign-in failed", e);
     const message = known ? (e as Error).message : "Sign-in is unavailable right now. Please try again.";
     if (asJson) return json({ error: message }, e instanceof GuardRefused ? 429 : known ? 400 : 500);
-    return html(page({ codeFirst: codeFirst(request), chrome: appChromeOn(request), returnTo, step: f.get("intent") === "send" ? "email" : "code", email, error: message }), 400);
+    return html(page({ codeFirst: codeFirst(request), chrome: appChromeOn(request), app, age, returnTo, step: f.get("intent") === "send" ? "email" : "code", email, error: message }), 400);
   }
 }

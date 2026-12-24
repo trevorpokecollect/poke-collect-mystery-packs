@@ -220,22 +220,33 @@
     return u.pathname + u.search;
   }
   function chromeLink() {
-    const q = '?return_to=' + encodeURIComponent(chromeReturn(signInState.returnTo || here())) + '&age=1';
+    const choice = /(?:^|; )cb_consent=(granted|denied)/.exec(document.cookie); // Accept or Decline goes along (app-chrome.ts)
+    const q = '?return_to=' + encodeURIComponent(chromeReturn(signInState.returnTo || here())) + '&age=1' + (choice ? '&cc=' + (choice[1] === 'granted' ? 1 : 0) + '-' + Date.now() : '');
     return 'intent://' + location.host + '/auth/google/app' + q + '#Intent;scheme=' + location.protocol.slice(0, -1) + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.origin + '/auth/google' + q) + ';end';
   }
-  // Left behind in the app after Chrome opened, or when it didn't.
-  function chromeStep() {
+  // Left behind in the app after Chrome opened, or when it didn't. `link`: the free pack page's button opened it (away).
+  function chromeStep(link) {
     const back = signInState.returnTo || here(), free = /[?&]free-pack=1\b/.test(back) && window.cardbitWelcomeOn;
     open('Sign In',
-      head('Sign In', 'Finish in Chrome', free ? 'Sign In With Google There and Open Your Free Pack.' : 'Sign In With Google There and Pick Up Where You Left Off.') +
-      '<a class="cb-primary cbx-wide cbx-chrome" data-cbx="chrome-again" href="' + esc(chromeLink()) + '">Open Chrome Again</a>' +
+      head('Sign In', 'Finish in Chrome', free ? (link ? 'Sign In There and Open Your Free Pack.' : 'Sign In With Google There and Open Your Free Pack.') : 'Sign In With Google There and Pick Up Where You Left Off.') +
+      '<a class="cb-primary cbx-wide cbx-chrome" data-cbx="chrome-again" href="' + esc(link || chromeLink()) + '">Open Chrome Again</a>' +
       '<div class="cbx-or"><span>Chrome Didn’t Open?</span></div>' +
       '<button type="button" class="cb-secondary cbx-wide" data-cbx="change-email">Get a Code by Email</button>' +
       '<div class="cbx-links cbx-chrome-links"><a class="cbx-link" data-cbx="provider-here" href="/auth/google?return_to=' + encodeURIComponent(back) + '&age=1">Use Google Here Instead</a></div>',
       'cbx-signin');
   }
-  let signInState = { returnTo: null, after: null, email: '' };
+  let signInState = { returnTo: null, after: null, email: '' }, leftFor = null;
+  // The free pack page's button left for the phone's own browser (ad-pack.ts). What is here for someone who comes back, or if it
+  // never opened: on Android the same step as Google's button, on an iPhone the sign-in window with the email code.
+  function away({ to, link, returnTo }) {
+    if (signedIn() === true) return;
+    signInState = { returnTo: sameOrigin(returnTo), after: null, email: signInState.email || '', age: false };
+    if (to === 'chrome') { chromeStep(link); return; }
+    leftFor = { to, link };
+    emailStep();
+  }
   function signIn(opts = {}) {
+    leftFor = null;
     signInState = { returnTo: opts.returnTo ? sameOrigin(opts.returnTo) : null, after: opts.after || null, email: signInState.email || '', age: false };
     emailStep(opts.error);
   }
@@ -256,7 +267,8 @@
         : head('Collector Account', 'Sign In to Cardbit', 'Open Packs, Keep Your Pulls and Buy Cardbits. New Here? Signing In Creates Your Account.')) +
       (running(guestOffer) ? '<p class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + num(guestOffer.pct) + '% Bonus on Your First Top-Up</b><span class="cbx-ft-sub">Saved for You. Sign In and It’s on Your Account.</span></p>' : '') +
       '<label class="cbx-check"><input type="checkbox" data-cbx-age' + (ticked ? ' checked' : '') + '><span>I’m 18 or Older and Agree to the <a href="/policies" target="_blank" rel="noopener">Terms and Privacy Policy</a>.</span></label>' +
-      (CODE_FIRST ? byEmail + or + byProvider : byProvider + or + byEmail) + inviteBox(),
+      (CODE_FIRST ? byEmail + or + byProvider : byProvider + or + byEmail) +
+      (leftFor ? '<div class="cbx-links cbx-chrome-links"><button type="button" class="cbx-link" data-cbx="leave-again">' + (leftFor.to === 'safari' ? 'Open in Safari Instead' : 'Open in Your Browser Instead') + '</button></div>' : '') + inviteBox(),
       'cbx-signin' + (CODE_FIRST ? ' cbx-codefirst' : ''));
     wireInviteBox();
     if (error) setError(error);
@@ -1262,6 +1274,7 @@
         t.href = t.getAttribute('href').replace(/&age=1$/, '') + '&age=1';
         triedProvider((/^\/auth\/(\w)(\w+)/.exec(t.getAttribute('href')) || []).slice(1).map((x, i) => i ? x : x.toUpperCase()).join(''));
       }
+      else if (act === 'leave-again') { e.preventDefault(); if (leftFor.to === 'safari') window.open(leftFor.link, '_blank'); else location.href = leftFor.link; }
       else if (act === 'provider-here') { if (signInState.after) session.set(AFTER_KEY, signInState.after); triedProvider('Google'); }
       return;
     }
@@ -1280,7 +1293,7 @@
     }
   }, true);
 
-  window.CardbitSiteAuth = Object.freeze({ signIn, buy, close, claim: maybeClaim, coverFor: need => coverFor(need), twoPackOffer, roundTwoCard });
+  window.CardbitSiteAuth = Object.freeze({ signIn, away, buy, close, claim: maybeClaim, coverFor: need => coverFor(need), twoPackOffer, roundTwoCard });
 
   // ---------- First Top-Up bar + Top-Up Lock (Trevor, Dec 6 2026) ----------
   // "A very slim banner at the top of the page for new accounts that lets them know their first top-up gets the 20%

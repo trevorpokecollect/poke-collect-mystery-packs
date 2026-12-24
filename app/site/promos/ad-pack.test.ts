@@ -1,7 +1,7 @@
 // The free pack page for ad clicks (Dec 24 2026): who sees it, what it draws, and how the two halves are told apart.
 import { describe, expect, it } from "vitest";
 import { storefrontShell } from "../shell.server";
-import { adPackArm, adPackBlock, adPackLanding, adPackMode, adPackPreview, landingLabel, REEL_FALLBACK, reelOrder } from "./ad-pack";
+import { adPackArm, adPackBlock, adPackLanding, adPackMode, adPackPreview, adPackTrying, landingLabel, REEL_FALLBACK, reelOrder } from "./ad-pack";
 import { adPackStatsHtml } from "./ad-pack.server";
 
 const AD = "?utm_source=meta&utm_medium=paid_social&utm_campaign=free-pack&fbclid=";
@@ -34,7 +34,10 @@ describe("how Analytics tells the halves apart", () => {
   it("names the landing page of a test click and of its hop to Chrome, and nothing else", () => {
     expect(landingLabel("/", pageClick, null, half)).toBe("/ (Free Pack Page)");
     expect(landingLabel("/", homeClick, null, half)).toBe("/ (Home, Free Pack Test)");
-    expect(landingLabel("/packs", `?free-pack=1&${pageClick.slice(1)}`, null, half)).toBe(adPackLanding("page").chrome);
+    const again = [landingLabel("/sign-in/app", pageClick, null, half), landingLabel("/packs", `?free-pack=1&${pageClick.slice(1)}`, null, half)];
+    expect(again).toEqual(["/sign-in/app (Free Pack Page)", "/packs (Free Pack Page)"]);
+    expect(adPackLanding("page")).toEqual({ click: "/ (Free Pack Page)", again });
+    expect(landingLabel("/sign-in", pageClick, null, half)).toBe("/sign-in");
     expect([landingLabel("/packs", pageClick, null, half), landingLabel("/", "", null, half), landingLabel("/", pageClick, null, {})]).toEqual(["/packs", "/", "/"]);
   });
   it("shows results once there are clicks", () => {
@@ -53,11 +56,33 @@ describe("the page", () => {
     expect(adPackBlock([]).html).toContain(`pack-${REEL_FALLBACK[1]}.webp`);
   });
   it("goes to sign-in before the spin and keeps the ad's tags; the staff preview goes to the sample spin", () => {
-    const { html } = adPackBlock(["booster"], `${AD}abc&promo=<script>`);
+    const { html } = adPackBlock(["booster"], `${AD}abc&hello=<script>`);
     const go = /class="cbfp-go" href="([^"]+)"/.exec(html)![1].replace(/&#38;/g, "&"), url = new URL(go, "https://cardbit.com");
     expect([url.pathname, url.searchParams.get("return_to"), url.searchParams.get("utm_campaign"), url.searchParams.get("fbclid")]).toEqual(["/sign-in", "/packs?free-pack=1", "free-pack", "abc"]);
-    expect(html).not.toContain("promo");
+    expect(html).not.toContain("hello");
+    expect(html).not.toContain("data-url=");
     expect(adPackBlock(["booster"], "", true).html).toContain('href="/new-buyer-offers?show=visit"');
+  });
+  it("inside Facebook and Instagram the button leaves for the phone's browser, with the ad's tags for the sign-in page and for after it", () => {
+    const go = (to: "chrome" | "safari", search = `${AD}abc`, preview = false) => {
+      const tag = /<a class="cbfp-go" ([^>]+)>/.exec(adPackBlock(["booster"], search, preview, { to, origin: "https://cardbit.com" }).html)![1];
+      const at = (name: string) => new RegExp(`(?:^| )${name}="([^"]*)"`).exec(tag)?.[1].replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)));
+      return { href: at("href")!, away: at("data-away"), url: at("data-url") };
+    };
+    const android = go("chrome"), url = new URL(android.url!), back = new URL(url.searchParams.get("return_to")!, url);
+    expect([url.origin, url.pathname, url.searchParams.get("fbclid"), url.searchParams.get("utm_medium")]).toEqual(["https://cardbit.com", "/sign-in/app", "abc", "paid_social"]);
+    expect([back.pathname, back.searchParams.get("free-pack"), back.searchParams.get("fbclid"), back.searchParams.get("utm_campaign")]).toEqual(["/packs", "1", "abc", "free-pack"]);
+    expect(android.href).toBe(`intent://cardbit.com/sign-in/app${url.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(android.url!)};end`);
+    const iphone = go("safari");
+    expect([iphone.href.split("?")[0], iphone.away, iphone.url]).toEqual(["/sign-in", "safari", android.url]);
+    // safeReturn cuts at 500: a long campaign name is left out before the click's own id is.
+    const long = new URL(go("chrome", `?utm_medium=paid_social&utm_campaign=${"c".repeat(290)}&utm_content=${"d".repeat(290)}&fbclid=${"f".repeat(200)}`).url!).searchParams.get("return_to")!;
+    expect(long.length).toBeLessThanOrEqual(440);
+    expect(long).toContain(`fbclid=${"f".repeat(200)}`);
+    expect(go("safari", "", true)).toEqual({ href: "/new-buyer-offers?show=visit", away: undefined, url: undefined });
+  });
+  it("can be tried by address, unless it is off", () => {
+    expect([adPackTrying("?free-pack-page=1", {}), adPackTrying("?free-pack-page=1", { SITE_AD_PACK: "off" }), adPackTrying("?free-pack-page=11", on), adPackTrying("?free-pack=1", on)]).toEqual([true, false, false, false]);
   });
   it("goes ahead of the store without the Shuffling loader; the normal Home keeps both as they were", () => {
     const top = adPackBlock(["booster", "gold"]), page = storefrontShell({ indexPath: "/", top }), home = storefrontShell({ indexPath: "/" });

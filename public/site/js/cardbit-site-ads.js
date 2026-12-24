@@ -114,6 +114,7 @@ button.cbc-foot.cbc-foot:focus-visible,#cardbit-store button.cbc-foot:focus-visi
 /* An opening and its results have the whole screen; the box is back on the next page, and nothing loads without a choice. */
 body:has(.cbd) .cbc-slim{display:none}
 .cbc-slim .cbc-row{flex:1 1 220px}
+.cbc.cbc-slim.cbc-under{position:static;width:100%;max-width:420px;margin:16px 0 0;box-shadow:none}
 .cbc-slim button{flex:1 1 90px;min-height:40px;border-radius:10px;font-size:14px}
 @media (min-width:761px){.cbc.cbc-slim{padding:12px 16px;font-size:14px}.cbc-slim .cbc-row{flex:0 0 230px}}`;
   let box = null;
@@ -143,8 +144,10 @@ body:has(.cbd) .cbc-slim{display:none}
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', 'Cookie Choices');
     // First visit (Dec 24 2026, first-visit.ts): the same choice in a box a third of the size, so the free pack stays in view.
-    const slim = document.documentElement.dataset.fv === '1';
+    // The free pack sign-in that Facebook and Instagram open in Chrome or Safari (app-chrome.ts) has it below its buttons.
+    const under = /^\/(?:sign-in\/app|open-test)(?:\/|$)/.test(location.pathname), slim = under || document.documentElement.dataset.fv === '1';
     if (slim) box.classList.add('cbc-slim');
+    if (under) box.classList.add('cbc-under');
     box.innerHTML = (slim
       ? `<p><b>Cookies for Ads.</b> With your OK, our ad partners (${partners}) set cookies to measure our ads. We never send them your email, name or phone. Change this anytime in Your Privacy Choices. <a href="/policies#privacy">Privacy Policy</a></p>`
       : `<h2>Cookies for Ads</h2><p>With your OK, our ad partners (${partners}) set cookies to measure our ads. We never send them your email, name or phone. Change this anytime in Your Privacy Choices. <a href="/policies#privacy">Privacy Policy</a></p>`) + `<div class="cbc-row"><button type="button" class="cbc-yes">Accept</button><button type="button" class="cbc-no">Decline</button></div>`;

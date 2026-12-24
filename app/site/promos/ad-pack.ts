@@ -10,8 +10,11 @@
 //                    same answer. The staff page compares the two halves.
 //   on               every ad click.
 //   off              nobody.
+// cardbit.com/?free-pack-page=1 shows the page as an ad click gets it, in any browser and any mode but off. Nothing links to it;
+// it is for trying the page inside Facebook and Instagram, where the button opens Chrome or Safari (app-chrome.ts).
 import { createHash } from "node:crypto";
 import { fastUrl } from "../fast-assets";
+import { awayLink, type Away } from "./app-chrome";
 
 type Env = Record<string, string | undefined>;
 export type AdPackMode = "off" | "staff" | "half" | "on";
@@ -24,8 +27,9 @@ const CLICK_IDS = ["fbclid", "ttclid", "gclid"];
 /** An address that asks for something else keeps the page it asked for. */
 const OTHER = ["giveaway", "cb_buy", "tour", "shop", "signin_error"];
 /** What an ad's link carries; kept on the way to sign-in so the visit still counts for that ad. */
-const TAGS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", ...CLICK_IDS];
+const TAGS = ["utm_source", "utm_medium", ...CLICK_IDS, "utm_campaign", "utm_content"];
 const FREE_PACK = "/packs?free-pack=1";
+const RETURN_MAX = 440; // safeReturn keeps 500; a friend's code and an email's code are added in the browser
 
 export function adPackMode(env: Env = process.env): AdPackMode {
   const v = String(env.SITE_AD_PACK ?? "").trim().toLowerCase();
@@ -33,6 +37,8 @@ export function adPackMode(env: Env = process.env): AdPackMode {
 }
 
 export const adPackPreview = (cookie: string | null, env: Env = process.env) => adPackMode(env) !== "off" && PREVIEW_ON.test(cookie ?? "");
+
+export const adPackTrying = (search: string, env: Env = process.env) => adPackMode(env) !== "off" && new URLSearchParams(search).get("free-pack-page") === "1";
 
 /** Which first screen a signed-out ad click gets. null = not a free pack ad click, or the page isn't on for customers. */
 export function adPackArm(search: string, cookie: string | null, env: Env = process.env): AdPackArm | null {
@@ -47,12 +53,12 @@ export function adPackArm(search: string, cookie: string | null, env: Env = proc
 
 const ARM_NAME: Record<AdPackArm, string> = { page: "Free Pack Page", home: "Home, Free Pack Test" };
 /** Landing pages as Analytics shows them, so the two halves can be compared: the ad click itself, and the same person arriving
- *  again in Chrome to finish the sign-in (app-chrome.ts). */
-export const adPackLanding = (arm: AdPackArm) => ({ click: `/ (${ARM_NAME[arm]})`, chrome: `/packs (${ARM_NAME[arm]})` });
+ *  again in the phone's browser to sign in, or already signed in (app-chrome.ts). */
+export const adPackLanding = (arm: AdPackArm) => ({ click: `/ (${ARM_NAME[arm]})`, again: [`/sign-in/app (${ARM_NAME[arm]})`, `/packs (${ARM_NAME[arm]})`] });
 export function landingLabel(path: string, search: string, cookie: string | null, env: Env = process.env) {
-  if (path !== "/" && !(path === "/packs" && /[?&]free-pack=1(?:&|$)/.test(search))) return path;
+  if (path !== "/" && path !== "/sign-in/app" && !(path === "/packs" && /[?&]free-pack=1(?:&|$)/.test(search))) return path;
   const arm = adPackArm(search, cookie, env);
-  return arm ? adPackLanding(arm)[path === "/" ? "click" : "chrome"] : path;
+  return arm ? `${path} (${ARM_NAME[arm]})` : path;
 }
 
 const SMALL = new Set(["mystery", "booster", "gold", "japanese", "wildcard", "grail", "pixel", "crown", "sapphire", "vintage"]); // a 300 px copy exists
@@ -112,13 +118,22 @@ function css(n: number) {
 }
 
 /** Runs right after the block, before anything else on the page. A tap that comes before
- *  the sign-in window's script waits for it, and goes to the full sign-in page after four seconds. */
+ *  the sign-in window's script waits for it, and goes to the full sign-in page after four seconds. Inside Facebook and Instagram
+ *  the button leaves for the phone's own browser with a friend's code and an email's code this browser had saved (HEAD: so the
+ *  request log can count the taps against the arrivals), and the sign-in window opens behind it in case nothing else did. */
 const SCRIPT = `<script>(function(){var d=document,s=d.getElementById("cb-first-pack"),K="cb-first-pack-left",here=location.pathname+location.search;
 function left(){if(!s)return;s.remove();s=null;try{sessionStorage.setItem(K,here)}catch(e){}}
 try{if(sessionStorage.getItem(K)===here)return left()}catch(e){}
 if(s.dataset.preview&&!/(?:^|;\\s*)${AD_COOKIE}=1/.test(d.cookie)){s.remove();return}
 addEventListener("cardbit:storefront-rendered",function(){if(location.pathname!=="/")left()});
+function saved(k,n){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v&&v.code&&Date.now()-v.at<2592e6?"&"+n+"="+v.code:""}catch(e){return""}}
+function leave(a,e){var to=a.dataset.away,c=/(?:^|; )cb_consent=(granted|denied)/.exec(d.cookie),x=encodeURIComponent(saved("cbRef","ref")+saved("cardbit:promo:v1","promo"))+(c?"&cc="+(c[1]==="granted"?1:0)+"-"+Date.now():""),plus=function(u){return u.replace(/return_to=[^&#]*/,"$&"+x)},u=plus(a.dataset.url),n=0,go;
+try{fetch(u,{method:"HEAD",keepalive:true,redirect:"manual"}).catch(function(){})}catch(z){}
+if(to==="chrome"){if(!a.dataset.sent){a.dataset.sent=1;a.href=plus(a.href)}go=a.href}
+else{e.preventDefault();go=to==="safari"?u.replace(/^http/,"x-safari-http"):"instagram://extbrowser/?url="+encodeURIComponent(u);if(to==="safari")window.open(go,"_blank");else location.href=go}
+setTimeout(function step(){if(window.CardbitSiteAuth)window.CardbitSiteAuth.away({to:to,link:go,returnTo:"${FREE_PACK}"});else if(n++<150)setTimeout(step,100)},700)}
 addEventListener("click",function(e){var a=s&&s.contains(e.target)&&e.target.closest("a");if(!a||e.metaKey||e.ctrlKey||e.shiftKey)return;
+if(a.dataset.away){e.stopImmediatePropagation();leave(a,e);return}
 if(a.hash){e.preventDefault();d.querySelector(a.hash).scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});return}
 if(!/^\\/sign-in/.test(a.pathname)||window.CardbitSiteAuth)return;e.preventDefault();e.stopImmediatePropagation();if(a.dataset.wait)return;
 a.dataset.wait="1";var was=a.innerHTML,t0=Date.now();if(a.className)a.textContent="One Moment…";
@@ -126,8 +141,9 @@ a.dataset.wait="1";var was=a.innerHTML,t0=Date.now();if(a.className)a.textConten
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** The block that goes ahead of the store, and its <head> hints. `slugs` = the packs that can come up, in reel order. */
-export function adPackBlock(slugs: string[], search = "", preview = false) {
+/** The block that goes ahead of the store, and its <head> hints. `slugs` = the packs that can come up, in reel order.
+ *  `away`: the browser its button opens from inside an app, on the site at `origin`. */
+export function adPackBlock(slugs: string[], search = "", preview = false, away: { to: Away; origin: string } | null = null) {
   const packs = slugs.length ? slugs : REEL_FALLBACK, n = packs.length, wrap = (i: number) => packs[((i % n) + n) % n];
   const srcset = (s: string) => (SMALL.has(s) ? `${fastUrl(`pack-${s}-side.webp`)} 300w, ${fastUrl(`pack-${s}.webp`)} 480w` : "");
   const SIZES = "(min-width: 700px) 180px, 110px";
@@ -138,6 +154,14 @@ export function adPackBlock(slugs: string[], search = "", preview = false) {
   const q = new URLSearchParams(search), carry = new URLSearchParams();
   for (const k of TAGS) if (q.get(k)) carry.set(k, q.get(k)!.slice(0, 300));
   const signIn = (to: string) => esc(`/sign-in?return_to=${encodeURIComponent(to)}${carry.size ? `&${carry}` : ""}`);
+  let goes = `href="${preview ? "/new-buyer-offers?show=visit" : signIn(FREE_PACK)}"`;
+  if (away && !preview) {
+    // The browser it opens starts with nothing, so the address it comes back to after signing in carries the ad's tags as well.
+    let back = FREE_PACK;
+    for (const [k, v] of carry) { const more = `${back}&${k}=${encodeURIComponent(v)}`; if (more.length <= RETURN_MAX) back = more; }
+    const url = `${away.origin}/sign-in/app?return_to=${encodeURIComponent(back)}${carry.size ? `&${carry}` : ""}`;
+    goes = `${away.to === "chrome" ? `href="${esc(awayLink("chrome", url))}"` : goes} data-away="${away.to}" data-url="${esc(url)}"`;
+  }
   const html =
     css(n) +
     `<section class="cbfp" id="cb-first-pack" aria-labelledby="cbfp-h"${preview ? ` data-preview="1"` : ""}>` +
@@ -145,7 +169,7 @@ export function adPackBlock(slugs: string[], search = "", preview = false) {
     `<p class="cbfp-k">No Purchase Needed</p><h1 class="cbfp-h" id="cbfp-h"><span>Spin For Your</span><b>Free Pack</b></h1>` +
     `<p class="cbfp-s">Open a Pokémon Pack Online. Keep the Cards, Ship Them Home or Sell Them Back.</p>` +
     `<div class="cbfp-stage" aria-hidden="true"><div class="cbfp-win"><div class="cbfp-strip">${items}</div></div><div class="cbfp-frame"></div></div>` +
-    `<a class="cbfp-go" href="${preview ? "/new-buyer-offers?show=visit" : signIn(FREE_PACK)}">Get My Free Pack</a>` +
+    `<a class="cbfp-go" ${goes}>Get My Free Pack</a>` +
     `<ol class="cbfp-steps"><li><b>1</b>Sign In</li><li><b>2</b>Join Emails and Texts</li><li><b>3</b>Spin and Open</li></ol>` +
     `<p class="cbfp-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>` +
     `<a class="cbfp-look" href="#cardbit-store">Look Around First</a></section>` +
