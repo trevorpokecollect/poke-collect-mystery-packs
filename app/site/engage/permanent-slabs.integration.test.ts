@@ -2,11 +2,12 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { allowedKinds, blendRebalanceEv, CHASE_LOCK, chaseEvPts, exactEvPct, refreshEvBoost, reshufflePack, retailOf, routeCard, runAutoRestock, poolStates, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
+import { allowedKinds, blendRebalanceEv, CHASE_LOCK, chaseEvPts, exactEvPct, refreshEvBoost, reshufflePack, retailOf, routeCard, runAutoRestock, poolStates, publishRestock, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
 import { rotatePools } from "../core/rotation.server";
 import { freeSpinKind } from "../promos/welcome-pack.server";
 import { returnSlabs, syncSlabInvasion } from "./slab-invasion.server";
 import { permanentSlabConfig, planPermanentSlabs, planTrim, syncPermanentSlabs, type PlanCard } from "./permanent-slabs.server";
+import { swapSlabs } from "./slab-swap.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -162,6 +163,38 @@ describe.skipIf(!url)("Permanent slabs", () => {
     await db.siteCopy.update({ where: { id: chase.id }, data: { status: "DRAFT", packId: null, restockId: null } });
     await refreshEvBoost(db, true);
     expect(await ev("ps-big")).toBeLessThanOrEqual(98.89);
+  });
+
+  it("a top card staff put in by hand is never traded for a Mythic slab; an automatic one still is", async () => {
+    const M6 = [...MIX.slice(0, 4), { name: "Legendary", pct: 1.5, min: 8000 }, { name: "Mythic", pct: 0.5, min: 14000 }];
+    await db.sitePack.update({ where: { id: "ps-big" }, data: { tierMix: M6 as never, topTierMin: 14000, tierRules: [...RULES, { name: "Mythic", min: 14000 }] as never } });
+    process.env.SITE_PERMANENT_SLABS = "ps-big=1";
+    // Room for one Mythic: a few hits leave first.
+    const hits = await db.siteCopy.findMany({ where: { packId: "ps-big", retailBits: { in: [8500, 4000, 4100] } }, orderBy: { retailBits: "desc" } });
+    await db.siteCopy.updateMany({ where: { id: { in: hits.slice(1).map((c) => c.id) } }, data: { status: "VAULTED", packId: null } });
+    const top = await copy("DRAFT", 14500);
+    await stageRestock(db, "cardbroker:staff@example.test", "ps-big", [top.id], "add");
+    await publishRestock(db, "cardbroker:staff@example.test", "ps-big");
+    const big = await slab(14600);
+    expect((await syncPermanentSlabs(db, NOW)).packs.every((p) => !p.mythic)).toBe(true);
+    expect(await get(top.id)).toMatchObject({ status: "POOLED", packId: "ps-big" });
+    expect((await get(big.id)).status).toBe("DRAFT");
+    // Back in after a chase held it out: still the staff pick.
+    await db.siteCopyEvent.create({ data: { copyId: top.id, fromStatus: "DRAFT", toStatus: "POOLED", actor: "system:spotlight", reason: "restock v9: back in ps-big after Chase" } });
+    await syncPermanentSlabs(db, NOW);
+    expect((await get(top.id)).status).toBe("POOLED");
+    // The same card put in by the automatic refill gives way to the slab, as before.
+    await db.siteCopyEvent.updateMany({ where: { copyId: top.id, actor: { startsWith: "cardbroker" } }, data: { actor: "auto-restock" } });
+    expect((await syncPermanentSlabs(db, NOW)).packs).toMatchObject([{ packId: "ps-big", mythic: big.id }]);
+    expect((await get(top.id)).status).toBe("DRAFT");
+    // A Mythic slab staff put in by hand stays through the nightly swap too.
+    await db.siteCopyEvent.create({ data: { copyId: big.id, fromStatus: "DRAFT", toStatus: "POOLED", actor: "staff:staff@example.test", reason: "restock v10: added to ps-big pool" } });
+    const spare = await slab(14550);
+    await swapSlabs(db, NOW);
+    expect((await get(big.id)).packId).toBe("ps-big");
+    await db.siteCopyEvent.updateMany({ where: { copyId: big.id, actor: { startsWith: "staff:" } }, data: { actor: "auto:permanent-slabs" } });
+    await swapSlabs(db, NOW);
+    expect((await get(spare.id)).packId).toBe("ps-big");
   });
 
   it("dry run writes nothing", async () => {

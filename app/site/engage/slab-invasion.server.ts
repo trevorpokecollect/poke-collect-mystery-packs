@@ -13,6 +13,7 @@ import { ceilingFor, evBand, evBoostPts, exactEvPct, mythicOnlyByRefill, publish
 import { isBlend } from "../store/blend";
 import { slabInvasion } from "./events.server";
 import { invasionKeeps, withPermanentMarker } from "./permanent-slabs.server";
+import { staffPicked } from "./picked-cards.server";
 import { reservedCopyIds } from "./spotlight.server";
 
 const KEY = "site:slab-invasion";
@@ -179,14 +180,18 @@ async function swapPack(db: PrismaClient, packId: string, left: { c: { id: strin
    Mythic single (the one closest in value), if the exact EV stays at or under the cap. The single goes to Draft (not the
    Card Shop) and is listed in heldMythics; when the event ends it goes back into the pack. The pool safety check on
    publish (EV band, Mythic share, loop margin) still has the last word. One Mythic slab per pack. */
-export async function mythicSwap(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }, extraPts = 0, as = { actor: ACTOR, note: "Slab Invasion: a Mythic slab takes the Mythic spot" }) {
+export async function mythicSwap(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }, extraPts = 0, as = { actor: ACTOR, note: "Slab Invasion: a Mythic slab takes the Mythic spot" }, keepPicked = false) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return null;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true, restockId: true } });
   const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
   const isMythic = (v: number) => mythicOnlyByRefill(pack, v);
   if (pool.some((c, i) => c.kind === "slab" && isMythic(vals[i]))) return null;
-  const mythics = pool.map((c, i) => ({ c, i, v: vals[i] })).filter((o) => o.c.kind === "card" && !o.c.restockId && isMythic(o.v));
+  let mythics = pool.map((c, i) => ({ c, i, v: vals[i] })).filter((o) => o.c.kind === "card" && !o.c.restockId && isMythic(o.v));
+  if (keepPicked) {
+    const picked = await staffPicked(db, mythics.map((o) => o.c.id));
+    mythics = mythics.filter((o) => !picked.has(o.c.id));
+  }
   if (!mythics.length) return null;
   await refreshEvBoost(db);
   const cap = capOf(pack, extraPts);

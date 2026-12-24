@@ -20,6 +20,7 @@ import { tierFor, tierRules } from "../store/tiers";
 import { centralDay } from "./grail-escape.server";
 import { EV_ROOM, invasionOn, permanentSlabConfig } from "./permanent-slabs.server";
 import { capOf, waitingSlabs } from "./slab-invasion.server";
+import { staffPicked } from "./picked-cards.server";
 import { reservedCopyIds } from "./spotlight.server";
 
 const KEY = "site:slab-swap";
@@ -138,8 +139,10 @@ async function loadPlan(db: PrismaClient, nights: Record<string, string[][]>, sk
     const room = isBlend(pack.id) ? 0 : Math.min(EV_UP, Math.max(0, capOf(pack) - chaseEvPts(pack) - EV_ROOM - ev));
     windows.push({ id: pack.id, up: room * point, down: EV_DOWN * point });
     info.set(pack.id, { pack, pool, vals, jpOnly: pool.every((c) => c.language === "Japanese") });
+    // A Mythic slab staff put in by hand stays.
+    const picked = await staffPicked(db, pool.filter((c, i) => c.kind === "slab" && mythicOnlyByRefill(pack, vals[i])).map((c) => c.id));
     pool.forEach((c, i) => {
-      if (c.kind !== "slab" || c.restockId || !(vals[i] > 0) || reserved.has(c.id)) return;
+      if (c.kind !== "slab" || c.restockId || !(vals[i] > 0) || reserved.has(c.id) || picked.has(c.id)) return;
       rows.set(c.id, { c, v: vals[i] });
       slabs.push({ id: c.id, v: vals[i], packId: pack.id });
     });

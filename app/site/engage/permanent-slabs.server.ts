@@ -2,7 +2,8 @@
    cards in the packs since we're running low on like $100+ cards"). Each regular pack named in SITE_PERMANENT_SLABS
    always holds up to a set number of graded slabs worth its Epic tier or more. The Slab Invasion stays a separate event
    on top. Every 10 minutes each pack short of its number is topped up, the most expensive pack first:
-     1. a Mythic-value slab takes the place of the pack's Mythic single (the Dec 20 rule, mythicSwap),
+     1. a Mythic-value slab takes the place of the pack's Mythic single (the Dec 20 rule, mythicSwap), unless staff put
+        that single in by hand (Dec 24 2026, picked-cards.server.ts),
      2. a slab is added while the pack's EV stays under the top of its band,
      3. otherwise it swaps in for a single worth about the same, so EV barely moves.
    Singles that come out go to Drafts (reserve chases for the next restock), not the Card Shop. The pack's Pool Rules,
@@ -326,7 +327,7 @@ export async function syncPermanentSlabs(db: PrismaClient, now = new Date()) {
     let need = want - have;
     const dry = cfg.dry ? { add: [] as string[], remove: [] as string[] } : undefined;
     const before = left.length;
-    const m = await mythicSwap(db, pack.id, left, dry, 0, { actor: ACTOR, note: "Graded Slab In: Mythic" }).catch((e) => (console.error("[permanent-slabs] mythic swap failed", pack.id, (e as Error).message), null));
+    const m = await mythicSwap(db, pack.id, left, dry, 0, { actor: ACTOR, note: "Graded Slab In: Mythic" }, true).catch((e) => (console.error("[permanent-slabs] mythic swap failed", pack.id, (e as Error).message), null));
     if (m) { need--; row.mythic = m.add; pooledIds.add(m.add); }
     else if (left.length < before && !cfg.dry) refused(); // it chose one but the pool safety check said no
     if (need > 0 && row.note == null) {
