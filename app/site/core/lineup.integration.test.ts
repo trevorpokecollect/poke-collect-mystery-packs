@@ -2,9 +2,11 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { missionsView } from "../engage/missions.server";
 import { siteFacts } from "../help/facts.server";
-import { LINEUP, joinedLineup, leftLineup, lineupStage, returningPacks } from "./lineup";
+import { joinedLineup, leftLineup, lineupStage, returningPacks } from "./lineup";
 import { runLineup } from "./lineup.server";
 import { blendState, retiredSources } from "../store/blend";
+import { freshPacks } from "../engage/new-packs";
+import { listKey } from "../store/list-read.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const ON = { SITE_LINEUP: "on" } as unknown as NodeJS.ProcessEnv;
@@ -17,14 +19,32 @@ describe("lineup dates", () => {
     expect(joinedLineup("collector", at("2026-12-27T00:00:00Z"), off)).toBe(false);
     expect(returningPacks(at("2026-12-24T00:00:00Z"), off).size).toBe(0);
   });
-  it("switches at midnight CT on Dec 26 and 4 PM CT on Dec 28", () => {
+  it("opens Collector and Chase for 7 days from midnight CT on Dec 26, with Grail back when they end", () => {
+    for (const id of ["collector", "chase"]) {
+      expect(joinedLineup(id, at("2026-12-26T05:59:59Z"), ON)).toBe(false);
+      expect(joinedLineup(id, at("2026-12-26T06:00:00Z"), ON)).toBe(true);
+      expect(joinedLineup(id, at("2027-01-02T05:59:59Z"), ON)).toBe(true);
+      expect(joinedLineup(id, at("2027-01-02T06:00:00Z"), ON)).toBe(false);
+      expect(leftLineup(id, at("2027-01-02T06:00:00Z"), ON)).toBe(true);
+    }
     expect(leftLineup("amethyst", at("2026-12-26T05:59:59Z"), ON)).toBe(false);
     expect(leftLineup("amethyst", at("2026-12-26T06:00:00Z"), ON)).toBe(true);
-    expect(joinedLineup("collector", at("2026-12-26T06:00:00Z"), ON)).toBe(true);
-    expect(joinedLineup("grail", at("2026-12-28T21:59:59Z"), ON)).toBe(false);
-    expect(joinedLineup("grail", at("2026-12-28T22:00:00Z"), ON)).toBe(true);
+    expect(leftLineup("grail", at("2026-12-28T22:00:00Z"), ON)).toBe(true);
+    expect(joinedLineup("grail", at("2027-01-02T06:00:00Z"), ON)).toBe(true);
     expect([...returningPacks(at("2026-12-26T11:00:00Z"), ON)]).toEqual(["grail"]);
-    expect([0, 1, 2]).toEqual(["2026-12-25T00:00:00Z", "2026-12-27T00:00:00Z", "2026-12-29T00:00:00Z"].map((t) => lineupStage(at(t), ON)));
+    expect([0, 2, 3]).toEqual(["2026-12-25T00:00:00Z", "2026-12-27T00:00:00Z", "2027-01-02T06:00:00Z"].map((t) => lineupStage(at(t), ON)));
+  });
+  it("counts a returning pack as on sale only in its last two days away", () => {
+    const soon = (t: string) => [...returningPacks(at(t), ON, undefined, 48 * 3600_000)];
+    expect(soon("2026-12-24T05:00:00Z")).toEqual([]);
+    expect(soon("2026-12-24T07:00:00Z")).toEqual(["collector", "chase"]);
+    expect(soon("2026-12-28T07:00:00Z")).toEqual([]);
+    expect(soon("2026-12-31T07:00:00Z")).toEqual(["grail"]);
+  });
+  it("gives the New tag to Collector and Chase only, until they end", () => {
+    const rows = ["collector", "chase", "crown", "sapphire", "gold"].map((id) => ({ id }));
+    expect(freshPacks(rows, at("2026-12-26T06:00:00Z")).map((p) => p.id).sort()).toEqual(["chase", "collector"]);
+    expect(freshPacks(rows, at("2027-01-02T06:00:00Z"))).toEqual([]);
   });
 });
 
@@ -51,12 +71,16 @@ describe("Ask Latch wording", () => {
   it("follows each step and never mentions one early", () => {
     const before = on("2026-12-25T18:00:00Z");
     expect(before).toContain("stops selling at the end of Dec 25 2026");
-    expect(before).not.toMatch(/Collector Pack is back|Wildcard Pack left|Grail Pack is back/);
+    expect(before).not.toMatch(/Collector Pack is back|Chase Pack is back|Wildcard Pack left|Grail Pack is back/);
     const sat = on("2026-12-26T18:00:00Z");
-    expect(sat).toMatch(/Collector Pack is back since Dec 26 2026/);
+    expect(sat).toMatch(/Collector Pack is back for 7 days/);
+    expect(sat).toMatch(/Chase Pack is back for 7 days/);
     expect(sat).toMatch(/Wildcard Pack left the Packs page on Dec 26 2026/);
-    expect(sat).toMatch(/first run ended/);
-    expect(on("2026-12-28T22:00:01Z")).toContain("The Grail Pack is back since Monday Dec 28 2026");
+    expect(sat).toMatch(/It isn't on sale right now/);
+    const after = on("2027-01-02T06:00:01Z");
+    expect(after).toContain("The Grail Pack is back since Saturday Jan 2 2027");
+    expect(after).toContain("The Collector Pack and the Chase Pack ended at the end of Jan 1 2027");
+    expect(after).not.toMatch(/back for 7 days/);
   });
 });
 
@@ -80,27 +104,51 @@ describe.skipIf(!url)("lineup steps", () => {
     await pack("collector", { active: false, priceBits: 1400, limitedUntil: at("2026-12-19T06:00:00Z"), limitedLabel: "Limited", limitedEnds: true });
     await pack("amethyst", { priceBits: 500 });
     await pack("grail", { priceBits: 6500, limitedUntil: at("2026-12-26T06:00:00Z"), limitedLabel: "Limited", limitedEnds: true });
+    await pack("chase", { active: false, priceBits: 6000, limitedUntil: at("2026-12-12T06:00:00Z"), limitedLabel: "Limited", limitedEnds: true, autoDrafts: true, targetEvPct: 97 });
+    await db.appValue.deleteMany({ where: { key: { in: ["collector", "chase"].map(listKey) } } });
     await fill("collector", 60);
   });
+  const LISTS = { ...ON, SITE_LIST_PACKS: "collector:on,chase:on" } as unknown as NodeJS.ProcessEnv;
+  const WEEK = { active: true, limitedUntil: at("2027-01-02T06:00:00Z"), limitedLabel: "Limited", limitedEnds: true };
+  /** Publish a list of the first `n` test cards (they stay in their home pool). */
+  const list = async (packId: string, n: number) => {
+    const ids = (await db.siteCopy.findMany({ where: { id: { startsWith: "lineup-" } }, select: { id: true }, take: n })).map((c) => c.id);
+    const value = JSON.stringify({ ids, version: 1, at: DAY.toISOString() });
+    await db.appValue.upsert({ where: { key: listKey(packId) }, create: { key: listKey(packId), value }, update: { value } });
+  };
 
-  it("puts Collector on sale at 1,500 with no end date and takes Wildcard off, once", async () => {
+  it("puts Collector on sale at 1,500 for 7 days and takes Wildcard off, once", async () => {
     expect(await runLineup(db, at("2026-12-26T05:59:50Z"), ON)).toEqual([]);
     const both = await Promise.all([runLineup(db, DAY, ON), runLineup(db, DAY, ON)]);
-    expect(both.flat().map((r) => r.state)).toEqual(["done"]); // two copies of the site, one change
-    expect(await read("collector")).toEqual({ active: true, priceBits: 1500, limitedUntil: null, limitedLabel: null, limitedEnds: false });
+    expect(both.flat().filter((r) => r.state === "done").map((r) => r.id)).toEqual(["2026-12-26-collector-back"]); // two copies of the site, one change
+    expect(await read("collector")).toEqual({ ...WEEK, priceBits: 1500 });
     expect(await read("amethyst")).toMatchObject({ active: false, priceBits: 500 });
-    expect(await read("grail")).toMatchObject({ limitedEnds: true }); // not its turn yet
+    // Chase has no list yet: it waits by itself, and Grail stays as it was.
+    expect(await read("chase")).toMatchObject({ active: false });
+    expect(await read("grail")).toMatchObject({ active: true, limitedEnds: true });
     // Staff can still change a pack afterwards: the step never runs a second time.
     await db.sitePack.update({ where: { id: "amethyst" }, data: { active: true } });
-    expect(await runLineup(db, at("2026-12-26T07:00:00Z"), ON)).toEqual([]);
+    expect(await runLineup(db, at("2026-12-26T07:00:00Z"), ON)).toMatchObject([{ id: "2026-12-26-chase-back", state: "short" }]);
     expect(await read("amethyst")).toMatchObject({ active: true });
+  });
+  it("puts Chase on sale at 6,000 for 7 days from its list, with Grail off sale but still restocking", async () => {
+    await list("chase", 60);
+    await list("collector", 60);
+    expect((await runLineup(db, DAY, LISTS)).map((r) => [r.id, r.state])).toEqual([["2026-12-26-collector-back", "done"], ["2026-12-26-chase-back", "done"]]);
+    expect(await read("chase")).toEqual({ ...WEEK, priceBits: 6000 });
+    expect(await db.sitePack.findUniqueOrThrow({ where: { id: "chase" }, select: { autoDrafts: true, targetEvPct: true } })).toEqual({ autoDrafts: false, targetEvPct: null });
+    expect(await read("grail")).toEqual({ active: false, priceBits: 6500, limitedUntil: null, limitedLabel: null, limitedEnds: false });
+  });
+  it("counts a list pack's list, not its own pool", async () => {
+    await list("collector", 20); // 60 cards in its own pool, 20 on its list
+    expect((await runLineup(db, DAY, LISTS))[0]).toMatchObject({ state: "short", short: [{ packId: "collector", packs: 20 }] });
   });
   it("changes nothing while the returning pack is short of cards, then goes ahead", async () => {
     await fill("collector", 20);
-    expect(await runLineup(db, DAY, ON)).toMatchObject([{ state: "short", short: [{ packId: "collector", packs: 20 }] }]);
+    expect((await runLineup(db, DAY, ON))[0]).toMatchObject({ state: "short", short: [{ packId: "collector", packs: 20 }] });
     expect(await read("amethyst")).toMatchObject({ active: true });
     await fill("collector", 60);
-    expect(await runLineup(db, DAY, ON)).toMatchObject([{ state: "done" }]);
+    expect((await runLineup(db, DAY, ON))[0]).toMatchObject({ state: "done" });
   });
   it("Pack Sampler counts any five kinds of pack once Wildcard is gone; Wildcard Opener stays only if finished", async () => {
     const c = await db.siteCustomer.create({ data: { email: `lineup-${Date.now()}@example.com` } });
@@ -125,9 +173,16 @@ describe.skipIf(!url)("lineup steps", () => {
     expect(await runLineup(db, at("2026-12-26T19:00:00Z"), ON)).toEqual([]);
     expect(await read("amethyst")).toMatchObject({ active: true });
   });
-  it("brings Grail back on Monday with its end date cleared", async () => {
+  it("ends Collector and Chase and brings Grail back when Jan 2 starts", async () => {
+    await list("chase", 60);
+    await list("collector", 60);
+    await runLineup(db, DAY, LISTS);
     await db.siteCopy.updateMany({ where: { id: { startsWith: "lineup-" } }, data: { packId: "grail" } });
-    expect(await runLineup(db, at(LINEUP[1].at), ON)).toMatchObject([{ id: LINEUP[1].id, state: "done" }]);
+    expect(await runLineup(db, at("2027-01-02T05:59:59Z"), LISTS)).toEqual([]);
+    expect(await runLineup(db, at("2027-01-02T06:00:10Z"), LISTS)).toMatchObject([{ id: "2027-01-02-grail-back", state: "done" }]);
+    // Their timers stay, so nothing restocks an ended pack.
+    expect(await read("collector")).toEqual({ ...WEEK, active: false, priceBits: 1500 });
+    expect(await read("chase")).toEqual({ ...WEEK, active: false, priceBits: 6000 });
     expect(await read("grail")).toEqual({ active: true, priceBits: 6500, limitedUntil: null, limitedLabel: null, limitedEnds: false });
   });
 });

@@ -151,6 +151,15 @@ describe.skipIf(!url)("list pack", () => {
     } finally { rare.min = was; }
   }, 30_000);
 
+  it("uses the list's own value range, not the pack's old pool minimum", async () => {
+    await db.sitePack.update({ where: { id: "collector" }, data: { minValueBits: 3800, maxValueBits: 5000 } });
+    const run = (await refreshList(db, "collector"))!;
+    expect(run.tiers.Common).toBeGreaterThan(0);
+    const vals = (await listedCopies(db, "collector")).map((c) => c.retailBits!);
+    expect(Math.min(...vals)).toBeLessThan(1500);
+    expect(Math.min(...vals)).toBeGreaterThanOrEqual(LIST_RULES.collector.minBits);
+  });
+
   it("never sells a card twice when the list and the home packs race for it", async () => {
     await refreshList(db, "collector");
     const buyers = await Promise.all(Array.from({ length: 6 }, (_, i) => buyer(`r${i}@list.test`)));

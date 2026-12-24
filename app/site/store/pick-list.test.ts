@@ -66,6 +66,22 @@ describe("list pack rules", () => {
     expect([t.Epic.min, t.Legendary.min]).toEqual([2325, 4000]); // Trevor, Dec 11 2026
   });
 
+  it("Chase: 150 different cards from 2,400 Cardbits, Rare from its 6,000 price, one Mythic", () => {
+    const chase = LIST_RULES.chase;
+    expect(chase.tiers.reduce((a, x) => a + x.pct, 0)).toBeCloseTo(100, 6);
+    expect(Object.fromEntries(chase.tiers.map((x) => [x.name, x.min]))).toEqual({ Common: 0, Uncommon: 3825, Rare: 6000, Epic: 10_200, Legendary: 20_000, Mythic: 50_000 });
+    const values = [...Array.from({ length: 200 }, (_, i) => 2000 + i * 9), ...Array.from({ length: 120 }, (_, i) => 3825 + i * 18), ...Array.from({ length: 80 }, (_, i) => 6000 + i * 50), ...Array.from({ length: 30 }, (_, i) => 10_200 + i * 300), ...Array.from({ length: 10 }, (_, i) => 20_500 + i * 400), 57_500, 61_000];
+    const cards = values.map((v, i) => ({ id: `c${i}`, key: `k${i}`, v, jp: i % 3 === 0, others: 1 }));
+    const r = pickList({ rule: chase, priceBits: 6000, cards, current: [], seen: new Map(), yesterday: null, now: 0 });
+    const on = r.ids.map((id) => cards.find((c) => c.id === id)!);
+    expect(new Set(on.map((c) => c.key)).size).toBe(150);
+    expect(Math.min(...on.map((c) => c.v))).toBeGreaterThanOrEqual(2400);
+    expect(Math.max(...on.map((c) => c.v))).toBe(57_500);
+    expect(r.evPct!).toBeGreaterThan(95);
+    expect(r.evPct!).toBeLessThan(98.89);
+    expect(r.tiers.Mythic).toBe(1);
+  });
+
   it("never lists a second Mythic, even when every other tier runs short", () => {
     const cards = stock(120).filter((c) => c.v >= 15_000 || c.v < 900);
     expect(pickList(input(cards)).tiers.Mythic).toBe(1);
