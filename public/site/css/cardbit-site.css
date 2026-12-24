@@ -1905,14 +1905,14 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 
 /* Top-Up Bonus bar (Dec 17 2026): the Slab Invasion bar's cyan, a stack of Cardbits with the percent. Never a coin (Trevor, Dec 23 2026). */
 #cardbit-store .cbi-topup .cbi-art{width:150px;height:120px;display:flex;align-items:center;justify-content:center}
-#cardbit-store .cbt-stack{position:relative;display:grid;place-items:center;width:132px;height:112px;animation:cbi-float 3.2s ease-in-out infinite}
-#cardbit-store .cbt-stack img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #45e3ec66)}
+#cardbit-store .cbi-stack{position:relative;display:grid;place-items:center;width:132px;height:112px;animation:cbi-float 3.2s ease-in-out infinite}
+#cardbit-store .cbi-stack img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #45e3ec66)}
 #cardbit-store .cbt-pct{position:absolute;right:0;bottom:2px;z-index:2;padding:4px 10px;border-radius:999px;background:linear-gradient(180deg,#8ff3ff,#45e3ec);color:#041014;font:800 20px/1 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);font-style:italic;box-shadow:0 4px 14px #000a}
 @media (max-width:760px){
   #cardbit-store .cbi-topup .cbi-art{width:150px;height:112px}
-  #cardbit-store .cbt-stack{width:124px;height:106px}
+  #cardbit-store .cbi-stack{width:124px;height:106px}
 }
-@media (prefers-reduced-motion:reduce){#cardbit-store .cbt-stack{animation:none}}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbi-stack{animation:none}}
 /* Double Giveaway Entries bar (Dec 17 2026): the Top-Up Bonus bar with two buttons (Buy Cardbits + See the Prize). */
 #cardbit-store .cbi-entries .cbi-btns{display:flex;flex-direction:column;gap:8px}
 #cardbit-store .cbi-entries .cbi-go2{justify-content:center;white-space:nowrap;min-height:40px}
@@ -2024,7 +2024,7 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store .cbi-half .cbr-chip{font-size:11px;padding:2px 7px}
 #cardbit-store .cbi-half .cbr-prog{margin-top:4px}
 #cardbit-store .cbi-half.cbi-topup .cbi-art{width:76px;height:74px}
-#cardbit-store .cbi-half .cbt-stack{width:76px;height:68px}
+#cardbit-store .cbi-half .cbi-stack{width:76px;height:68px}
 #cardbit-store .cbi-half .cbt-pct{right:-6px;bottom:-2px;padding:3px 7px;font-size:14px}
 @media (max-width:760px){
   #cardbit-store .cbi-bar.cbi-half,#cardbit-store .cbi-bar.cbi-half.cbi-inv{grid-template-columns:64px minmax(0,1fr);justify-items:stretch;align-items:center;gap:8px 12px;padding:10px 12px;text-align:left}
@@ -2059,7 +2059,7 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
   #cardbit-store .cbi-half .cbr-medal{right:0;width:54px;height:54px}
   #cardbit-store .cbi-half .cbr-chips,#cardbit-store .cbi-half .cbr-prog{justify-content:flex-start}
   #cardbit-store .cbi-half .cbr-steps i{width:14px}
-  #cardbit-store .cbi-half .cbt-stack{width:64px;height:56px}
+  #cardbit-store .cbi-half .cbi-stack{width:64px;height:56px}
   #cardbit-store .cbi-half .cbt-pct{font-size:12px;padding:2px 6px}
 }
 /* Free Pack bar art (Trevor, Dec 19 2026: "instead of the cardbit logo it should be an animation that changes packs"):

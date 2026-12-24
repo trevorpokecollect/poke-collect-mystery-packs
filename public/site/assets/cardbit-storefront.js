@@ -1185,7 +1185,7 @@
     // 15%+ gets the gold, full-size bar with the ChatGPT Cardbit-burst art and a worked example. Cardbits are never drawn as coins (Trevor, Dec 23 2026).
     const big=pct>=15&&!(Number(t.minDollars)>0);
     const art=big?'<span class="cbt-burst"><img alt="" src="/site/img/events/topup-cardbits.webp" width="512" height="512" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>'
-      :'<span class="cbt-stack"><img alt="" src="/site/img/events/topup-stack.webp" width="400" height="329" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>';
+      :'<span class="cbi-stack"><img alt="" src="/site/img/events/topup-stack.webp" width="400" height="329" decoding="async"></span><span class="cbt-pct">+'+pct+'%</span>';
     const ex=big&&!(Number(t.capBits)>0)?' <span class="cbt-ex">Top Up $100 = <b>'+(10000+Math.floor(10000*pct/100)).toLocaleString('en-US')+' Cardbits</b></span>':'';
     return '<section class="cbi-bar cbi-topup'+(big?' cbi-gold':'')+'" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Limited Event</p><h2>+'+pct+'% Top-Up Bonus</h2>'+
@@ -1219,7 +1219,7 @@
     // packs a free pack can land on, cross-fading in turn.
     const pk=(state.packs||[]).filter(p=>p.freeSpin!==false&&!p.staffTest&&Number(p.priceBits)>0).slice(0,6);
     const art=pk.length?'<span class="cbd-cycle" style="--n:'+pk.length+'">'+pk.map((p,i)=>'<img alt="" src="'+esc(wrapperThumb(p))+'" style="--i:'+i+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('')+'</span><span class="cbt-pct">FREE</span>'
-      :'<span class="cbt-stack"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">FREE</span>';
+      :'<span class="cbi-stack"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">FREE</span>';
     return '<section class="cbi-bar cbi-topup cbi-deals" aria-label="Tonight\'s Bonuses"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>'+h+'</h2>'+
       '<p class="cbi-text">'+parts.join('. ')+'.</p></div>'+
@@ -1387,7 +1387,7 @@
     // Trevor, Dec 19 2026: "the giveaway entry banner should have the current giveaway not the cardbit logo".
     const pz=safeImage(g.prize?.image);
     const art=pz?'<span class="cbt-prize cbt-prize-'+esc(g.prize.item||'card')+'"><img alt="" src="'+esc(pz)+'" decoding="async"></span><span class="cbt-pct">'+x+'×</span>'
-      :'<span class="cbt-stack"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">'+x+'×</span>';
+      :'<span class="cbi-stack"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">'+x+'×</span>';
     const kicker=g.live?'Limited Event · Ends '+ct(g.endsAt):'Staff Preview · Starts '+ct(g.startsAt);
     // Compact text (Trevor, Dec 18 2026: "about half the size in order to make room for crown rush"); every bar is half size now.
     const compact=true;
