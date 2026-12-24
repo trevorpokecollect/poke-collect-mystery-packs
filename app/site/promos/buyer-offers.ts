@@ -122,7 +122,7 @@ export function previewOffers<T extends object>(account: T, which: OfferPreview,
  *  customer can get the offer, never during the staff preview. */
 export const offerCopyOn = (offer: OfferId, env: Env = process.env) => ["half", "on"].includes(offerMode(offer, env));
 export function withOfferCopy(html: string, on: (offer: OfferId) => boolean = offerCopyOn) {
-  for (const offer of ["two-pack", "round-two", "tour", "hour"] as const)
+  for (const offer of ["two-pack", "round-two", "tour", "hour", "pay-ship"] as const)
     html = on(offer) ? html.replace(new RegExp(`<!--${offer}:(?:start|end)-->`, "g"), "") : html.replace(new RegExp(`<!--${offer}:start-->[\\s\\S]*?<!--${offer}:end-->`, "g"), "");
   const packs = Math.floor((1700 + twoPackBits()) / 1000); // $10 + 20% + 500 sign-up Cardbits + this bonus, in 1,000-Cardbit packs
   return html.replaceAll("[TOUR_BITS]", tourReward().toLocaleString("en-US")).replaceAll("[OFFER_BITS]", twoPackBits().toLocaleString("en-US")).replaceAll("[OFFER_TOTAL]", (1700 + twoPackBits()).toLocaleString("en-US")).replaceAll("[OFFER_PACKS]", packWord(packs));

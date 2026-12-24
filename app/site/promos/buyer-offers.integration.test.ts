@@ -67,6 +67,15 @@ describe("switches", () => {
       expect(withSeasonCopy(read("policies"), true)).toMatch(/earn 250 bonus Cardbits/);
     } finally { process.env = prev; }
   });
+  it("pay-to-ship copy: hidden during the staff preview, then in How It Works, the Policies and Ask Latch", () => {
+    const texts = () => [withSeasonCopy(read("how-it-works"), true), withSeasonCopy(read("policies"), true), siteFacts(true), knowledge()];
+    for (const t of texts()) expect(t).not.toMatch(/Pay Postage|Or pay postage|carrier’s postage|<!--pay-ship/);
+    const prev = { ...process.env };
+    process.env.SITE_PAY_SHIP = "on";
+    try {
+      for (const t of texts()) { expect(t).toMatch(/postage/i); expect(t).toMatch(/adds? no fee/); expect(t).not.toMatch(/<!--pay-ship/); }
+    } finally { process.env = prev; }
+  });
   it("staff preview: only its own cookie, and it only changes the account as drawn", () => {
     expect([twoPackBits({}), twoPackBits({ SITE_TWO_PACK_BITS: "1300" }), twoPackBits({ SITE_TWO_PACK_BITS: "99999" })]).toEqual([300, 1300, 300]);
     // The first $10 line in the Buy window (SITE_BUY_LOOP): its own preview, gone when switched off, never in the others.
