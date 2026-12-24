@@ -10,6 +10,7 @@ import { appNavTags, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { gatePage } from "../site/waitlist/gate.server";
 import { OFFER_COOKIE, hasOffer, offerMode, offerPreview, tourReward, type OfferPreview } from "../site/promos/buyer-offers";
+import { tourStats, tourStatsHtml } from "../site/promos/tour-stats.server";
 
 const PATH = "/new-buyer-offers";
 const DEMO = "/demo/cobalt"; // Mystery Pack
@@ -31,13 +32,14 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const show = q.get("show");
   if (show === "first" || show === "first3" || show === "second" || show === "double" || show === "card" || show === "cardlast" || show === "tour" || show === "loop") return go((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show), { "Set-Cookie": cookie(show) });
   const now = offerPreview(request.headers.get("cookie"));
+  const soFar = await tourStats(db).then(tourStatsHtml).catch(() => ""); // the page still opens without it
   const row = (v: OfferPreview, results: string) =>
     `<div class="row"><a class="main" href="${PATH}?show=${v}&to=results">${results}</a><a href="${PATH}?show=${v}&to=home">Home Page</a><a href="${PATH}?show=${v}&to=buy">Buy Window</a></div>`;
   return htmlResponse(
     simplePage(
       "New Buyer Offers",
       `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or anything on it that isn’t turned on. Pick one and this device shows the site the way that buyer would see it. ${now ? `<b class="on">Now Showing: ${now === "double" ? "24-Hour Double Cardbits" : now === "second" ? "Second Purchase" : now === "card" ? "Clearer Free Card Message" : now === "cardlast" ? "Free Card, Last 2 Days" : now === "tour" ? "New-Collector Tour and Open Chat" : now === "loop" ? "What a First $10 Opens" : now === "hour" ? "New-Collector Tour, One-Hour Bonus" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
-        `<section><h2>New-Collector Tour</h2><p>Five short steps for an account that opened its free Welcome Pack and never bought. Finishing adds ${tourReward()} Bonus Cardbits that unlock with the first top-up. It opens by itself on the first page after the free pack, once. Your place is kept only on this device. Tap Not Now on the last step to see the One-Hour Bonus: +50% on a first top-up for the next hour.</p><div class="row"><a class="main" href="${PATH}?show=tour&to=tour">Watch the Tour</a><a href="${PATH}?show=tour&to=results">After a Free Pack</a></div></section>` +
+        `<section><h2>New-Collector Tour</h2><p>Five short steps for an account that opened its free Welcome Pack and never bought. Finishing adds ${tourReward()} Bonus Cardbits that unlock with the first top-up. It opens by itself on the first page after the free pack, once. Your place is kept only on this device. Tap Not Now on the last step to see the One-Hour Bonus: +50% on a first top-up for the next hour.</p>${soFar}<div class="row"><a class="main" href="${PATH}?show=tour&to=tour">Watch the Tour</a><a href="${PATH}?show=tour&to=results">After a Free Pack</a></div></section>` +
         `<section><h2>Open Chat, Votes and Demo Openings</h2><p>The same account can chat, react and vote for the Pull of the Week, with 30 seconds between messages. The online list shows everyone signed in, and private profiles stay private. Demo Openings of any pack open from the home page and from the free pack’s page in My Vault, besides the pack pages. Trades, friend messages, codes and reward payouts stay locked. Messages you send are posted for everyone.</p><div class="row"><a class="main" href="${PATH}?show=tour&to=home">Home Page and Chat</a></div></section>` +
         `<section><h2>Buy Window: What a First $10 Opens</h2><p>An account that opened its free pack and never bought. The bonus box says that half of new collectors open 10 or more packs on their first $10.</p><div class="row"><a class="main" href="${PATH}?show=loop&to=buy">Buy Window</a></div></section>` +
         (hasOffer("pay-ship", customer) ? `<section><h2>Pay Postage to Ship</h2><p>Shipping stays 600 Cardbits, or free. This adds a second choice: pay the carrier’s own price by card. Pick a card, enter an address and tap Review Shipment to see it. Your own account sees it without a preview. Paying here is a real charge and makes a real shipment.</p><div class="row"><a class="main" href="/ship-together">Ship Cards</a></div></section>` : "") +

@@ -13,6 +13,7 @@ import { savePromo } from "./promo-codes.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
 import { TOUR_REWARD_BITS } from "./buyer-offers";
 import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
+import { tourStats, tourStatsHtml } from "./tour-stats.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
 import { heldView, unlockedWindowView } from "./unlocked-window.server";
@@ -195,6 +196,18 @@ describe.skipIf(!url)("against payments", () => {
     expect([await tourPrompt(db, paid), await notices(paid.id)]).toEqual([null, []]);
     const off = await person(); await recordTour(db, off.id, "skip", 0);
     process.env.SITE_TOUR_REWARD = "0"; expect([await tourPrompt(db, off), await remindTour(db, off)]).toEqual([null, null]);
+  });
+  it("the staff page counts who opened, finished, skipped and paid, and leaves staff out", async () => {
+    const last = TOUR_STEPS - 1;
+    const done = await person(); await recordTour(db, done.id, "start", 0); await recordTour(db, done.id, "step", last); await grantTourReward(db, done); await recordTour(db, done.id, "buy", last); await pay(done.id, 2500);
+    const later = await person(); await recordTour(db, later.id, "start", 0); await recordTour(db, later.id, "step", last); await grantTourReward(db, later); await recordTour(db, later.id, "later", last);
+    const left = await person(); await recordTour(db, left.id, "start", 0); await recordTour(db, left.id, "skip", 2);
+    const staff = await db.siteCustomer.create({ data: { email: `tour-${Date.now()}@cardbit.com` } }); await recordTour(db, staff.id, "start", 0);
+    const s = await tourStats(db);
+    await db.appValue.deleteMany({ where: { key: `site-tour:${staff.id}` } }); await db.siteCustomer.delete({ where: { id: staff.id } });
+    expect(s).toMatchObject({ opened: 3, finished: 2, skipped: 1, topUp: 1, notNow: 1, paid: 1, paidCents: 2500 });
+    expect(s.stopped.filter((x) => x.count)).toEqual([{ step: "Packs", count: 1 }]);
+    expect(tourStatsHtml(s)).toContain("3 opened it, 2 (67%) finished, 1 (33%) skipped. Not finished, by step: Packs 1. On the last step, 1 tapped Top Up and 1 tapped Not Now. 1 (33%) bought Cardbits after opening it, $25 in total.");
   });
   it("the First Pack Guarantee shows only before the first purchase", async () => {
     const c = await person();
