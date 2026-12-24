@@ -1258,17 +1258,17 @@
         swipe = n >= 4 && SWIPE.matches;
         pulls.classList.toggle('cbd-swipe', swipe);
         box.classList.toggle('cbd-has-swipe', swipe);
-        let hint = box.querySelector(':scope > .cbd-swipe-hint');
-        if (swipe && !hint) { hint = document.createElement('p'); hint.className = 'cbd-swipe-hint'; hint.textContent = 'Swipe to See All ' + n + ' Cards'; pulls.after(hint); }
+        let hint = box.querySelector('.cbd-swipe-hint');
+        if (swipe && !hint) { hint = document.createElement('p'); hint.className = 'cbd-swipe-hint'; hint.textContent = 'Swipe to See All ' + n + ' Cards'; const br = free && box.querySelector(':scope > .cbd-binderrow'); if (br) br.prepend(hint); else pulls.after(hint); }
         else if (!swipe && hint) hint.remove();
         const cap = n === 1 ? 300 : swipe ? 186 : 196; // one card: up to 300px (Trevor, Dec 5 2026: bigger card on phones)
         const gap = parseFloat(getComputedStyle(pulls).columnGap) || 0;
         // Never smaller than one row needs (so a phone keeps every card on one row), and never under 46px.
         // A sliding row starts at 112px so the picture and the Sell amount stay readable.
-        let lo = swipe ? 112 : Math.max(46, Math.min(60, Math.floor((pulls.clientWidth - gap * (n - 1)) / n))), hi = cap;
+        let lo = swipe ? (free ? 100 : 112) : Math.max(46, Math.min(60, Math.floor((pulls.clientWidth - gap * (n - 1)) / n))), hi = cap;
         // The free pack's one card: a picture shorter than the details beside it saves no room, so it stops at their height.
         const side = box.querySelector('.cbd-side');
-        if (side && !fits(lo)) lo = Math.min(hi, Math.max(lo, Math.floor(side.offsetHeight / 1.4)));
+        if (side) { hi = Math.min(hi, Math.floor(roomW()) - 148); fits(lo); lo = Math.min(hi, Math.max(lo, Math.floor(side.offsetHeight / 1.4))); }
         if (fits(hi)) return;
         if (!fits(lo)) return; // a very short window: the smallest size, and the results scroll as a last resort
         while (hi - lo > 2) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
