@@ -35,7 +35,10 @@ export async function action({ request }: ActionFunctionArgs) {
       };
       const tcg = p?.tcgplayerId;
       if (tcg != null && (!Number.isSafeInteger(tcg) || (tcg as number) < 1)) throw new IntakeRejected("Invalid tcgplayerId.", 422);
-      const id = { game: str("game"), setName: str("setName"), number: str("number"), finish: str("finish"), language: str("language"), tcgplayerId: (tcg as number | null | undefined) ?? null };
+      // Japanese vintage cards have no collector number: allowed with a product id, as on intake (Dec 24 2026: every price
+      // update for them was refused, so they kept the price they were listed at).
+      const number = p?.number === "" && tcg != null && p?.game === "pokemon-japan" ? "" : str("number");
+      const id = { game: str("game"), setName: str("setName"), number, finish: str("finish"), language: str("language"), tcgplayerId: (tcg as number | null | undefined) ?? null };
       const price = intakePrice(p);
       if (!price) throw new IntakeRejected("Missing priceBits/buybackBits.", 422);
       wanted.set(priceKey(printingKey(id), str("condition")), price);

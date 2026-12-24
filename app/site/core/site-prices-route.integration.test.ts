@@ -70,6 +70,17 @@ describe.skipIf(!url)("POST /internal/site-prices", () => {
     expect(five.retailBits).toBe(300);
   });
 
+  it("updates Japanese vintage cards, which have no collector number (Dec 24 2026)", async () => {
+    const { priceKey, printingKey } = await import("./stock.server");
+    const arbok = { game: "pokemon-japan", setName: "Rocket Gang", number: "", finish: "Holofoil", language: "Japanese", tcgplayerId: 575742, condition: "CGC 8" };
+    expect(await post([{ ...arbok, priceBits: 2474, buybackBits: 2227 }])).toEqual({ updated: 1, skipped: [] });
+    expect(await post([{ ...arbok, priceBits: 3500, buybackBits: 3150 }])).toEqual({ updated: 1, skipped: [] });
+    expect((await db.sitePrice.findUniqueOrThrow({ where: { printingKey: priceKey(printingKey(arbok), "CGC 8") } })).retailBits).toBe(3500);
+    // Without a product id, or in an English set, a missing number is still a mistake.
+    const { tcgplayerId: _t, ...noId } = arbok;
+    expect((await post([{ ...noId, priceBits: 1, buybackBits: 1 }, { ...arbok, game: "pokemon", priceBits: 1, buybackBits: 1 }])).skipped.map((s) => s.error)).toEqual(["Missing number.", "Missing number."]);
+  });
+
   it("handles a full 1,000-row batch quickly when nothing changed", async () => {
     const rows = Array.from({ length: 1000 }, (_, n) => row(n + 10, 100 + n));
     await post(rows);
