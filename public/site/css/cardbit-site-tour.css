@@ -116,6 +116,14 @@
 /* 1b Shipping: the card drops behind the front of the box (the same picture again, cut to the box front) */
 .cbt-drop { left:50%; top:24%; width:21%; margin-left:-10.5%; animation:cbt-drop 3.8s .4s cubic-bezier(.5,0,.6,1) infinite both; }
 .cbt-front { inset:0; width:100%; height:100%; object-fit:cover; -webkit-clip-path:polygon(28% 71.7%, 30.8% 63.3%, 69% 63.3%, 72% 71.7%, 72% 100%, 28% 100%); clip-path:polygon(28% 71.7%, 30.8% 63.3%, 69% 63.3%, 72% 71.7%, 72% 100%, 28% 100%); }
+.cbt-drop.is-once { animation:cbt-drop-in 1.5s .3s cubic-bezier(.5,0,.6,1) both; }
+/* ...then three Mail Day photos come out of it. The posted squares have a frame and blurred sides, so each is zoomed to its card. */
+.cbt-mail { --w:25%; --x:8%; --gap:29.5%; inset:0; }
+.cbt-mail > span { position:absolute; top:7%; left:calc(var(--x) + var(--i) * var(--gap)); width:var(--w); box-sizing:border-box; padding:1.2% 1.2% 3.4%; border-radius:3px; background:#f4f1ea; box-shadow:0 12px 22px rgba(0,0,0,.6); rotate:calc((var(--i) - 1) * 6deg); translate:0 calc((1 - var(--i)) * (1 - var(--i)) * 9%); animation:cbt-mail .6s calc(1.55s + var(--i) * .14s) cubic-bezier(.2,1.2,.3,1) both; }
+.cbt-mail i { display:block; aspect-ratio:3/4; overflow:hidden; } .cbt-mail img { width:100%; height:100%; object-fit:cover; scale:1.1; }
+.cbt-mail b { position:absolute; left:50%; bottom:6%; translate:-50% 0; padding:.15em .8em .24em; border-radius:99px; background:#071820; border:1px solid rgba(69,227,236,.6); color:#dffcff; font:var(--head); font-size:clamp(12px,3.7cqw,18px); white-space:nowrap; animation:cbt-fade .4s 2.1s both; }
+@keyframes cbt-drop-in { 0% { opacity:0; transform:translateY(-40%) rotate(-9deg); } 28%, 45% { opacity:1; transform:translateY(-14%) rotate(-3deg); } 97% { opacity:1; transform:translateY(120%); } 100% { opacity:0; transform:translateY(120%); } }
+@keyframes cbt-mail { from { opacity:0; transform:translate(calc((1 - var(--i)) * 100%), 95%) scale(.3); } }
 
 /* 5 The first top-up: the lock opens, then the Cardbits land in the doorway */
 .cbt-rays { left:50%; top:48%; width:90%; aspect-ratio:1; margin:-45% 0 0 -45%; border-radius:50%; background:repeating-conic-gradient(from 0deg, rgba(255,214,150,.4) 0 7deg, transparent 7deg 20deg); -webkit-mask:radial-gradient(circle, #000 12%, transparent 62%); mask:radial-gradient(circle, #000 12%, transparent 62%); animation:cbt-fade .5s 1.3s both, cbt-turn 24s linear infinite; }
@@ -256,6 +264,9 @@
 @media (max-width:359px) { .cbt-btn { font-size:15px; padding:6px 8px; } .cbt-btn.is-try { font-size:14px; } }
 /* Short phones and phones on their side: the words matter more than the picture */
 /* A phone browser with its bars showing: a shorter picture, so all three rows fit without scrolling */
+/* Phones with the browser's bars showing get a short, wide picture: the photos spread past the scene to stay big enough to see */
+@media (max-height:760px) and (max-width:819px) { .cbt-mail { --w:20%; --x:17%; --gap:23%; inset:0 -38%; } .cbt-mail > span { top:4%; } .cbt-mail b { bottom:4%; } .cbt-mail + .cbt-latch.is-door { left:-14%; } }
+@media (max-height:620px) and (max-width:819px) { .cbt-mail { --w:17%; --x:22%; --gap:19.5%; inset:0 -70%; } .cbt-mail + .cbt-latch.is-door { left:-40%; } }
 @media (max-height:760px) and (max-width:819px) { .cbt:is([data-step="vault"],[data-step="packs"],[data-step="spins"]) .cbt-stage { max-height:25dvh; } .cbt[data-step="dex"] .cbt-stage { max-height:20dvh; } .cbt[data-step="later"] .cbt-stage { max-height:17dvh; } .cbt[data-step="intro"] .cbt-stage { max-height:36dvh; } }
 @media (max-height:620px) and (max-width:819px) { .cbt { --up:max(26px, env(safe-area-inset-bottom, 0px) + 12px); } .cbt:is([data-step="vault"],[data-step="packs"],[data-step="spins"],[data-step="dex"]) .cbt-stage { max-height:17dvh; } .cbt[data-step="intro"] .cbt-stage { max-height:32dvh; } .cbt:is([data-step="packs"],[data-step="spins"]) h2 { font-size:20px; } .cbt[data-step="vault"] h2 { font-size:21px; } .cbt-rows { margin-top:4px; } .cbt[data-step="vault"] .cbt-k { display:none; } .cbt-rows { gap:5px; } .cbt-rows button { min-height:50px; padding-block:4px; } .cbt-rows small { font-size:13.5px; } .cbt-ri { width:32px; height:32px; } .cbt[data-step="dex"] .cbt-stage { max-height:23dvh; } .cbt[data-step="dex"] .cbt-k { display:none; } .cbt-goals li { min-height:40px; } .cbt-stage { max-height:36dvh; } .cbt-copy { padding-top:8px; } .cbt-note { margin-top:8px; padding:6px 10px; font-size:14px; } .cbt-foot { padding-top:10px; } .cbt[data-step="unlock"] .cbt-k { display:none; } .cbt[data-step="unlock"] .cbt-stage { max-height:19dvh; } }
 
@@ -300,7 +311,7 @@
 .cbt.is-still .cbt-holo-pack:first-child { opacity:1; }
 .cbt.is-still .cbt-strip { transform:translateX(-63.33%); }
 .cbt.is-still .cbt-win { opacity:.4; }
-.cbt.is-still .cbt-drop { transform:translateY(6%); }
+.cbt.is-still .cbt-drop { transform:translateY(6%); } .cbt.is-still .cbt-drop.is-once { display:none; }
 .cbt.is-still .cbt-trade { left:26%; } .cbt.is-still .cbt-gain { left:68%; width:36%; }
 .cbt.is-still .cbt-lockup, .cbt.is-still .cbt-mini .is-shut { display:none; }
 .cbt.is-still .cbt-mini .is-open { opacity:1; }

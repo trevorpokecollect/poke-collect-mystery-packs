@@ -34,6 +34,8 @@
   const PREVIEW = 'cbt-preview'; // staff preview: the place is kept on this device only
   const BACK = 'cbt-back'; // a demo was started from the tour: the page it left from
   const pic = (src, cls, extra = '') => '<img class="' + cls + '" src="' + esc(src) + '" alt="" draggable="false"' + extra + '>';
+  // Collectors' own Mail Day photos: they come out of the box once the card has gone in.
+  const mail = list => list?.length ? '<span class="cbt-mail">' + list.map((src, i) => '<span style="--i:' + i + '"><i>' + pic(src, '') + '</i></span>').join('') + '<b>Photos From Collectors</b></span>' : '';
   const bits = (px = 18) => '<img class="cbt-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(document.querySelector('.cb-wallet-link .cb-balance img')?.getAttribute('src') || '/site/assets/cardbit-bits-card-emblem.png') + '">';
   const usd = cents => '$' + (cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
 
@@ -77,7 +79,7 @@
       views: [
         { id: 'vault', scene: 'vault', ms: 3000, name: 'Keep It', icon: 'lock', text: d => d.keepCard ? 'Safe in My Vault. Any Top-Up Keeps Your Free Pack Card for Good.' : 'Safe in My Vault, With No Storage Fees.', art: d => '<span class="cbt-halo"></span><span class="cbt-card cbt-rise">' + pic(CARD(d), 'cbt-card-img') + '<i class="cbt-shine"></i></span>' },
         { id: 'sell', scene: 'stage', ms: 3600, name: 'Sell It Back', icon: 'stack', text: () => 'Turn It Into Cardbits for Your Next Pack.', art: d => '<span class="cbt-burst"></span><span class="cbt-card cbt-trade">' + pic(CARD(d), 'cbt-card-img') + '</span>' + pic(IMG + 'stack.webp', 'cbt-gain') },
-        { id: 'ship', scene: 'ship', ms: 4200, name: 'Ship It Home', icon: 'parcel', text: d => d.ship.freeAfterCents ? 'First Shipment Free Once You’ve Spent ' + usd(d.ship.freeAfterCents) + '. ' + d.ship.freeCards + '+ Cards Ship Free Too.' : d.ship.freeCards + '+ Cards Ship Free.', art: d => '<span class="cbt-drop">' + pic(CARD(d), 'cbt-card-img') + '</span>' + pic(IMG + 'ship.webp', 'cbt-front') + pic(LATCH + 'share-present.webp', 'cbt-latch is-door') },
+        { id: 'ship', scene: 'ship', ms: 4200, name: 'Ship It Home', icon: 'parcel', text: d => d.ship.freeAfterCents ? 'First Shipment Free Once You’ve Spent ' + usd(d.ship.freeAfterCents) + '. ' + d.ship.freeCards + '+ Cards Ship Free Too.' : d.ship.freeCards + '+ Cards Ship Free.', pre: d => d.ship.photos, art: d => '<span class="cbt-drop' + (d.ship.photos?.length ? ' is-once' : '') + '">' + pic(CARD(d), 'cbt-card-img') + '</span>' + pic(IMG + 'ship.webp', 'cbt-front') + mail(d.ship.photos) + pic(LATCH + 'share-present.webp', 'cbt-latch is-door') },
       ],
     },
     {
@@ -234,7 +236,7 @@
     if (tabs.dataset.of !== s.id) { tabs.dataset.of = s.id; tabs.innerHTML = s.views.length < 2 || s.rows ? '' : s.views.map((x, k) => '<button type="button" data-cbt="view" data-view="' + k + '">' + esc(x.name) + '</button>').join(''); }
     dlg.querySelectorAll('.cbt-views button, .cbt-rows button').forEach(b => { const on = Number(b.dataset.view) === i; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('is-timed', on && !!auto && !still); b.style.setProperty('--ms', v.ms + 'ms'); });
     const next = s.views[i + 1] || STEPS[at + 1]?.views[0];
-    if (next) { const im = new Image(); im.src = IMG + next.scene + '.webp'; }
+    if (next) for (const src of [IMG + next.scene + '.webp', ...(next.pre?.(data) || [])]) new Image().src = src;
     if (auto && !still && s.views.length > 1) turn = setTimeout(() => { if (dlg) show((i + 1) % s.views.length, 0, true); }, v.ms);
   }
   function draw(dir) {

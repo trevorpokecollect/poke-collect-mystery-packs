@@ -10,9 +10,10 @@ import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
 import { FIRST_DOUBLE_CODE, _resetDouble } from "./first-double.server";
 import { firstTopupOffer } from "./first-topup.server";
 import { savePromo } from "./promo-codes.server";
+import { invalidateMailDayHits } from "./mailday-auto.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
 import { TOUR_REWARD_BITS } from "./buyer-offers";
-import { TOUR_AMOUNTS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
+import { TOUR_AMOUNTS, TOUR_PHOTOS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
 import { tourStats, tourStatsHtml } from "./tour-stats.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
@@ -208,6 +209,18 @@ describe.skipIf(!url)("against payments", () => {
     expect(s).toMatchObject({ opened: 3, finished: 2, skipped: 1, topUp: 1, notNow: 1, paid: 1, paidCents: 2500 });
     expect(s.stopped.filter((x) => x.count)).toEqual([{ step: "Packs", count: 1 }]);
     expect(tourStatsHtml(s)).toContain("3 opened it, 2 (67%) finished, 1 (33%) skipped. Not finished, by step: Packs 1. On the last step, 1 tapped Top Up and 1 tapped Not Now. 1 (33%) bought Cardbits after opening it, $25 in total.");
+  });
+  it("the shipping picture shows only photos still public on Mail Day Hits, in their own order", async () => {
+    const c = await person(), px = Buffer.from([0]);
+    const add = (id: string, status: string) => db.siteMailDayHit.create({ data: { id, shipmentId: `ship-${id}`, customerId: c.id, status, alt: "A card", img480: px, img1080: px, v480: "small", v1080: "big", fromEmail: c.email } });
+    await db.siteMailDayHit.deleteMany({ where: { id: { in: [...TOUR_PHOTOS] } } });
+    invalidateMailDayHits();
+    expect((await tourData(db, c)).ship.photos).toEqual([]);
+    await add(TOUR_PHOTOS[2], "LIVE"); await add(TOUR_PHOTOS[1], "HIDDEN"); await add(TOUR_PHOTOS[0], "LIVE");
+    invalidateMailDayHits();
+    expect((await tourData(db, c)).ship.photos).toEqual([0, 2].map((i) => `/hits/photo/${TOUR_PHOTOS[i]}-360.webp?v=big`));
+    await db.siteMailDayHit.deleteMany({ where: { id: { in: [...TOUR_PHOTOS] } } });
+    invalidateMailDayHits();
   });
   it("the First Pack Guarantee shows only before the first purchase", async () => {
     const c = await person();

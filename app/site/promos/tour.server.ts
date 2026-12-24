@@ -39,6 +39,7 @@ import { NO_STACK_EVENT_PCT, firstTopupAmount, firstTopupConfig, firstTopupOffer
 import { topupEventView } from "./topup-event.server";
 import { topupSpinFor } from "./topup-spin.server";
 import { communityAccess, unlocked } from "./unlock.server";
+import { dbHitImage, liveMailDayHits } from "./mailday-auto.server";
 import { heldView } from "./unlocked-window.server";
 import { welcomeBuybackFor } from "./welcome-buyback.server";
 import { welcomeOpeningIds, welcomePackOn } from "./welcome-pack.server";
@@ -171,6 +172,14 @@ const tourMissions = (dexCount: number) => TOUR_MISSIONS.map((id) => MISSIONS.fi
   id: m.id, title: m.title, detail: m.detail.replace(/^Reach a (?=\d+-day)| in your Pokédex\.$|\.$/g, ""), xp: m.xp, sparks: m.sparks, art: badgeArt(m.id) ?? null, done: m.metric === "dex" && dexCount >= m.goal,
 }));
 
+/** Photos on the shipping picture (Trevor, Dec 23 2026): three that collectors sent in, checked by eye for names, addresses and
+ *  slips. They come from Mail Day Hits, so a photo staff hide there leaves the tour too. */
+export const TOUR_PHOTOS = ["cmxt6neo5005wqn3s48kbt637", "cmxxhokqo1k0uqi3rvtplqc18", "cmy0ow09e0000mw3sxzloquis"] as const;
+async function tourPhotos(db: PrismaClient) {
+  const live = await liveMailDayHits(db);
+  return TOUR_PHOTOS.map((id) => live.find((h) => h.id === id)).filter((h) => !!h).map((h) => dbHitImage(h, 360));
+}
+
 /** The pack's live wrapper (the 480 px copy the home page already loaded), or null for a new pack without one. */
 function packArt(id: string) {
   const slug = packSlug(id);
@@ -184,7 +193,7 @@ function packArt(id: string) {
 /** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */
 export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; later?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date(), preview = !!opts.preview && isTestEmail(customer.email);
-  const [open, state, held, offer, event, spin, friend, community, opened, copy, packs, keep, entries, protectedPack] = await Promise.all([
+  const [open, state, held, offer, event, spin, friend, community, opened, copy, packs, keep, entries, protectedPack, photos] = await Promise.all([
     preview ? Promise.resolve(false) : unlocked(db, customer),
     tourState(db, customer.id),
     preview ? Promise.resolve(PREVIEW_HELD) : heldView(db, customer),
@@ -201,6 +210,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     preview ? Promise.resolve(true) : welcomeBuybackFor(db, customer).then(Boolean).catch(() => false),
     db.siteDexEntry.count({ where: { customerId: customer.id } }),
     preview ? Promise.resolve(firstPackOn()) : firstPackStatus(db, customer.id).then((s) => s === "on_buy"),
+    tourPhotos(db),
   ]);
   const card = copy ? cardView(copy, undefined, copy.id) : null;
   // The free pack's card registers when it is opened; count it here too, so the step never says 0 beside a Pokémon card.
@@ -224,7 +234,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     loop: LOOP,
     guaranteeBits: protectedPack ? firstPackCap() : null,
     chat: community !== "locked",
-    ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null },
+    ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null, photos },
     dex: { card: species, count: dexCount, size: DEX_SIZE, missions: tourMissions(dexCount) },
     rewards: held.rewards,
     offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt, ...(offer.boost ? { basePct: offer.basePct } : {}) } : null,
