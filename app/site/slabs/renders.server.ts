@@ -406,6 +406,8 @@ export const FILES = {
   // Dec 14 2026: the same tight stills as WebP (~5x smaller); product tiles and reveals use these.
   "still.webp": { column: "poster", type: null, trim: true, webp: true },
   "still-back.webp": { column: "posterBack", type: null, trim: true, webp: true },
+  // Dec 24 2026: the front still 220 px wide (~2.6x smaller again) for small tiles; pages offer it next to still.webp in srcset.
+  "still-220.webp": { column: "poster", type: null, trim: true, webp: true, width: 220 },
 } as const;
 
 export async function mediaFile(db: Db, id: string, file: keyof typeof FILES) {
@@ -417,9 +419,9 @@ export async function mediaFile(db: Db, id: string, file: keyof typeof FILES) {
   if (!r) return null;
   const raw = r[spec.column] as Uint8Array | null;
   if (!raw) return { version: r.version, data: null, type: "" };
-  let data = "trim" in spec && spec.trim ? trimStillCached(`${id}/${r.version}/${file.replace(/\.webp$/, ".png")}`, raw) : raw;
+  let data = "trim" in spec && spec.trim ? trimStillCached(`${id}/${r.version}/${file.replace(/(-\d+)?\.webp$/, ".png")}`, raw) : raw;
   if ("webp" in spec && spec.webp) {
-    const w = await webpStillCached(`${id}/${r.version}/${file}`, data);
+    const w = await webpStillCached(`${id}/${r.version}/${file}`, data, "width" in spec ? spec.width : undefined);
     if (w) return { version: r.version, data: w, type: "image/webp" };
   }
   const type = spec.type ?? (spec.column === "front" ? r.frontType : spec.column === "back" ? r.backType : sniffImage(data) ?? "image/jpeg");

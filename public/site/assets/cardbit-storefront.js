@@ -247,6 +247,10 @@
 
   function scanError(event) {
     const image = event.target;
+    if (image.matches?.('.cb-mini-scan img[srcset], .cbcr-card-art img[srcset]')) {
+      image.removeAttribute('srcset');
+      return;
+    }
     if (image.matches?.('.cb-mini-scan img')) {
       if (image.dataset.scanFallback) {
         const fallback = image.dataset.scanFallback;
@@ -461,12 +465,19 @@
     if (/^https:\/\/(app|cardbit)\.cardbroker\.app\/card-image\/unlimited\/\d{1,10}\.jpg$/.test(s)) return '/api/card-image?w=200&u=' + encodeURIComponent(s);
     return s.replace(/(product-images\.tcgplayer\.com\/fit-in\/)1000x1000\//, '$1200x200/');
   }
-  function miniature(card) {
+  // Slab photos (~411 px wide) also come 220 px wide. src stays the full photo, so the browser takes the small one only where
+  // the tile is small enough for that screen, and scanError falls back to the full one.
+  function slabSizes(src, sizes) {
+    const slab = /^(.*\/media\/slab\/[a-z0-9]+\/v\d+\/still)\.webp$/i.exec(String(src || ''));
+    return slab ? ' srcset="'+esc(slab[1])+'-220.webp 220w, '+esc(src)+' 411w" sizes="'+sizes+'"' : '';
+  }
+  const CHASE_TILE = '(max-width:440px) 73px, (max-width:760px) 110px, 50px', FEED_TILE = '104px', REEL_TILE = '50px';
+  function miniature(card, sizes) {
     const original = artURL(card);
     const src = smallArt(safeImage(card.thumbnail) || original);
     const retry = original && original !== src ? ' data-scan-fallback="'+esc(original)+'"' : '';
     return '<span class="cb-mini-scan" aria-hidden="true">'+icon('single',17)+
-      (src ? '<img alt="" loading="lazy" decoding="async"'+retry+' src="'+esc(src)+'">' : '')+'</span>';
+      (src ? '<img alt="" loading="lazy" decoding="async"'+slabSizes(src, sizes)+retry+' src="'+esc(src)+'">' : '')+'</span>';
   }
 
   function cardBuyback(card, available = true) {
@@ -493,7 +504,7 @@
     const color = /^#[\da-f]{6}$/i.test(tier?.color || '') ? tier.color : '';
     const meta = (/* SITE U11: pack first, tier only as the outline */ site() && !isChase ? [esc(packTitle(pack)), condBadge(card)] : [tierMarkup(card), condBadge(card), (isChase ? '<span class="cb-pull-num">'+esc(card.number || cardSet(card))+'</span>' : esc(packTitle(pack)))])
       .filter(Boolean).join('<span aria-hidden="true"> · </span>');
-    const content = miniature(card)+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName(card))+
+    const content = miniature(card, isChase ? CHASE_TILE : FEED_TILE)+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName(card))+
       '</strong><span class="cb-pull-meta">'+meta+'</span></span><span class="cb-pull-quote">'+
       (hasOffer ? '<strong class="cb-pull-amount">'+esc(quote)+'</strong>' :
         '<span class="cb-offer-unavailable">'+esc(quote)+'</span>')+'</span>';
@@ -809,7 +820,7 @@
       const color=window.CardbitOpening?.tierFor?.({tier})?.color;
       const when=timeAgo(p.at);
       const meta=[/* SITE */ esc(packTitle({id:p.packId})),condBadge(p)].filter(Boolean).join('<span aria-hidden="true"> · </span>');
-      return link(route,miniature({image:p.image,name:p.name})+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName({name:p.name}))+
+      return link(route,miniature({image:p.image,name:p.name}, FEED_TILE)+'<span class="cb-pull-copy"><strong class="cb-pull-name">'+esc(shortName({name:p.name}))+
         '</strong><span class="cb-pull-meta">'+meta+'</span></span><span class="cb-pull-quote">'+(Number(p.value)>0?'<strong class="cb-pull-amount">'+esc(Math.round(Number(p.value)).toLocaleString('en-US'))+' Cardbits</strong><br>':'')+'<span class="cb-offer-unavailable">'+esc(when)+'</span></span>',
         'cb-feed-card','aria-label="'+esc([p.name,p.set,condShort(p)?p.condition:'',tier,Number(p.value)>0?Math.round(Number(p.value)).toLocaleString('en-US')+' Cardbits':'',when].filter(Boolean).join(' · '))+'"'+(/^#[\da-f]{6}$/i.test(color||'')?' style="--cb-pull-tier:'+color+'"':''));
     }
@@ -1729,7 +1740,7 @@
     const color = tierColor(tier), src = smallArt(safeImage(card.thumbnail) || artURL(card));
     const name = displayName(card), packName = packTitle(pack), price = Number(pack.priceBits);
     const hide = copy ? ' tabindex="-1"' : '';
-    const art = '<span class="cbcr-card-art">'+(src ? '<img alt="" decoding="async"'+ld+' src="'+esc(src)+'">' : icon('single',24))+'</span>'+
+    const art = '<span class="cbcr-card-art">'+(src ? '<img alt="" decoding="async"'+ld+slabSizes(src, REEL_TILE)+' src="'+esc(src)+'">' : icon('single',24))+'</span>'+
       '<span class="cbcr-card-copy"><em class="cbcr-tier">'+esc(tier)+'</em><strong>'+esc(name)+'</strong>'+(value ? '<span class="cbcr-value">'+money(value)+'</span>' : '')+'</span>';
     const label = esc(name+', '+tier+(value ? ', '+number(value)+' Cardbits' : '')+', in the '+packName);
     const cardLink = card.kind === 'slab' ?

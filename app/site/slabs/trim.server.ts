@@ -58,8 +58,10 @@ export function trimStillCached(key: string, data: Uint8Array): Uint8Array {
 // cropped still re-encoded as lossy WebP with alpha is ~50-130 KB at the same size. Encoded once per render version and
 // kept in memory; the URL is immutable, so browsers and the CDN cache it for a year. PNG stays served for old links.
 const webpCache = new Map<string, Uint8Array>();
+const WEBP_CACHE_MAX = 400; // a slab can have a full and a small still in here
 const webpWork = new Map<string, Promise<Uint8Array | null>>();
-type SharpFn = ((input: Buffer) => { webp(o: Record<string, unknown>): { toBuffer(): Promise<Buffer> } }) & { cache?(o: boolean): void; concurrency?(n: number): void };
+type SharpImage = { resize(o: { width: number; withoutEnlargement: boolean }): SharpImage; webp(o: Record<string, unknown>): { toBuffer(): Promise<Buffer> } };
+type SharpFn = ((input: Buffer) => SharpImage) & { cache?(o: boolean): void; concurrency?(n: number): void };
 let sharpMod: Promise<SharpFn | null> | null = null;
 const loadSharp = () => (sharpMod ??= import("sharp").then((m) => {
   const s = ((m as { default?: unknown }).default ?? m) as unknown as SharpFn;
@@ -67,8 +69,8 @@ const loadSharp = () => (sharpMod ??= import("sharp").then((m) => {
   return s;
 }).catch(() => null));
 
-/** The still as WebP (alpha kept), or null when it can't be encoded (caller serves the PNG instead). */
-export async function webpStillCached(key: string, data: Uint8Array): Promise<Uint8Array | null> {
+/** The still as WebP (alpha kept), shrunk to `width` when given, or null when it can't be encoded (caller serves the PNG instead). */
+export async function webpStillCached(key: string, data: Uint8Array, width?: number): Promise<Uint8Array | null> {
   const hit = webpCache.get(key);
   if (hit) return hit;
   let job = webpWork.get(key);
@@ -77,10 +79,11 @@ export async function webpStillCached(key: string, data: Uint8Array): Promise<Ui
       const sharp = await loadSharp();
       if (!sharp) return null;
       try {
-        const buf = await sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength))
-          .webp({ quality: 82, alphaQuality: 90, effort: 4 }).toBuffer();
+        const still = sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
+        const buf = await (width ? still.resize({ width, withoutEnlargement: true }) : still)
+          .webp({ quality: width ? 80 : 82, alphaQuality: 90, effort: 4 }).toBuffer();
         const out = new Uint8Array(buf);
-        if (webpCache.size >= CACHE_MAX) webpCache.delete(webpCache.keys().next().value as string);
+        if (webpCache.size >= WEBP_CACHE_MAX) webpCache.delete(webpCache.keys().next().value as string);
         webpCache.set(key, out);
         return out;
       } catch {
