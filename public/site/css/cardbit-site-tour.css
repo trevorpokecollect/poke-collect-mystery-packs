@@ -22,8 +22,8 @@
 .cbt-bars i::after { content:""; display:block; height:100%; border-radius:4px; background:var(--cy); transform:scaleX(0); transform-origin:left; transition:transform .4s ease-out; }
 .cbt-bars i.is-on::after { transform:none; }
 .cbt-n { color:#aab6c7; font-size:13px; white-space:nowrap; font-variant-numeric:tabular-nums; }
-.cbt-prize { flex:none; display:flex; align-items:center; gap:4px; padding:4px 9px 4px 6px; border-radius:99px; border:1px solid rgba(255,182,92,.55); background:rgba(255,182,92,.12); color:var(--ap); font:var(--head); font-size:14px; white-space:nowrap; }
-.cbt-prize.is-won { background:var(--ap); color:#1a1206; animation:cbt-pop2 .5s .5s cubic-bezier(.2,1.7,.4,1); }
+:where(.cbt) .cbt-prize { flex:none; display:flex; align-items:center; gap:4px; padding:4px 9px 4px 6px; border-radius:99px; border:1px solid rgba(255,182,92,.55); background:rgba(255,182,92,.12); color:var(--ap); font:var(--head); font-size:14px; white-space:nowrap; }
+:where(.cbt) .cbt-prize.is-won { background:var(--ap); color:#1a1206; animation:cbt-pop2 .5s .5s cubic-bezier(.2,1.7,.4,1); }
 .cbt-skip { min-height:44px; padding:0 12px; border:0; border-radius:12px; background:none; color:#d8e0ea; cursor:pointer; font:var(--head); font-size:14px; }
 .cbt-skip:hover { background:rgba(255,255,255,.08); }
 
@@ -63,7 +63,7 @@
 .cbt-pack.is-right { right:14%; width:20%; animation:cbt-land .6s .22s cubic-bezier(.2,1.2,.3,1) both; --r:8deg; }
 .cbt-pack.is-mid { left:37.5%; bottom:27%; animation:cbt-land .6s .34s cubic-bezier(.2,1.2,.3,1) both, cbt-shake 4.2s 1.2s ease-in-out infinite; }
 .cbt-pull { left:50%; bottom:34%; width:20%; margin-left:-10%; border-radius:4%; opacity:0; animation:cbt-pull 4.2s 1.2s cubic-bezier(.3,.9,.3,1) infinite; }
-.cbt-burst { left:50%; top:26%; width:56%; aspect-ratio:1; margin:-28% 0 0 -28%; border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.9), rgba(69,227,236,.6) 25%, rgba(69,227,236,0) 62%); opacity:0; animation:cbt-burst 4.2s 1.2s ease-out infinite; }
+:where(.cbt) .cbt-burst { left:50%; top:26%; width:56%; aspect-ratio:1; margin:-28% 0 0 -28%; border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.9), rgba(69,227,236,.6) 25%, rgba(69,227,236,0) 62%); opacity:0; animation:cbt-burst 4.2s 1.2s ease-out infinite; }
 
 /* 2b Rip, sell back, rip again: three stops on a ring, and a light that runs round it */
 .is-loop .cbt-bg { filter:brightness(.4); }
@@ -119,7 +119,7 @@
 
 /* 5 The first top-up: the lock opens, then the Cardbits land in the doorway */
 .cbt-rays { left:50%; top:48%; width:90%; aspect-ratio:1; margin:-45% 0 0 -45%; border-radius:50%; background:repeating-conic-gradient(from 0deg, rgba(255,214,150,.4) 0 7deg, transparent 7deg 20deg); -webkit-mask:radial-gradient(circle, #000 12%, transparent 62%); mask:radial-gradient(circle, #000 12%, transparent 62%); animation:cbt-fade .5s 1.3s both, cbt-turn 24s linear infinite; }
-.cbt-stack { left:50%; top:50%; width:46%; margin:-19% 0 0 -23%; filter:drop-shadow(0 12px 18px rgba(0,0,0,.55)); animation:cbt-pop .7s 1.35s cubic-bezier(.2,1.5,.4,1) both; }
+:where(.cbt) .cbt-stack { left:50%; top:50%; width:46%; margin:-19% 0 0 -23%; filter:drop-shadow(0 12px 18px rgba(0,0,0,.55)); animation:cbt-pop .7s 1.35s cubic-bezier(.2,1.5,.4,1) both; }
 .cbt-lockup { left:50%; top:48%; width:24%; margin:-15% 0 0 -12%; animation:cbt-rattle .7s .35s ease-in-out both, cbt-gone .3s 1.3s ease-in forwards; }
 .cbt-lockup img { width:100%; }
 .cbt-lockup .is-open { position:absolute; left:0; bottom:0; opacity:0; animation:cbt-show .01s 1.05s forwards; }

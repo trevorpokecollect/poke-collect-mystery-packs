@@ -35,4 +35,15 @@ describe("site asset manifest", () => {
       for (const file of readdirSync(folder).filter((name) => name.endsWith(".js"))) expect(readFileSync(new URL(file, folder), "utf8"), file).not.toMatch(/topup-coins|cbt-coin/);
     }
   });
+
+  // The tour's styles stay on the page after it loads, so a bare ".cbt-x" rule there also restyles a banner that uses the same
+  // name (the 12 Days and top-up banners lost their pictures). Names both use sit under :where(.cbt), the tour's own box.
+  it("keeps the tour's styles off the store's banners", () => {
+    const css = readFileSync(new URL("../../public/site/css/cardbit-site-tour.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const bare = new Set([...css.matchAll(/(?:^|[{},])\s*\.(cbt-[a-z0-9-]+)/g)].map((match) => match[1]));
+    expect(bare.size).toBeGreaterThan(10);
+    const store = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
+    const used = [...store.matchAll(/class="([^"]*)"/g)].flatMap((match) => match[1].split(/\s+/));
+    expect([...new Set(used)].filter((name) => bare.has(name))).toEqual([]);
+  });
 });
