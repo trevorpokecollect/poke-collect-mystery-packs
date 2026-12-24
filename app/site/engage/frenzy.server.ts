@@ -10,7 +10,10 @@ type Env = Record<string, string | undefined>;
 type Db = Pick<PrismaClient, "appValue" | "siteCopy">;
 
 /** The nights that get the bar: every chase whose id starts with the prefix. Other timed chases stay bar-free. */
-export const FRENZIES = [{ prefix: "chase-2026-12-23-", title: "Chase Frenzy" }] as const;
+export const FRENZIES = [
+  { prefix: "chase-2026-12-23-", title: "Chase Frenzy" },
+  { prefix: "chase-2026-12-24-", title: "Chase Frenzy" }, // Christmas Eve, 8 and 9 PM CT, under the Golden Ticket bar
+] as const;
 /** The bar shows this long before the first chase (it says when it starts and what's coming). */
 export const LEAD_MS = 12 * 3600_000;
 
