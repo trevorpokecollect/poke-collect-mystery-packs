@@ -13,6 +13,7 @@ import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from ".
 import { createStripeCheckout, embeddedCheckout, openTopupSession, siteStripe, siteStripeConfig, topupProvider, updateStripeTopupSession } from "../site/payments/stripe-site.server";
 import { GuardRefused, assertRate, assertTopupAllowed, threeDSecureFor } from "../site/core/guard.server";
 import { PromoCodeError, normalizeCode, quotePromo, releasePendingUses } from "../site/promos/promo-codes.server";
+import { claimFirstCode, type FirstTopupOffer } from "../site/promos/first-topup.server";
 import { topupEventBonus } from "../site/promos/topup-event.server";
 import { CheckoutCodeError, inviteCodeAtCheckout, referralFriendAmount } from "../site/engage/referrals.server";
 import { gateCheckout, gatePass } from "../site/waitlist/gate.server";
@@ -173,6 +174,15 @@ async function startCheckout({ request }: ActionFunctionArgs) {
   }
   if (!ip) return again("We couldn't confirm your connection. Please try again.");
   const pkg = topupPackage(g.amount)!;
+  // A first top-up code from an email (Dec 24 2026) is saved on the account and sets the size of its First Top-Up Bonus.
+  let firstTopup: FirstTopupOffer | null = null;
+  try {
+    firstTopup = await claimFirstCode(db, g.customer.id, promoRaw);
+    if (firstTopup) promoRaw = "";
+  } catch (e) {
+    if (e instanceof PromoCodeError) return again(e.message, 400, "promo");
+    throw e;
+  }
   // A friend's invite code typed into the Promo Code box (Dec 11 2026): attach it, or say clearly why it can't be used.
   try {
     if (await inviteCodeAtCheckout(db, g.customer, promoRaw, pkg.baseBits)) { invite = { code: normalizeCode(promoRaw), bits: referralFriendAmount(pkg.baseBits) }; promoRaw = ""; }
@@ -254,6 +264,7 @@ async function startCheckout({ request }: ActionFunctionArgs) {
             amount: p.baseBits,
             eventBits: topup.eventBits, // Top-Up Bonus event's part of bits (Dec 15 2026)
             promo: topup.promoCode ?? invite?.code ?? null,
+            ...(firstTopup ? { firstTopup } : {}), // the bonus the code just set, so the window counts it
             state,
             stateFromIp,
           },
@@ -302,6 +313,14 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
   const open = await openTopupSession(stripe, sessionId, current.id).catch(() => null);
   if (!open || open.threeDS !== (await threeDSecureFor(db, customer, amount))) return restart();
   const pkg = topupPackage(amount)!;
+  let firstTopup: FirstTopupOffer | null = null; // a first top-up code from an email, like in startCheckout
+  try {
+    firstTopup = await claimFirstCode(db, customer.id, promoRaw);
+    if (firstTopup) promoRaw = "";
+  } catch (e) {
+    if (e instanceof PromoCodeError) return json({ error: e.message, code: "promo" }, 400);
+    throw e;
+  }
   try {
     if (await inviteCodeAtCheckout(db, customer, promoRaw, pkg.baseBits)) { invite = { code: normalizeCode(promoRaw), bits: referralFriendAmount(pkg.baseBits) }; promoRaw = ""; }
   } catch (e) {
@@ -358,6 +377,7 @@ async function changeAmount(request: Request, fd: FormData, customer: { id: stri
         amount: updated.baseBits,
         eventBits: updated.eventBits,
         promo: updated.promoCode ?? invite?.code ?? null,
+        ...(firstTopup ? { firstTopup } : {}),
       },
     });
   } catch (e) {

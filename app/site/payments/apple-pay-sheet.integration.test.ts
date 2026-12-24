@@ -24,6 +24,8 @@ vi.mock("./stripe-site.server", async (orig) => ({ ...(await orig<typeof import(
 import { action } from "../../routes/checkout.cardbits";
 import { balanceOf } from "../core/ledger.server";
 import { resetRateLimits } from "../core/guard.server";
+import { FIRST_CODES, _resetFirstCodes } from "../promos/first-code.server";
+import { savePromo } from "../promos/promo-codes.server";
 import { handleSiteStripeEvent } from "./stripe-site.server";
 
 type Sess = { id: string; status: string; payment_status: string; ui_mode: string; metadata: Record<string, string>; amount_total: number; total_details: { amount_tax: number }; payment_method_options: { card: { request_three_d_secure: string } }; line_items?: unknown };
@@ -119,6 +121,36 @@ describe.skipIf(!url)("Buy Cardbits sheet", () => {
     expect((await post({ amount: "1000", state: "AL", zip: "36330" })).status).toBe(502);
     failCreate = null;
     expect((await post({ amount: "1000", state: "AL", zip: "36330" })).status).toBe(200);
+  });
+
+  it("a first top-up code from an email, sent by the window or typed later: saved on the account, nothing added to the checkout, paid once credited", async () => {
+    const env = { on: process.env.SITE_FIRST_TOPUP_BONUS, hours: process.env.SITE_FIRST_TOPUP_HOURS }, code = FIRST_CODES[0];
+    process.env.SITE_FIRST_TOPUP_BONUS = "on"; delete process.env.SITE_FIRST_TOPUP_HOURS;
+    const offer = { pct: 50, capBits: 2500, boost: true, stacks: true, basePct: 20 };
+    try {
+      const early = await post({ amount: "1000", promo: code }); // no row yet: like any unknown code
+      expect([early.status, await early.json()]).toEqual([400, { error: "That promo code isn't valid.", code: "promo" }]);
+      await savePromo(h.db, { code, kind: "PERCENT", value: 50, maxBonusBits: 2500, firstTopupOnly: true, startsAt: new Date(Date.now() - 3600e3).toISOString(), endsAt: new Date(Date.now() + 3600e3).toISOString() }, "test");
+      const { embedded } = await (await post({ amount: "1000" })).json(); // opened without it
+      expect(embedded).not.toHaveProperty("firstTopup");
+      const session = embedded.clientSecret.split("_secret_")[0];
+      const typed = await (await post({ intent: "amount", amount: "1000", promo: code.toLowerCase(), topup: embedded.topupId, session })).json();
+      expect(typed.updated).toMatchObject({ amount: 1000, bits: 1000, promo: null, firstTopup: offer });
+      const again = await (await post({ amount: "2500", promo: code })).json(); // sent again by another tab
+      expect(again.embedded).toMatchObject({ amount: 2500, bits: 2500, promo: null, firstTopup: offer });
+      const t = await h.db.siteTopup.findUniqueOrThrow({ where: { id: again.embedded.topupId } });
+      expect(t).toMatchObject({ promoCode: null, promoBits: 0, bonusBits: 0 });
+      const id = again.embedded.clientSecret.split("_secret_")[0];
+      Object.assign(sessions.get(id)!, { status: "complete", payment_status: "paid", mode: "payment", currency: "usd", payment_intent: "pi_code" });
+      const paid = { livemode: false, type: "checkout.session.completed", data: { object: { id } } } as never;
+      expect(await handleSiteStripeEvent({ db: h.db }, h.stripe as never, { secretKey: "sk_test_x", webhookSecret: "whsec_x", live: false }, paid)).toBe("credited");
+      expect(await balanceOf(h.db, customerId)).toBe(2500 + 1250);
+      const used = await post({ amount: "1000", promo: code });
+      expect([used.status, await used.json()]).toEqual([400, { error: "That promo code is for your first top-up only.", code: "promo" }]);
+    } finally {
+      process.env.SITE_FIRST_TOPUP_BONUS = env.on ?? "off"; if (env.hours) process.env.SITE_FIRST_TOPUP_HOURS = env.hours;
+      await h.db.sitePromoCode.deleteMany({ where: { code } }); await h.db.appValue.deleteMany({ where: { key: `first-code:${customerId}` } }); _resetFirstCodes();
+    }
   });
 
   it("changes the amount on the same top-up and session; the paid session then credits the new amount once", async () => {

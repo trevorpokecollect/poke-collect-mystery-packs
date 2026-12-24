@@ -188,6 +188,7 @@
       (/[?&]free-pack=1\b/.test(back) && window.cardbitWelcomeOn
         ? head('Free Welcome Pack', 'Sign In for Your Free Pack', 'New Here? Signing In Creates Your Account. Then Join Our Emails and Text Alerts and Spin for One Free Pack.')
         : head('Collector Account', 'Sign In to Cardbit', 'Open Packs, Keep Your Pulls and Buy Cardbits. New Here? Signing In Creates Your Account.')) +
+      (running(guestOffer) ? '<p class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + num(guestOffer.pct) + '% Bonus on Your First Top-Up</b><span class="cbx-ft-sub">Saved for You. Sign In and It’s on Your Account.</span></p>' : '') +
       '<label class="cbx-check"><input type="checkbox" data-cbx-age' + (ticked ? ' checked' : '') + '><span>I’m 18 or Older and Agree to the <a href="/policies" target="_blank" rel="noopener">Terms and Privacy Policy</a>.</span></label>' +
       (buttons ? '<div class="cbx-providers">' + buttons + '</div><div class="cbx-or"><span>or</span></div>' : '') +
       '<form class="cbx-form" data-cbx-form="send" novalidate><label for="cbx-email">Email</label>' +
@@ -350,7 +351,7 @@
   };
   const firstPack = () => { try { return window.CardbitStoreContext?.state?.()?.account?.firstPack || null; } catch { return null; } };
   // First Top-Up Bonus (Dec 5 2026): +20% on the first purchase while the countdown runs (server pays it at credit).
-  const firstTopup = () => { try { const f = window.CardbitStoreContext?.state?.()?.account?.firstTopup; if (!f || !f.endsAt || Date.parse(f.endsAt) > Date.now()) return f || null; return f.boost ? { ...f, pct: f.basePct, capBits: 0, endsAt: null, boost: false } : null; } catch { return null; } }; // a limited-time size that just ended leaves the normal +20%
+  const firstTopup = () => { try { const f = withClaimed(window.CardbitStoreContext?.state?.()?.account)?.firstTopup; if (!f || !f.endsAt || Date.parse(f.endsAt) > Date.now()) return f || null; return f.boost ? { ...f, pct: f.basePct, capBits: 0, endsAt: null, boost: false } : null; } catch { return null; } }; // a limited-time size that just ended leaves the normal +20%
   // Buy window copy (Trevor, Dec 6 2026: "needs to read better"): short headline here, the bonus on every tile and in You Get.
   // Locked Cardbits (Dec 6 2026): sign-up Cardbits and held Sell Back Cardbits that the first top-up unlocks.
   const lockedOf = f => Math.max(0, Number(f?.lockedBits) || 0);
@@ -459,6 +460,7 @@
       if (appPay('/cardbits?' + q)) return;
     }
     if (await needsAge()) { agePrompt(() => buy(amount, opts)); return; }
+    await Promise.race([claimCode(), new Promise(r => setTimeout(r, 2500))]);
     return FROM_APP || SHEET_ON_SITE ? buySheet(amount, opts) : buyClassic(amount, opts);
   }
   async function buySheet(amount, opts = {}) {
@@ -476,10 +478,11 @@
     const billing = local.get(BILLING_KEY) || {};
     S = {
       amount: start, typed: presets().includes(start) ? '' : String(start / 100), fresh: true,
-      promo: savedPromo(), promoOpen: false, promoError: '', state: billing.state || '', zip: billing.zip || '', stateOpen: false,
+      promo: savedPromo(), promoOpen: false, promoError: session.get(PROMO_NOTE) || '', promoAdded: '', state: billing.state || '', zip: billing.zip || '', stateOpen: false,
       wallets: null, cardOpen: false, keypad: false,
       need, pack, packEdit: false, pay: null, ctrl: null, gen: 0, loading: true, updating: false, inflight: false, timer: 0, redirect: null, dlg: null,
     };
+    session.set(PROMO_NOTE, null);
     const bal = balance();
     S.dlg = open('Buy Cardbits',
       '<span class="cbs-grab" aria-hidden="true"></span>' +
@@ -490,7 +493,7 @@
       '<div class="cbs-sum" aria-live="polite"><span>You Pay <b data-cbs-pay-total></b></span><span class="cbs-get">You Get ' + (window.cardbitValueIcon ? '<img alt="" width="18" height="20" src="' + esc(window.cardbitValueIcon) + '">' : '') + '<b data-cbs-bits></b></span></div>' +
       '<p class="cbs-opens" data-cbs-opens></p><p class="cbx-mewline" data-cbs-mew hidden></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
-eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount', Boolean(pack)) +
+      offerLines(pack) +
       '<div class="cbs-promo" data-cbs-promo></div>' + (pack ? '' : passLine()) +
       (pack ? '<button type="button" class="cbx-link cbs-other" data-cbx="pack-edit">Choose a Different Amount</button>' : '') +
       '<div class="cbs-presets' + (presets().length % 4 === 3 ? ' is-full' : '') + '" role="radiogroup" aria-label="Amount">' + presets().map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
@@ -519,6 +522,14 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     startCheckout();
   }
 
+  const offerLines = pack => eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount', Boolean(pack));
+  // A first top-up code typed in the Promo Code box: it is on the account now, so the lines above the box change instead of this checkout.
+  function sheetCode(offer) {
+    codeClaimed(offer);
+    S.promo = ''; S.promoAdded = '+' + num(offer.pct) + '% on Your First Top-Up';
+    S.dlg.querySelectorAll('.cbx-firsttopup').forEach(el => el.remove());
+    S.dlg.querySelector('[data-cbs-promo]').insertAdjacentHTML('beforebegin', offerLines(S.pack));
+  }
   function packHead(pack, cents, need) {
     const name = pack.count > 1 ? num(pack.count) + ' ' + pack.title + ' Packs' : pack.title + ' Pack';
     const fp = firstPack();
@@ -581,7 +592,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
         '<form class="cbs-promo-form" data-cbs-promo-form novalidate><label class="cbx-sr" for="cbs-promo">Promo Code</label><input id="cbs-promo" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" value="' + esc(S.promo) + '" placeholder="Enter Code">' +
         '<button type="submit" class="cb-secondary">Apply</button></form>' + (S.promoError ? '<p class="cbs-promo-err" role="alert">' + esc(S.promoError) + '</p>' : '')
       : '<button type="button" class="cbs-promo-head" data-cbx="promo-toggle">' + ICON.tag + '<span>' + (applied ? esc(applied) : 'Promo Code') + '</span>' +
-        (applied ? '<em>+' + num(S.pay.bits - S.amount - bonusFor(S.amount) - evb) + ' Bonus</em>' : S.promo && !matched() ? '<em class="cbs-muted">Checking…</em>' : '<em class="cbs-muted">Add</em>') + ICON.chevron + '</button>' +
+        (applied ? '<em>+' + num(S.pay.bits - S.amount - bonusFor(S.amount) - evb) + ' Bonus</em>' : S.promo && !matched() ? '<em class="cbs-muted">Checking…</em>' : S.promoAdded ? '<em>' + esc(S.promoAdded) + '</em>' : '<em class="cbs-muted">Add</em>') + ICON.chevron + '</button>' +
         (S.promoError ? '<p class="cbs-promo-err" role="alert">' + esc(S.promoError) + '</p>' : '');
     if (promoEl.dataset.html !== promoHtml) { const focusIn = promoEl.contains(document.activeElement); promoEl.innerHTML = promoHtml; promoEl.dataset.html = promoHtml; if (S.promoOpen && focusIn) promoEl.querySelector('input')?.focus(); }
     // amount keypad (only after "Other" or a tap on the amount) + pay methods
@@ -683,8 +694,9 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     const pay = r.embedded;
     S.pay = pay;
     if (pay.state) S.state = pay.state;
+    if (pay.firstTopup) sheetCode(pay.firstTopup);
     if (promo && !pay.promo) S.promo = '';
-    S.promoError = '';
+    if (promo) S.promoError = ''; // without a code it says why the last one was refused
     const ctrl = window.CardbitPay?.sheet ? await window.CardbitPay.sheet(d, pay, hooks(gen)) : null;
     if (gen !== S.gen || !sheetOpen()) return;
     S.ctrl = ctrl; S.loading = false;
@@ -782,6 +794,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     S.inflight = false;
     if (!res || res.restart) { startCheckout(); return; }
     Object.assign(S.pay, res.updated);
+    if (res.updated.firstTopup) sheetCode(res.updated.firstTopup);
     S.promoError = ''; setError('');
     S.updating = !matched();
     render();
@@ -864,6 +877,48 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
   function savedPromo() {
     const p = local.get(PROMO_KEY);
     return p && p.code && Date.now() - p.at < 30 * 864e5 ? String(p.code) : '';
+  }
+  // First top-up codes from an email (Trevor, Dec 24 2026; app/site/promos/first-code.server.ts). A ?promo= link's code is saved on
+  // the account as soon as the shopper is signed in, and changes the size of the First Top-Up Bonus everywhere. Any other code stays
+  // in the Promo Code box. Before signing in, the bar at the top and the sign-in window say what the code gives.
+  const OTHER_CODE = 'cardbit:promo-other'; // this visit: a code the server said isn't one of these
+  const PROMO_NOTE = 'cardbit:promo-note'; // why a linked code can't be used, shown once in the Buy window
+  let claiming = null, claimed = null, guestOffer = null;
+  const running = o => !!o && Date.parse(o.endsAt) > Date.now();
+  // The account as last read from the server, with the bonus this page just claimed when that read was earlier.
+  function withClaimed(a) {
+    const f = a?.firstTopup;
+    if (f && running(claimed) && (!f.boost || claimed.pct > f.pct || (claimed.pct === f.pct && claimed.endsAt > f.endsAt))) { delete f.twoPackBits; Object.assign(f, claimed); a.buy25 = true; }
+    return a;
+  }
+  function codeClaimed(offer) {
+    local.set(PROMO_KEY, null);
+    claimed = offer; guestOffer = null;
+    window.dispatchEvent(new Event('cardbit:hour-offer'));
+  }
+  function claimCode() {
+    const code = savedPromo();
+    if (claiming || !code || !signedIn() || session.get(OTHER_CODE) === code) return claiming || Promise.resolve();
+    claiming = (async () => {
+      try {
+        const res = await fetch('/api/first-code', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ code }) });
+        const r = await res.json();
+        if (r.offer) codeClaimed(r.offer);
+        else if (r.code === 'promo') { local.set(PROMO_KEY, null); session.set(PROMO_NOTE, r.error); }
+        else if (res.ok) session.set(OTHER_CODE, code);
+      } catch { /* the checkout sends the code itself */ }
+      claiming = null;
+    })();
+    return claiming;
+  }
+  async function guestCode() {
+    const code = savedPromo();
+    if (!code || signedIn() !== false || session.get(OTHER_CODE) === code) return;
+    try {
+      const r = await (await fetch('/api/first-code?code=' + encodeURIComponent(code), { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json();
+      guestOffer = r.offer || null;
+      if (guestOffer) topupBar(); else session.set(OTHER_CODE, code);
+    } catch { /* the bar only repeats what the email said */ }
   }
   try {
     const fromLink = new URLSearchParams(location.search).get('promo');
@@ -981,6 +1036,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     setError(''); setBusy(button, true, 'One Moment…');
     try {
       const r = await post('/checkout/cardbits', { amount: buyState.amount, state, zip, promo, device_id: device, return_to: here() });
+      if (r.embedded?.firstTopup) codeClaimed(r.embedded.firstTopup);
       if (r.embedded) { busy = false; payStep(r.embedded); return; }
       location.assign(r.redirect);
     } catch (e) {
@@ -1170,13 +1226,23 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
   function topupBar() {
     const root = document.getElementById('cardbit-store');
     if (!root) return;
-    const old = root.querySelector('[data-cbx-topbar]'), v = signedIn() === false ? null : barView();
+    const old = root.querySelector('[data-cbx-topbar]'), v = signedIn() === false ? guestBar() : barView();
     document.documentElement.classList.toggle('cbx-has-topbar', !!v);
     if (!v) { old?.remove(); return; }
     const bar = old || document.createElement('div');
     if (!old) { bar.className = 'cbx-topbar'; bar.setAttribute('data-cbx-topbar', ''); bar.setAttribute('role', 'region'); }
     if (bar.dataset.sig !== v.sig) { bar.innerHTML = v.html; bar.dataset.sig = v.sig; bar.setAttribute('aria-label', v.label); }
     if (root.firstElementChild !== bar) root.prepend(bar);
+  }
+  // Came from an email with a first top-up code and hasn't signed in yet.
+  function guestBar() {
+    const o = guestOffer;
+    if (!running(o) || session.get(TOPBAR_HIDE)) return null;
+    return { sig: 'guest:' + o.endsAt, label: 'First Top-Up Offer', html:
+      '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>+' + num(o.pct) + '% Bonus on Your First Top-Up</b>, Up to ' + num(o.capBits) + ' Bonus Cardbits. Ends in ' + countdown(o.endsAt) + '</span>' +
+      '<span class="cbx-topbar-short"><b>+' + num(o.pct) + '% on Your First Top-Up</b> <span class="cbx-nowrap">' + countdown(o.endsAt) + ' Left</span></span></p>' +
+      '<button type="button" class="cbx-topbar-buy" data-cbx-guest>Sign Up</button>' +
+      '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="first" aria-label="Hide for Now">×</button>' };
   }
   function barView() {
     const f = session.get(TOPBAR_HIDE) ? null : firstTopup(), two = f ? twoPackOffer() : null;
@@ -1233,6 +1299,17 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
       '<button type="button" class="cbx-topbar-buy" data-cb-buy-cardbits="' + Number(r.minDollars) * 100 + '">Top Up<span class="cbx-topbar-long"> $' + num(r.minDollars) + '</span></button>' +
       '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="round-two" aria-label="Hide for Now">×</button>' };
   }
+  // My Cardbits lists four amounts with only the 5% bonus counted, and said "No Bonus" on a night with one (Dec 24 2026). Each shows
+  // what the Buy window would say for this account.
+  function walletAmounts() {
+    document.querySelectorAll('#cardbit-store .cb-wallet-packages .cb-package').forEach(el => {
+      const bits = Number(el.querySelector('[data-amount]')?.dataset.amount), extra = addsUpTo(bits) - bits;
+      const total = el.querySelector('.cb-package-number'), math = el.querySelector('.cb-package-math'), chip = el.querySelector('.cb-package-chip');
+      if (!bits || !total || !math || total.textContent === num(bits + extra)) return;
+      total.textContent = num(bits + extra); math.textContent = num(bits) + ' + ' + num(extra) + ' Bonus';
+      if (chip) chip.textContent = '+' + Math.round(extra * 100 / bits) + '% Bonus';
+    });
+  }
   // Rewards page: one note above Check-In and the Daily Spins while the account is locked (the server refuses both).
   function rewardsLockNote() {
     const grid = document.querySelector('[data-rw-spins]');
@@ -1245,11 +1322,12 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
     note.innerHTML = '<span><b>' + (lockAcct.spins ? 'Daily Spins and Check-In Rewards Unlock With Your First Top-Up.' : 'Mission and Badge Rewards Unlock With Your First Top-Up.') + '</b> Missions, Badges and Your Pokédex Keep Counting Now, and Those Rewards Are Ready to Claim After You Top Up. Daily and Weekly Missions Can Be Claimed Any Time.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button>';
     (grid.closest('section') || grid.parentElement).prepend(note);
   }
-  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); }));
+  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); walletAmounts(); }));
   // "Not Now" on the tour just started the One-Hour Bonus: its countdown shows even if the +20% bar was closed earlier.
-  window.addEventListener('cardbit:hour-offer', () => { session.set(TOPBAR_HIDE, ''); topupBar(); });
+  window.addEventListener('cardbit:hour-offer', () => { session.set(TOPBAR_HIDE, ''); topupBar(); walletAmounts(); });
   document.addEventListener('DOMContentLoaded', () => setTimeout(rewardsLockNote, 1500));
   document.addEventListener('click', e => {
+    if (e.target.closest?.('[data-cbx-guest]')) { signIn(); return; }
     const x = e.target.closest?.('[data-cbx-topbar-x]');
     if (!x) return;
     const k = x.dataset.cbxTopbarX;
@@ -1406,6 +1484,7 @@ eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 
       signIn({ error: err.slice(0, 200) });
       return;
     }
+    claimCode(); guestCode();
     const after = session.get(AFTER_KEY);
     session.set(AFTER_KEY, null);
     const continueAfter = () => { if (after && after.startsWith('buy:') && signedIn()) buy(Number(after.slice(4)) || undefined); };

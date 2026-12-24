@@ -32,6 +32,7 @@ html.cbx-lock{overflow:hidden}
 #cardbit-store .cbx-google:hover{filter:none;background:#f3f6f6}
 #cardbit-store .cbx-apple{background:#000;color:#fff;border:1px solid #4a4a4a}
 #cardbit-store .cbx-discord{background:#5865F2;color:#fff;border:1px solid #5865F2}
+#cardbit-store .cbx-signin p.cbx-guarantee{margin:0 0 10px;text-align:center}
 #cardbit-store .cbx label.cbx-check{display:flex;align-items:flex-start;gap:10px;margin:0 0 14px;padding:10px 12px;border:1px solid #2b383c;border-radius:10px;background:#0d1416;font-size:13px;font-weight:400;line-height:1.45;color:var(--cb-muted,#b6c4c5);cursor:pointer}
 #cardbit-store .cbx label.cbx-check input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--cb-accent,#00e6e1);cursor:pointer}
 #cardbit-store .cbx-check a{color:var(--cb-text,#f6faf9)}
