@@ -9,13 +9,15 @@ import { spotlightEvents, type SpotlightStatus } from "./spotlight.server";
 type Env = Record<string, string | undefined>;
 type Db = Pick<PrismaClient, "appValue" | "siteCopy">;
 
-/** The nights that get the bar: every chase whose id starts with the prefix. Other timed chases stay bar-free. */
-export const FRENZIES = [
-  { prefix: "chase-2026-12-23-", title: "Chase Frenzy" },
-  { prefix: "chase-2026-12-24-", title: "Chase Frenzy" }, // Christmas Eve, 8 and 9 PM CT, under the Golden Ticket bar
-] as const;
 /** The bar shows this long before the first chase (it says when it starts and what's coming). */
 export const LEAD_MS = 12 * 3600_000;
+/** The nights that get the bar: every chase whose id starts with the prefix. Other timed chases stay bar-free. */
+export const FRENZIES: readonly { prefix: string; title: string; leadMs?: number }[] = [
+  { prefix: "chase-2026-12-23-", title: "Chase Frenzy" },
+  // Christmas Eve, 8 and 9 PM CT, under the Golden Ticket bar. Shows from 6 PM (Trevor, Dec 24 2026: "too many banners if
+  // we keep the chase frenzy up all day. Probably just start it around 6pm").
+  { prefix: "chase-2026-12-24-", title: "Chase Frenzy", leadMs: 2 * 3600_000 },
+];
 
 export type FrenzyChase = { id: string; label: string; packId: string; image: string | null; kind: string; startsAt: string; endsAt: string; state: "soon" | "live" | "found" };
 export type FrenzyView = { title: string; startsAt: string; endsAt: string; chases: FrenzyChase[] };
@@ -27,7 +29,7 @@ export async function frenzyView(db: Db, now = new Date(), env: Env = process.en
     const events = spotlightEvents(env).filter((e) => e.id.startsWith(f.prefix));
     if (!events.length) continue;
     const start = Math.min(...events.map((e) => Date.parse(e.startsAt))), end = Math.max(...events.map((e) => Date.parse(e.endsAt)));
-    if (t < start - LEAD_MS || t >= end) continue;
+    if (t < start - (f.leadMs ?? LEAD_MS) || t >= end) continue;
     const [copies, rows] = await Promise.all([
       db.siteCopy.findMany({ where: { id: { in: events.map((e) => e.copyId) } }, select: { id: true, name: true, kind: true, image: true, photos: true, renderFront: true, status: true, ownerId: true } }),
       db.appValue.findMany({ where: { key: { in: events.map((e) => "cardbit-site:spotlight:" + e.id) } } }),

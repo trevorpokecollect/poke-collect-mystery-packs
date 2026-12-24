@@ -34,9 +34,11 @@ describe("Chase Frenzy bar", () => {
     expect(v.chases.map((c) => c.state)).toEqual(["live", "found", "soon"]);
     expect((await frenzyView(db(all, { "chase-2026-12-23-charizard": "SKIPPED" }), new Date("2026-12-24T02:20:00Z"), env))!.chases).toHaveLength(2);
   });
-  it("runs again on Christmas Eve from that night's own chases", async () => {
+  it("runs again on Christmas Eve from that night's own chases, from 6 PM CT", async () => {
     const eve = { SITE_BOX_HUNT: env.SITE_BOX_HUNT.replaceAll("chase-2026-12-23-", "chase-2026-12-24-").replaceAll("2026-12-24T", "2026-12-25T") };
-    const v = (await frenzyView(db(all), new Date("2026-12-24T20:30:00Z"), eve))!;
+    expect(await frenzyView(db(all), new Date("2026-12-24T19:00:00Z"), eve)).toBeNull(); // 1 PM CT
+    expect(await frenzyView(db(all), new Date("2026-12-24T23:59:59Z"), eve)).toBeNull(); // the bar starts at 6 PM CT
+    const v = (await frenzyView(db(all), new Date("2026-12-25T00:00:00Z"), eve))!;
     expect([v.title, v.startsAt, v.endsAt, v.chases.length]).toEqual(["Chase Frenzy", "2026-12-25T02:00:00.000Z", "2026-12-25T04:00:00.000Z", 3]);
     expect(await frenzyView(db(all), new Date("2026-12-25T04:00:00Z"), eve)).toBeNull();
   });
