@@ -7,7 +7,7 @@
 //
 // One setting, SITE_XMAS_EVE (JSON; unset = off):
 //   { "id": "xmas-eve-2026", "startsAt": "2026-12-24T22:00:00Z", "endsAt": "2026-12-25T06:00:00Z",
-//     "ticket": { "count": 5, "bitsPer": 750000, "maxBits": 20000, "vault": ["<slab copy id>", ...], "featured": ["<id>", ...5], "claimDays": 3 },
+//     "ticket": { "count": 5, "bitsPer": 750000, "maxBits": 20000, "vault": ["<slab copy id>", ...], "claimDays": 3 },
 //     "drop":   { "count": 100, "bitsPer": 30000, "copyIds": ["<sealed copy id>", ...] } }
 // Trevor, Dec 22 2026 9:52 AM CT: at most 5 tickets, slabs up to $200; the sealed packs come from the Booster Mystery
 // Box's pool (staff take them out of the box with a published restock before the window, so the box's pool versions
@@ -47,7 +47,7 @@ export type XmasEveConfig = {
   endsAt: string;
   /** Optional: staff and test accounts see the bar and roll preview prizes (nothing moves) from this time. */
   staffFrom: string | null;
-  ticket: { count: number; bitsPer: number; vault: string[]; featured: string[]; claimDays: number; maxBits: number } | null;
+  ticket: { count: number; bitsPer: number; vault: string[]; claimDays: number; maxBits: number } | null;
   drop: { count: number; bitsPer: number; copyIds: string[] } | null;
 };
 
@@ -68,7 +68,7 @@ export function xmasEveConfig(env: Env = process.env): XmasEveConfig | null {
       const vault = ids(v.ticket.vault);
       const count = posInt(v.ticket.count, 1, 100), bitsPer = posInt(v.ticket.bitsPer, 1000, 100_000_000);
       if (!count || !bitsPer || !vault.length) throw new Error("ticket");
-      ticket = { count, bitsPer, vault, featured: ids(v.ticket.featured).filter((x) => vault.includes(x)).slice(0, 5), claimDays: posInt(v.ticket.claimDays, 1, 30) ?? 7, maxBits: posInt(v.ticket.maxBits, 100, 10_000_000) ?? 20_000 };
+      ticket = { count, bitsPer, vault, claimDays: posInt(v.ticket.claimDays, 1, 30) ?? 7, maxBits: posInt(v.ticket.maxBits, 100, 10_000_000) ?? 20_000 };
     }
     let drop: XmasEveConfig["drop"] = null;
     if (v.drop) {
@@ -313,6 +313,8 @@ export async function reverseXmasForOpening(tx: Tx, openingId: string, customerI
 async function vaultCopies(db: Db, c: XmasEveConfig): Promise<Valued[]> {
   return (await valued(db, await db.siteCopy.findMany({ where: { restockId: vaultLock(c), status: "DRAFT", ownerId: null } }))).sort(byValue);
 }
+/** The most slabs the bar shows; `vaultCount` always says how many there are. */
+const BAR_SLABS = 12;
 const slabView = ({ copy: s, bits }: Valued) => ({ id: s.id, title: s.title, name: s.name, grade: [s.grader, s.grade].filter(Boolean).join(" "), image: s.renderFront?.replace(/\/still\.png$/, "/still.webp") ?? s.image, valueBits: bits ?? 0 });
 
 /**
@@ -333,8 +335,6 @@ export async function xmasView(db: Db, packs: { id: string; priceBits: number }[
   // Before the prizes are locked (staff preview), show the configured slabs that are still free in Drafts.
   const vault = !c.ticket ? [] : s.locked ? await vaultCopies(db, c)
     : (await valued(db, await db.siteCopy.findMany({ where: { id: { in: c.ticket.vault }, status: "DRAFT", ownerId: null } }))).filter((x) => x.bits != null && x.bits <= c.ticket!.maxBits).sort(byValue);
-  const byId = new Map(vault.map((v) => [v.copy.id, v]));
-  const featured = (c.ticket?.featured.length ? c.ticket.featured.map((id) => byId.get(id)).filter((x): x is Valued => !!x) : vault).slice(0, 5);
   return {
     id: c.id,
     startsAt: c.startsAt,
@@ -344,7 +344,9 @@ export async function xmasView(db: Db, packs: { id: string; priceBits: number }[
       total: shownTotal(ticketCap(c, s), c.ticket.count, s),
       left: Math.max(0, shownTotal(ticketCap(c, s), c.ticket.count, s) - s.tickets),
       odds: packs.map((p) => ({ packId: p.id, oneIn: oneIn(c.ticket!.bitsPer, p.priceBits) })),
-      featured: featured.map(slabView),
+      // Every slab a ticket can still pick, best first (Trevor, Dec 24 2026: "Should the golden ticket banner show more slabs
+      // to choose from?"), so a claimed slab never leaves a gap in the bar.
+      featured: vault.slice(0, BAR_SLABS).map(slabView),
       vaultCount: vault.length,
       claimEndsAt: new Date(claimEnds(c)).toISOString(),
       mine: { unused, used: mine.filter((x) => x.usedAt).map((x) => ({ n: x.n, copyId: x.copyId ?? null, auto: !!x.auto })) },

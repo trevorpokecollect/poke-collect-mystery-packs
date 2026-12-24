@@ -2170,12 +2170,18 @@ button.cbpr-golden:disabled { cursor:default; opacity:1; }
 .cbxm-slab.is-confirm { border-color:#ffd36b; box-shadow:0 0 0 2px #ffd36b inset; }
 .cbxm-slab.is-confirm small { color:#ffd36b; font-weight:700; }
 .cbxm-slab:focus-visible, .cbxm button:focus-visible { outline:2px solid #00e6e1; outline-offset:2px; }
-#cardbit-store .cbi-xmas .cbx-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:4px; }
-.cbi-xmas .cbx-slabs { display:flex; gap:5px; }
-.cbi-xmas .cbx-slab img { width:26px; height:43px; object-fit:contain; border-radius:4px; background:#081012; }
-#cardbit-store .cbi-xmas .cbx-odds { flex:0 1 auto; width:auto; max-width:none; text-align:left; margin:0; padding:0; font-size:12px; color:#9fb4b7; }
+#cardbit-store .cbi-xmas .cbx-row { display:flex; align-items:center; gap:0 10px; flex-wrap:wrap; margin-top:4px; }
+/* Every slab still in the vault on one line: side by side while they fit, then fanned over each other (phones). */
+.cbi-xmas .cbx-slabs { display:flex; min-width:0; max-width:100%; }
+.cbi-xmas .cbx-slab { flex:0 1 35px; min-width:0; }
+.cbi-xmas .cbx-slab:last-child { flex:none; }
+#cardbit-store .cbi-xmas .cbx-slab img { display:block; max-width:none; width:30px; height:46px; object-fit:contain; filter:drop-shadow(-1px 0 1.5px #000c); }
+.cbi-xmas .cbx-pick { font-size:12px; color:#c9d6d8; white-space:nowrap; }
+.cbi-xmas .cbx-pick b { color:#ffd36b; }
+@media (max-width:360px){ .cbi-xmas .cbx-pick { margin-right:-10px; } }
+#cardbit-store .cbi-xmas .cbx-odds { flex:0 1 auto; width:auto; max-width:none; text-align:left; margin:-9px 0 -9px -12px; padding:0; font-size:12px; color:#9fb4b7; }
 .cbi-xmas .cbx-odds summary { cursor:pointer; color:#7ff3ee; font-weight:700; }
-#cardbit-store .cbi-xmas .cbx-odds p { margin:4px 0; max-width:none; text-align:left; }
+#cardbit-store .cbi-xmas .cbx-odds p { margin:4px 0 4px 12px; max-width:none; text-align:left; }
 @media (prefers-reduced-motion: reduce) { .cbxm { animation:none; } }
 /* Christmas Eve Golden Ticket art in the bar (Dec 24 2026): same box as the stocking/present art. */
 #cardbit-store .cbt-burst.cbt-golden{width:86px;height:86px;margin:-11px 0}
@@ -2215,7 +2221,7 @@ button.cbpr-golden:disabled { cursor:default; opacity:1; }
   #cardbit-store .cbi-bar.cbi-frenzy{background:linear-gradient(180deg,#061315e6 0,#061315cc 60%,#061315f2 100%),#061315 url(/site/img/events/chase-frenzy-trails.webp) center/cover no-repeat}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbi-frenzy .cbd-cycle img{animation:none}}
-@media (min-width:900px){ .cbi-xmas .cbx-slab img { width:30px; height:50px; } }
+@media (min-width:900px){ .cbi-xmas .cbx-slab { flex-basis:38px; } #cardbit-store .cbi-xmas .cbx-slab img { width:33px; height:50px; } }
 #cardbit-store .cbi-xmas .cbx-odds[open] { flex-basis:100%; }
 /* Demo Openings of any pack (SITE_MORE_DEMOS, Dec 23 2026): the link beside Shop Packs, the pack picker and the free pack's page. */
 #cardbit-store .cb-demos-link{flex:none;border:0;background:none;padding:0 2px;color:#45e3ec;cursor:pointer}

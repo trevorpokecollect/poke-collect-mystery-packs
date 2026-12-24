@@ -71,7 +71,11 @@ describe.skipIf(!url)("christmas eve golden ticket + sealed pack drop", () => {
     expect(view?.ticket?.left).toBe(0);
     expect(view?.ticket?.odds[0].oneIn).toBe(750);
     expect(view?.ticket?.vault?.map((v) => [v.id, v.valueBits])).toEqual([[s2.id, 18000], [s1.id, 15000]]);
+    // The bar shows every slab still in the vault, best first, and closes the gap when one is claimed.
+    expect(view?.ticket?.featured.map((x) => x.id)).toEqual([s2.id, s1.id]);
     await db.$transaction((tx) => useTicket(tx, a, s2.id, new Date(), env));
+    const next = (await xmasView(db, [{ id: "xm-pack", priceBits: 1000 }], b, new Date(), env))?.ticket;
+    expect([next?.vaultCount, next?.featured.map((x) => x.id)]).toEqual([1, [s1.id]]);
     await expect(db.$transaction((tx) => useTicket(tx, b, s2.id, new Date(), env))).rejects.toThrow(/Someone just picked/);
     await expect(db.$transaction((tx) => useTicket(tx, a, s1.id, new Date(), env))).rejects.toThrow(/don't have/);
     await db.$transaction((tx) => useTicket(tx, b, s1.id, new Date(), env));

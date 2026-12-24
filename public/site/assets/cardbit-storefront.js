@@ -1293,7 +1293,7 @@
     const n=v=>Number(v||0).toLocaleString('en-US');
     const packName=id=>{ const p=(state.packs||[]).find(q=>q.id===id); return p?String(p.title||'').replace(/ Pack$/,''):id; };
     const oddsOf=o=>(o||[]).slice().sort((a,b)=>a.oneIn-b.oneIn).map(r=>esc(packName(r.packId))+' 1 in '+n(r.oneIn)).join(' · ');
-    const slabs=(t&&t.featured||[]).slice(0,5).map(f=>'<span class="cbx-slab" title="'+esc(f.title)+'"><img alt="" src="'+esc(f.image||'')+'" loading="lazy" decoding="async"></span>').join('');
+    const slabs=(t&&t.featured||[]).map(f=>'<span class="cbx-slab" title="'+esc(f.title)+'"><img alt="" src="'+esc(f.image||'')+'" loading="lazy" decoding="async"></span>').join('');
     const art='<span class="cbt-burst cbt-golden"><img alt="" src="/site/img/events/golden-ticket.webp" width="512" height="512" decoding="async"></span>';
     const left=[t?(t.left>0?'<b>'+n(t.left)+' of '+n(t.total)+' Tickets Left</b>':'<b>All Tickets Found</b>'):'',d?(d.left>0?'<b>'+n(d.left)+' Packs Left</b>':'<b>All Packs Dropped</b>'):''].filter(Boolean).join(' · ');
     const text=mine?'You Have <b>'+n(t.mine.unused)+' Golden Ticket'+(t.mine.unused>1?'s':'')+'</b>. Pick Any Slab by '+esc(new Date(Date.parse(t.claimEndsAt)-1).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}))+'.'
@@ -1302,7 +1302,7 @@
     const cta=mine?'<button type="button" class="cb-primary cbi-go" data-cb-golden-pick>Use Your Golden Ticket'+icon('arrow',16)+'</button>':'<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a>';
     return '<section class="cbi-bar cbi-topup cbi-xmas" aria-label="Christmas Eve Golden Tickets"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">'+(mine?'Golden Ticket':(live?'Christmas Eve · Ends at Midnight CT':'Christmas Eve · Starts at 4 PM CT'))+'</p><h2>'+(mine?'Pick Your Slab':'Golden Tickets & Sealed Pack Drops')+'</h2>'+
-      '<p class="cbi-text">'+text+'</p>'+((slabs||!mine)?'<div class="cbx-row">'+(slabs?'<div class="cbx-slabs" aria-label="Golden Ticket Vault">'+slabs+'</div>':'')+(mine?'':odds)+'</div>':'')+'</div>'+
+      '<p class="cbi-text">'+text+'</p>'+((slabs||!mine)?'<div class="cbx-row">'+(slabs?'<div class="cbx-slabs" aria-label="Golden Ticket Vault">'+slabs+'</div><span class="cbx-pick"><b>'+n(t.vaultCount)+' Slab'+(t.vaultCount===1?'':'s')+'</b> to Pick From</span>':'')+(mine?'':odds)+'</div>':'')+'</div>'+
       '<div class="cbi-side">'+(ms&&!mine?'<div class="cbi-clock" role="timer" aria-label="'+(live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>':'')+cta+'</div></section>';
   }
   /* SITE: Chase Frenzy bar above the packs (Trevor, Dec 23 2026: "Is there a banner for the chase frenzy?" -> "Yeah"). In the
