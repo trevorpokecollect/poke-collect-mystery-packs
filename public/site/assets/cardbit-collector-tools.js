@@ -476,7 +476,7 @@
     const fee = (n, v) => welcomeShip() ? SHIP_FEE_BITS : freeShip(n, v) || prizeShip() || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
     // Pay to Ship: the carrier's live postage by card instead of 600 Cardbits (cardbit-site-postage.js, loaded only for accounts that have it).
     const payShip = () => get().account?.payShip === true;
-    let postageJs = null;
+    let postageJs = null, look = /[?&]see=postage(?:&|$)/.test(location.search); // staff: see the choice even when the shipment is free (/new-buyer-offers)
     function loadPostage() {
       if (root.CardbitPostage) return Promise.resolve(root.CardbitPostage);
       return postageJs ||= new Promise((ok, no) => {
@@ -553,7 +553,7 @@
       }
       const ids=[...selected].sort(), a={...address}, cost=fee(ids.length, valueOfIds(ids)), balance=get().account?.bits ?? 0;
       review={copyIds:ids,address:a,key:JSON.stringify([ids,a.name,a.street1,a.street2,a.city,a.state,a.zip])};
-      const cards=get().binder.filter(c=>ids.includes(c.id)), choose=cost>0&&payShip();
+      const cards=get().binder.filter(c=>ids.includes(c.id)), choose=payShip()&&(cost>0||look);
       ctx.modal('<h2>Review Your Shipment</h2><p>'+ids.length+' '+(ids.length===1?'Card':'Cards')+' in One Parcel.</p>'+
         '<address class="ct-review-address">'+[a.name,a.street1,a.street2,(a.city||'')+', '+a.state+' '+a.zip].filter(Boolean).map(esc).join('<br>')+'</address>'+
         '<ul class="ct-review-cards">'+cards.map(c=>'<li>'+esc(c.name)+' <small>'+esc(c.number||'')+'</small></li>').join('')+'</ul>'+
@@ -565,17 +565,19 @@
     }
     function chooseShipPay(item, dialog, cost, balance) {
       const box=dialog.querySelector('[data-postage-choice]'), confirm=dialog.querySelector('[data-cb-do="parcel-confirm"]');
-      confirm.disabled=balance<cost;
+      const only=look&&!cost;
+      confirm.disabled=only||balance<cost;
       loadPostage().then(p => {
         if(!box.isConnected||review!==item)return;
-        item.pay=p.choices(box,item,{feeBits:cost,balance,locked:Boolean(get().account?.topupLock),
+        item.pay=p.choices(box,item,{feeBits:cost||SHIP_FEE_BITS,balance,look:only,locked:Boolean(get().account?.topupLock),
           setConfirm:(label,on)=>{confirm.textContent=label;confirm.disabled=!on;},
-          onFree:()=>{ctx.refresh().then(()=>siteReview());}});
+          onFree:()=>{look=false;ctx.refresh().then(()=>siteReview());}});
       }).catch(()=>{ if(box.isConnected)box.innerHTML=ctx.facts([['Shipping',bits(cost)],['Current Balance',bits(balance)],['Balance After',balance<cost?null:bits(balance-cost)]]); });
     }
     async function siteCommit() {
       if(!review||ctx.busy())return;
       const item=review;
+      if(look&&item.pay&&!fee(item.copyIds.length,valueOfIds(item.copyIds)))return; // preview only
       if(item.pay?.method()==='postage'){
         const quote=item.pay.quote(),b=ctx.dialog()?.querySelector('[data-cb-do="parcel-confirm"]');if(!quote)return;
         if(b){b.disabled=true;b.textContent='One Moment…';}

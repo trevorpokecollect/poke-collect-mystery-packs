@@ -1,5 +1,6 @@
 // Pay to Ship: the ship window's live postage quote, its card form and the check right after paying.
 // POST {op:"quote", copyIds, address} -> {free:true} | {payId, cents, carrier, service, days, expiresAt}
+//      with look:true a staff account gets the price of a shipment that is free, and no payId
 // POST {op:"pay", payId} -> {embedded:{clientSecret, publishableKey, cents}}
 // POST {op:"check", payId} -> {status:"waiting"|"shipped"|"refunded"|"refunding", shipmentId?}
 // Rules live in app/site/shipping/pay-ship.server.ts. 404 unless this account has the option.
@@ -52,6 +53,7 @@ export async function action({ request }: ActionFunctionArgs) {
           address: parseAddress(input.address),
           ip: clientIp(request),
           staffTest: staffEmails().has(customer.email.trim().toLowerCase()),
+          look: input.look === true,
         }),
       );
     }

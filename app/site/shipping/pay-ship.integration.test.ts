@@ -214,6 +214,11 @@ describe.skipIf(!url)("Pay to Ship (integration)", () => {
     await expect(quote()).rejects.toMatchObject({ code: "ADDRESS_INVALID", details: ["Address not found."] });
     carrier.valid = true;
     expect(await quotePostage(deps, u1, { copyIds: Array.from({ length: 30 }, (_, i) => `c${i + 1}`), address: to, ip: null, staffTest: false })).toEqual({ free: true });
+    // Staff can look at the price of a free shipment. Nothing is saved, and a customer asking the same way still ships free.
+    const thirty = { copyIds: Array.from({ length: 30 }, (_, i) => `c${i + 1}`), address: to, ip: null, look: true }, saved = await db.siteShipPayment.count();
+    expect(await quotePostage(deps, u1, { ...thirty, staffTest: false })).toEqual({ free: true });
+    expect(await quotePostage(deps, u1, { ...thirty, staffTest: true })).toMatchObject({ payId: "", carrier: "USPS", cents: expect.any(Number) });
+    expect(await db.siteShipPayment.count()).toBe(saved);
     const q = await quote();
     await expect(startPostagePayment({ ...deps, now: () => new Date(NOW.getTime() + 31 * 60_000) }, stripe.client, u1, q.payId, "x")).rejects.toThrow(/expired/);
     carrier.list = [];

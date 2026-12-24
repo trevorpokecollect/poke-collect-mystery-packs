@@ -1,6 +1,6 @@
 /* Pay to Ship (cardbit-site-postage.js): the two ways to pay on Review Your Shipment, and the card form in the same window. */
 #cardbit-store .cbpo{display:grid;gap:9px;margin:16px 0 0;padding:0;border:0;min-width:0}
-#cardbit-store .cbpo legend{margin:0 0 9px;padding:0;color:#f6faf9;font:800 15px/1.2 Outfit,sans-serif}
+#cardbit-store .cbpo legend{margin:0 0 9px;padding:0;color:#f6faf9;font:800 15px/1.2 var(--cb-display,'Cardbit Outfit',sans-serif)}
 #cardbit-store .cb-dialog .cbpo-choice{position:relative;display:grid;grid-template-columns:20px 32px minmax(0,1fr);align-items:center;gap:11px;min-height:64px;padding:10px 13px;border:1px solid #2b383c;border-radius:12px;background:#0d1416;cursor:pointer;color:#f6faf9}
 #cardbit-store .cb-dialog .cbpo-choice.is-on{border-color:#00e6e1;box-shadow:inset 0 0 0 1px #00e6e1;background:#0b1c1e}
 #cardbit-store .cb-dialog .cbpo-choice.is-off{cursor:default}
@@ -10,7 +10,7 @@
 #cardbit-store .cbpo-icon{display:grid;place-items:center;width:32px;height:32px;color:#00e6e1}
 #cardbit-store .cbpo-icon img{width:28px;height:28px;object-fit:contain}
 #cardbit-store .cbpo-text{display:grid;gap:2px;min-width:0}
-#cardbit-store .cbpo-text b{font:800 16px/1.2 Outfit,sans-serif}
+#cardbit-store .cbpo-text b{font:800 16px/1.2 var(--cb-display,'Cardbit Outfit',sans-serif)}
 #cardbit-store .cbpo-text small{color:#b6c4c5;font-size:13px;line-height:1.35}
 #cardbit-store .cbpo-wait{display:inline-flex;align-items:center;gap:7px}
 #cardbit-store .cbpo-wait .cbx-spin{width:13px;height:13px;flex:none}

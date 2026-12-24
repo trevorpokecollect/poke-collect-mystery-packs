@@ -45,14 +45,15 @@ function assertOpen(c: PayCustomer) {
   if (c.frozenAt || c.closedAt) throw new GuardRefused("ship_hold", "This account is on hold. Contact support@cardbit.com.", 403);
 }
 
-/** Live postage for these cards to this address. Returns {free:true} when they ship free anyway. */
+/** Live postage for these cards to this address. Returns {free:true} when they ship free anyway. `look` (staff only) shows the
+ *  price even then: nothing is saved, so there is nothing to pay. */
 export async function quotePostage(
   deps: ShippingDeps,
   customer: PayCustomer,
-  input: { copyIds: string[]; address: Address; ip: string | null; staffTest: boolean },
+  input: { copyIds: string[]; address: Address; ip: string | null; staffTest: boolean; look?: boolean },
 ): Promise<{ free: true } | PostageQuote> {
   const { db } = deps;
-  const now = deps.now?.() ?? new Date();
+  const now = deps.now?.() ?? new Date(), look = Boolean(input.look && input.staffTest);
   assertOpen(customer);
   if (!deps.provider) throw new ShippingError("Live postage isn't available right now. You can still ship for 600 Cardbits.", "PROVIDER_MISSING");
   await assertShipAllowed(db, customer.id);
@@ -66,7 +67,7 @@ export async function quotePostage(
     throw new CopyLockError("Some cards are no longer in your vault.", copyIds.filter((id) => !ok.has(id)));
   }
   const { fee } = await resolveFee(deps, { customerId: customer.id, customerEmail: customer.email, copyIds, staffTest: input.staffTest, method: "CARDBITS" }, now);
-  if (fee.kind === "FREE") return { free: true };
+  if (fee.kind === "FREE" && !look) return { free: true };
 
   const region = (a: Address, geo: ShippingDeps["geo"]) =>
     assertAllowedRegion({ action: "shipping", billing: { country: a.country, state: a.state }, shipping: { country: a.country, state: a.state }, ip: input.ip }, geo);
@@ -89,6 +90,7 @@ export async function quotePostage(
   }
   const rate = postageRate(await deps.provider.rates(deps.from, address, plan.parcel, `quote:${customer.id}`), deps.services);
   if (!rate) throw new ShippingError("The carrier has no rate for that address right now. You can still ship for 600 Cardbits.", "NO_RATE");
+  if (look) return { payId: "", cents: rate.amountCents, carrier: rate.carrier, service: rate.service, days: rate.days, expiresAt: now.toISOString() };
   const row = await db.siteShipPayment.create({
     data: {
       customerId: customer.id, copyIds, address: address as object, cents: rate.amountCents, carrier: rate.carrier, service: rate.service,

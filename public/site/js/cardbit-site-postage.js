@@ -32,7 +32,7 @@
   const speed = q => (q.days ? ', About ' + q.days + (q.days === 1 ? ' Day' : ' Days') : '');
   const service = q => [q.carrier, q.service].filter(Boolean).join(' ');
 
-  /** @param item {copyIds, address} @param hooks {feeBits, balance, locked, setConfirm(label, enabled), onFree()} */
+  /** @param item {copyIds, address} @param hooks {feeBits, balance, locked, look, setConfirm(label, enabled), onFree()} */
   function choices(box, item, hooks) {
     const enough = hooks.balance >= hooks.feeBits;
     let pick = enough ? 'bits' : 'postage', quote = null, failed = '', gone = false;
@@ -51,11 +51,12 @@
           quote ? esc(service(quote)) + esc(speed(quote)) : failed ? esc(failed) : '<span class="cbpo-wait">' + spin('Getting the Carrier’s Price…') + '</span>', Boolean(failed)) +
         '<p class="cbpo-note">' + (pick === 'postage' ? 'This Is the Carrier’s Price for Your Package. Cardbit Adds No Fee.' + (hooks.locked ? ' Postage Isn’t a Top-Up, So It Doesn’t Unlock Your Rewards.' : '') : 'Taken From Your Cardbits When You Confirm.') + '</p></fieldset>';
       if (focus) box.querySelector('input:checked')?.focus({ preventScroll: true });
-      hooks.setConfirm(pick === 'postage' ? 'Continue to Payment' : 'Confirm Shipment', pick === 'bits' ? enough : Boolean(quote));
+      if (hooks.look) hooks.setConfirm('Preview Only', false); // staff looking at a shipment that is free: nothing to pay
+      else hooks.setConfirm(pick === 'postage' ? 'Continue to Payment' : 'Confirm Shipment', pick === 'bits' ? enough : Boolean(quote));
     }
     box.addEventListener('change', e => { if (e.target.name === 'cbpo-pay') { pick = e.target.value; draw(); } });
     draw();
-    api({ op: 'quote', copyIds: item.copyIds, address: item.address }).then(q => {
+    api({ op: 'quote', copyIds: item.copyIds, address: item.address, ...(hooks.look ? { look: true } : {}) }).then(q => {
       if (!alive()) return;
       if (q.free) { gone = true; hooks.onFree(); return; }
       quote = q; draw();
