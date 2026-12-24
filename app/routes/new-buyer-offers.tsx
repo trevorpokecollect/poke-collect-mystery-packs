@@ -1,4 +1,4 @@
-// cardbit.com/new-buyer-offers (Trevor, Dec 23 2026): staff preview of the two new buyer offers. Picking one sets a cookie
+// cardbit.com/new-buyer-offers (Trevor, Dec 23 2026): staff preview of the new buyer offers and the tour. Picking one sets a cookie
 // on this device, and the live site then draws as it would for a new account (or one that just spent its first $10). It
 // writes nothing and pays nothing. Switches and copy: site/promos/buyer-offers.ts.
 import type { LoaderFunctionArgs } from "react-router";
@@ -15,7 +15,7 @@ const PATH = "/new-buyer-offers";
 const DEMO = "/demo/cobalt"; // Mystery Pack
 const go = (to: string, headers: Record<string, string> = {}) => new Response(null, { status: 303, headers: { Location: to, "Cache-Control": "no-store", ...headers } });
 const cookie = (v: OfferPreview | null) => `${OFFER_COOKIE}=${v ?? ""}; Path=/; Max-Age=${v ? 86_400 : 0}; SameSite=Lax; Secure`;
-const PLACES: Record<string, (v: OfferPreview) => string> = { results: () => DEMO, home: () => "/", buy: (v) => `/cardbits?cb_buy=${v === "second" ? 2500 : 1000}` };
+const PLACES: Record<string, (v: OfferPreview) => string> = { results: () => DEMO, home: () => "/", tour: () => "/?tour=1", buy: (v) => `/cardbits?cb_buy=${v === "second" ? 2500 : 1000}` };
 
 const STYLE = `<style>.nbo{max-width:760px;margin:0 auto}.nbo h1{margin:0 0 6px}.nbo>p{margin:0 0 18px;color:#b6c4c5}.nbo section{margin:0 0 14px;padding:16px;border:1px solid #2a3a3f;border-radius:14px;background:#121a1d}.nbo h2{margin:0 0 4px;font-size:20px}.nbo section p{margin:0 0 12px;color:#b6c4c5}.nbo .row{display:flex;flex-wrap:wrap;gap:8px}.nbo .row a{flex:1 1 200px;display:flex;align-items:center;justify-content:center;min-height:46px;padding:0 14px;border-radius:10px;border:1px solid #3e555c;color:#f6faf9;font-weight:800;text-align:center;text-decoration:none}.nbo .row a.main{border-color:#00e6e1;background:#00e6e1;color:#0b1113}.nbo .row a:focus-visible{outline:2px solid #00e6e1;outline-offset:2px}.nbo .on{color:#00e6e1}</style>`;
 
@@ -29,14 +29,16 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const q = new URL(request.url).searchParams;
   if (q.get("stop") === "1") return go(PATH, { "Set-Cookie": cookie(null) });
   const show = q.get("show");
-  if (show === "first" || show === "first3" || show === "second" || show === "double" || show === "card" || show === "cardlast") return go((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show), { "Set-Cookie": cookie(show) });
+  if (show === "first" || show === "first3" || show === "second" || show === "double" || show === "card" || show === "cardlast" || show === "tour") return go((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show), { "Set-Cookie": cookie(show) });
   const now = offerPreview(request.headers.get("cookie"));
   const row = (v: OfferPreview, results: string) =>
     `<div class="row"><a class="main" href="${PATH}?show=${v}&to=results">${results}</a><a href="${PATH}?show=${v}&to=home">Home Page</a><a href="${PATH}?show=${v}&to=buy">Buy Window</a></div>`;
   return htmlResponse(
     simplePage(
       "New Buyer Offers",
-      `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or either offer. Pick one and this device shows the site the way that buyer would see it. ${now ? `<b class="on">Now Showing: ${now === "double" ? "24-Hour Double Cardbits" : now === "second" ? "Second Purchase" : now === "card" ? "Clearer Free Card Message" : now === "cardlast" ? "Free Card, Last 2 Days" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
+      `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or anything on it that isn’t turned on. Pick one and this device shows the site the way that buyer would see it. ${now ? `<b class="on">Now Showing: ${now === "double" ? "24-Hour Double Cardbits" : now === "second" ? "Second Purchase" : now === "card" ? "Clearer Free Card Message" : now === "cardlast" ? "Free Card, Last 2 Days" : now === "tour" ? "New-Collector Tour and Open Chat" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
+        `<section><h2>New-Collector Tour</h2><p>Seven short steps for an account that opened its free Welcome Pack and never bought. It opens by itself on the first page after the free pack, once. Your place is kept only on this device.</p><div class="row"><a class="main" href="${PATH}?show=tour&to=tour">Watch the Tour</a><a href="${PATH}?show=tour&to=results">After a Free Pack</a></div></section>` +
+        `<section><h2>Open Chat, Votes and Demo Openings</h2><p>The same account can chat, react and vote for the Pull of the Week, with 30 seconds between messages. The online list shows everyone signed in, and private profiles stay private. Demo Openings are one tap away after the free pack and on the home page. Trades, friend messages, codes and reward payouts stay locked. Messages you send are posted for everyone.</p><div class="row"><a class="main" href="${PATH}?show=tour&to=home">Home Page and Chat</a></div></section>` +
         `<section><h2>24 Hours: Double Cardbits on Your First Top-Up</h2><p>An account that opened its free pack and never bought. +100%, up to 5,000 Bonus Cardbits, with a $25 button. Replaces the +20% and any top-up bonus night.</p><div class="row"><a class="main" href="${PATH}?show=double&to=home">Home Page</a><a href="${PATH}?show=double&to=buy">Buy Window</a><a href="${PATH}?show=double&to=results">After a Pack</a></div></section>` +
         `<section><h2>Clearer Free Card Message, Mail Day Hits First</h2><p>An account that opened its free Welcome Pack and never bought. The bar and the results lead with how to keep the card, and Mail Day Hits sits above the packs on the home page. No new bonus.</p><div class="row"><a class="main" href="${PATH}?show=card&to=results">After a Free Pack</a><a href="${PATH}?show=card&to=home">Home Page</a><a href="${PATH}?show=cardlast&to=home">Last 2 Days</a></div></section>` +
         `<section><h2>Your First $10 Opens Two Packs</h2><p>A new account that has opened its free Welcome Pack and never bought. Skip the Demo Opening to see the offer under the cards.</p>${row("first", "After a Free Pack")}</section>` +

@@ -1,6 +1,6 @@
 // GET/POST /api/missions: F1 Missions + F3 Pokédex for the signed-in site customer (app/site/engage/missions.server.ts).
 // GET -> {missions, ready, badges, dex}; GET ?summary=1 -> {count, size, recent, badges} for the My Vault tile. GET ?unlocks=1 -> unlock toasts. GET ?first=1 -> Everything Unlocked window. POST {action:"claim", id} claims a finished mission once. POST {action:"milestone", cents?} claims Collector Milestones.
-import { lockedResponse, unlocked } from "../site/promos/unlock.server";
+import { communityAccess, communityLock, lockedResponse, unlocked } from "../site/promos/unlock.server";
 import { isPeriodMission } from "../site/engage/periodic.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -12,6 +12,8 @@ import { ensureSlug } from "../site/engage/profiles.server";
 import { dexSummary } from "../site/engage/dex.server";
 import { unlocksView } from "../site/engage/unlocks.server";
 import { unlockedWindowView } from "../site/promos/unlocked-window.server";
+import { hasOffer } from "../site/promos/buyer-offers";
+import { tourPrompt } from "../site/promos/tour.server";
 import { MilestoneError, claimMilestones, milestoneView } from "../site/promos/milestones.server";
 import { PotwError, potwView, votePotw } from "../site/engage/pull-of-week.server";
 import { GoalError, claimCommunityGoal, communityGoalsView } from "../site/engage/community-goals.server";
@@ -31,7 +33,12 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // ?unlocks=1: reward unlock toasts (Dec 4 2026), app/site/engage/unlocks.server.ts.
   if (q.get("unlocks") === "1") return json(await unlocksView(db, customer.id));
   // ?first=1: the "Everything Unlocked" window after the first top-up (Dec 6 2026), app/site/promos/unlocked-window.server.ts.
-  if (q.get("first") === "1") return json(await unlockedWindowView(db, customer));
+  // Never paid: `tour` says whether the new-collector tour opens by itself or waits as "Continue Tour" (tour.server.ts, Dec 23 2026).
+  if (q.get("first") === "1") {
+    const v = await unlockedWindowView(db, customer);
+    if (!("locked" in v) || !hasOffer("tour", customer)) return json(v);
+    return json({ ...v, tourOn: true, tour: await tourPrompt(db, customer).catch(() => null) });
+  }
   // topupLocked: one-time rewards wait for the first top-up, so the page shows locked claim buttons (Dec 6 2026).
   // milestones: Collector Milestones card on /rewards (Dec 6 2026), app/site/promos/milestones.server.ts.
   // goals + potw: Community tab (Dec 6 2026). xpGuide: every way to earn XP for the How to Earn XP section (Dec 7 2026),
@@ -45,7 +52,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     unlocked(db, customer),
     customer.profileSlug ?? ensureSlug(db, customer.id),
   ]);
-  return json({ ...view, milestones, goals, potw, xpGuide: guide, topupLocked: !open, profile: "/collector/" + slug });
+  return json({ ...view, milestones, goals, potw, xpGuide: guide, topupLocked: !open, votesLocked: !open && (await communityAccess(db, customer)) === "locked", profile: "/collector/" + slug });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -58,7 +65,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const input = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; cents?: unknown; week?: unknown; n?: unknown } | null;
   // Pull of the Week vote {action:"potw", id: copyId}: one per collector per week; needs the first top-up, like chat.
   if (input?.action === "potw" && typeof input.id === "string") {
-    const lock = await lockedResponse(db, customer, "Pull of the Week Votes");
+    const { lock } = await communityLock(db, customer, "Pull of the Week Votes"); // opens with the free pack (SITE_FREE_CHAT)
     if (lock) return json(lock.body, lock.status);
     try {
       return json({ potw: await votePotw(db, customer.id, input.id.slice(0, 40)) });

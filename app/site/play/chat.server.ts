@@ -247,8 +247,10 @@ const recentFor = (db: Pick<Db, "siteChatMessage">, customerId: string, now: num
     orderBy: { createdAt: "desc" },
     select: { body: true, createdAt: true },
   });
-function assertPace(recent: { body: string; createdAt: Date }[], body: string, now: number) {
-  if (recent[0] && now - recent[0].createdAt.getTime() < GAP_MS) throw new ChatError("slow_down", "Slow down a little.", 429);
+// gapMs: the longer wait for accounts that never paid (unlock.server.ts FREE_CHAT_GAP_MS).
+function assertPace(recent: { body: string; createdAt: Date }[], body: string, now: number, gapMs = GAP_MS) {
+  const since = recent[0] ? now - recent[0].createdAt.getTime() : Infinity;
+  if (since < gapMs) throw new ChatError("slow_down", gapMs > GAP_MS ? `You can send your next message in ${Math.ceil((gapMs - since) / 1000)} seconds.` : "Slow down a little.", 429);
   if (recent.length >= PER_MINUTE) throw new ChatError("slow_down", "You're sending messages too fast. Try again in a minute.", 429);
   if (recent.some((r) => r.body.toLowerCase() === body.toLowerCase())) throw new ChatError("repeat", "You just sent that.", 429);
 }
@@ -262,6 +264,7 @@ export async function sendMessage(
   env: NodeJS.ProcessEnv = process.env,
   replyTo?: unknown,
   classify: Classifier = claudeClassify,
+  gapMs?: number,
 ) {
   const access = await chatAccess(db, v, env);
   if (!access.canRead) throw new ChatError(access.reason, "You can't use chat right now.", 403);
@@ -278,7 +281,7 @@ export async function sendMessage(
     throw e;
   }
   // Cheap pace check first so spam never reaches the AI check; repeated inside the locked transaction below.
-  assertPace(await recentFor(db, v.id, Date.now()), body, Date.now());
+  assertPace(await recentFor(db, v.id, Date.now()), body, Date.now(), gapMs);
   const target = typeof replyTo === "string" && replyTo
     ? await db.siteChatMessage.findFirst({ where: { id: replyTo, room, deletedAt: null }, select: { id: true, name: true, body: true, emote: true } })
     : null;
@@ -301,7 +304,7 @@ export async function sendMessage(
   const created = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"site-chat:" + v.id}, 0))`;
     const now = Date.now();
-    assertPace(await recentFor(tx, v.id, now), body, now);
+    assertPace(await recentFor(tx, v.id, now), body, now, gapMs);
     const profile = await tx.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: v.id } } });
     const iconId = withIdle(shownIcon(profile?.iconId, access.tier), profile?.iconIdle); // Pass emotes only while the plan allows them; animated idle (Dec 4 2026)
     return tx.siteChatMessage.create({
@@ -359,7 +362,7 @@ export async function muteAuthor(db: Db, staff: Viewer, id: unknown, hours: unkn
  * and mute rules and the same pace limit as typed messages (sending the same emote twice is fine; it's still paced).
  * Emotes are a fixed list, so there's nothing for the filter or the AI check to read.
  */
-export async function sendEmote(db: Db, v: Viewer, room: Room, emote: unknown, env: NodeJS.ProcessEnv = process.env) {
+export async function sendEmote(db: Db, v: Viewer, room: Room, emote: unknown, env: NodeJS.ProcessEnv = process.env, gapMs?: number) {
   const access = await chatAccess(db, v, env);
   if (!access.canRead) throw new ChatError(access.reason, "You can't use chat right now.", 403);
   if (!roomAllowed(access, room)) throw new ChatError("club_only", `The ${PLAN.short} room is for ${PLAN.name} members.`, 403);
@@ -375,7 +378,7 @@ export async function sendEmote(db: Db, v: Viewer, room: Room, emote: unknown, e
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"site-chat:" + v.id}, 0))`;
     const now = Date.now();
-    assertPace((await recentFor(tx, v.id, now)).map((r) => ({ ...r, body: r.body || "\u0000emote" })), "\u0001", now);
+    assertPace((await recentFor(tx, v.id, now)).map((r) => ({ ...r, body: r.body || "\u0000emote" })), "\u0001", now, gapMs);
     const profile = await tx.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: v.id } } });
     return tx.siteChatMessage.create({
       data: {

@@ -15,7 +15,9 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { activeTier } from "../play/subscriptions.server";
 import { staffEmails } from "../shipping/staff.server";
+import { hasOffer } from "./buyer-offers";
 import { hasFirstPurchase } from "./promos.server";
+import { welcomeOpeningIds } from "./welcome-pack.server";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -39,6 +41,31 @@ export async function unlocked(db: Db, customer: { id: string; email: string }) 
 export async function lockedResponse(db: Db, customer: { id: string; email: string }, feature: string) {
   if (await unlocked(db, customer)) return null;
   return { body: { error: feature + " Unlock With Your First Top-Up.", code: TOPUP_REQUIRED }, status: 403 } as const;
+}
+
+/**
+ * Chat messages, reactions and the Pull of the Week vote (Trevor, Dec 23 2026: "The more people can interact on the website,
+ * maybe they'd be more comfortable paying"). With SITE_FREE_CHAT these open once the free Welcome Pack is opened (which needs
+ * a confirmed email and phone), because none of them pays anything out:
+ *   full    = first top-up, Pack Pass or staff: no change.
+ *   free    = never paid, free pack opened: allowed, with FREE_CHAT_GAP_MS between messages.
+ *   locked  = waits for the first top-up, as before.
+ * Claims, bonus codes, trades, gifts, friend messages and the Spark Shop never use this.
+ */
+export type CommunityAccess = "full" | "free" | "locked";
+export const FREE_CHAT_GAP_MS = 30_000;
+export async function communityAccess(db: Db, customer: { id: string; email: string }): Promise<CommunityAccess> {
+  if (await unlocked(db, customer)) return "full";
+  if (!hasOffer("free-chat", customer)) return "locked";
+  return (await welcomeOpeningIds(db, customer.id)).length ? "free" : "locked";
+}
+
+/** lockedResponse for the community features. `gapMs` is set for accounts that never paid. */
+export async function communityLock(db: Db, customer: { id: string; email: string }, feature: string) {
+  const access = await communityAccess(db, customer);
+  if (access !== "locked") return { lock: null, gapMs: access === "free" ? FREE_CHAT_GAP_MS : undefined };
+  const free = hasOffer("free-chat", customer);
+  return { lock: { body: { error: feature + (free ? " Open Once You Open Your Free Pack." : " Unlock With Your First Top-Up."), code: free ? "free_pack_required" : TOPUP_REQUIRED }, status: 403 } as const, gapMs: undefined };
 }
 
 /** Sell Back split while locked: what the wallet gets now and what waits. Locked part rounds down. */

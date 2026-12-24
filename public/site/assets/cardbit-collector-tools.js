@@ -476,7 +476,7 @@
     const fee = (n, v) => welcomeShip() ? SHIP_FEE_BITS : freeShip(n, v) || prizeShip() || passShip() || firstReady() ? 0 : SHIP_FEE_BITS;
     let barWas = {cards:0, value:0};
     function freeBars(n, v) {
-      if (n > 0 && welcomeShip()) return '<div class="ct-free"><p class="ct-free-head">'+icon('ship',16)+'Free Pack Cards Ship Free After Your First Top-Up</p><p class="cb-micro">This Shipment Has a Card From Your Free Welcome Pack, So Shipping Is '+bits(SHIP_FEE_BITS)+'. Once You Top Up, the Usual Free Shipping Rules Apply.</p></div>';
+      if (n > 0 && welcomeShip()) return '<div class="ct-free"><p class="ct-free-head">'+icon('ship',16)+'Shipping a Free Pack Card</p><p class="cb-micro">This Shipment Has a Card From Your Free Welcome Pack, So Shipping Is '+bits(SHIP_FEE_BITS)+'. Once You Top Up, the Usual Free Shipping Rules Apply.</p></div>';
       const free = n > 0 && freeShip(n, v);
       if (!free && n > 0 && prizeShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+'Giveaway Prizes Ship Free</p></div>';
       if (!free && firstReady() && !holidayShip()) return '<div class="ct-free is-free"><p class="ct-free-head">'+icon('check',16)+(milestoneShip() ? 'Free Shipment From Your Collector Milestones ('+milestoneShipLeft()+' Waiting)' : 'Free First Shipment Unlocked: You’ve Spent $25 With Cardbit')+'</p></div>';

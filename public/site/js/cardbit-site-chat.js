@@ -23,7 +23,10 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
   'use strict';
   // Top-Up Lock (Dec 6 2026): the chat API says so itself (access.topupLocked), so the lock note shows before the
   // username picker even on pages without the store state (Rewards, Pass, ...).
-  const chatLocked = () => !!(window.CardbitTopupLock?.locked() || (data && data.access && data.access.topupLocked));
+  // The chat API's own answer wins once it is in: chat can be open while other features still wait (SITE_FREE_CHAT, Dec 23 2026).
+  const chatLocked = () => { const a = data && data.access; return a && 'topupLocked' in a ? !!a.topupLocked : !!window.CardbitTopupLock?.locked(); };
+  // Friend messages always wait for the first top-up.
+  const dmLocked = () => !!(window.CardbitTopupLock?.locked() || chatLocked() || (data && data.access && data.access.gapSeconds));
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const icons = () => window.CardbitRewardIcons || {};
   const PLAN = Object.assign({ name: 'Pack Pass', short: 'Pass', path: '/pass' }, window.cardbitPlan || {});
@@ -350,10 +353,12 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     const h = data && data.here;
     const n = data && data.online ? (room === 'club' ? data.online.club : data.online.main) : 0;
     const list = h && h.shown.length
-      ? '<ul class="cb-chat-here">' + h.shown.map(p => '<li><a href="' + esc(p.profile) + '">' + face(p, 30) + '<span><b>' + esc(p.name) + (p.you ? ' <small>(You)</small>' : '') + '</b><small>Level ' + esc(p.level) + '</small></span></a></li>').join('') + '</ul>'
+      ? '<ul class="cb-chat-here">' + h.shown.map(p => '<li>' + (p.profile ? '<a href="' + esc(p.profile) + '">' : '<span class="cb-chat-here-row">') + face(p, 30) + '<span><b>' + esc(p.name) + (p.you ? ' <small>(You)</small>' : '') + '</b><small>Level ' + esc(p.level) + '</small></span>' + (p.profile ? '</a>' : '</span>') + '</li>').join('') +
+        // Everyone signed in is listed (Trevor, Dec 23 2026); private profiles share one row with no names.
+        (h.privates ? '<li><span class="cb-chat-here-row is-private"><span class="cb-chat-av" aria-hidden="true">?</span><span><b>' + (h.privates === 1 ? '1 Private Collector' : h.privates.toLocaleString('en-US') + ' Private Collectors') + '</b><small>Profile Hidden</small></span></span></li>' : '') + '</ul>'
       : (n || 0) > 1 ? '' : '<p class="cb-chat-muted">Just you right now. Say hi!</p>';
     // Dec 7 2026: Online counts every signed-in collector on the site; the faces are public profiles (up to 24).
-    const extra = Math.max(h ? h.more : 0, (n || 0) - (h ? h.shown.length : 0));
+    const extra = h && h.everyone ? Math.max(0, (n || 0) - h.shown.length - (h.privates || 0)) : Math.max(h ? h.more : 0, (n || 0) - (h ? h.shown.length : 0));
     const more = extra > 0 ? '<p class="cb-chat-muted">+' + extra.toLocaleString('en-US') + ' more collectors online</p>' : '';
     return '<div class="cb-chat-pop cb-chat-sheet" role="dialog" aria-label="Who\u2019s here"><header><h3><span class="cb-chat-live"></span>' + (n || 0).toLocaleString('en-US') + ' Online Now</h3><button type="button" data-chat-menu="" aria-label="Close">×</button></header>' +
       list + more + (socialOn() ? '<p><a class="cb-chat-link" href="/friends">Find Friends</a></p>' : '') + '</div>';
@@ -367,7 +372,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
         ? dm.messages.map(m => '<li class="cb-chat-dm' + (m.mine ? ' is-mine' : '') + '"><p class="cb-chat-text">' + esc(m.body) + '</p><time>' + esc(time(m.createdAt)) + (m.mine && m.read ? ' · Seen' : '') + '</time>' +
             (!m.mine ? '<button type="button" class="cb-chat-dm-flag" data-chat-dmreport="' + esc(m.id) + '" aria-label="Report message" title="Report">' + svg(I.flag, 13) + '</button>' : '') + '</li>').join('')
         : '<li class="cb-chat-empty">Say hi to ' + esc(f.name) + '! Messages follow the chat rules.</li>';
-      const form = chatLocked()
+      const form = dmLocked()
         ? '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b></span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
         : a.mutedUntil
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted in chat for now.</p>'
@@ -381,7 +386,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
         (f.profile ? '<a href="' + esc(f.profile) + '" title="View Profile">Profile</a>' : '') + '<a href="/friends?tab=trades&amp;with=' + encodeURIComponent(f.id) + '" title="Trade cards">' + svg(I.swap, 15) + 'Trade</a></div>' +
         '<ol class="cb-chat-list" aria-live="polite">' + msgs + '</ol><p class="cb-chat-err" role="alert" hidden></p>' + form;
     }
-    if (!social.me.username && chatLocked()) return '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b> Pick Your Username After That.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>';
+    if (!social.me.username && dmLocked()) return '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b> Pick Your Username After That.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>';
     if (!social.me.username) return usernameForm('Pick a username to add friends and chat 1:1.');
     const fr = social.friends;
     const req = fr.incoming.length ? '<a class="cb-chat-reqs" href="/friends?tab=requests">' + svg(I.addf, 16) + fr.incoming.length + ' Friend Request' + (fr.incoming.length === 1 ? '' : 's') + '</a>' : '';
@@ -465,7 +470,8 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
         ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted until ' + esc(new Date(a.mutedUntil).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>'
         : socialOn() && !data.social.username && !(store.get('uname-later', 0) > Date.now())
         ? usernameForm('Pick a username before you chat. It shows on your messages, Live Pulls and the Leaderboard.') + '<button type="button" class="cb-chat-later" data-chat-later>Not Now</button>'
-        : reply + '<form class="cb-chat-form"><label class="cb-chat-sr" for="cb-chat-input">Message</label>' +
+        : reply + (a.gapSeconds ? '<p class="cb-chat-pace">One Message Every ' + Number(a.gapSeconds) + ' Seconds Until Your First Top-Up</p>' : '') +
+          '<form class="cb-chat-form"><label class="cb-chat-sr" for="cb-chat-input">Message</label>' +
           '<input id="cb-chat-input" name="body" maxlength="280" autocomplete="off" placeholder="Say something nice…" required>' +
           '<button type="button" class="cb-chat-emo-btn" data-chat-menu="emoji" aria-label="Add emoji" aria-expanded="' + (menu === 'emoji') + '">' + svg(I.smile, 20) + '</button>' +
           emoteBtn() +
@@ -636,7 +642,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     const r0 = open && room !== 'friends' ? room : 'main';
     try {
       const [r] = await Promise.all([
-        fetch('/api/chat?room=' + r0, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }),
+        fetch('/api/chat?room=' + r0 + (open && menu === 'here' ? '&here=all' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }),
         loadPulls(),
       ]);
       if (!r.ok) { if (!open) stopPeek = true; return; }
@@ -827,6 +833,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       const m = t.closest('[data-chat-menu]');
       if (m) {
         const v = m.dataset.chatMenu || null; menu = menu === v ? null : v; paint();
+        if (menu === 'here' && data?.here?.everyone) load(); // the whole list, only while it's open
         if (menu && menu.startsWith('who:')) {
           const pop = root.querySelector('.cb-chat-whopop'); if (pop) pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
           // Friend status for the card's buttons: fetched once, then the card repaints.

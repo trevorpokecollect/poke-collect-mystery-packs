@@ -92,6 +92,8 @@ import siteDropCssSource from "../../public/site/css/cardbit-site-drop.css?raw";
 import siteUnlocksCssSource from "../../public/site/css/cardbit-site-unlocks.css?raw";
 import siteUnlockedSource from "../../public/site/js/cardbit-site-unlocked.js?raw";
 import siteUnlockedCssSource from "../../public/site/css/cardbit-site-unlocked.css?raw";
+import siteTourSource from "../../public/site/js/cardbit-site-tour.js?raw";
+import siteTourCssSource from "../../public/site/css/cardbit-site-tour.css?raw";
 import siteReplaySource from "../../public/site/js/cardbit-site-replay.js?raw";
 import siteReplayCssSource from "../../public/site/css/cardbit-site-replay.css?raw";
 const chatOn = () => process.env.SITE_CHAT === "on"; // same flag as app/site/play/chat.server.ts
@@ -203,6 +205,8 @@ const SITE_UNLOCKS_V = version(siteUnlocksSource + siteUnlocksCssSource); // rew
 const SITE_MYTHIC_ALERT_V = version(siteMythicAlertSource + siteMythicAlertCssSource); // site-wide Mythic pull announcement (Dec 11 2026)
 const SITE_DROP_V = version(siteDropSource + siteDropCssSource); // Grail Escape nightly event (Dec 11 2026)
 const SITE_UNLOCKED_V = version(siteUnlockedSource + siteUnlockedCssSource); // Everything Unlocked window after the first top-up (Dec 6 2026)
+// New-collector tour (Dec 23 2026): never in the page itself. cardbit-site-unlocked.js loads it when the tour opens.
+const SITE_TOUR_V = version(siteTourSource + siteTourCssSource);
 const SITE_MISSIONS_V = version(siteMissionsSource + siteMissionsCssSource);
 const SITE_BITBOTS_V = version(siteBitbotsSource + siteBitbotsCssSource);
 // Rip Replays (Dec 12 2026): replay page controller + the share dialog's Replay Link / Save Video (cardbit-site-replay.js).
@@ -274,7 +278,7 @@ export const appNavTags = () =>
   `<link rel="stylesheet" href="/site/css/cardbit-site-events.css?v=${SITE_EVENTS_V}"><script src="/site/js/cardbit-site-events.js?v=${SITE_EVENTS_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-review.css?v=${SITE_REVIEW_V}"><script src="/site/js/cardbit-site-review.js?v=${SITE_REVIEW_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-unlocks.css?v=${SITE_UNLOCKS_V}"><script src="/site/js/cardbit-site-unlocks.js?v=${SITE_UNLOCKS_V}" defer></script>` +
-  `<link rel="stylesheet" href="/site/css/cardbit-site-unlocked.css?v=${SITE_UNLOCKED_V}"><script src="/site/js/cardbit-site-unlocked.js?v=${SITE_UNLOCKED_V}" defer></script>` +
+  `<link rel="stylesheet" href="/site/css/cardbit-site-unlocked.css?v=${SITE_UNLOCKED_V}"><script src="/site/js/cardbit-site-unlocked.js?v=${SITE_UNLOCKED_V}" data-tour="${SITE_TOUR_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-mythic-alert.css?v=${SITE_MYTHIC_ALERT_V}"><script src="/site/js/cardbit-site-mythic-alert.js?v=${SITE_MYTHIC_ALERT_V}" defer></script>` +
   // Timed chase countdowns (Timed Mythics, Box Hunt, Pack Chase) read /api/drop through this script. Grail Escape was
   // retired Dec 21 2026 (Trevor: "too gimmicky and takes up too much screen space"), so /api/drop's `drop` is always null.

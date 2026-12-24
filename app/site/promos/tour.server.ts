@@ -1,0 +1,174 @@
+// New-collector tour (Trevor, Dec 23 2026: "Maybe we should have a tutorial like in a game for new people. It should walk someone
+// through opening packs, demo openings, shipping, the features of the website like the missions, spins, bitbots etc, and how
+// their rewards will all unlock on their first top up. It should explain how much they get once they top up including all
+// bonuses"). Drawn by public/site/js/cardbit-site-tour.js, which loads only when someone opens the tour.
+//
+// Who gets it by itself: SITE_TOUR accounts (buyer-offers.ts) that opened their free Welcome Pack and never paid. It opens once.
+// Skip, close or finish ends it for good on every device; leaving halfway leaves a small "Continue Tour" button instead.
+// Anyone with the offer can reopen it from /?tour=1. It pays nothing and changes nothing on the account.
+//
+// The last step adds up a first top-up. quoteFirstTopup uses the same rules that credit the payment (coinflow.server.ts), and
+// tour.integration.test.ts pays each amount for real and compares.
+import type { Prisma, PrismaClient } from "@prisma/client";
+import { REFERRAL_TERMS, linkedAccounts, referralFriendAmount, referralsOn } from "../engage/referrals.server";
+import { topupBonusFor } from "../core/ledger.server";
+import { isTestEmail } from "../core/test-accounts.server";
+import { SHIPPING_FEE_BITS } from "../shipping/policy";
+import { cardView, shopCatalog } from "../store/store.server";
+import { packSlug } from "../seo-content.server";
+import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
+import { fastUrl } from "../fast-assets";
+import { hasOffer, twoPackBits } from "./buyer-offers";
+import { doubleBits } from "./first-double.server";
+import { FIRST_SHIP_SPEND_CENTS, firstShipOn } from "./first-ship.server";
+import { NO_STACK_EVENT_PCT, firstTopupAmount, firstTopupConfig, firstTopupOffer, type FirstTopupOffer } from "./first-topup.server";
+import { topupEventView } from "./topup-event.server";
+import { topupSpinFor } from "./topup-spin.server";
+import { communityAccess, unlocked } from "./unlock.server";
+import { heldView } from "./unlocked-window.server";
+import { welcomeBuybackFor } from "./welcome-buyback.server";
+import { welcomeOpeningIds, welcomePackOn } from "./welcome-pack.server";
+
+type Db = PrismaClient | Prisma.TransactionClient;
+type Env = Record<string, string | undefined>;
+type Customer = { id: string; email: string };
+
+export const TOUR_STEPS = 7;
+export const TOUR_AMOUNTS = [1000, 2500, 5000] as const; // cents, and the Cardbits they buy
+
+// ---- Progress: AppValue "site-tour:<customer id>" ----
+export type TourState = { step: number; startedAt?: string; skippedAt?: string; doneAt?: string; buyAt?: string };
+const keyOf = (customerId: string) => `site-tour:${customerId}`;
+export async function tourState(db: Db, customerId: string): Promise<TourState> {
+  const row = await db.appValue.findUnique({ where: { key: keyOf(customerId) } });
+  try {
+    const s = row ? (JSON.parse(row.value) as TourState) : null;
+    return s && Number.isInteger(s.step) ? s : { step: 0 };
+  } catch {
+    return { step: 0 };
+  }
+}
+
+export const TOUR_ACTIONS = ["start", "step", "skip", "done", "buy"] as const;
+export type TourAction = (typeof TOUR_ACTIONS)[number];
+/** Saves where the collector is. Skip and done are final: the tour never opens by itself again. */
+export async function recordTour(db: Db, customerId: string, action: TourAction, step: unknown, now = new Date()) {
+  const s = await tourState(db, customerId), at = now.toISOString();
+  const n = Number(step);
+  if (Number.isInteger(n) && n >= 0 && n < TOUR_STEPS) s.step = n;
+  s.startedAt ??= at;
+  if (action === "skip") s.skippedAt ??= at;
+  if (action === "done") s.doneAt ??= at;
+  if (action === "buy") { s.buyAt ??= at; s.doneAt ??= at; }
+  const value = JSON.stringify(s);
+  await db.appValue.upsert({ where: { key: keyOf(customerId) }, create: { key: keyOf(customerId), value }, update: { value } });
+  return s;
+}
+
+/** What a page does by itself for an account that never paid: open the tour, show "Continue Tour", or nothing. */
+export async function tourPrompt(db: PrismaClient, customer: Customer, env: Env = process.env): Promise<"open" | "resume" | null> {
+  if (!hasOffer("tour", customer, env) || !welcomePackOn(env)) return null;
+  const s = await tourState(db, customer.id);
+  if (s.skippedAt || s.doneAt) return null;
+  if (s.startedAt) return "resume";
+  return (await welcomeOpeningIds(db, customer.id)).length ? "open" : null;
+}
+
+// ---- The first top-up, added up ----
+export type QuoteLine = { key: "topup" | "bonus" | "first" | "event" | "twopack" | "friend" | "welcome" | "founding" | "locked"; label: string; bits: number };
+export type QuoteRules = {
+  offer: FirstTopupOffer | null;
+  event: { pct: number; capBits: number | null; minDollars: number | null } | null;
+  twoPack: number;
+  friend: { friendPct: number; friendCapBits: number; minTopupBits: number } | null;
+  held: { key: string; label: string; bits: number }[];
+};
+export function quoteFirstTopup(bits: number, r: QuoteRules, env: Env = process.env) {
+  const e = r.event, cfg = firstTopupConfig(env);
+  let event = e && bits >= (e.minDollars ?? 0) * 100 ? Math.floor((bits * e.pct) / 100) : 0;
+  if (e?.capBits) event = Math.min(event, e.capBits);
+  let first = 0;
+  if (r.offer) {
+    first = firstTopupAmount(bits, cfg);
+    if (r.offer.boost) first = Math.max(0, doubleBits(bits, { pct: r.offer.pct, capBits: r.offer.capBits ?? 0 }, first) - event);
+    else if (event > 0 && event * 100 >= NO_STACK_EVENT_PCT * bits - 100) first = Math.max(0, first - event);
+  }
+  const lines = ([
+    { key: "topup", label: "Your Top-Up", bits },
+    { key: "bonus", label: "Top-Up Bonus", bits: topupBonusFor(bits) },
+    { key: "first", label: r.offer?.boost ? "Double Cardbits" : `First Top-Up Bonus${r.offer ? ` +${r.offer.pct}%` : ""}`, bits: first },
+    { key: "event", label: "Tonight’s Top-Up Bonus", bits: event },
+    { key: "twopack", label: "New Collector Bonus", bits: r.offer && !r.offer.boost ? r.twoPack : 0 },
+    { key: "friend", label: "Invited Friend Bonus", bits: r.friend ? referralFriendAmount(bits, r.friend) : 0 },
+    ...r.held,
+  ] as QuoteLine[]).filter((l) => l.bits > 0);
+  return { cents: bits, bits, lines, total: lines.reduce((n, l) => n + l.bits, 0) };
+}
+
+async function friendTerms(db: PrismaClient, customerId: string) {
+  if (!referralsOn()) return null;
+  const r = await db.siteReferral.findUnique({ where: { refereeId: customerId } });
+  if (!r || r.status !== "PENDING" || r.terms === 1) return null;
+  return (await linkedAccounts(db, r.referrerId, customerId)) ? null : REFERRAL_TERMS[2];
+}
+
+/** The pack's live wrapper (the 480 px copy the home page already loaded), or null for a new pack without one. */
+function packArt(id: string) {
+  const slug = packSlug(id);
+  try {
+    return (PACK_THUMB_IDS as readonly string[]).includes(slug) ? fastUrl(`pack-${slug}.webp`) : assetUrl(`cardbit-latch-pack-${slug}.webp`);
+  } catch {
+    return null;
+  }
+}
+
+/** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */
+export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; now?: Date } = {}) {
+  const now = opts.now ?? new Date(), preview = !!opts.preview && isTestEmail(customer.email);
+  const [open, state, held, offer, event, spin, friend, community, opened, copy, packs, keep] = await Promise.all([
+    preview ? Promise.resolve(false) : unlocked(db, customer),
+    tourState(db, customer.id),
+    preview ? Promise.resolve(PREVIEW_HELD) : heldView(db, customer),
+    preview ? Promise.resolve(previewOffer()) : firstTopupOffer(db, customer.id, { now }),
+    topupEventView(db, now).catch(() => null),
+    topupSpinFor(db, customer.id, now).catch(() => null),
+    preview ? Promise.resolve(null) : friendTerms(db, customer.id).catch(() => null),
+    preview ? Promise.resolve("free" as const) : communityAccess(db, customer),
+    preview ? Promise.resolve(["preview"]) : welcomeOpeningIds(db, customer.id),
+    // The card from the free pack, else the newest card in the Vault.
+    db.siteCopy.findFirst({ where: { ownerId: customer.id, status: "VAULTED", kind: "card" }, orderBy: { updatedAt: "desc" } }),
+    shopCatalog(db).then((c) => c.packViews.filter((p) => !p.staffTest && p.remaining > 0 && p.style !== "box")).catch(() => []),
+    // The free pack card is bought back on a set day unless they top up (welcome-expiry.server.ts).
+    preview ? Promise.resolve(true) : welcomeBuybackFor(db, customer).then(Boolean).catch(() => false),
+  ]);
+  const card = copy ? cardView(copy, undefined, copy.id) : null;
+  const byPrice = [...packs].sort((a, b) => a.priceBits - b.priceBits);
+  const rules: QuoteRules = { offer, event, twoPack: hasOffer("two-pack", customer) && !preview ? twoPackBits() : 0, friend, held: held.lines };
+  return {
+    step: state.step,
+    ended: !!(state.skippedAt || state.doneAt),
+    ...(preview ? { preview: true } : {}),
+    unlocked: open,
+    openedFree: opened.length > 0,
+    card: card?.image ? { name: card.name, image: card.image, tier: card.tier } : null,
+    keepCard: keep,
+    packs: byPrice.map((p) => ({ id: p.id, slug: packSlug(p.id), title: p.title, bits: p.priceBits, art: packArt(p.id) })).filter((p) => p.art),
+    chat: community !== "locked",
+    ship: { bits: SHIPPING_FEE_BITS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null },
+    rewards: held.rewards,
+    offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt } : null,
+    freePack: spin?.offer ? { minDollars: spin.offer.minDollars, endsAt: spin.offer.endsAt } : null,
+    quotes: open ? [] : TOUR_AMOUNTS.map((b) => quoteFirstTopup(b, rules)),
+  };
+}
+export type TourData = Awaited<ReturnType<typeof tourData>>;
+
+// Staff preview: a new account right after its free pack, the same one buyer-offers.ts previewOffers draws in the Buy window.
+const previewOffer = (): FirstTopupOffer => ({ pct: firstTopupConfig().pct, capBits: null, endsAt: null });
+const PREVIEW_HELD = {
+  lines: [{ key: "welcome", label: "Sign-Up Rewards", bits: 500 }],
+  rewards: {
+    count: 3, xp: 25, sparks: 50,
+    items: [["want-1", "Wishful"], ["username", "Name Tag"], ["icon", "New Look"]].map(([id, title]) => ({ id, title, badge: title, art: `/site/img/badges/${id}.webp` })),
+  },
+};

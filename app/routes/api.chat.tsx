@@ -8,7 +8,9 @@
 //   POST {action:"emote", room, emote}       (send an emote reaction message; Dec 1 2026)
 //   POST {action:"react", room, id, emote}   (react to a message; emote null clears your reaction)
 //   POST {action:"hide_pin", pin:"ann"|"potw", id?}   (hide the pinned announcement or vote on this account)
-import { lockedResponse, unlocked } from "../site/promos/unlock.server";
+import { FREE_CHAT_GAP_MS, communityAccess, communityLock, type CommunityAccess } from "../site/promos/unlock.server";
+import { hasOffer, offerPreview } from "../site/promos/buyer-offers";
+import { isTestEmail } from "../site/core/test-accounts.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
@@ -27,17 +29,26 @@ import { hiddenPins, hidePin } from "../site/play/chat-pins.server";
 
 const off = () => !siteOn() || !chatOn();
 
-async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room: unknown) {
+// Staff preview of the open chat (Dec 23 2026, /new-buyer-offers): a staff device sees and gets the slower pace.
+const previewsFreeChat = (request: Request, customer: { email: string } | null) => !!customer && isTestEmail(customer.email) && offerPreview(request.headers.get("cookie")) === "tour";
+
+/** Longest "Online Now" list. The usual poll keeps the short one; the whole list loads only while that window is open (?here=all). */
+const HERE_ALL = 200;
+
+async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room: unknown, preview = false, hereAll = false) {
   const r = isRoom(room) ? room : "main";
   const access = await chatAccess(db, customer);
   const member = access.canRead && customer ? customer : null;
   // Speed pass (Dec 8 2026): chat polls every few seconds while open, and these reads only need the access check, so
   // they run together instead of one after another (the poll took ~750 ms).
   const roomOk = access.canRead && (r === "main" || access.club);
-  const [messages, here, social, emotes, potwVoted, online, topupLocked, announcement, pinsHidden] = await Promise.all([
+  const [messages, here, social, emotes, potwVoted, online, community, announcement, pinsHidden] = await Promise.all([
     listMessages(db, access, r, customer?.id),
     // Who's Here (Dec 1 2026): the live count plus faces of collectors in the room (public profiles only; the rest count).
-    member ? onlineIn(db, r).then((ids) => whoIsHere(db, ids, member.id)).catch(() => null) : Promise.resolve(null),
+    // Everyone signed in, free accounts included, for SITE_FREE_CHAT accounts (Trevor, Dec 23 2026).
+    member
+      ? (hasOffer("free-chat", member) ? onlineIn(db, r, Date.now(), hereAll ? HERE_ALL : 60).then((ids) => whoIsHere(db, ids, member.id, hereAll ? HERE_ALL : 24, true)) : onlineIn(db, r).then((ids) => whoIsHere(db, ids, member.id))).catch(() => null)
+      : Promise.resolve(null),
     member && socialOn()
       ? Promise.all([db.siteCustomer.findUnique({ where: { id: member.id }, select: { username: true } }), unreadDirect(db, member.id)]).then(([u, dmUnread]) => ({ on: true, username: u?.username ?? null, dmUnread }))
       : Promise.resolve({ on: false }),
@@ -47,7 +58,8 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
     r === "main" && member ? votedThisWeek(db, member.id).catch(() => null) : Promise.resolve(null),
     access.canRead ? onlineCounts(db) : Promise.resolve(null),
     // Top-Up Lock (Dec 6 2026): chat knows by itself, so pages without the store state still show the lock note first.
-    access.canRead && customer ? unlocked(db, customer).then((u) => !u) : Promise.resolve(false),
+    // Community access (Dec 23 2026): never paid but opened the free pack = chat is open with a longer wait (SITE_FREE_CHAT).
+    access.canRead && customer ? (preview ? Promise.resolve<CommunityAccess>("free") : communityAccess(db, customer)) : Promise.resolve<CommunityAccess>("full"),
     // Staff announcement pinned in this room (Dec 9 2026). The closed Chat button reads the Everyone room's.
     roomOk ? liveAnnouncement(db, r).catch(() => null) : Promise.resolve(null),
     // Pinned cards this collector has hidden, on any device (Dec 21 2026).
@@ -64,7 +76,7 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
     here,
     social,
     access: access.canRead
-      ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, muteHours: access.staff ? MUTE_HOURS : undefined, topupLocked }
+      ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, muteHours: access.staff ? MUTE_HOURS : undefined, topupLocked: community === "locked", ...(community === "free" ? { gapSeconds: FREE_CHAT_GAP_MS / 1000 } : {}) }
       : access,
     messages,
   };
@@ -74,7 +86,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (off()) return new Response("Not found", { status: 404 });
   { const gated = gateApi(request); if (gated) return gated; }
   const customer = await currentCustomer(db, request);
-  return json(await view(customer, new URL(request.url).searchParams.get("room")));
+  const q = new URL(request.url).searchParams;
+  return json(await view(customer, q.get("room"), previewsFreeChat(request, customer), q.get("here") === "all"));
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -84,25 +97,28 @@ export async function action({ request }: ActionFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to chat.", code: "sign_in" }, 401);
   const input = (await request.json().catch(() => null)) as { action?: unknown; room?: unknown; body?: unknown; id?: unknown; hours?: unknown; replyTo?: unknown; reason?: unknown; emote?: unknown; pin?: unknown } | null;
+  const preview = previewsFreeChat(request, customer);
+  let gapMs: number | undefined;
   if (input?.action === "send" || input?.action === "emote" || input?.action === "react") {
-    const lock = await lockedResponse(db, customer, "Chat Messages and Reactions");
-    if (lock) return json(lock.body, lock.status);
+    const community = await communityLock(db, customer, "Chat Messages and Reactions");
+    if (community.lock) return json(community.lock.body, community.lock.status);
+    gapMs = preview ? FREE_CHAT_GAP_MS : community.gapMs;
   }
   try {
     if (input?.action === "send") {
       if (!isRoom(input.room)) return json({ error: "Choose a room." }, 400);
-      await sendMessage(db, customer, input.room, input.body, process.env, input.replyTo);
-      return json(await view(customer, input.room));
+      await sendMessage(db, customer, input.room, input.body, process.env, input.replyTo, undefined, gapMs);
+      return json(await view(customer, input.room, preview));
     }
     if (input?.action === "emote") {
       if (!isRoom(input.room)) return json({ error: "Choose a room." }, 400);
-      await sendEmote(db, customer, input.room, input.emote);
-      return json(await view(customer, input.room));
+      await sendEmote(db, customer, input.room, input.emote, process.env, gapMs);
+      return json(await view(customer, input.room, preview));
     }
     if (input?.action === "react") {
       if (!isRoom(input.room)) return json({ error: "Choose a room." }, 400);
       await reactToMessage(db, customer, input.room, input.id, input.emote === null ? null : input.emote);
-      return json(await view(customer, input.room));
+      return json(await view(customer, input.room, preview));
     }
     if (input?.action === "hide_pin") {
       await hidePin(db, customer.id, input.pin, input.id);
@@ -110,17 +126,17 @@ export async function action({ request }: ActionFunctionArgs) {
     }
     if (input?.action === "delete") {
       await deleteMessage(db, customer, input.id);
-      return json(await view(customer, input.room));
+      return json(await view(customer, input.room, preview));
     }
     if (input?.action === "mute") {
       await muteAuthor(db, customer, input.id, input.hours);
-      return json(await view(customer, input.room));
+      return json(await view(customer, input.room, preview));
     }
     if (input?.action === "report") {
       const access = await chatAccess(db, customer);
       if (!access.canRead || !isRoom(input.room) || (input.room === "club" && !access.club)) return json({ error: "You can't use chat right now." }, 403);
       const r = await reportMessage(db, customer.id, input.room, input.id, input.reason);
-      return json({ ...(await view(customer, input.room)), reported: true, hidden: r.hidden });
+      return json({ ...(await view(customer, input.room, preview)), reported: true, hidden: r.hidden });
     }
     return json({ error: "Unknown action." }, 400);
   } catch (e) {

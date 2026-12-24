@@ -19,11 +19,17 @@
 //                    date. The sell back itself doesn't change; its last 48 hours keep the "Will Be Bought Back @" bar.
 //   SITE_HITS_FIRST  Mail Day Hits sits above the packs on the home page instead of above the footer. "on" includes signed-out
 //                    visitors; "half" only signed-in accounts.
+//
+// The new-collector tour and the community (Trevor, Dec 23 2026: "maybe we should have a tutorial like in a game for new people";
+// "maybe we're too harsh in what all is locked before a payment"), same switch values:
+//   SITE_TOUR        the guided tour after the free Welcome Pack (tour.server.ts).
+//   SITE_FREE_CHAT   chat messages, reactions and the Pull of the Week vote open once the free Welcome Pack is opened, with a
+//                    longer wait between messages (unlock.server.ts communityLock). Everything that pays out stays locked.
 import { createHash } from "node:crypto";
 import { isTestEmail } from "../core/test-accounts.server";
 
 type Env = Record<string, string | undefined>;
-export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first";
+export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat";
 export type OfferMode = "off" | "staff" | "half" | "on";
 
 export const TWO_PACK_DEFAULT = 300;
@@ -33,7 +39,7 @@ export function twoPackBits(env: Env = process.env) {
 }
 export const ROUND_TWO = { bits: 1000, minDollars: 25, hours: 72 } as const;
 
-const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST" };
+const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT" };
 
 export function offerMode(offer: OfferId, env: Env = process.env): OfferMode {
   const v = String(env[SWITCH[offer]] ?? "").trim().toLowerCase();
@@ -54,9 +60,9 @@ export function hasOffer(offer: OfferId, customer: { id: string; email: string }
 /** Staff preview on one device, set by /new-buyer-offers: that browser shows a brand-new account ("first", or "first3" for the
  *  three-pack size) or one that just spent its first $10 ("second"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
 export const OFFER_COOKIE = "cb_offer";
-export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast";
+export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast" | "tour";
 export function offerPreview(cookie: string | null | undefined): OfferPreview | null {
-  const m = /(?:^|;\s*)cb_offer=(first3?|second|double|card(?:last)?)(?:;|$)/.exec(cookie ?? "");
+  const m = /(?:^|;\s*)cb_offer=(first3?|second|double|card(?:last)?|tour)(?:;|$)/.exec(cookie ?? "");
   return m ? (m[1] as OfferPreview) : null;
 }
 
@@ -68,6 +74,10 @@ export function previewOffers<T extends object>(account: T, which: OfferPreview,
   // The free Welcome Pack card with 6 days left, or in its last 2 days, with the offers customers have today (no Two-Pack Offer).
   if (which === "card" || which === "cardlast")
     return { ...base, offerPreview: "card", roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0 }, welcomeBuyback: { at: new Date(now + (which === "card" ? 144 : 36) * 3600_000).toISOString(), cards: 1, keep: true } };
+  // The tour and the open chat: a new account right after its free pack, with the offers customers have today, so the Buy
+  // window adds up to what the tour's last step says (tour.server.ts PREVIEW_HELD).
+  if (which === "tour")
+    return { ...base, offerPreview: "tour", roundTwo: null, topupLock: { sellBackBits: 0 }, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0 } };
   // Double Cardbits (first-double.server.ts): the 24-hour offer as an account that opened its free pack earlier sees it.
   if (which === "double") return { ...base, buy25: true, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 100, capBits: 5000, basePct: 20, boost: true, endsAt: doubleEnds ?? new Date(now + 23.6 * 3600_000).toISOString(), lockedBits: 500, signupBits: 500, sellBackBits: 0 } };
   return first

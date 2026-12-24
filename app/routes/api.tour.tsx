@@ -1,0 +1,35 @@
+// GET/POST /api/tour: the new-collector tour (app/site/promos/tour.server.ts, Trevor Dec 23 2026).
+// GET -> everything the tour shows for this account; ?preview=1 (staff accounts only) draws it as a new collector sees it.
+// POST {action: "start" | "step" | "skip" | "done" | "buy", step} saves the place. A staff preview never saves anything.
+import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
+import db from "../db.server";
+import { currentCustomer } from "../site/core/auth.server";
+import { json, sameOriginJson, siteOn } from "../site/store/http.server";
+import { gateApi } from "../site/waitlist/gate.server";
+import { isTestEmail } from "../site/core/test-accounts.server";
+import { hasOffer } from "../site/promos/buyer-offers";
+import { TOUR_ACTIONS, recordTour, tourData, type TourAction } from "../site/promos/tour.server";
+
+export async function loader({ request }: LoaderFunctionArgs) {
+  if (!siteOn()) return new Response("Not found", { status: 404 });
+  { const gated = gateApi(request); if (gated) return gated; }
+  const customer = await currentCustomer(db, request);
+  if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
+  if (!hasOffer("tour", customer)) return json({ error: "Not found." }, 404);
+  const preview = new URL(request.url).searchParams.get("preview") === "1" && isTestEmail(customer.email);
+  return json(await tourData(db, customer, { preview }));
+}
+
+export async function action({ request }: ActionFunctionArgs) {
+  if (!siteOn()) return new Response("Not found", { status: 404 });
+  { const gated = gateApi(request); if (gated) return gated; }
+  if (request.method !== "POST" || !sameOriginJson(request)) return json({ error: "Method not allowed." }, 405);
+  const customer = await currentCustomer(db, request);
+  if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
+  if (!hasOffer("tour", customer)) return json({ error: "Not found." }, 404);
+  const input = (await request.json().catch(() => null)) as { action?: unknown; step?: unknown } | null;
+  const act = TOUR_ACTIONS.includes(input?.action as TourAction) ? (input!.action as TourAction) : null;
+  if (!act) return json({ error: "Unknown action." }, 400);
+  const s = await recordTour(db, customer.id, act, input?.step);
+  return json({ ok: true, step: s.step, ended: !!(s.skippedAt || s.doneAt) });
+}

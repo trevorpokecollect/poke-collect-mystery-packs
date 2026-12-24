@@ -341,7 +341,7 @@
     const head = '<div class="cbpw-head"><img src="' + POTW_BADGE + '" alt="" width="56" height="56"><div><b>Vote for Last Week’s Best Hit</b><span>Last Week’s Biggest Hits Worth 5,000+ Cardbits, One per Collector. The Winner Gets the Badge and Wears the Ring for a Week.</span></div>' +
       '<span class="cbpw-clock">' + CLOCK + esc(dayLeft(p.closesAt)) + '</span></div>';
     return '<div class="cbpw">' + hero + head +
-      (p.nominees.length ? '<ol class="cbpw-rail">' + p.nominees.map(card).join('') + '</ol><p class="cbr-muted cbpw-fine">One Vote per Collector. You Can Change It Until Voting Closes Sunday Night.' + (data && data.topupLocked ? ' Voting Unlocks With Your First Top-Up.' : '') + '</p>' :
+      (p.nominees.length ? '<ol class="cbpw-rail">' + p.nominees.map(card).join('') + '</ol><p class="cbr-muted cbpw-fine">One Vote per Collector. You Can Change It Until Voting Closes Sunday Night.' + (data && data.topupLocked && data.votesLocked !== false ? ' Voting Unlocks With Your First Top-Up.' : '') + '</p>' :
         '<p class="cbpw-empty">No Hits Worth 5,000+ Cardbits Last Week. Next Week’s Vote Starts Monday.</p>') + '</div>';
   }
   function renderCommunity(el, note) {
@@ -859,7 +859,8 @@
       if (f) { caseFilter = f.dataset.case; draw(); sec.querySelector('[data-case="' + caseFilter + '"]')?.focus(); return; }
       // Click-only missions: the link opens in a new tab (default action) and the claim records it.
       const v = e.target.closest('[data-visit]');
-      if (v) { claim(v.dataset.visit, draw); return; }
+      // Before the first top-up the reward waits, so the link just opens (Dec 23 2026: it opened Buy Cardbits as well).
+      if (v) { if (isLocked()) draw('Follow Rewards Unlock With Your First Top-Up. Tap This Again After It to Claim.'); else claim(v.dataset.visit, draw); return; }
       const c = e.target.closest('[data-claim]'); if (c) claim(c.dataset.claim, draw);
     });
     if (['#missions', '#achievements', '#badges'].includes(location.hash)) sec.scrollIntoView({ block: 'start' });

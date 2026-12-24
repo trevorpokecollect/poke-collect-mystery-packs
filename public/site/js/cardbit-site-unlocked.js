@@ -19,6 +19,7 @@
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
   const ss = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
+  const TOUR_V = document.currentScript?.dataset.tour || '';
   const SEEN = id => 'cbuw-seen:' + id, DONE = 'cbuw-done', PENDING = 'cbuw-pending';
 
   const ICON = {
@@ -37,7 +38,7 @@
   const BITS = (px = 16) => '<img class="cbuw-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(imgSrc('.cb-wallet-link .cb-balance img', '/site/assets/cardbit-bits-card-emblem.png')) + '">';
   const SPARK = (px = 16) => '<img class="cbuw-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(imgSrc('.cb-sparks-link img', '/site/assets/cardbit-sparks.svg')) + '">';
   const bitsAmt = (n, sign = '', px = 16) => '<span class="cbuw-amt">' + BITS(px) + sign + fmt(n) + '</span>';
-  let wasLocked = false, data = null, dlg = null, asking = null, held = null;
+  let tourOn = false, wasLocked = false, data = null, dlg = null, asking = null, held = null;
 
   function signedIn() {
     if (window.CardbitSiteSession && window.CardbitSiteSession.signedIn === false) return false;
@@ -52,6 +53,8 @@
         const v = await r.json();
         if (v.locked) { wasLocked = true; held = v.held || null; paintChip(); } else if (held) { held = null; paintChip(); }
         if (v.done) ss.set(DONE, '1');
+        tourOn = !!v.tourOn;
+        if (v.tour) tourSoon(v.tour); else if ('tour' in v) window.CardbitTour?.away();
         return v;
       } catch (e) { return null; } finally { setTimeout(() => { asking = null; }, 0); }
     })();
@@ -147,6 +150,7 @@
     if (t.dataset.cbuw === 'close') dlg.close();
     else if (t.dataset.cbuw === 'claim' && !t.disabled) claimAll(t);
     else if (t.dataset.cbuw === 'buy') buy();
+    else if (t.dataset.cbuw === 'tour') { dlg.close(); loadTour(() => window.CardbitTour.open()); }
   }
 
   // ---- Header wallet lock chip + "Waiting For You" panel (Trevor, Dec 6 2026: "Let's go with the header wallet") ----
@@ -208,6 +212,7 @@
       (h.bonusPct ? '<p class="cbuw-plus"><b>+' + h.bonusPct + '% Bonus Cardbits</b> on Your First Top-Up, Any Amount.</p>' : '') +
       '<p class="cbuw-also">Also Unlocks Live Chat, Friend Messages, Card Trades, the Spark Shop and Bonus Codes.</p>' +
       '<div class="cbuw-foot"><button type="button" class="cbuw-btn cbuw-claim" data-cbuw="buy">Top Up to Unlock</button>' +
+      (tourOn ? '<button type="button" class="cbuw-tour" data-cbuw="tour">Take the Tour</button>' : '') +
       '<p class="cbuw-fine">Daily Spins, Check-In and the Daily Giveaway’s Free Entry Stay Open Without Buying. <a href="/policies#first-topup-unlocks">Details</a></p></div>';
     document.body.append(dlg);
     dlg.addEventListener('click', onClick);
@@ -240,7 +245,46 @@
   document.addEventListener('cardbit:topup-credited', () => { if (wasLocked) { held = null; paintChip(); ss.set(PENDING, '1'); data = null; setTimeout(() => maybeShow(), 600); } });
   window.CardbitUnlocked = { takeOver, show: maybeShow, openHeld, _preview: h => { wasLocked = true; held = h; paintChip(); } };
 
+  // ---- New-collector tour (Trevor, Dec 23 2026) ------------------------------------------------------
+  // cardbit-site-tour.js and its styles load only here, when the tour opens or its "Continue Tour" button shows:
+  //   - /api/missions?first=1 says so for an account that opened its free pack and never paid ("open" once, then "resume");
+  //   - /?tour=1 opens it for any account that has the tour;
+  //   - a staff device with the /new-buyer-offers tour preview (cookie cb_offer=tour) sees it as a new collector would.
+  const tourPreview = () => /(?:^|;\s*)cb_offer=tour(?:;|$)/.test(document.cookie);
+  const quietPage = () => !/^\/(open|demo|sign-in|checkout|cardbits|new-buyer-offers|staff)(\/|$)/.test(location.pathname) && !document.documentElement.classList.contains('cb-chat-open') && !busyPage();
+  let tourLoading = null, tourWait = 0;
+  function loadTour(then) {
+    if (window.CardbitTour) return then();
+    tourLoading = tourLoading || new Promise((ok, no) => {
+      const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = '/site/css/cardbit-site-tour.css?v=' + TOUR_V;
+      const s = document.createElement('script'); s.src = '/site/js/cardbit-site-tour.js?v=' + TOUR_V;
+      let left = 2; const one = () => { if (!--left) ok(); };
+      c.onload = one; s.onload = one; c.onerror = s.onerror = no;
+      document.head.append(c, s);
+    });
+    tourLoading.then(() => window.CardbitTour && then(), () => { tourLoading = null; });
+  }
+  function tourSoon(mode) {
+    clearTimeout(tourWait);
+    let tries = 0;
+    const go = () => {
+      if (window.CardbitTour?.busy()) return;
+      if (!quietPage()) { if (++tries < 400) tourWait = setTimeout(go, 1500); return; }
+      loadTour(() => window.CardbitTour[mode === 'open' ? 'open' : 'pill']({ preview: tourPreview() }));
+    };
+    tourWait = setTimeout(go, mode === 'open' ? 1200 : 400);
+  }
+  function bootTour() {
+    if (location.pathname === '/new-buyer-offers') ss.set('cbt-preview', '');
+    if (!signedIn()) return;
+    if (new URLSearchParams(location.search).get('tour') === '1') { ss.set('cbt-preview', ''); return tourSoon('open'); }
+    if (!tourPreview()) return;
+    const at = ss.get('cbt-preview');
+    if (at !== 'end') tourSoon(at ? 'resume' : 'open');
+  }
+
   function boot() {
+    bootTour();
     if (!signedIn() || (ss.get(DONE) && !ss.get(PENDING))) return;
     maybeShow();
   }

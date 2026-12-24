@@ -1122,7 +1122,7 @@
       // nudge. Shows the suggested pack, its first-purchase price ($10 minimum, the +20% bonus counted) and one button
       // that runs the normal purchase review (Buy & Open when short). Nothing is charged until the shopper pays there.
       let offer = null;
-      const fb = (!quiet || (sample && /^(first|double|card)$/.test(acct?.offerPreview || ''))) && options.firstBuy; // staff preview: after a Demo Opening
+      const fb = (!quiet || (sample && /^(first|double|card|tour)$/.test(acct?.offerPreview || ''))) && options.firstBuy; // staff preview: after a Demo Opening
       if (fb?.two) {
         // New buyer offer (Trevor, Dec 23 2026): the first $10 covers two or more of this pack, every bonus and unlocked Cardbit counted.
         offer = document.createElement('div'); offer.className = 'cbd-offer cbd-offer-two';

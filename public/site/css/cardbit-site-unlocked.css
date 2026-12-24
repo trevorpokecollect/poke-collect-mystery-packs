@@ -121,3 +121,5 @@ a.cbuw-feat:hover { border-color:rgba(69,227,236,.5); background:rgba(69,227,236
   html.cb-app #cardbit-store .cb-account .cbuw-chip-held::before { content:""; position:absolute; inset:-9px; }
   html.cb-app.cb-member #cardbit-store .cb-account .cb-wallet-link { order:-1; }
 }
+.cbuw-tour { display:block; width:100%; min-height:44px; margin-top:8px; border:1px solid rgba(69,227,236,.4); border-radius:14px; background:none; color:var(--cy); cursor:pointer; font:800 15px/1.2 'Cardbit Outfit',system-ui,sans-serif; }
+.cbuw-tour:hover { background:rgba(69,227,236,.1); }
