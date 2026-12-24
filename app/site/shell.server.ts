@@ -109,7 +109,7 @@ import { LOADER_HEAD, loaderMarkup } from "./loader.server";
 import { FAVICON_TAGS } from "./core/favicon";
 import { homePromosAttr } from "./promos/strip";
 import { firstVisitTag } from "./promos/first-visit";
-import { appChromeTag } from "./promos/app-chrome";
+import { appChoiceTag, appChromeTag } from "./promos/app-chrome";
 import { staffPreviewTag } from "./promos/staff-preview";
 
 const files = manifest as Record<string, string>;
@@ -278,7 +278,7 @@ const FAST_NAV_OFF = `<script>document.documentElement.dataset.fastNav="off"</sc
 // (display:none, hidden, zero size, invisible) no longer counts, so it can't hold the banner on one frame for the visit.
 const PAGE_COVERED = `<script>window.CardbitPageCovered=function(){if(window.CardbitChatCovers&&window.CardbitChatCovers())return true;var d=document.querySelectorAll("dialog[open]");for(var i=0;i<d.length;i++){var x=d[i];if(x.matches(":modal"))return true;if(!x.offsetWidth||!x.offsetHeight)continue;var c=getComputedStyle(x);if(c.visibility!=="hidden"&&c.opacity!=="0")return true}return false}</script>`;
 export const appNavTags = () =>
-  staffPreviewTag() + firstVisitTag() + appChromeTag() + APP_EARLY + PAGE_COVERED + FETCH_SHARE + (fastNavOn() ? FAST_NAV : FAST_NAV_OFF) +
+  staffPreviewTag() + firstVisitTag() + appChromeTag() + appChoiceTag() + APP_EARLY + PAGE_COVERED + FETCH_SHARE + (fastNavOn() ? FAST_NAV : FAST_NAV_OFF) +
   `<link rel="stylesheet" href="/site/css/cardbit-site-appnav.css?v=${SITE_APPNAV_V}"><script src="/site/js/cardbit-site-appnav.js?v=${SITE_APPNAV_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-bell.css?v=${SITE_BELL_V}"><script src="/site/js/cardbit-site-bell.js?v=${SITE_BELL_V}" defer></script>` +
   `<link rel="stylesheet" href="/site/css/cardbit-site-events.css?v=${SITE_EVENTS_V}"><script src="/site/js/cardbit-site-events.js?v=${SITE_EVENTS_V}" defer></script>` +

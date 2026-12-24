@@ -206,6 +206,18 @@
     const q = new URLSearchParams(location.search), keep = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'fbclid'].filter(k => q.get(k)).map(k => [k, q.get(k)]);
     if (keep.length) session.set(LANDING_KEY, JSON.stringify(keep));
   } catch {}
+  // Accept or Decline for ad cookies goes along as a note only the server can write (app-choice.server.ts). It is asked for ahead of
+  // the tap, because the tap needs a finished link. window.cardbitChoice is also read by the free pack page's button (ad-pack.ts).
+  const CARRY = document.documentElement.dataset.cc === '1' && /FBAN|FBAV|FB_IAB|Instagram/.test(navigator.userAgent) && !/CardbitApp\//.test(navigator.userAgent);
+  let carryAt = 0;
+  function carryChoice() {
+    if (!CARRY || !/(?:^|; )cb_consent=/.test(document.cookie) || Date.now() - carryAt < 6e5) return;
+    carryAt = Date.now();
+    fetch('/auth/app-choice' + (/[?&]free-pack-page=1(?:&|$)/.test(location.search) ? '?try=1' : ''), { headers: { accept: 'application/json' } })
+      .then(r => r.ok ? r.json() : null).then(j => { window.cardbitChoice = j && j.cc ? '&cc=' + j.cc : ''; }).catch(() => {});
+  }
+  addEventListener('cardbit:ad-choice', () => { window.cardbitChoice = ''; carryAt = 0; carryChoice(); });
+  carryChoice();
   function chromeReturn(path) {
     const u = new URL(path, location.origin), put = (k, v) => {
       if (!v || u.searchParams.has(k)) return;
@@ -220,8 +232,7 @@
     return u.pathname + u.search;
   }
   function chromeLink() {
-    const choice = /(?:^|; )cb_consent=(granted|denied)/.exec(document.cookie); // Accept or Decline goes along (app-chrome.ts)
-    const q = '?return_to=' + encodeURIComponent(chromeReturn(signInState.returnTo || here())) + '&age=1' + (choice ? '&cc=' + (choice[1] === 'granted' ? 1 : 0) + '-' + Date.now() : '');
+    const q = '?return_to=' + encodeURIComponent(chromeReturn(signInState.returnTo || here())) + '&age=1' + (window.cardbitChoice || '');
     return 'intent://' + location.host + '/auth/google/app' + q + '#Intent;scheme=' + location.protocol.slice(0, -1) + ';package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.origin + '/auth/google' + q) + ';end';
   }
   // Left behind in the app after Chrome opened, or when it didn't. `link`: the free pack page's button opened it (away).
@@ -247,6 +258,7 @@
   }
   function signIn(opts = {}) {
     leftFor = null;
+    carryChoice();
     signInState = { returnTo: opts.returnTo ? sameOrigin(opts.returnTo) : null, after: opts.after || null, email: signInState.email || '', age: false };
     emailStep(opts.error);
   }

@@ -2,8 +2,7 @@
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { appNavTags } from "../shell.server";
-import { adMatchFromRequest } from "../marketing/meta-capi.server";
-import { appChromeMode, appChromeOn, appChromeTag, awayFor, awayLink, carriedChoice, chromeGoogleLink, withCarriedChoice } from "./app-chrome";
+import { appChromeMode, appChromeOn, appChromeTag, awayFor, awayLink, chromeGoogleLink } from "./app-chrome";
 
 const FB = "Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP4A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/540.0.0.0;]";
 const IG = "Mozilla/5.0 (Linux; Android 15; SM-S921U; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0 Mobile Safari/537.36 Instagram 400.0.0.0 Android";
@@ -71,34 +70,5 @@ describe("the free pack page's button", () => {
     expect(awayLink("safari", url)).toBe("x-safari-https://cardbit.com/sign-in/app?return_to=%2Fpacks");
     expect(awayLink("browser", url)).toBe(`instagram://extbrowser/?url=${encodeURIComponent(url)}`);
     expect(awayLink("chrome", url)).toContain("S.browser_fallback_url=https%3A%2F%2Fcardbit.com%2Fsign-in%2Fapp");
-  });
-});
-
-describe("the ad cookie choice that comes along", () => {
-  const now = 1798146000000, click = "IwAR" + "x".repeat(60);
-  const go = (cc: string, headers: Record<string, string> = {}, path = "/auth/google/app") =>
-    new Request(`https://cardbit.com${path}?return_to=${encodeURIComponent(`/packs?free-pack=1&fbclid=${click}&utm_source=meta`)}&age=1${cc}`, { headers });
-
-  it("keeps a yes, with the ad click's id for the sign-up report", () => {
-    const [consent, fbc, ...rest] = carriedChoice(go(`&cc=1-${now - 5000}`), now);
-    expect(consent).toBe("cb_consent=granted; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
-    expect(fbc).toBe(`_fbc=fb.1.${now - 5000}.${click}; Path=/; Max-Age=7776000; SameSite=Lax; Secure`);
-    expect(rest).toEqual([]);
-    const back = new Request("https://cardbit.com/auth/google/callback", { headers: { cookie: [consent, fbc].map((c) => c.split(";")[0]).join("; ") } });
-    expect(adMatchFromRequest(back)).toEqual({ fbc: `fb.1.${now - 5000}.${click}` });
-  });
-  it("keeps a no, and sets nothing else", () => {
-    expect(carriedChoice(go(`&cc=0-${now}`), now)).toEqual(["cb_consent=denied; Path=/; Max-Age=31536000; SameSite=Lax; Secure"]);
-  });
-  it("never decides for anyone: no choice made, an old link, a choice made here, or a privacy signal", () => {
-    for (const cc of ["", "&cc=1", "&cc=2-" + now, `&cc=1-${now - 31 * 60_000}`, `&cc=1-${now + 31 * 60_000}`]) expect(carriedChoice(go(cc), now), cc).toEqual([]);
-    expect(carriedChoice(go(`&cc=1-${now}`, { cookie: "x=1; cb_consent=denied" }), now)).toEqual([]);
-    expect(carriedChoice(go(`&cc=1-${now}`, { "sec-gpc": "1" }), now)).toEqual([]);
-  });
-  it("adds to the page's own cookies instead of replacing them", () => {
-    const res = withCarriedChoice(go(`&cc=0-${Date.now()}`), new Response(null, { status: 303, headers: { Location: "https://accounts.google.com/x", "Set-Cookie": "cb_oauth=1" } }));
-    expect([res.status, res.headers.get("location"), res.headers.getSetCookie().length]).toEqual([303, "https://accounts.google.com/x", 2]);
-    const plain = new Response("x");
-    expect(withCarriedChoice(go(""), plain)).toBe(plain);
   });
 });

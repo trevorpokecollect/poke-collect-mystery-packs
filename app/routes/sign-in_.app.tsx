@@ -2,7 +2,7 @@
 // The same sign-in as /sign-in, dressed for the free pack; its own address so the request log can count who arrives. The ad
 // cookie choice made in the app comes along with it.
 import type { LoaderFunctionArgs } from "react-router";
-import { withCarriedChoice } from "../site/promos/app-chrome";
+import { withCarriedChoice } from "../site/promos/app-choice.server";
 import { loader as start } from "./sign-in";
 
 export { action } from "./sign-in";

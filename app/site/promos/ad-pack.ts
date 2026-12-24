@@ -127,7 +127,7 @@ try{if(sessionStorage.getItem(K)===here)return left()}catch(e){}
 if(s.dataset.preview&&!/(?:^|;\\s*)${AD_COOKIE}=1/.test(d.cookie)){s.remove();return}
 addEventListener("cardbit:storefront-rendered",function(){if(location.pathname!=="/")left()});
 function saved(k,n){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v&&v.code&&Date.now()-v.at<2592e6?"&"+n+"="+v.code:""}catch(e){return""}}
-function leave(a,e){var to=a.dataset.away,c=/(?:^|; )cb_consent=(granted|denied)/.exec(d.cookie),x=encodeURIComponent(saved("cbRef","ref")+saved("cardbit:promo:v1","promo"))+(c?"&cc="+(c[1]==="granted"?1:0)+"-"+Date.now():""),plus=function(u){return u.replace(/return_to=[^&#]*/,"$&"+x)},u=plus(a.dataset.url),n=0,go;
+function leave(a,e){var to=a.dataset.away,x=encodeURIComponent(saved("cbRef","ref")+saved("cardbit:promo:v1","promo"))+(window.cardbitChoice||""),plus=function(u){return u.replace(/return_to=[^&#]*/,"$&"+x)},u=plus(a.dataset.url),n=0,go;
 try{fetch(u,{method:"HEAD",keepalive:true,redirect:"manual"}).catch(function(){})}catch(z){}
 if(to==="chrome"){if(!a.dataset.sent){a.dataset.sent=1;a.href=plus(a.href)}go=a.href}
 else{e.preventDefault();go=to==="safari"?u.replace(/^http/,"x-safari-http"):"instagram://extbrowser/?url="+encodeURIComponent(u);if(to==="safari")window.open(go,"_blank");else location.href=go}

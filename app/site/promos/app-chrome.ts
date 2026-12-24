@@ -19,10 +19,7 @@
 //   on / off         everyone in those browsers on an iPhone / nobody.
 // Whatever happens, the sign-in window with the email code is waiting on the page they left.
 //
-// The ad cookie choice goes along. Chrome and Safari keep cookies of their own, so whoever had already tapped Accept or Decline
-// was asked again there, and the sign-ups that Meta's ads are aimed at were no longer counted for the people who had accepted.
-// `cc=1-<time>` (accepted) or `cc=0-<time>` (declined) carries it (carriedChoice). It counts for half an hour, so a link that is
-// passed on carries nobody's choice, and it never replaces a choice made in that browser or a Global Privacy Control signal.
+// The ad cookie choice can go along too: app-choice.server.ts, SITE_APP_CHOICE.
 type Env = Record<string, string | undefined>;
 export type AppChromeMode = "off" | "staff" | "on";
 export const CHROME_COOKIE = "cb_chrome";
@@ -36,6 +33,7 @@ const mode = (v: string | undefined): AppChromeMode => {
 };
 export const appChromeMode = (env: Env = process.env) => mode(env.SITE_APP_CHROME);
 export const appSafariMode = (env: Env = process.env) => mode(env.SITE_APP_SAFARI);
+export const appChoiceMode = (env: Env = process.env) => mode(env.SITE_APP_CHOICE);
 
 /** Whether this request's Google button opens Chrome (the full-page /sign-in). */
 export const appChromeOn = (request: Request, env: Env = process.env) => {
@@ -50,6 +48,13 @@ export function appChromeTag(env: Env = process.env) {
   const set = `document.documentElement.dataset.ac="1"`;
   if (mode === "on") return `<script>${set}</script>`;
   return `<script>(function(){var m=/[?&]open-chrome=([01])(?:&|$)/.exec(location.search);if(m)document.cookie="${CHROME_COOKIE}="+m[1]+"; path=/; max-age="+(m[1]==="1"?604800:0)+"; samesite=lax";if(${COOKIE_ON}.test(document.cookie))${set}})()</script>`;
+}
+
+/** Goes in <head>: whether this page may ask for the ad cookie choice to go along (app-choice.server.ts), as <html data-cc="1">. */
+export function appChoiceTag(env: Env = process.env) {
+  const mode = appChoiceMode(env), set = `document.documentElement.dataset.cc="1"`;
+  if (mode === "off") return "";
+  return `<script>${mode === "on" ? set : `if(/[?&]free-pack-page=1(?:&|$)/.test(location.search)||${COOKIE_ON}.test(document.cookie))${set}`}</script>`;
 }
 
 /**
@@ -83,27 +88,3 @@ export function awayFor(request: Request, trying = false, env: Env = process.env
 /** The address that opens `url` there. Without Chrome, Android opens `url` where the person already is; an iPhone does nothing. */
 export const awayLink = (to: Away, url: string) =>
   to === "chrome" ? chromeLink(url, url) : to === "safari" ? url.replace(/^http/, "x-safari-http") : `instagram://extbrowser/?url=${encodeURIComponent(url)}`;
-
-const CARRY_MS = 30 * 60_000;
-/** The Set-Cookie headers for a choice that came along with the link. With a yes, the ad click's id goes in Meta's own `_fbc`
- *  cookie as its pixel would write it, because the pixel only loads after the sign-up is reported (meta-capi.server.ts). */
-export function carriedChoice(request: Request, now = Date.now()): string[] {
-  const url = new URL(request.url), cookies = request.headers.get("cookie") ?? "";
-  const m = /^([01])-(\d{13})$/.exec(url.searchParams.get("cc") ?? "");
-  if (!m || Math.abs(now - Number(m[2])) > CARRY_MS || /(?:^|;\s*)cb_consent=/.test(cookies)) return [];
-  const yes = m[1] === "1", secure = url.hostname === "localhost" ? "" : "; Secure";
-  if (yes && request.headers.get("sec-gpc") === "1") return [];
-  const out = [`cb_consent=${yes ? "granted" : "denied"}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`];
-  const click = /[?&]fbclid=([A-Za-z0-9_-]{10,500})(?:&|$)/.exec(url.searchParams.get("return_to") ?? "")?.[1];
-  if (yes && click && !/(?:^|;\s*)_fbc=/.test(cookies)) out.push(`_fbc=fb.1.${m[2]}.${click}; Path=/; Max-Age=7776000; SameSite=Lax${secure}`);
-  return out;
-}
-
-/** A page's answer with the carried choice added. */
-export function withCarriedChoice(request: Request, res: Response) {
-  const add = carriedChoice(request);
-  if (!add.length) return res;
-  const headers = new Headers(res.headers);
-  add.forEach((c) => headers.append("Set-Cookie", c));
-  return new Response(res.body, { status: res.status, headers });
-}

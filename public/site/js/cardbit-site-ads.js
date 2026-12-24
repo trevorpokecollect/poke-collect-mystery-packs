@@ -130,6 +130,7 @@ body:has(.cbd) .cbc-slim{display:none}
     const was = choice();
     write(v);
     close();
+    dispatchEvent(new Event('cardbit:ad-choice')); // the sign-in link that opens Chrome or Safari takes it along
     if (v === 'granted') load();
     else {
       clearPartnerCookies();
