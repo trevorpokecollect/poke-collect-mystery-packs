@@ -876,8 +876,8 @@
     const picked = (result.state?.packs || []).find(p => String(p.id) === String(result.packId)) || packOf(result.packId) || d._packs[0];
     if (k < 0) { k = 0; d._packs[0] = picked; const strip = d.querySelector('.cbws-strip'); d._items.forEach((it, i) => { if (i % N === 0) it.querySelector('img').src = wrapperOf(picked); }); void strip; }
     const land = () => {
-      if (sample) d._url = '/new-buyer-offers?show=visit&pack=' + encodeURIComponent(result.packId);
-      d._done = sample ? d._url : withFreePack(location.pathname, result.openingId) || 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
+      d._done = withFreePack(location.pathname, result.openingId) || 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
+      if (sample) d._done = d._url = '/new-buyer-offers?show=visit&pack=' + encodeURIComponent(result.packId);
       d.dataset.busy = '0';
       tint(d, picked); d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); d.classList.add('is-land'); requestAnimationFrame(() => placeReel(d));
       const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+(?:Pack|Edition)$/i, '') + ' Pack!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
