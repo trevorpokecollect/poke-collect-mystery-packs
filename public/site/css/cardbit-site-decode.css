@@ -583,3 +583,43 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 .cbd-offer-pair{flex:none;display:flex}.cbd-offer-pair .cbd-offer-pack+.cbd-offer-pack{margin-left:-18px}
 .cbm-summary .cbd-offer{--cbd-cy:#45e3ec;--cbd-ink:#03262a;--cbd-display:"Cardbit Outfit","Cardbit Outfit Fallback","Outfit",system-ui,sans-serif;margin:16px 0 0;padding:12px}
 @media (max-width:600px){:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-offer~.cbd-acts .cbd-again{padding:0 4px;font-size:12px;white-space:nowrap}}
+
+/* ---------- The free Welcome Pack's results, first visit (Dec 24 2026; decode.js freeResults) ---------- */
+:is(#cardbit-store,html) .cbd-summary.cbd-fit.cbd-hero .cbd-pulls>.cbd-cell{display:grid;grid-template-columns:var(--cbd-cw) minmax(116px,1fr);align-items:stretch;gap:10px;width:auto;max-width:100%;padding:7px;border-radius:14px;text-align:left}
+:is(#cardbit-store,html) .cbd-hero .cbd-cell>.cbd-pull{align-self:start;width:100%;min-width:0}
+:is(#cardbit-store,html) .cbd-hero .cbd-cell>.cbd-pull>:is(.cbd-pv,span:last-child){display:none}
+.cbd-side{display:flex;flex-direction:column;justify-content:center;gap:8px;min-width:0;padding:2px 3px 2px 0}
+.cbd-side-id{margin:0;font-family:var(--cbd-display)}
+.cbd-side-id b{display:block;margin:0 0 4px;color:var(--tc);font:800 12px/1.1 var(--cbd-display);letter-spacing:.12em;text-transform:uppercase}
+.cbd-side-id strong{display:block;color:#f6faf9;font:800 19px/1.12 var(--cbd-display);overflow-wrap:anywhere}
+.cbd-side .cbd-pv{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;margin:0 0 2px;padding:4px 12px 4px 5px;border-radius:999px;background:rgba(0,0,0,.45);border:1px solid color-mix(in srgb,var(--tc) 55%,transparent);color:#fff;font:800 18px/1 var(--cbd-display);font-style:normal}
+.cbd-side .cbd-pv img{width:20px;height:20px}
+:is(#cardbit-store,html) .cbd-hero .cbd-side>:is(.cbd-sell,.cbd-btn){display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;margin:0;padding:4px 8px;border-radius:10px;font-size:13.5px;white-space:nowrap}
+:is(#cardbit-store,html) .cbd-hero .cbd-side>.cbd-btn{min-height:36px}
+:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-tour{order:-7;flex:0 0 100%;display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:48px;padding:3px 10px 3px 8px;border:1.5px solid #ffb65c;border-radius:12px;background:linear-gradient(90deg,rgba(255,182,92,.2),rgba(255,182,92,.06));color:#fff;font-size:15.5px;text-align:left}
+:is(#cardbit-store,html) .cbd-tour .cbd-tour-latch{flex:none;width:34px;height:38px;object-fit:contain}
+:is(#cardbit-store,html) .cbd-tour .cbd-price{margin-left:auto;padding:4px 10px;background:#ffb65c;color:#2a1600;font-size:13.5px}
+:is(#cardbit-store,html) .cbd-tour:hover{background:linear-gradient(90deg,rgba(255,182,92,.3),rgba(255,182,92,.12))}
+:is(#cardbit-store,html) .cbd-tour:focus-visible{outline:3px solid #ffb65c;outline-offset:2px}
+@media (max-width:600px){
+  :is(#cardbit-store,html) .cbd-free.cbd-fit .cbd-offer{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:3px 10px;padding:8px}
+  .cbd-free .cbd-offer-copy{display:contents}
+  .cbd-free .cbd-offer-pack{grid-row:1/3}
+  .cbd-free .cbd-offer-k{grid-area:1/2;align-self:end}
+  .cbd-free .cbd-offer-t{grid-area:2/2;align-self:start}
+  .cbd-free .cbd-offer-s{grid-area:3/1/4/4;font-size:11.5px;line-height:1.28}
+  :is(#cardbit-store,html) .cbd-free.cbd-fit .cbd-actbar .cbd-offer-btn{grid-area:1/3/3/4;flex:none;min-height:42px;padding:0 13px;font-size:14.5px}
+  .cbd-free .cbd-offer:has(.cbd-offer-pair) .cbd-offer-pair{grid-row:1/3}
+  /* Three small buttons that fit, and stop short of the chat bubble. */
+  :is(#cardbit-store,html) .cbd-free.cbd-fit .cbd-actbar .cbd-acts .cbd-btn,:is(#cardbit-store,html) .cbd-free.cbd-fit .cbd-actbar .cbem-react{flex:1 1 auto;padding:0 8px;font-size:12.5px;white-space:nowrap}
+  :is(#cardbit-store,html) .cbd-free.cbd-fit .cbd-acts .cbd-again .cbd-price{display:none}
+  .cbd-free .cbd-actbar::after{content:"";order:99;flex:0 0 42px}
+}
+@media (min-width:601px){
+  :is(#cardbit-store,html) .cbd-summary.cbd-fit.cbd-hero .cbd-pulls>.cbd-cell{grid-template-columns:var(--cbd-cw) 210px;gap:20px;padding:12px;border-radius:18px}
+  .cbd-side{gap:11px;padding-right:8px}
+  .cbd-side-id b{font-size:14px}.cbd-side-id strong{font-size:27px}
+  .cbd-side .cbd-pv{font-size:23px;padding:5px 15px 5px 6px}.cbd-side .cbd-pv img{width:26px;height:26px}
+  :is(#cardbit-store,html) .cbd-hero .cbd-side>:is(.cbd-sell,.cbd-btn){min-height:44px;font-size:15px}
+  .cbd-free .cbd-actbar{max-width:640px}
+}

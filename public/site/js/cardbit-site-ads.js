@@ -107,7 +107,13 @@
 .cbc-foot-left{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 button.cbc-foot.cbc-foot,#cardbit-store button.cbc-foot{display:inline;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:#a8b3c7;font:400 12px/1.5 'Cardbit Atkinson','Cardbit Atkinson Fallback','Atkinson Hyperlegible Next',system-ui,sans-serif;letter-spacing:0;text-transform:none;text-align:left;text-decoration:none;cursor:pointer}
 button.cbc-foot.cbc-foot:hover,#cardbit-store button.cbc-foot:hover{color:#d3dbe7;text-decoration:underline;text-underline-offset:2px}
-button.cbc-foot.cbc-foot:focus-visible,#cardbit-store button.cbc-foot:focus-visible{outline:2px solid #00e6e1;outline-offset:2px;border-radius:2px}`;
+button.cbc-foot.cbc-foot:focus-visible,#cardbit-store button.cbc-foot:focus-visible{outline:2px solid #00e6e1;outline-offset:2px;border-radius:2px}
+.cbc.cbc-slim{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:900px;padding:10px 12px;border-radius:14px;font-size:13px;line-height:1.35}
+.cbc-slim p{flex:1 1 320px;margin:0}
+.cbc-slim p b{color:#fff}
+.cbc-slim .cbc-row{flex:1 1 220px}
+.cbc-slim button{flex:1 1 90px;min-height:40px;border-radius:10px;font-size:14px}
+@media (min-width:761px){.cbc.cbc-slim{padding:12px 16px;font-size:14px}.cbc-slim .cbc-row{flex:0 0 230px}}`;
   let box = null;
   function ensureCss() {
     if (document.getElementById('cbc-css')) return;
@@ -134,7 +140,12 @@ button.cbc-foot.cbc-foot:focus-visible,#cardbit-store button.cbc-foot:focus-visi
     box.className = 'cbc';
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', 'Cookie Choices');
-    box.innerHTML = `<h2>Cookies for Ads</h2><p>With your OK, our ad partners (${partners}) set cookies to measure our ads. We never send them your email, name or phone. Change this anytime in Your Privacy Choices. <a href="/policies#privacy">Privacy Policy</a></p><div class="cbc-row"><button type="button" class="cbc-yes">Accept</button><button type="button" class="cbc-no">Decline</button></div>`;
+    // First visit (Dec 24 2026, first-visit.ts): the same choice in a box a third of the size, so the free pack stays in view.
+    const slim = document.documentElement.dataset.fv === '1';
+    if (slim) box.classList.add('cbc-slim');
+    box.innerHTML = (slim
+      ? `<p><b>Cookies for Ads.</b> With your OK, ${partners} set cookies to measure our ads. No email, name or phone. Change it anytime in Your Privacy Choices. <a href="/policies#privacy">Privacy Policy</a></p>`
+      : `<h2>Cookies for Ads</h2><p>With your OK, our ad partners (${partners}) set cookies to measure our ads. We never send them your email, name or phone. Change this anytime in Your Privacy Choices. <a href="/policies#privacy">Privacy Policy</a></p>`) + `<div class="cbc-row"><button type="button" class="cbc-yes">Accept</button><button type="button" class="cbc-no">Decline</button></div>`;
     box.querySelector('.cbc-yes').onclick = () => decide('granted');
     box.querySelector('.cbc-no').onclick = () => decide('denied');
     document.body.appendChild(box);

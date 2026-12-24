@@ -172,32 +172,52 @@
   const errorLine = '<p class="cbx-error" data-cbx-error role="alert" hidden></p>';
   const terms = '<p class="cbx-fine">By Continuing You Agree to the <a href="/policies" target="_blank" rel="noopener">Terms and Privacy Policy</a>.</p>';
 
+  // First visit (Dec 24 2026, first-visit.ts). Most ad visitors arrive inside Facebook's or Instagram's own browser, which doesn't
+  // share the phone's Google sign-in: Dec 21 to 24, 68% of the people who chose Google there came back signed in, against 96% in
+  // a normal browser. So the email code comes first there, and someone who comes back without finishing is offered it again.
+  const FV = document.documentElement.dataset.fv === '1';
+  const APP_BROWSER = /FBAN|FBAV|FB_IAB|Instagram|BytedanceWebview|musical_ly|Snapchat|Pinterest/i.test(navigator.userAgent);
+  const CODE_FIRST = FV && APP_BROWSER;
+  const TRIED_KEY = 'cardbit:provider-tried';
   let signInState = { returnTo: null, after: null, email: '' };
   function signIn(opts = {}) {
     signInState = { returnTo: opts.returnTo ? sameOrigin(opts.returnTo) : null, after: opts.after || null, email: signInState.email || '', age: false };
     emailStep(opts.error);
   }
-  function emailStep(error) {
+  function emailStep(error, note) {
     const back = signInState.returnTo || here();
     const ticked = !!local.get(AGE_TICK_KEY);
     const buttons = providers().filter(p => PROVIDER_BUTTONS[p]).map(p => {
       const [cls, logo, label] = PROVIDER_BUTTONS[p];
       return '<a class="cbx-provider ' + cls + '" data-cbx="provider" href="/auth/' + p + '?return_to=' + encodeURIComponent(back) + '">' + logo + '<span>' + label + '</span></a>';
     }).join('');
+    const byProvider = buttons ? '<div class="cbx-providers">' + buttons + '</div>' : '', or = buttons ? '<div class="cbx-or"><span>or</span></div>' : '';
+    const byEmail = '<form class="cbx-form" data-cbx-form="send" novalidate><label for="cbx-email">Email</label>' +
+      '<input id="cbx-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required value="' + esc(signInState.email) + '"' + (buttons ? '' : ' data-cbx-focus') + '>' +
+      errorLine + (note ? '<p class="cbx-note" role="status">' + esc(note) + '</p>' : '') + '<button type="submit" class="cb-primary cbx-wide">Email Me a Sign-In Code</button></form>';
     open('Sign In',
       (/[?&]free-pack=1\b/.test(back) && window.cardbitWelcomeOn
         ? head('Free Welcome Pack', 'Sign In for Your Free Pack', 'New Here? Signing In Creates Your Account. Then Join Our Emails and Text Alerts and Spin for One Free Pack.')
         : head('Collector Account', 'Sign In to Cardbit', 'Open Packs, Keep Your Pulls and Buy Cardbits. New Here? Signing In Creates Your Account.')) +
       (running(guestOffer) ? '<p class="cbx-guarantee cbx-firsttopup"><b class="cbx-ft-head">+' + num(guestOffer.pct) + '% Bonus on Your First Top-Up</b><span class="cbx-ft-sub">Saved for You. Sign In and It’s on Your Account.</span></p>' : '') +
       '<label class="cbx-check"><input type="checkbox" data-cbx-age' + (ticked ? ' checked' : '') + '><span>I’m 18 or Older and Agree to the <a href="/policies" target="_blank" rel="noopener">Terms and Privacy Policy</a>.</span></label>' +
-      (buttons ? '<div class="cbx-providers">' + buttons + '</div><div class="cbx-or"><span>or</span></div>' : '') +
-      '<form class="cbx-form" data-cbx-form="send" novalidate><label for="cbx-email">Email</label>' +
-      '<input id="cbx-email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required value="' + esc(signInState.email) + '"' + (buttons ? '' : ' data-cbx-focus') + '>' +
-      errorLine + '<button type="submit" class="cb-primary cbx-wide">Email Me a Sign-In Code</button></form>' + inviteBox(),
-      'cbx-signin');
+      (CODE_FIRST ? byEmail + or + byProvider : byProvider + or + byEmail) + inviteBox(),
+      'cbx-signin' + (CODE_FIRST ? ' cbx-codefirst' : ''));
     wireInviteBox();
     if (error) setError(error);
   }
+  // Back on the site still signed out after leaving for Google, Apple or Discord inside an app's browser: open the window again, once.
+  async function providerBack() {
+    let t = null; try { t = JSON.parse(session.get(TRIED_KEY)); } catch {}
+    if (!t || !CODE_FIRST) return;
+    session.set(TRIED_KEY, null);
+    if (Date.now() - t.at > 15 * 60_000) return;
+    try { const v = await (await fetch('/api/store/state?lite=1', { credentials: 'same-origin', cache: 'no-store' })).json(); if (v.account) return; } catch { return; }
+    if (dlg && !dlg.classList.contains('cbx-signin')) return;
+    signInState = { ...signInState, returnTo: t.returnTo ? sameOrigin(t.returnTo) : null, after: t.after || null };
+    emailStep('', t.name + ' Sign-In Didn’t Finish. A Code by Email Works Here, No Password Needed.');
+  }
+  if (CODE_FIRST) window.addEventListener('pageshow', providerBack);
   // Invite codes (Dec 7 2026): a friend's code typed here is kept like a ?ref= link and claimed once signed in.
   function inviteBox() {
     const saved = local.get('cbRef');
@@ -1183,6 +1203,7 @@
         if (!ageTicked()) { e.preventDefault(); return; }
         if (signInState.after) session.set(AFTER_KEY, signInState.after);
         t.href = t.getAttribute('href').replace(/&age=1$/, '') + '&age=1';
+        if (CODE_FIRST) session.set(TRIED_KEY, JSON.stringify({ at: Date.now(), name: (/^\/auth\/(\w)(\w+)/.exec(t.getAttribute('href')) || []).slice(1).map((x, i) => i ? x : x.toUpperCase()).join(''), returnTo: signInState.returnTo, after: signInState.after }));
       }
       return;
     }

@@ -439,6 +439,14 @@
   /* ---------- Free Welcome Pack (Dec 5 2026, preview; server switch SITE_WELCOME_PACK) ---------- */
   // A banner at the top of the storefront while the signed-in account still has its free pack. The server picks a
   // random pack from the lineup (store action "welcome-open") and it opens like any other pack.
+  // First visit (Dec 24 2026, first-visit.ts): the banner shows three of the packs the free one is picked from.
+  const FV = document.documentElement.dataset.fv === '1';
+  function packFan(s) {
+    if (!FV) return '';
+    const can = (s?.packs || []).filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0 && p.freeSpin !== false);
+    const pick = ['mystery', 'sapphire', 'pixel', 'booster', 'japanese', 'wildcard'].map(k => can.find(p => slugOf(p) === k && wrapperOf(p))).filter(Boolean).slice(0, 3);
+    return pick.length < 3 ? '' : '<span class="cbw-fan" aria-hidden="true">' + [1, 0, 2].map(i => '<img alt="" width="96" height="173" src="' + esc(wrapperOf(pick[i])) + '" decoding="async">').join('') + '</span>';
+  }
   function welcomeBanner() {
     const root = store(), s = liveState();
     let old = root?.querySelector('[data-cbw-pack]');
@@ -468,8 +476,10 @@
       const main = root.querySelector('#cb-stage');
       if (!main || old) return;
       const box = document.createElement('section');
-      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'guest'); box.setAttribute('aria-label', 'Free Welcome Pack');
-      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Open a Free Pokémon Pack When You Join</h2>' +
+      const fan = packFan(s);
+      box.className = 'cbw-pack' + (fan ? ' has-fan' : ''); box.setAttribute('data-cbw-pack', 'guest'); box.setAttribute('aria-label', 'Free Welcome Pack');
+      box.innerHTML = fan + '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Open a Free Pokémon Pack When You Join</h2>' +
+        (fan ? '<p class="cbw-pack-s">Join Our Emails and Text Alerts, Then Spin. No Purchase Needed.</p>' : '') +
         '<p>Create Your Account, Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. The Cards Go Straight to Your Vault. No Purchase Needed.</p></div>' +
         '<a class="cb-primary" href="/sign-in?return_to=' + encodeURIComponent('/packs?free-pack=1') + '" data-cbw-join>Join and Get My Free Pack</a>' +
         '<button type="button" class="cbw-pack-x" data-cbw-hide aria-label="Hide Free Pack Banner" title="Hide">×</button>';
@@ -481,8 +491,10 @@
     const main = root.querySelector('#cb-stage');
     if (!main || old) return;
     const box = document.createElement('section');
-    box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', ''); box.setAttribute('aria-label', 'Free Welcome Pack');
-    box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Your Free Pack Is Waiting</h2>' +
+    const fan = packFan(s);
+    box.className = 'cbw-pack' + (fan ? ' has-fan' : ''); box.setAttribute('data-cbw-pack', ''); box.setAttribute('aria-label', 'Free Welcome Pack');
+    box.innerHTML = fan + '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Your Free Pack Is Waiting</h2>' +
+      (fan ? '<p class="cbw-pack-s">Join Our Emails and Text Alerts, Then Spin. No Purchase Needed.</p>' : '') +
       '<p>Join Cardbit Email News and Text Alerts, Then Spin for One Free Pack on Us. The Reel Lands on a Random Pack From the Packs on Sale: Usually an Everyday Pack, Now and Then a Premium One Like Gold. The Cards Go Straight to Your Vault.</p>' +
       '<p class="cbw-pack-err" role="status" data-cbw-err></p></div>' +
       '<button type="button" class="cb-primary" data-cbw-open>Spin For My Free Pack</button>' +
@@ -495,10 +507,11 @@
    * a picture of that stored result: closing, refreshing or spinning again can never pick again or give a second pack.
    * It opens by itself once per visit while the account still has its free pack (after any age or claim window), and
    * the banner's button opens it any time. Reduced motion: no spin, the pack just appears. */
-  const THUMBS = ['mystery', 'booster', 'gold', 'japanese', 'wildcard', 'grail', 'chase', 'collector', 'bit'];
-  const slugOf = p => { const w = String(p?.title || '').trim().split(/\s+/)[0].toLowerCase(); return THUMBS.includes(w) ? w : 'mystery'; };
+  // Every pack with a picture (shell.server.ts PACK_THUMB_IDS). A list kept here fell behind: Sapphire, Pixel and Crown spun and
+  // landed on the Mystery Pack's picture until Dec 24 2026.
+  const slugOf = p => { const w = String(p?.title || '').trim().split(/\s+/)[0].toLowerCase(); return window.cardbitPackThumbs?.[w] ? w : 'mystery'; };
   const wrapperOf = p => window.cardbitPackThumbs?.[slugOf(p)] || '';
-  const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', grail: '#b58cff', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d' }; // same as the free pack ad
+  const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', grail: '#b58cff', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d', sapphire: '#4f8dff', pixel: '#ff4fb4', crown: '#ffc94d', vintage: '#e0a052' }; // same as the free pack ad
   const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const laterKey = () => 'cardbit:welcome-spin-later:' + (window.CardbitSiteSession?.id || '');
   const autoKey = () => 'cardbit:welcome-spin-auto:' + (window.CardbitSiteSession?.id || '');
@@ -531,7 +544,8 @@
     d.remove();
     document.documentElement.classList.remove('cbws-lock');
     unzoom();
-    if (go) window.CardbitStoreContext?.go?.(go);
+    if (go && d._url) location.assign(d._url);
+    else if (go) window.CardbitStoreContext?.go?.(go);
     else if (d._dirty) window.CardbitStoreContext?.refresh?.();
     // Not Now during an opening: leave the results on screen (a redraw would play the pack again).
     else if (!document.querySelector('.cbd-stage,.cbd-root')) window.CardbitStoreContext?.render?.();
@@ -539,6 +553,9 @@
 
   // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): the same window in "topup" mode. The spin was
   // earned by paying, so there is no sign-up step or bot check; the server action is "topup-spin-open".
+  // Staff preview of the first visit (/new-buyer-offers, account.welcomePack.sample): nothing is sent, saved or awarded. The reel
+  // lands on a Sapphire Pack and Open It plays that pack's Demo Opening.
+  const isSample = () => liveState()?.account?.welcomePack?.sample === true;
   const topupReady = s => s?.account?.topupSpin?.ready || null;
   function openSpin(mode) {
     const s = liveState();
@@ -548,7 +565,7 @@
     const packs = (s.packs || []).filter(p => Number(p.remaining) > 0 && Number(p.priceBits) > 0 && p.freeSpin !== false);
     if (!packs.length) return;
     const d = spinDlg = document.createElement('dialog');
-    d.className = 'cbws'; d.setAttribute('aria-labelledby', 'cbws-title');
+    d.className = 'cbws' + (FV ? ' cbws-fv' : ''); d.setAttribute('aria-labelledby', 'cbws-title');
     d._packs = packs.slice(); d._mode = topup ? 'topup' : 'welcome';
     d.innerHTML = '<canvas class="cbws-bg" aria-hidden="true"></canvas>' +
       '<button type="button" class="cbws-x" data-cbws="close" aria-label="Close">×</button>' +
@@ -565,7 +582,7 @@
       (topup && topupReady(s).source === 'present' ? '<p class="cbws-fine">Your Present Held a Free Pack. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && topupReady(s).source === 'stocking' ? '<p class="cbws-fine">You Found a Free Pack in Your Stocking. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && topupReady(s).source !== 'stocking' && topupReady(s).source !== 'present' ? '<p class="cbws-fine">' + (/\bevery\b/i.test(topupReady(s).title || '') ? 'One Free Pack for Every $' + esc(Number(topupReady(s).minDollars) || 50) + ' Topped Up During the Event.' : 'One Free Pack per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event.') + ' The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
-      (topup ? '' : '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>');
+      (topup ? '' : (FV ? '<p class="cbws-fine cbws-fine-gate">One Free Pack per Person, Picked at Random. Premium Packs Like Gold Are Rare. You Can Unsubscribe Any Time and Keep Your Cards.</p>' : '') + '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>');
     (store() || document.body).append(d);
     gateMode(d, topup ? { email: false, sms: false } : needsOf(s));
     d.addEventListener('cancel', e => { e.preventDefault(); closeSpin(d._done); });
@@ -582,7 +599,7 @@
     document.documentElement.classList.add('cbws-lock');
     sky(d); kit(d);
     (d.querySelector('[data-cbws-gate] input') || d.querySelector('[data-cbws=spin]'))?.focus({ preventScroll: true });
-    if (!topup) botCheck(d);
+    if (!topup && !isSample()) botCheck(d);
   }
 
   /* Trevor, Dec 5 2026 7:25 PM CT: the free pack is locked behind Cardbit email news + text alerts sign-up. The server
@@ -625,9 +642,10 @@
     if (sm && !phone) { err.textContent = 'Enter Your Mobile Number for Text Alerts.'; ph.focus(); return; }
     d.dataset.busy = '1'; btn.disabled = true; const label = btn.textContent; btn.textContent = 'Saving…';
     let added = 0;
+    const post = isSample() ? async () => ({}) : welcomePost;
     try {
-      if (em) { const r = await welcomePost({ action: 'email', consent: true }); if (/^\d+ Cardbits/.test(r.message || '')) added += parseInt(r.message, 10); em.closest('.cbws-opt')?.remove(); }
-      if (sm) { const r = await welcomePost({ action: 'sms', consent: true, phone }); if (/^\d+ Cardbits/.test(r.message || '')) added += parseInt(r.message, 10); }
+      if (em) { const r = await post({ action: 'email', consent: true }); if (/^\d+ Cardbits/.test(r.message || '')) added += parseInt(r.message, 10); em.closest('.cbws-opt')?.remove(); }
+      if (sm) { const r = await post({ action: 'sms', consent: true, phone }); if (/^\d+ Cardbits/.test(r.message || '')) added += parseInt(r.message, 10); }
     } catch (x) {
       d.dataset.busy = '0'; btn.disabled = false; btn.textContent = label; err.textContent = x.message; return;
     }
@@ -722,8 +740,8 @@
       if (!ok) { d.classList.remove('has-bg'); g.clearRect(0, 0, W, H); return; }
       // keep the headline, buttons and fine print readable over the bright sky
       const sc = g.createLinearGradient(0, 0, 0, H);
-      sc.addColorStop(0, 'rgba(4,8,11,.78)'); sc.addColorStop(Math.max(.05, (cy - wr.height / 2) / H - .02), 'rgba(4,8,11,.15)');
-      sc.addColorStop(Math.min(.95, (cy + wr.height / 2) / H), 'rgba(4,8,11,.2)'); sc.addColorStop(1, 'rgba(4,8,11,.82)');
+      sc.addColorStop(0, 'rgba(4,8,11,.78)'); const top = Math.min(.9, Math.max(.05, (cy - wr.height / 2) / H - .02)); // the window scrolls, so the reel can be off either end
+      sc.addColorStop(top, 'rgba(4,8,11,.15)'); sc.addColorStop(Math.min(.95, Math.max(top, (cy + wr.height / 2) / H)), 'rgba(4,8,11,.2)'); sc.addColorStop(1, 'rgba(4,8,11,.82)');
       g.fillStyle = sc; g.fillRect(0, 0, W, H);
       d._bgRaf = requestAnimationFrame(draw);
     };
@@ -744,7 +762,7 @@
   const LITE = matchMedia('(pointer:coarse)').matches || /iPhone|iPad|iPod/.test(navigator.userAgent);
   function placeReel(d) {
     const win = d.querySelector('.cbws-win'), W = win.clientWidth, H = win.clientHeight;
-    const pw = Math.max(40, Math.min((H - 84) / 2.02, W * 0.34)) /* frame + pointers always fit inside the stage */, slot = pw * 1.1, ph = pw * 1.805, N = d._packs.length;
+    const pw = Math.max(40, Math.min((H - (d.matches('.cbws-fv.is-gate') ? 34 : 84)) / 2.02, W * 0.34)) /* frame + pointers always fit inside the stage */, slot = pw * 1.1, ph = pw * 1.805, N = d._packs.length;
     const blur = Math.min(10, Math.abs(d._vel || 0) * 0.32);
     const M = d._items.length;
     d._items.forEach((it, i) => {
@@ -784,7 +802,8 @@
     const au = d._audio; if (au) { au.wake(); au.load(); }
     const topup = d._mode === 'topup';
     btn.textContent = !topup && window.cardbitTurnstileKey && !d._ts ? 'Checking…' : topup ? 'Picking Your Pack…' : 'Spinning…';
-    let tsToken = topup ? undefined : await botToken(d);
+    const sample = !topup && isSample();
+    let tsToken = topup || sample ? undefined : await botToken(d);
     if (tsToken === null && !d._tsVisible) {
       // No token yet: show the visible checkbox over the packs and keep waiting, so there's always something to tap.
       botCheck(d, true);
@@ -809,6 +828,7 @@
     const v = 0.024; // items per ms
     let last = performance.now(), result = null, failure = null, t0 = last;
     const ask = (async () => {
+      if (sample) { await new Promise(res => setTimeout(res, 700)); result = { packId: (d._packs.find(p => slugOf(p) === 'sapphire') || d._packs[0]).id, openingId: 'sample' }; return; }
       let req; try { req = crypto.randomUUID(); } catch { req = ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c => (c ^ (Math.random() * 16) >> (c / 4)).toString(16)); }
       // One free pack per browser (Dec 6 2026): a random id kept in this browser goes with the spin.
       let browser = '';
@@ -856,10 +876,11 @@
     const picked = (result.state?.packs || []).find(p => String(p.id) === String(result.packId)) || packOf(result.packId) || d._packs[0];
     if (k < 0) { k = 0; d._packs[0] = picked; const strip = d.querySelector('.cbws-strip'); d._items.forEach((it, i) => { if (i % N === 0) it.querySelector('img').src = wrapperOf(picked); }); void strip; }
     const land = () => {
-      d._done = withFreePack(location.pathname, result.openingId) || 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
+      if (sample) d._url = '/new-buyer-offers?show=visit&pack=' + encodeURIComponent(result.packId);
+      d._done = sample ? d._url : withFreePack(location.pathname, result.openingId) || 'openings/' + encodeURIComponent(result.openingId) + '/reveal';
       d.dataset.busy = '0';
       tint(d, picked); d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); d.classList.add('is-land'); requestAnimationFrame(() => placeReel(d));
-      const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+(?:Pack|Edition)$/i, '') + ' Edition!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
+      const pill = d.querySelector('[data-cbws-name]'); if (pill) { pill.textContent = String(picked?.title || 'Pack').replace(/\s+(?:Pack|Edition)$/i, '') + ' Pack!'; pill.style.color = TINT[slugOf(picked)] || '#00e6e1'; }
       const M = d._items.length, wi = ((Math.round(d._pos) % M) + M) % M; d._items.forEach((it, i) => it.classList.toggle('is-win', i === wi));
       if (!d._hit) hit(d);
       sparks(d);
@@ -957,7 +978,7 @@
     if (topupReady(s)) { let seen = false; try { seen = !!sessionStorage.getItem(topupSeenKey()); } catch {} if (!seen) return; }
     // Opened from the account menu's Free Pack link (works even after the banner's X).
     if (/[?&]free-pack=1\b/.test(location.search)) { try { history.replaceState(history.state, '', location.pathname + location.hash); } catch {} if (!document.querySelector('dialog[open]')) { openSpin(); return; } }
-    if (hidden()) return;
+    if (hidden() || isSample()) return;
     // Draft site test mode: the window comes back on every page load, even after Not Now.
     try { if (!window.cardbitWelcomeRetest && sessionStorage.getItem(laterKey())) return; } catch {}
     // At most once a day per account on this browser, however it was closed (Trevor, Dec 6 2026: it popped up too often
@@ -1010,7 +1031,9 @@
   window.addEventListener('cardbit:storefront-rendered', () => { if (topupReady(liveState()) && !spinDlg) { topupTries = 0; clearTimeout(topupTimer); topupTimer = setTimeout(autoTopupSpin, 1200); } });
   let autoArmed = false;
   window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, /[?&]free-pack=1\b/.test(location.search) ? 400 : 3800); } });
-  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(welcomeBanner));
+  // First visit: drawn with the page itself, so it doesn't push the page down a moment later; and once now, in case the page was
+  // drawn before this script ran (the banner was missing altogether then).
+  window.addEventListener('cardbit:storefront-rendered', () => { if (FV) welcomeBanner(); else requestAnimationFrame(welcomeBanner); });
 
   window.CardbitMultiPack = {
     max: MAX,
@@ -1023,4 +1046,5 @@
     openAllLink,
     withFreePack,
   };
+  if (FV) welcomeBanner();
 })();

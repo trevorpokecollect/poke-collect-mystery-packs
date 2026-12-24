@@ -89,9 +89,9 @@ export function tourReward(env: Env = process.env) {
   const n = Number(env.SITE_TOUR_REWARD ?? TOUR_REWARD_BITS);
   return Number.isInteger(n) && n > 0 && n <= 1000 ? n : 0;
 }
-export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast" | "tour" | "hour" | "loop";
+export type OfferPreview = "first" | "first3" | "second" | "double" | "card" | "cardlast" | "tour" | "hour" | "loop" | "visit";
 export function offerPreview(cookie: string | null | undefined): OfferPreview | null {
-  const m = /(?:^|;\s*)cb_offer=(first3?|second|double|card(?:last)?|tour|loop|hour(?=\.\d))(?:\.\d{10})?(?:;|$)/.exec(cookie ?? "");
+  const m = /(?:^|;\s*)cb_offer=(first3?|second|double|card(?:last)?|tour|loop|visit|hour(?=\.\d))(?:\.\d{10})?(?:;|$)/.exec(cookie ?? "");
   return m ? (m[1] as OfferPreview) : null;
 }
 /** The staff preview of the One-Hour Bonus keeps its end in the cookie (cb_offer=hour.<unix seconds>), so its clock never starts over. */
@@ -112,6 +112,8 @@ export function previewOffers<T extends object>(account: T, which: OfferPreview,
   // window adds up to what the tour's last step says (tour.server.ts PREVIEW_HELD).
   if (which === "tour" || which === "hour")
     return { ...base, offerPreview: "tour", ...(offerMode("more-demos", env) !== "off" ? { moreDemos: true } : {}), roundTwo: null, topupLock: { sellBackBits: tourReward(env) + PREVIEW_SOLD_BITS }, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500 + tourReward(env) + PREVIEW_SOLD_BITS, signupBits: 500, sellBackBits: tourReward(env) + PREVIEW_SOLD_BITS, ...(which === "hour" && ends ? { pct: 50, capBits: 2500, basePct: 20, boost: true, stacks: true, endsAt: ends } : {}) }, ...(which === "hour" && ends ? { buy25: true } : {}) };
+  // A new account that hasn't opened its free pack (first-visit.ts). welcomePack.sample: the window saves nothing and lands on a Demo Opening.
+  if (which === "visit") return { ...base, offerPreview: "visit", buy25: false, roundTwo: null, topupLock: { sellBackBits: 0 }, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0 }, welcomePack: { sample: true, needs: { email: true, sms: true } } };
   if (which === "loop") return { ...base, buy25: false, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500, signupBits: 500, sellBackBits: 0, ...(LOOP && offerMode("buy-loop", env) !== "off" ? { loop: LOOP } : {}) } };
   // Double Cardbits (first-double.server.ts): the 24-hour offer as an account that opened its free pack earlier sees it.
   if (which === "double") return { ...base, buy25: true, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 100, capBits: 5000, basePct: 20, boost: true, endsAt: ends ?? new Date(now + 23.6 * 3600_000).toISOString(), lockedBits: 500, signupBits: 500, sellBackBits: 0 } };

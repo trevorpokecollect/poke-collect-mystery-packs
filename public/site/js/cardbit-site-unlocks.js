@@ -28,13 +28,17 @@
   };
 
   // ---- Checking ----------------------------------------------------------------------------------
-  let checking = null, again = false;
+  let checking = null, again = false, waiting = 0;
+  // First visit (Dec 24 2026, first-visit.ts): the free pack's results and the tour are left clear. New things are only looked for once
+  // both are closed, so nothing is marked as shown before it can be seen.
+  const holding = () => document.documentElement.dataset.fv === '1' && !!document.querySelector('.cbd-summary.cbd-free, dialog.cbt[open]');
   function signedOut() {
     if (window.CardbitSiteSession && window.CardbitSiteSession.signedIn === false) return true;
     return Date.now() - Number(ss.get('cbu-out') || 0) < SIGNED_OUT_MS;
   }
   async function check(reason) {
     if (signedOut()) return;
+    if (holding()) { clearTimeout(waiting); waiting = setTimeout(() => check(reason), 2000); return; }
     if (checking) { again = true; return checking; }
     checking = (async () => {
       let v;
