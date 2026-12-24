@@ -31,13 +31,15 @@
 //                    whoever has the tour.
 //   SITE_BUY_LOOP    the Buy window tells someone who never paid how many packs a first $10 usually opens (LOOP below; state
 //                    account.firstTopup.loop). Dec 23 2026: 95% of them close the window without touching a payment button.
+//   SITE_TOUR_TEN    the tour's last step opens on $10 instead of $25, and its button says what that turns into (tour.server.ts
+//                    startCents). Dec 24 2026: 70 of the 106 people who tapped Top Up there closed the Buy window without trying to pay.
 //   SITE_PAY_SHIP    ship by paying the carrier's live postage with a card, Apple Pay or Google Pay instead of 600 Cardbits
 //                    (shipping/pay-ship.server.ts; state account.payShip).
 import { createHash } from "node:crypto";
 import { isTestEmail } from "../core/test-accounts.server";
 
 type Env = Record<string, string | undefined>;
-export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop" | "pay-ship";
+export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop" | "tour-ten" | "pay-ship";
 export type OfferMode = "off" | "staff" | "half" | "on";
 
 export const TWO_PACK_DEFAULT = 300;
@@ -47,7 +49,7 @@ export function twoPackBits(env: Env = process.env) {
 }
 export const ROUND_TWO = { bits: 1000, minDollars: 25, hours: 72 } as const;
 
-const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP", "pay-ship": "SITE_PAY_SHIP" };
+const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP", "tour-ten": "SITE_TOUR_TEN", "pay-ship": "SITE_PAY_SHIP" };
 
 export function offerMode(offer: OfferId, env: Env = process.env): OfferMode {
   const v = String(env[SWITCH[offer]] ?? "").trim().toLowerCase();

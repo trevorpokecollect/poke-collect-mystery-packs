@@ -185,7 +185,7 @@
 .cbt[data-step="later"] h2 { color:var(--ap); font-size:clamp(19px,6.2vw,28px); } .cbt[data-step="later"] .cbt-big { font-size:clamp(30px,12cqw,64px); }
 .cbt-clock { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:8px; padding:6px 14px; border-radius:14px; border:1px solid rgba(255,182,92,.55); background:rgba(255,182,92,.12); color:#ffe2ba; font:var(--head); font-size:16px; text-align:left; }
 .cbt-clock b { color:#fff; font-size:30px; font-variant-numeric:tabular-nums; line-height:1.1; }
-.cbt-opened.is-row { position:static; animation:none; margin:10px 0 6px; } .cbt-opened.is-row .cbt-value { width:100%; justify-content:center; box-shadow:none; }
+.cbt-opened.is-row { position:static; animation:none; margin:10px 0 6px; justify-items:stretch; container-type:inline-size; } .cbt-opened.is-row .cbt-value { box-sizing:border-box; justify-content:center; gap:2.2cqw; padding-inline:.5em; box-shadow:none; font-size:min(4.2cqw,19px); }
 .cbt[data-step="later"] .cbt-lines li { padding:3px 0; line-height:1.25; }
 .cbt-fine { margin:8px 0 0; color:#aab6c7; font-size:13.5px; line-height:1.35; }
 .cbt.is-busy .cbt-skip { opacity:.5; }
@@ -246,7 +246,7 @@
   .cbt { inset:0; translate:none; margin:auto; width:min(980px, 100vw - 48px); height:min(600px, 100dvh - 32px); max-height:none; border-radius:24px; transform:translateY(18px) scale(.98); }
   .cbt[open] { display:grid; grid-template:auto minmax(0,1fr) auto / minmax(0,1.32fr) minmax(0,1fr); }
   .cbt-top { grid-area:1/2; padding:12px 12px 4px 26px; background:none; }
-  .cbt-stage, .cbt:is([data-step="unlock"],[data-step="dex"]) .cbt-stage { grid-area:1/1/4/2; height:100%; max-height:none; aspect-ratio:auto; }
+  .cbt-stage, .cbt:is([data-step="unlock"],[data-step="dex"],[data-step="later"]) .cbt-stage { grid-area:1/1/4/2; height:100%; max-height:none; aspect-ratio:auto; }
   .cbt-frame { height:auto; width:100%; }
   .cbt-bg { -webkit-mask:linear-gradient(transparent, #000 9% 91%, transparent); mask:linear-gradient(transparent, #000 9% 91%, transparent); }
   .cbt-copy, .cbt[data-step="unlock"] .cbt-copy { grid-area:2/2; align-self:center; max-height:100%; padding:8px 26px; text-align:left; }

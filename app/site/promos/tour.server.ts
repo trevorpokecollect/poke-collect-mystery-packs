@@ -240,6 +240,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt, ...(offer.boost ? { basePct: offer.basePct } : {}) } : null,
     freePack: spin?.offer ? { minDollars: spin.offer.minDollars, endsAt: spin.offer.endsAt } : null,
     quotes: open ? [] : TOUR_AMOUNTS.map((b) => quoteFirstTopup(b, rules)),
+    ...(!open && hasOffer("tour-ten", customer) ? { startCents: TOUR_AMOUNTS[0] } : {}), // the amount the last step opens on (else $25)
   };
 }
 export type TourData = Awaited<ReturnType<typeof tourData>>;

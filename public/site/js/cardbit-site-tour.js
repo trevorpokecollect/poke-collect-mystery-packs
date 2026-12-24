@@ -39,7 +39,7 @@
   const bits = (px = 18) => '<img class="cbt-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(document.querySelector('.cb-wallet-link .cb-balance img')?.getAttribute('src') || '/site/assets/cardbit-bits-card-emblem.png') + '">';
   const usd = cents => '$' + (cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
 
-  let data = null, dlg = null, at = 0, preview = false, late = false, tick = 0, pillEl = null, pickedCents = 2500, swap = 0, turn = 0, countRaf = 0, opening = false;
+  let data = null, dlg = null, at = 0, preview = false, late = false, tick = 0, pillEl = null, pickedCents = 2500, chosen = false, swap = 0, turn = 0, countRaf = 0, opening = false;
 
   // ---- The opening screen and the five steps -----------------------------------------------------------------------------
   // body: text under the title; note: the boxed line; extra: what stands under them; tryIt: a place to go and look.
@@ -187,7 +187,7 @@
   }
   function pick(cents) {
     const from = quote().total;
-    pickedCents = cents;
+    pickedCents = cents; chosen = true;
     for (const b of dlg.querySelectorAll('[data-cbt="amt"]')) b.setAttribute('aria-pressed', String(Number(b.dataset.cents) === cents));
     dlg.querySelector('.cbt-lines').innerHTML = linesHtml(quote());
     const v = dlg.querySelector('[data-cbt-value]');
@@ -197,7 +197,7 @@
   }
 
   // ---- Window ---------------------------------------------------------------------------------------
-  const buyHtml = cents => '<span>Top Up ' + usd(cents) + '</span><small>' + (late ? 'Get ' + usd(quote().total) + ' in Cardbits' : 'Claim All Your Rewards') + '</small>';
+  const buyHtml = cents => '<span>Top Up ' + usd(cents) + '</span><small>' + (late || data.startCents ? 'Get ' + usd(quote().total) + ' in Cardbits' : 'Claim All Your Rewards') + '</small>';
   function save(action) {
     if (preview) { ss.set(PREVIEW, action === 'skip' ? 'skip' : action === 'hide' || action === 'done' || action === 'buy' ? 'end' : String(at + 1)); return; }
     fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action, step: at }) })
@@ -356,6 +356,7 @@
     const r = await fetch('/api/tour' + (preview ? '?preview=1' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => null);
     if (!r || !r.ok) return false;
     data = await r.json();
+    if (!chosen) pickedCents = data.startCents || 2500;
     if (data.quotes.length && !data.quotes.some(q => q.cents === pickedCents)) pickedCents = data.quotes[0].cents;
     const kept = preview ? Number(ss.get(PREVIEW)) - 1 : data.ended ? 0 : data.step;
     at = kept > 0 && kept <= LAST ? kept : 0;

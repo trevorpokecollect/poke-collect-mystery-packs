@@ -91,7 +91,7 @@ describe.skipIf(!url)("against payments", () => {
   });
   beforeEach(async () => {
     process.env = { ...prev, SITE_FIRST_TOPUP_BONUS: "on", SITE_TOPUP_LOCK: "on", SITE_SIGNUP_LOCK: "on", CARDBIT_SITE_WELCOME: "on", SITE_WELCOME_PACK: "on", SITE_TOUR: "on", SITE_FREE_CHAT: "on", SITE_TWO_PACK_OFFER: "off" };
-    for (const k of ["SITE_FIRST_TOPUP_CAP", "SITE_FIRST_TOPUP_HOURS", "SITE_FIRST_TOPUP_FROM", "SITE_FIRST_TOPUP_PCT", "SITE_ROUND_TWO", "SITE_TOUR_REWARD", "SITE_HOUR_OFFER"]) delete process.env[k];
+    for (const k of ["SITE_FIRST_TOPUP_CAP", "SITE_FIRST_TOPUP_HOURS", "SITE_FIRST_TOPUP_FROM", "SITE_FIRST_TOPUP_PCT", "SITE_ROUND_TWO", "SITE_TOUR_REWARD", "SITE_HOUR_OFFER", "SITE_TOUR_TEN"]) delete process.env[k];
     await wipe();
   });
   afterAll(async () => { process.env = prev; await wipe(); await db.sitePack.deleteMany({ where: { id: "tour-pack" } }); await db.$disconnect(); });
@@ -124,6 +124,13 @@ describe.skipIf(!url)("against payments", () => {
   });
   it("One-Hour Bonus: a Top-Up Bonus event counts toward it", async () => {
     await event(10); expect(await agrees(async (c) => { await notNow(db, c); })).toEqual([1500, 3750, 7500]);
+  });
+  it("the last step opens on $10 only where SITE_TOUR_TEN says so, and never changes what a top-up pays", async () => {
+    const c = await person(), at25 = await tourData(db, c);
+    expect(at25).not.toHaveProperty("startCents"); // not set = staff only
+    process.env.SITE_TOUR_TEN = "on"; const at10 = await tourData(db, c);
+    expect([at10.startCents, at10.quotes]).toEqual([1000, at25.quotes]);
+    await pay(c.id, 1000); expect(await tourData(db, c)).not.toHaveProperty("startCents");
   });
   it("One-Hour Bonus: once ever, by when the checkout started, never over Double Cardbits, never after a purchase", async () => {
     const c = await person(), t0 = new Date("2027-02-01T18:00:00Z"), at = (m: number) => new Date(t0.getTime() + m * 60_000);
