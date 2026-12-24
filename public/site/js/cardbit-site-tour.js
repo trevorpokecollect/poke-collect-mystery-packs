@@ -305,7 +305,7 @@
   function boosted(o) {
     try {
       const a = window.CardbitStoreContext?.state?.()?.account;
-      if (a?.firstTopup) { Object.assign(a.firstTopup, { pct: o.pct, capBits: o.capBits, endsAt: o.endsAt, basePct: o.basePct || 20, boost: true }); delete a.firstTopup.twoPackBits; a.buy25 = true; }
+      if (a?.firstTopup) { Object.assign(a.firstTopup, { pct: o.pct, capBits: o.capBits, endsAt: o.endsAt, basePct: o.basePct || 20, boost: true, stacks: !!o.stacks }); delete a.firstTopup.twoPackBits; a.buy25 = true; }
     } catch (e) { /* the next page has it */ }
     if (preview) document.cookie = 'cb_offer=hour.' + Math.floor(Date.parse(o.endsAt) / 1000) + '; path=/; max-age=3600; samesite=lax; secure';
     window.dispatchEvent(new Event('cardbit:hour-offer'));

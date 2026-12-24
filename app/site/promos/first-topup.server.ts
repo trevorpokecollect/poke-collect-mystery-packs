@@ -51,7 +51,21 @@ export function firstTopupAmount(baseBits: number, cfg = firstTopupConfig()) {
   return cfg.capBits > 0 ? Math.min(cfg.capBits, bonus) : bonus;
 }
 
-export type FirstTopupOffer = { pct: number; capBits: number | null; endsAt: string | null; boost?: true; basePct?: number };
+/** `boost` = a limited-time size in place of the normal bonus; `stacks` = a Top-Up Bonus event adds to it, whatever its size. */
+export type FirstTopupOffer = { pct: number; capBits: number | null; endsAt: string | null; boost?: true; stacks?: true; basePct?: number };
+
+/** What the First Top-Up Bonus pays on a purchase that also got `eventBits` from a Top-Up Bonus event. The crediting and the tour's
+ *  last step both use it (the Buy window: firstTopupBonus in cardbit-site-auth.js).
+ *  Normal: added to an event under 20%; with a bigger one the buyer gets the larger of the two (Trevor, Dec 22 2026, for
+ *  Christmas Day's 20%), so this pays only what it adds above the event (nothing at 20% vs 20%).
+ *  One-Hour Bonus: always added to the event (Trevor, Dec 24 2026: "It should add to the bonus not replace it").
+ *  Double Cardbits: the event counts toward it. */
+export function firstTopupPart(baseBits: number, eventBits: number, offer: Pick<FirstTopupOffer, "pct" | "capBits" | "boost" | "stacks">, cfg = firstTopupConfig()) {
+  const normal = firstTopupAmount(baseBits, cfg), boost = { pct: offer.pct, capBits: offer.capBits ?? 0 };
+  const beside = eventBits > 0 && eventBits * 100 >= NO_STACK_EVENT_PCT * baseBits - 100 ? Math.max(0, normal - eventBits) : normal;
+  if (!offer.boost) return beside;
+  return offer.stacks ? doubleBits(baseBits, boost, beside) : Math.max(0, doubleBits(baseBits, boost, normal) - eventBits);
+}
 
 /**
  * The offer as the collector sees it, or null. `boost` = Double Cardbits (first-double.server.ts) or the One-Hour Bonus
@@ -74,7 +88,7 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
   if (doubleRunning(dbl, now) && (await db.siteOpening.findFirst({ where: { customerId, demo: false, createdAt: { lt: dbl.startsAt } }, select: { id: true } })))
     return { pct: dbl.pct, capBits: dbl.capBits, endsAt: dbl.endsAt.toISOString(), boost: true, basePct: cfg.pct };
   const hour = await hourOffer(db, customerId, now, opts.env);
-  if (hour) return { ...hour, boost: true, basePct: cfg.pct };
+  if (hour) return { ...hour, boost: true, stacks: true, basePct: cfg.pct };
   if (cfg.hours === 0) return { pct: cfg.pct, capBits: cfg.capBits || null, endsAt: null as string | null };
   const first = await db.siteOpening.findFirst({ where: { customerId, demo: false }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   if (!first) return null; // the nudge (and the countdown) starts after their first real opening
@@ -84,22 +98,22 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
   return { pct: cfg.pct, capBits: cfg.capBits || null, endsAt: endsAt.toISOString() as string | null };
 }
 
+const NOTE = "First Top-Up Bonus (+";
+/** Double Cardbits' ledger row (first-double.server.ts). An event counts toward it, so where a top-up is shown the row and the
+ *  event's part are one line: the size that was promised. */
+export const isDoubleRow = (r: { idempotencyKey: string; note: string | null }) => r.idempotencyKey.startsWith(FIRST_TOPUP_KEY) && r.note === `${NOTE}100%)`;
+
 /** Call inside the transaction that credits a top-up, after the TOPUP ledger row. Idempotent. Returns bits paid. */
 export async function awardFirstTopup(tx: Prisma.TransactionClient, t: Pick<SiteTopup, "id" | "customerId" | "baseBits" | "createdAt">, env: Env = process.env) {
   const offer = await firstTopupOffer(tx, t.customerId, { env, excludeTopupId: t.id, now: t.createdAt });
   if (!offer) return 0;
   if (await sameBuyerGot(tx, t, [FIRST_TOPUP_KEY])) return 0;
-  let amount = firstTopupAmount(t.baseBits, firstTopupConfig(env));
-  // No stacking with a 20%+ Top-Up Bonus event (Trevor, Dec 22 2026, for Christmas Day's 20%): the first top-up gets the
-  // bigger of the two, so the First Top-Up Bonus pays only what it adds above the event's bonus (nothing at 20% vs 20%).
   const ev = await tx.siteTopup.findUnique({ where: { id: t.id }, select: { eventBits: true } }).catch(() => null);
-  const eventBits = ev?.eventBits ?? 0;
-  if (offer.boost) amount = Math.max(0, doubleBits(t.baseBits, { pct: offer.pct, capBits: offer.capBits ?? 0 }, amount) - eventBits); // Double Cardbits: the event counts toward it
-  else if (eventBits > 0 && eventBits * 100 >= NO_STACK_EVENT_PCT * t.baseBits - 100) amount = Math.max(0, amount - eventBits);
+  const amount = firstTopupPart(t.baseBits, ev?.eventBits ?? 0, offer, firstTopupConfig(env));
   if (amount <= 0) return 0;
   const { replay } = await applyLedger(tx, {
     customerId: t.customerId, delta: amount, kind: "BONUS", idempotencyKey: FIRST_TOPUP_KEY + t.customerId, ref: t.id,
-    note: `First Top-Up Bonus (+${offer.pct}%)`,
+    note: `${NOTE}${offer.pct}%)`,
   });
   return replay ? 0 : amount;
 }

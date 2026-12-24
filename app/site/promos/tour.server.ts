@@ -30,12 +30,11 @@ import { packSlug } from "../seo-content.server";
 import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
 import { fastUrl } from "../fast-assets";
 import { hasOffer, LOOP, PREVIEW_SOLD_BITS, tourReward, twoPackBits } from "./buyer-offers";
-import { doubleBits } from "./first-double.server";
 import { HOUR_OFFER, startHour } from "./hour-offer.server";
 import { firstPackCap, firstPackOn, firstPackStatus } from "./first-pack.server";
 import { FIRST_SHIP_SPEND_CENTS, firstShipOn } from "./first-ship.server";
 
-import { NO_STACK_EVENT_PCT, firstTopupAmount, firstTopupConfig, firstTopupOffer, type FirstTopupOffer } from "./first-topup.server";
+import { firstTopupConfig, firstTopupOffer, firstTopupPart, type FirstTopupOffer } from "./first-topup.server";
 import { topupEventView } from "./topup-event.server";
 import { topupSpinFor } from "./topup-spin.server";
 import { communityAccess, unlocked } from "./unlock.server";
@@ -137,20 +136,15 @@ export type QuoteRules = {
   held: { key: string; label: string; bits: number }[];
 };
 export function quoteFirstTopup(bits: number, r: QuoteRules, env: Env = process.env) {
-  const e = r.event, cfg = firstTopupConfig(env);
+  const e = r.event, dbl = !!r.offer?.boost && !r.offer.stacks; // Double Cardbits already counts the event, so both are one line
   let event = e && bits >= (e.minDollars ?? 0) * 100 ? Math.floor((bits * e.pct) / 100) : 0;
   if (e?.capBits) event = Math.min(event, e.capBits);
-  let first = 0;
-  if (r.offer) {
-    first = firstTopupAmount(bits, cfg);
-    if (r.offer.boost) first = Math.max(0, doubleBits(bits, { pct: r.offer.pct, capBits: r.offer.capBits ?? 0 }, first) - event);
-    else if (event > 0 && event * 100 >= NO_STACK_EVENT_PCT * bits - 100) first = Math.max(0, first - event);
-  }
+  const first = r.offer ? firstTopupPart(bits, event, r.offer, firstTopupConfig(env)) : 0;
   const lines = ([
     { key: "topup", label: "Your Top-Up", bits },
     { key: "bonus", label: "Top-Up Bonus", bits: topupBonusFor(bits) },
-    { key: "first", label: r.offer?.boost && r.offer.pct === 100 ? "Double Cardbits" : `First Top-Up Bonus${r.offer ? ` +${r.offer.pct}%` : ""}`, bits: first },
-    { key: "event", label: "Tonight’s Top-Up Bonus", bits: event },
+    { key: "first", label: dbl ? "Double Cardbits" : `First Top-Up Bonus${r.offer ? ` +${r.offer.pct}%` : ""}`, bits: dbl ? first + event : first },
+    { key: "event", label: `Today’s Top-Up Bonus${e && !e.capBits ? ` +${e.pct}%` : ""}`, bits: dbl ? 0 : event },
     { key: "twopack", label: "New Collector Bonus", bits: r.offer && !r.offer.boost ? r.twoPack : 0 },
     { key: "friend", label: "Invited Friend Bonus", bits: r.friend ? referralFriendAmount(bits, r.friend) : 0 },
     ...r.held,
@@ -237,7 +231,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null, photos },
     dex: { card: species, count: dexCount, size: DEX_SIZE, missions: tourMissions(dexCount) },
     rewards: held.rewards,
-    offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt, ...(offer.boost ? { basePct: offer.basePct } : {}) } : null,
+    offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt, ...(offer.boost ? { basePct: offer.basePct } : {}), ...(offer.stacks ? { stacks: true } : {}) } : null,
     freePack: spin?.offer ? { minDollars: spin.offer.minDollars, endsAt: spin.offer.endsAt } : null,
     quotes: open ? [] : TOUR_AMOUNTS.map((b) => quoteFirstTopup(b, rules)),
     ...(!open && hasOffer("tour-ten", customer) ? { startCents: TOUR_AMOUNTS[0] } : {}), // the amount the last step opens on (else $25)
@@ -248,7 +242,7 @@ export type TourData = Awaited<ReturnType<typeof tourData>>;
 // Staff preview: a new account right after its free pack, the same one buyer-offers.ts previewOffers draws in the Buy window.
 const previewOffer = (hourFrom: Date | null): FirstTopupOffer =>
   hourFrom
-    ? { pct: HOUR_OFFER.pct, capBits: HOUR_OFFER.capBits, endsAt: new Date(hourFrom.getTime() + HOUR_OFFER.minutes * 60_000).toISOString(), boost: true, basePct: firstTopupConfig().pct }
+    ? { pct: HOUR_OFFER.pct, capBits: HOUR_OFFER.capBits, endsAt: new Date(hourFrom.getTime() + HOUR_OFFER.minutes * 60_000).toISOString(), boost: true, stacks: true, basePct: firstTopupConfig().pct }
     : { pct: firstTopupConfig().pct, capBits: null, endsAt: null };
 const PREVIEW_HELD = {
   lines: [{ key: "welcome", label: "Sign-Up Rewards", bits: 500 }, { key: "locked", label: "Locked Cardbits From Sell Back", bits: PREVIEW_SOLD_BITS }],

@@ -12,7 +12,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { balanceOf } from "../core/ledger.server";
 import { unlocksView } from "../engage/unlocks.server";
-import { FIRST_TOPUP_KEY, firstTopupConfig, firstTopupOffer } from "./first-topup.server";
+import { FIRST_TOPUP_KEY, firstTopupConfig, firstTopupOffer, isDoubleRow } from "./first-topup.server";
 import { REFERRAL_FRIEND_KEY } from "../engage/referrals.server";
 import { signupLockedBits } from "./signup-lock.server";
 import { TWO_PACK_KEY } from "./two-pack.server";
@@ -61,17 +61,18 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
   const [bonusRow, eventRow, held, locked, view, balance] = await Promise.all([
     usePass ? Promise.resolve(null) : db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:bonus` } }),
     usePass ? Promise.resolve(null) : db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:event` } }),
-    db.siteLedger.findMany({ where: { customerId: customer.id, ref: t.id, kind: "BONUS" }, select: { idempotencyKey: true, delta: true } }),
+    db.siteLedger.findMany({ where: { customerId: customer.id, ref: t.id, kind: "BONUS" }, select: { idempotencyKey: true, delta: true, note: true } }),
     db.siteLockedBits.groupBy({ by: ["source"], where: { customerId: customer.id, releasedRef: t.id }, _sum: { bits: true } }),
     unlocksView(db, customer.id),
     balanceOf(db, customer.id),
   ]);
   const sum = (prefix: string) => held.filter((r) => r.idempotencyKey.startsWith(prefix)).reduce((s, r) => s + Math.max(0, r.delta), 0);
+  const event = Math.max(0, eventRow?.delta ?? 0), double = held.some((r) => r.delta > 0 && isDoubleRow(r)); // Double Cardbits counts the event: one line
   const lines = [
     ...(usePass
       ? [{ key: "topup", label: "Pack Pass Monthly Cardbits", bits: pass!.paidBits }, { key: "bonus", label: "Pack Pass Bonus", bits: pass!.bonusBits }]
-      : [{ key: "topup", label: "Your Top-Up", bits: topup!.baseBits }, { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) }, { key: "event", label: "Top-Up Bonus Event", bits: Math.max(0, eventRow?.delta ?? 0) }]),
-    { key: "first", label: "First Top-Up Bonus", bits: sum(FIRST_TOPUP_KEY) },
+      : [{ key: "topup", label: "Your Top-Up", bits: topup!.baseBits }, { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) }, { key: "event", label: "Top-Up Bonus Event", bits: double ? 0 : event }]),
+    { key: "first", label: double ? "Double Cardbits Bonus" : "First Top-Up Bonus", bits: sum(FIRST_TOPUP_KEY) + (double ? event : 0) },
     { key: "twopack", label: "New Collector Bonus", bits: sum(TWO_PACK_KEY) },
     // Also paid by the credit transaction with ref = the top-up (Dec 18 2026: these were missing from the window).
     { key: "friend", label: "Invited Friend Bonus", bits: sum(REFERRAL_FRIEND_KEY) },

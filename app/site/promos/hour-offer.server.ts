@@ -3,8 +3,9 @@
 //
 // "Not Now" on the tour's last step starts it, once ever per account: +50% on the first Cardbits purchase, up to 2,500 Bonus
 // Cardbits, for the next 60 minutes on our clock. It is the First Top-Up Bonus at another size (first-topup.server.ts): the same
-// ledger key, so an account, card or device gets one of them once, and a refund takes it back. It takes the place of the +20%, a
-// Top-Up Bonus event counts toward it, and it never starts while Double Cardbits (first-double.server.ts) runs for the account.
+// ledger key, so an account, card or device gets one of them once, and a refund takes it back. It takes the place of the +20% and adds to
+// a Top-Up Bonus event of any size (Trevor, Dec 24 2026: "It should add to the bonus not replace it"; the 2,500 limit is for this
+// bonus alone). It never starts while Double Cardbits (first-double.server.ts) runs for the account.
 // A checkout that started before the hour ended still gets it, however long the payment takes.
 //
 // Its terms are saved with it, so a later change here never changes an offer somebody is looking at.

@@ -7,6 +7,7 @@ import { balanceOf } from "../core/ledger.server";
 import { clearEventCache } from "../engage/events.server";
 import { REFERRAL_TERMS } from "../engage/referrals.server";
 import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
+import { topupBonuses, topupCreditedBits } from "../payments/topup-credit.server";
 import { FIRST_DOUBLE_CODE, _resetDouble } from "./first-double.server";
 import { firstTopupOffer } from "./first-topup.server";
 import { savePromo } from "./promo-codes.server";
@@ -29,6 +30,10 @@ describe("adding up a first top-up", () => {
   it("a 20% event and the +20% first top-up bonus never add up", () => {
     const q = quoteFirstTopup(5000, { ...none, offer: { pct: 20, capBits: null, endsAt: null }, event: { pct: 20, capBits: null, minDollars: null } }, { SITE_FIRST_TOPUP_BONUS: "on" });
     expect([q.total, q.lines.map((l) => l.key)]).toEqual([6000, ["topup", "event"]]);
+  });
+  it("Double Cardbits counts an event, shown as one line at its full size", () => {
+    const q = quoteFirstTopup(1000, { ...none, offer: { pct: 100, capBits: 5000, endsAt: null, boost: true, basePct: 20 }, event: { pct: 10, capBits: null, minDollars: null } }, { SITE_FIRST_TOPUP_BONUS: "on" });
+    expect([q.total, q.lines.slice(1)]).toEqual([2000, [{ key: "first", label: "Double Cardbits", bits: 1000 }]]);
   });
 });
 
@@ -122,8 +127,39 @@ describe.skipIf(!url)("against payments", () => {
   it("One-Hour Bonus after Not Now: +50%, up to 2,500, in place of the +20%", async () => {
     expect(await agrees(async (c) => { expect((await notNow(db, c))?.pct).toBe(50); })).toEqual([1500, 3750, 7500]);
   });
-  it("One-Hour Bonus: a Top-Up Bonus event counts toward it", async () => {
-    await event(10); expect(await agrees(async (c) => { await notNow(db, c); })).toEqual([1500, 3750, 7500]);
+  it("One-Hour Bonus: a Top-Up Bonus event of any size adds to it (Trevor, Dec 24 2026)", async () => {
+    await event(10); expect(await agrees(async (c) => { await notNow(db, c); })).toEqual([1600, 4000, 8000]);
+    await db.siteEvent.deleteMany({ where: { kind: "topup_bonus" } }); await event(20); expect(await agrees(async (c) => { await notNow(db, c); })).toEqual([1700, 4250, 8500]);
+    const c = await person(); await notNow(db, c);
+    expect((await tourData(db, c)).quotes[0].lines).toEqual([{ key: "topup", label: "Your Top-Up", bits: 1000 }, { key: "first", label: "First Top-Up Bonus +50%", bits: 500 }, { key: "event", label: "Today’s Top-Up Bonus +20%", bits: 200 }, { key: "tour", label: "Tour Reward", bits: TOUR_REWARD_BITS }]);
+  });
+  it("One-Hour Bonus over $50: 2,500 at most plus the event, never less than without it", async () => {
+    for (const [pct, want] of [[0, [12500, 40000 + 8000]], [10, [13500, 40000 + 8000 + 4000]], [20, [14500, 40000 + 2500 + 8000]]] as const) {
+      await db.siteEvent.deleteMany({ where: { kind: "topup_bonus" } }); clearEventCache(); if (pct) await event(pct);
+      const got: number[] = [];
+      for (const bits of [10000, 40000]) { const c = await person(); await notNow(db, c); got.push(await pay(c.id, bits)); }
+      expect([pct, got]).toEqual([pct, want]);
+    }
+  });
+  it("after paying, every screen lists the bonuses at the size that was promised, and a refund takes all of it back", async () => {
+    const after = async (pct: number, setup: (c: { id: string; email: string; createdAt: Date }) => Promise<unknown>) => {
+      await db.siteEvent.deleteMany({ where: { kind: "topup_bonus" } }); clearEventCache(); if (pct) await event(pct);
+      const c = await person(); await setup(c); const got = await pay(c.id, 1000), t = (await db.siteTopup.findFirst({ where: { customerId: c.id } }))!;
+      const added = await topupCreditedBits(db, t), receipt = await topupBonuses(db, t), w = await unlockedWindowView(db, c);
+      expect([added.bits, t.baseBits + receipt.bonusBits + receipt.extras.reduce((s, x) => s + x.bits, 0), w.show && w.total]).toEqual([got, got, got]);
+      const lines = w.show ? w.lines.map((l) => [l.label, l.bits]) : [];
+      await handleCoinflowEvent({ db }, { eventType: "Refund", data: { id: `pay_${t.id}`, subtotal: { cents: t.cents, currency: "USD" }, webhookInfo: { topupId: t.id, customerId: c.id } } });
+      expect(await balanceOf(db, c.id)).toBe(0);
+      return { got, receipt: [receipt.bonusBits, ...receipt.extras.map((x) => `${x.label} ${x.bits}`)], lines };
+    };
+    const hour = (c: { id: string; email: string; createdAt: Date }) => notNow(db, c), top = ["Your Top-Up", 1000];
+    expect(await after(0, hour)).toEqual({ got: 1500, receipt: [0, "First Top-Up Bonus 500"], lines: [top, ["First Top-Up Bonus", 500]] });
+    expect(await after(10, hour)).toEqual({ got: 1600, receipt: [100, "First Top-Up Bonus 500"], lines: [top, ["Top-Up Bonus Event", 100], ["First Top-Up Bonus", 500]] });
+    expect(await after(20, hour)).toEqual({ got: 1700, receipt: [200, "First Top-Up Bonus 500"], lines: [top, ["Top-Up Bonus Event", 200], ["First Top-Up Bonus", 500]] });
+    expect(await after(10, async () => null)).toEqual({ got: 1300, receipt: [100, "First Top-Up Bonus 200"], lines: [top, ["Top-Up Bonus Event", 100], ["First Top-Up Bonus", 200]] });
+    expect(await after(20, async () => null)).toEqual({ got: 1200, receipt: [200], lines: [top, ["Top-Up Bonus Event", 200]] });
+    await double(); // counts the event, so it is one line
+    for (const pct of [0, 10, 20]) expect(await after(pct, async () => null)).toEqual({ got: 2000, receipt: [0, "Double Cardbits Bonus 1000"], lines: [top, ["Double Cardbits Bonus", 1000]] });
   });
   it("the last step opens on $10 only where SITE_TOUR_TEN says so, and never changes what a top-up pays", async () => {
     const c = await person(), at25 = await tourData(db, c);
@@ -135,7 +171,7 @@ describe.skipIf(!url)("against payments", () => {
   it("One-Hour Bonus: once ever, by when the checkout started, never over Double Cardbits, never after a purchase", async () => {
     const c = await person(), t0 = new Date("2027-02-01T18:00:00Z"), at = (m: number) => new Date(t0.getTime() + m * 60_000);
     expect(await notNow(db, await person(false), { now: t0 })).toBeNull(); // no free pack yet
-    expect(await notNow(db, c, { now: t0 })).toEqual({ pct: 50, capBits: 2500, endsAt: at(60).toISOString(), boost: true, basePct: 20 });
+    expect(await notNow(db, c, { now: t0 })).toEqual({ pct: 50, capBits: 2500, endsAt: at(60).toISOString(), boost: true, stacks: true, basePct: 20 });
     expect((await notNow(db, c, { now: at(30) }))?.endsAt).toBe(at(60).toISOString()); // asking again doesn't start it over
     expect((await firstTopupOffer(db, c.id, { now: at(59) }))?.pct).toBe(50);
     expect(await firstTopupOffer(db, c.id, { now: at(60) })).toEqual({ pct: 20, capBits: null, endsAt: null });

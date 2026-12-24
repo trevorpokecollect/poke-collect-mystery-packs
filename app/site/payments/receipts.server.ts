@@ -4,7 +4,7 @@ import db from "../../db.server";
 import { mailerFromEnv } from "../email/mailer.server";
 import { sendEmail } from "../email/outbox.server";
 import { renderEmail } from "../email/templates";
-import { topupExtras } from "./topup-credit.server";
+import { topupBonuses } from "./topup-credit.server";
 import { deliverGiftCard, fmtDay, maskCode, type GiftMailer } from "../promos/gift-cards.server";
 
 /** Customer-facing processor label for receipts. */
@@ -57,12 +57,13 @@ export function topupReceiptSender(env: NodeJS.ProcessEnv = process.env) {
       await deliverGiftCard(db, g.id, giftCardMailer(env));
       return;
     }
+    const { bonusBits, extras } = await topupBonuses(db, t).catch(() => ({ bonusBits: t.bonusBits, extras: [] }));
     await sendEmail(
       { db, mailer: mailerFromEnv(env), env },
       "topup_receipt",
       email,
       // Bonuses paid as their own rows (First Top-Up Bonus, Invited Friend Bonus, Top-Up Boost) get their own lines (Dec 18 2026).
-      { orderId: t.id, paidCents: t.cents, bits: t.baseBits, bonusBits: t.bonusBits, extras: (await topupExtras(db, t).catch(() => [])).map(({ label, bits }) => ({ label, bits })), balanceBits: balance, paymentLabel: paymentLabelFor(t.provider), ...tax },
+      { orderId: t.id, paidCents: t.cents, bits: t.baseBits, bonusBits, extras: extras.map(({ label, bits }) => ({ label, bits })), balanceBits: balance, paymentLabel: paymentLabelFor(t.provider), ...tax },
       t.id,
     );
   };

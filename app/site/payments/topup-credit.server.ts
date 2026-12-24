@@ -5,7 +5,7 @@
 // of it and reported it as "not applying". Everything that shows a top-up's total reads it from here.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { REFERRAL_FRIEND_KEY } from "../engage/referrals.server";
-import { FIRST_TOPUP_KEY } from "../promos/first-topup.server";
+import { FIRST_TOPUP_KEY, isDoubleRow } from "../promos/first-topup.server";
 import { ROUND_TWO_KEY } from "../promos/round-two.server";
 import { TWO_PACK_KEY } from "../promos/two-pack.server";
 
@@ -21,14 +21,22 @@ const KINDS: { key: TopupExtra["key"]; label: string; prefix: (customerId: strin
   { key: "boost", label: "Top-Up Boost", prefix: (c) => `milestone-boost:${c}:` },
 ];
 
-/** Bonus Cardbits paid alongside this top-up outside SiteTopup.bonusBits, one line per kind (only kinds paid). */
-export async function topupExtras(db: Db, t: { id: string; customerId: string }): Promise<TopupExtra[]> {
-  const rows = await db.siteLedger.findMany({ where: { customerId: t.customerId, ref: t.id, kind: "BONUS", delta: { gt: 0 } }, select: { idempotencyKey: true, delta: true } });
-  return KINDS.map((k) => ({ key: k.key, label: k.label, bits: rows.filter((r) => r.idempotencyKey.startsWith(k.prefix(t.customerId))).reduce((s, r) => s + r.delta, 0) })).filter((x) => x.bits > 0);
+type Credited = { id: string; customerId: string; bonusBits: number; eventBits?: number };
+
+/** The bonuses as the buyer reads them: `extras` = Bonus Cardbits paid alongside this top-up in their own rows, one line per
+ *  kind (only kinds paid), and `bonusBits` = the rest of its bonus. Double Cardbits takes the event's part into its line. */
+export async function topupBonuses(db: Db, t: Credited): Promise<{ bonusBits: number; extras: TopupExtra[] }> {
+  const rows = await db.siteLedger.findMany({ where: { customerId: t.customerId, ref: t.id, kind: "BONUS", delta: { gt: 0 } }, select: { idempotencyKey: true, delta: true, note: true } });
+  const double = rows.some(isDoubleRow), event = double ? Math.max(0, Math.min(t.eventBits ?? 0, t.bonusBits)) : 0;
+  const extras = KINDS.map((k) => ({
+    key: k.key, label: double && k.key === "first" ? "Double Cardbits Bonus" : k.label,
+    bits: rows.filter((r) => r.idempotencyKey.startsWith(k.prefix(t.customerId))).reduce((s, r) => s + r.delta, 0) + (k.key === "first" ? event : 0),
+  })).filter((x) => x.bits > 0);
+  return { bonusBits: t.bonusBits - event, extras };
 }
 
 /** Everything the top-up added: its Cardbits, its bonus, and the extras above. */
-export async function topupCreditedBits(db: Db, t: { id: string; customerId: string; baseBits: number; bonusBits: number }) {
-  const extras = await topupExtras(db, t);
-  return { bits: t.baseBits + t.bonusBits + extras.reduce((s, x) => s + x.bits, 0), extras };
+export async function topupCreditedBits(db: Db, t: Credited & { baseBits: number }) {
+  const { bonusBits, extras } = await topupBonuses(db, t);
+  return { bits: t.baseBits + bonusBits + extras.reduce((s, x) => s + x.bits, 0), extras };
 }
