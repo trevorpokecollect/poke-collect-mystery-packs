@@ -385,7 +385,8 @@
     const root = document.createElement('section');
     // The free Welcome Pack (Dec 24 2026, first-visit.ts): reward pop-ups wait until this opening is left (cardbit-site-unlocks.js).
     const free = document.documentElement.dataset.fv === '1' && !replay && !!(options.freeCard || options.firstBuy);
-    root.className = 'cbd' + (seq ? ' cbd-seq' : '') + (free ? ' cbd-first' : '');
+    // cbd-more: packs still to open after this one, so nothing on the page may name their cards yet (cardbit-site-unlocks.js ripping).
+    root.className = 'cbd' + (seq ? ' cbd-seq' : '') + (seqMore ? ' cbd-more' : '') + (free ? ' cbd-first' : '');
     root.setAttribute('aria-label', name + (sample ? ' Demo Opening' : replay ? ' Rip Replay' : ' Opening'));
     // Layout (Trevor, Nov 29): the stage comes first so the animation is on screen without scrolling.
     // Sound and Skip sit on the stage; the title, Reduce Motion, song banner and demo note go below it.
