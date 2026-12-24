@@ -344,7 +344,7 @@
     // Pick a Present (Dec 22 2026): three hidden presents; the picker opens by itself the first time.
     if (pres) { row.append(presentNode(openingId, pres)); if (first) playPresent(openingId, pres, true); }
     // Christmas Eve (Dec 24 2026): a Golden Ticket and/or a Sealed Pack Drop this pack won (rolled once on the server).
-    if (xm) { for (const n of xmasNodes(xm)) row.append(n); if (first) playXmas(xm); }
+    if (xm) { for (const n of xmasNodes(xm)) row.append(n); if (first && xmNew.delete(String(openingId))) playXmas(xm); }
     // Holiday Tree (Dec 2026): the ornament this pack hung.
     if (orn) {
       const o = el('a', 'cbpr-ornament'); o.href = '/rewards';
@@ -514,51 +514,99 @@
      still card fades in (ChatGPT art, no motion beyond a fade; tap or Escape to close). A ticket's card has Pick Your
      Slab, which opens the vault picker. Preview rolls (staff) say nothing moved. */
   const GOLDEN_ART = '/site/img/events/golden-ticket.webp', DROP_ART = '/site/img/events/sealed-drop.webp';
+  const xmTitle = d => String(d.title || 'Sealed Booster Pack');
+  const xmList = xm => ({ tickets: xm.tickets || (xm.ticket ? [xm.ticket] : []), drops: xm.drops || (xm.drop ? [xm.drop] : []) });
+  // A ticket this account already used (from the saved state), so its tile stops asking for a pick.
+  function ticketUsed(n) {
+    try { return (window.CardbitStoreContext?.state?.()?.xmasEve?.ticket?.mine?.used || []).some(u => u.n === n); } catch { return false; }
+  }
   function xmasNodes(xm) {
-    const out = [];
-    if (xm.ticket) {
-      const n = el('button', 'cbpr-stocking cbpr-golden'); n.type = 'button'; n.setAttribute('data-cb-golden-pick', '');
+    const out = [], { tickets, drops } = xmList(xm);
+    if (tickets.length) {
+      const one = tickets[0], preview = !!one.preview, used = !preview && tickets.every(t => ticketUsed(t.n));
+      const n = el(used ? 'div' : 'button', 'cbpr-stocking cbpr-golden');
+      if (!used) { n.type = 'button'; n.setAttribute('data-cb-golden-pick', ''); }
       const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = GOLDEN_ART;
       const text = el('div');
-      text.append(el('small', 'cbpr-stocking-kicker', 'Christmas Eve'), el('b', '', xm.ticket.preview ? 'Golden Ticket (Preview)' : 'Golden Ticket #' + xm.ticket.n + '!'),
-        el('small', '', xm.ticket.preview ? 'Staff Preview: No Real Ticket Was Used.' : 'Tap to Pick Any Slab From the Golden Ticket Vault.'));
+      text.append(el('small', 'cbpr-stocking-kicker', preview ? 'Christmas Eve' : used ? 'Slab Picked' : 'Tap to Pick Your Slab'),
+        el('b', '', preview ? 'Golden Ticket (Preview)' : tickets.length > 1 ? tickets.length + ' Golden Tickets!' : 'Golden Ticket #' + one.n + '!'),
+        el('small', '', preview ? 'Staff Preview: No Real Ticket Was Used.' : used ? 'Your Slab Is in Your Vault.' : 'Choose Any Slab From the Golden Ticket Vault.'));
       n.append(icon, text); out.push(n);
     }
-    if (xm.drop) {
+    if (drops.length) {
+      const one = drops[0], many = drops.length > 1;
       const n = el('a', 'cbpr-stocking cbpr-drop'); n.href = '/vault';
-      const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = xm.drop.image || DROP_ART;
+      const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = one.image || DROP_ART;
       const text = el('div');
-      text.append(el('small', 'cbpr-stocking-kicker', 'Sealed Pack Drop'), el('b', '', xm.drop.title), el('small', '', xm.drop.preview ? 'Staff Preview: Nothing Was Moved.' : 'A Sealed Booster Pack, Added to Your Vault.'));
+      text.append(el('small', 'cbpr-stocking-kicker', 'Sealed Pack Drop'), el('b', '', many ? drops.length + ' Sealed Booster Packs' : xmTitle(one)),
+        el('small', '', one.preview ? 'Staff Preview: Nothing Was Moved.' : many ? 'Added to Your Vault.' : 'A Sealed Booster Pack, Added to Your Vault.'));
       n.append(icon, text); out.push(n);
     }
     return out;
   }
+  /* The windows below sit on <body>, and the shop changes pages without a reload, so a window closes itself once the
+     page behind it changes (Dec 24 2026: "It's Yours!" stayed on top of My Vault after See My Vault). */
+  function closeOnPageChange(ov, close) {
+    const at = location.pathname;
+    const check = () => { if (!ov.isConnected) off(); else if (location.pathname !== at) { off(); close(); } };
+    const off = () => { window.removeEventListener('cardbit:storefront-rendered', check); window.removeEventListener('popstate', check); };
+    window.addEventListener('cardbit:storefront-rendered', check); window.addEventListener('popstate', check);
+  }
   const xmQueue = []; let xmBusy = false;
-  function playXmas(xm) { xmQueue.push(xm); if (!xmBusy) setTimeout(nextXmas, 900); }
+  const xmNew = new Set(); // packs bought on this visit whose win hasn't been shown yet
+  function playXmas(xm) { xmQueue.push(xmList(xm)); if (!xmBusy) { xmBusy = true; setTimeout(nextXmas, 900); } }
   function nextXmas() {
     const xm = xmQueue.shift();
     if (!xm) { xmBusy = false; return; }
     xmBusy = true;
-    const ticket = !!xm.ticket;
+    const { tickets, drops } = xm, ticket = tickets[0], drop = drops[0], many = drops.length > 1;
+    const pick = !!ticket && !ticket.preview;
     const ov = el('div', 'cbxm' + (reduced() ? ' is-still' : ''));
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', ticket ? 'Golden Ticket' : 'Sealed Pack Drop');
     const card = el('div', 'cbxm-card');
-    const pic = el('img', 'cbxm-art'); pic.alt = ''; pic.src = ticket ? GOLDEN_ART : (xm.drop.image || DROP_ART);
-    const h = el('h2', '', ticket ? (xm.ticket.preview ? 'Golden Ticket (Preview)' : 'You Found Golden Ticket #' + xm.ticket.n + '!') : 'Sealed Pack Drop!');
-    const p = el('p', '', ticket ? 'Pick Any Slab From the Golden Ticket Vault. It Goes Straight to Your Vault.' : xm.drop.title + (xm.drop.preview ? ' (Staff Preview: Nothing Moved).' : ' Is in Your Vault Now.'));
-    card.append(pic, h, p);
-    if (ticket && xm.drop) card.append(el('p', 'cbxm-also', 'This Pack Also Dropped ' + xm.drop.title + ' Into Your Vault.'));
+    if (!ticket && many) {
+      const pics = el('div', 'cbxm-pics');
+      for (const d of drops.slice(0, 5)) { const i = el('img'); i.alt = xmTitle(d); i.src = d.image || DROP_ART; pics.append(i); }
+      card.append(pics);
+    } else {
+      const pic = el('img', 'cbxm-art'); pic.alt = ''; pic.src = ticket ? GOLDEN_ART : (drop.image || DROP_ART);
+      card.append(pic);
+    }
+    const h = el('h2', '', !ticket ? 'Sealed Pack Drop!' : ticket.preview ? 'Golden Ticket (Preview)' : tickets.length > 1 ? 'You Found ' + tickets.length + ' Golden Tickets!' : 'You Found Golden Ticket #' + ticket.n + '!');
+    const p = el('p', '', ticket ? (tickets.length > 1 ? 'Pick a Slab From the Golden Ticket Vault for Each One. They Go Straight to Your Vault.' : 'Pick Any Slab From the Golden Ticket Vault. It Goes Straight to Your Vault.')
+      : drop.preview ? xmTitle(drop) + ' (Staff Preview: Nothing Moved).'
+      : many ? drops.length + ' Sealed Booster Packs Are in Your Vault Now. Keep Them, Ship Them or Sell Them Back.'
+      : xmTitle(drop) + ' Is in Your Vault Now. Keep It, Ship It or Sell It Back.');
+    card.append(h, p);
+    if (ticket && drop) card.append(el('p', 'cbxm-also', many ? 'You Also Got ' + drops.length + ' Sealed Booster Packs. They\u2019re in Your Vault.' : 'You Also Got a ' + xmTitle(drop) + '. It\u2019s in Your Vault.'));
     const row = el('div', 'cbxm-row');
-    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); setTimeout(nextXmas, 250); };
+    const close = () => { if (!ov.isConnected) return; ov.remove(); document.removeEventListener('keydown', onKey); setTimeout(nextXmas, 250); };
     const onKey = e => { if (e.key === 'Escape') close(); };
-    if (ticket && !xm.ticket.preview) { const go = el('button', 'cb-primary', 'Pick Your Slab'); go.type = 'button'; go.addEventListener('click', () => { close(); openGoldenPicker(); }); row.append(go); }
-    const later = el('button', 'cb-secondary', ticket && !xm.ticket.preview ? 'Pick Later' : 'Nice!'); later.type = 'button'; later.addEventListener('click', close); row.append(later);
+    if (pick) { const go = el('button', 'cb-primary', 'Pick Your Slab'); go.type = 'button'; go.addEventListener('click', () => { close(); openGoldenPicker(); }); row.append(go); }
+    const later = el('button', pick ? 'cb-secondary' : 'cb-primary', pick ? 'Pick Later' : 'Nice!'); later.type = 'button'; later.addEventListener('click', close); row.append(later);
+    if (!ticket && !drop.preview) { const see = el('a', 'cb-secondary', 'See My Vault'); see.href = '/vault'; row.append(see); }
     card.append(row); ov.append(card);
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     document.addEventListener('keydown', onKey);
     document.body.append(ov);
+    closeOnPageChange(ov, close);
     (row.querySelector('.cb-primary') || later).focus();
   }
+  // Skip All and the back-to-back summary: every prize these packs won, in one place, and one window for the ones not
+  // shown yet (Dec 24 2026: that summary said nothing, so a winner who skipped never saw the ticket).
+  window.CardbitXmas = Object.freeze({
+    summary(slot, openingIds) {
+      const want = new Set(openingIds.map(String));
+      let list = [];
+      try { list = (window.CardbitStoreContext?.state?.()?.openings || []).filter(o => o && want.has(String(o.id)) && !o.sealed && !o.reversed && o.rewards?.xmas).reverse(); } catch { /* */ }
+      if (!slot || !list.length) return;
+      const merge = os => ({ tickets: os.map(o => o.rewards.xmas.ticket).filter(Boolean), drops: os.map(o => o.rewards.xmas.drop).filter(Boolean) });
+      const box = el('div', 'cbm-xmas'); box.append(...xmasNodes(merge(list)));
+      slot.replaceWith(box);
+      const unseen = list.filter(o => xmNew.delete(String(o.id)));
+      if (unseen.length) playXmas(merge(unseen));
+    },
+  });
   /* The vault picker: every slab still in the Golden Ticket Vault (read fresh), most valuable first. The server move is
      conditional, so if two winners tap the same slab at once, the second gets "Someone just picked that slab". */
   let pickerOpen = false;
@@ -573,6 +621,7 @@
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey); x.addEventListener('click', close);
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    closeOnPageChange(ov, close);
     let st = null;
     try { st = await readState(); } catch { /* */ }
     const t = st?.xmasEve?.ticket;
@@ -590,9 +639,20 @@
             const body = await action({ action: 'golden-pick', id: v.id, requestId: crypto.randomUUID() });
             const ctx = window.CardbitStoreContext;
             if (ctx && body.state) { try { ctx.setState(body.state); } catch { /* */ } }
-            grid.replaceChildren(); h.textContent = 'It\u2019s Yours!';
-            note.textContent = (body.golden?.copy?.title || v.title) + ' Is in Your Vault Now.';
-            const go = el('a', 'cb-primary', 'See My Vault'); go.href = '/vault'; card.append(go);
+            card.classList.remove('cbxm-wide'); card.scrollTop = 0;
+            const pic = el('img', 'cbxm-won'); pic.alt = ''; pic.src = v.image || '';
+            h.textContent = 'It\u2019s Yours!';
+            note.textContent = (body.golden?.copy?.title || v.title) + ' Is in Your Vault Now. Keep It, Ship It or Sell It Back.';
+            const row = el('div', 'cbxm-row'), left = body.state?.xmasEve?.ticket?.mine?.unused || 0;
+            const go = el('a', 'cb-primary', 'See My Vault'); go.href = '/vault'; row.append(go);
+            if (left) { const more = el('button', 'cb-secondary', 'Pick Another Slab'); more.type = 'button'; more.addEventListener('click', () => { close(); openGoldenPicker(); }); row.append(more); }
+            card.insertBefore(pic, h); grid.replaceWith(row); go.focus();
+            // The results tile stops asking for a pick once every ticket is used.
+            if (!left) for (const t of document.querySelectorAll('[data-cb-golden-pick]')) {
+              t.removeAttribute('data-cb-golden-pick'); t.disabled = true;
+              const k = t.querySelector('.cbpr-stocking-kicker'), sm = t.querySelector('small:last-child');
+              if (k) k.textContent = 'Slab Picked'; if (sm && sm !== k) sm.textContent = 'Your Slab Is in Your Vault.';
+            }
           } catch (e) {
             note.textContent = (e && e.message) || 'That Didn\u2019t Work. Try Again.';
             pickerOpen = false; close(); setTimeout(openGoldenPicker, 1200);
@@ -874,6 +934,9 @@
         for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking || o.rewards.present || o.rewards.xmas)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
         if (any && before?.sparks != null) heldSparks = before.sparks;
       }
+      // Christmas Eve wins: remember them until their window has been shown once (results or the back-to-back summary).
+      if (body.rewards?.xmas && body.openingId) xmNew.add(String(body.openingId));
+      for (const o of Array.isArray(body.openings) ? body.openings : []) if (o?.openingId && o.rewards?.xmas) xmNew.add(String(o.openingId));
       keepSnap(body.state);
       return { ...body, state: shape(body.state) };
     } catch (error) {

@@ -358,6 +358,7 @@
       '<p class="cb-kicker">Back-to-Back Openings</p><h1 id="cbm-sum-h">Your ' + (openings.length > 1 ? openings.length + ' ' : '') + esc(name) + ' Pulls</h1>' +
       '<div class="cbm-stats">' + stat('Packs', fmt(openings.length)) + stat('Cards', fmt(cards.length)) + stat('Total Cardbit Value', bitsHtml(value)) +
       (xp ? stat('XP Earned', '+' + fmt(xp)) : '') + (sparks ? stat('Sparks Earned', '+' + fmt(sparks)) : '') + '</div>' +
+      '<div data-cbm-xmas></div>' +
       '<div data-cbm-presents></div>' +
       (sealed.length ? '<p class="cbm-note">' + sealed.length + ' ' + (sealed.length === 1 ? 'Pack Is' : 'Packs Are') + ' Still Sealed. ' + ctx.link('account/openings', 'Open Them From My Packs', 'cb-textlink') + '</p>' : '') +
       (reversedCount ? '<p class="cbm-note">' + reversedCount + ' ' + (reversedCount === 1 ? 'Pack Was' : 'Packs Were') + ' Reversed by Support and Are Not Shown.</p>' : '') +
@@ -368,6 +369,8 @@
       (window.CardbitBinders && cards.some(c => c.kind !== 'sealed') ? '<button type="button" class="cb-secondary" data-cbm-binder>Add to Binder</button>' : '') +
       (again ? '<button type="button" class="cb-secondary" data-cbm-again-buy>Buy ' + openings.length + ' More · ' + bitsHtml(openings.length * one.priceBits) + '</button>' : '') +
       ctx.link(one ? 'packs/' + encodeURIComponent(one.id) : 'packs', one ? 'Back to ' + esc(name) : 'Browse Packs', 'cb-secondary') + '</div></section>';
+    // Christmas Eve (Dec 24 2026): Golden Tickets and sealed packs these packs won, first.
+    window.CardbitXmas?.summary?.(host.querySelector('[data-cbm-xmas]'), openings.map(o => o.id));
     window.CardbitPresents?.summary?.(host.querySelector('[data-cbm-presents]'), openings.map(o => o.id));
     // Round Two Bonus (Dec 23 2026): one card when the balance can't cover this pack again (cardbit-site-auth.js).
     const r2 = one && window.CardbitSiteAuth?.roundTwoCard?.({ title: name.replace(/ Edition$/, ''), image: wrapperOf(one), priceBits: one.priceBits });
