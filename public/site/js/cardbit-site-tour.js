@@ -72,7 +72,7 @@
     {
       // Keep, Sell Back and Ship each have their own picture; the row under it lights up with it, and tapping a row shows its picture.
       id: 'vault', kicker: 'Your Card', next: 'Your Card', rows: true,
-      title: () => 'Your Card, Your Choice',
+      title: () => 'What to Do With Your Card',
       body: () => '',
       views: [
         { id: 'vault', scene: 'vault', ms: 3000, name: 'Keep It', icon: 'lock', text: d => d.keepCard ? 'Safe in My Vault. Any Top-Up Keeps Your Free Pack Card for Good.' : 'Safe in My Vault, With No Storage Fees.', art: d => '<span class="cbt-halo"></span><span class="cbt-card cbt-rise">' + pic(CARD(d), 'cbt-card-img') + '<i class="cbt-shine"></i></span>' },
@@ -81,8 +81,8 @@
       ],
     },
     {
-      id: 'packs', kicker: 'Opening Packs', next: 'Opening Packs', rows: true,
-      title: () => 'Rip, Sell Back, Rip Again',
+      id: 'packs', kicker: 'Packs and Demos', next: 'Opening Packs', rows: true,
+      title: () => 'How Opening Packs Works',
       body: () => '',
       views: [
         { id: 'packs', scene: 'stage', ms: 4200, name: 'Rip a Pack', icon: d => cheapest(d)?.art || CARD(d), text: d => (cheapest(d) ? 'Packs Start at ' + fmt(cheapest(d).bits) + ' Cardbits (' + usd(cheapest(d).bits) + ') and Show Their Odds.' : 'Every Pack Shows Its Odds. 100 Cardbits = $1.'), art: d => {
@@ -96,7 +96,7 @@
     },
     {
       id: 'dex', kicker: 'Missions and Pokédex', next: 'Missions',
-      title: () => 'Fill Your Pokédex, Earn Rewards',
+      title: () => 'How to Earn XP and Sparks',
       body: () => 'Every New Pokémon You Pull Fills Your Pokédex.',
       noteLast: true, note: d => d.unlocked ? '' : 'Daily and Weekly Missions Pay Out Right Away. These Pay Out After Your First Top-Up.',
       views: [{ id: 'dex', scene: 'dex', art: d => {
@@ -112,7 +112,7 @@
     },
     {
       id: 'spins', kicker: 'Daily Spins and BitBots', next: 'Daily Spins', rows: true,
-      title: () => 'Come Back for Free Spins',
+      title: () => 'A Free Spin Every Day',
       body: () => '',
       views: [
         { id: 'spins', name: 'Spin Every Day', icon: () => '/site/assets/cardbit-spin-basic-happy.svg', text: () => 'Win XP, Sparks or a Card. One Spin a Day, up to Six as You Level Up.', scene: 'reel', ms: 4800, art: () => {
@@ -133,7 +133,7 @@
   // After "Not Now" on the last step, while a limited-time bonus runs. It is no step of its own: no number, no way back to it.
   const LATER = {
     id: 'later', last: true, kicker: 'Before You Go',
-    title: d => d.offer.pct === 100 ? 'Your Double Cardbits Are Waiting' : '+' + d.offer.pct + '% on Your First Top-Up',
+    title: d => d.offer.pct === 100 ? 'Double Cardbits on Your First Top-Up' : '+' + d.offer.pct + '% on Your First Top-Up',
     body: () => '',
     views: [{ id: 'later', scene: 'gate', art: d => '<span class="cbt-rays"></span>' + pic(IMG + 'stack.webp', 'cbt-stack') + pic(LATCH + 'cheer.webp', 'cbt-latch is-right') + '<b class="cbt-big">+' + fmt(d.offer.pct) + '%</b>' }],
     extra: d => '<div class="cbt-clock"><span>' + (d.offer.pct === 100 ? 'Offer Ends in' : 'Only for the Next Hour') + '</span><b role="timer" data-cbt-clock>' + clock() + '</b></div>' + sumHtml(d) +

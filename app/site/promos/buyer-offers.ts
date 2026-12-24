@@ -69,6 +69,8 @@ export function hasOffer(offer: OfferId, customer: { id: string; email: string }
 /** Staff preview on one device, set by /new-buyer-offers: that browser shows a brand-new account ("first", or "first3" for the
  *  three-pack size) or one that just spent its first $10 ("second"). It only changes what is drawn. Nothing is paid and no real purchase gets the offer. */
 export const OFFER_COOKIE = "cb_offer";
+/** The staff preview's sample collector sold one card back: this much of it waits for the first top-up. */
+export const PREVIEW_SOLD_BITS = 120;
 /** What finishing the tour adds to a first top-up (tour.server.ts). SITE_TOUR_REWARD changes it; 0 turns it off. */
 export const TOUR_REWARD_BITS = 500; // Trevor, Dec 23 2026 7:30 PM CT: "Let’s change it to 500 cardbits"
 export function tourReward(env: Env = process.env) {
@@ -97,7 +99,7 @@ export function previewOffers<T extends object>(account: T, which: OfferPreview,
   // The tour and the open chat: a new account right after its free pack, with the offers customers have today, so the Buy
   // window adds up to what the tour's last step says (tour.server.ts PREVIEW_HELD).
   if (which === "tour" || which === "hour")
-    return { ...base, offerPreview: "tour", ...(offerMode("more-demos", env) !== "off" ? { moreDemos: true } : {}), roundTwo: null, topupLock: { sellBackBits: tourReward(env) }, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500 + tourReward(env), signupBits: 500, sellBackBits: tourReward(env), ...(which === "hour" && ends ? { pct: 50, capBits: 2500, basePct: 20, boost: true, endsAt: ends } : {}) }, ...(which === "hour" && ends ? { buy25: true } : {}) };
+    return { ...base, offerPreview: "tour", ...(offerMode("more-demos", env) !== "off" ? { moreDemos: true } : {}), roundTwo: null, topupLock: { sellBackBits: tourReward(env) + PREVIEW_SOLD_BITS }, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 20, capBits: 0, lockedBits: 500 + tourReward(env) + PREVIEW_SOLD_BITS, signupBits: 500, sellBackBits: tourReward(env) + PREVIEW_SOLD_BITS, ...(which === "hour" && ends ? { pct: 50, capBits: 2500, basePct: 20, boost: true, endsAt: ends } : {}) }, ...(which === "hour" && ends ? { buy25: true } : {}) };
   // Double Cardbits (first-double.server.ts): the 24-hour offer as an account that opened its free pack earlier sees it.
   if (which === "double") return { ...base, buy25: true, roundTwo: null, firstPack: { status: "on_buy", capBits: 1200 }, firstTopup: { pct: 100, capBits: 5000, basePct: 20, boost: true, endsAt: ends ?? new Date(now + 23.6 * 3600_000).toISOString(), lockedBits: 500, signupBits: 500, sellBackBits: 0 } };
   return first

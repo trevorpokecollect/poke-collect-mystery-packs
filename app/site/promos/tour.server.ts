@@ -29,7 +29,7 @@ import { cardView, shopCatalog } from "../store/store.server";
 import { packSlug } from "../seo-content.server";
 import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
 import { fastUrl } from "../fast-assets";
-import { hasOffer, tourReward, twoPackBits } from "./buyer-offers";
+import { hasOffer, PREVIEW_SOLD_BITS, tourReward, twoPackBits } from "./buyer-offers";
 import { doubleBits } from "./first-double.server";
 import { HOUR_OFFER, startHour } from "./hour-offer.server";
 import { firstPackCap, firstPackOn, firstPackStatus } from "./first-pack.server";
@@ -246,7 +246,7 @@ const previewOffer = (hourFrom: Date | null): FirstTopupOffer =>
     ? { pct: HOUR_OFFER.pct, capBits: HOUR_OFFER.capBits, endsAt: new Date(hourFrom.getTime() + HOUR_OFFER.minutes * 60_000).toISOString(), boost: true, basePct: firstTopupConfig().pct }
     : { pct: firstTopupConfig().pct, capBits: null, endsAt: null };
 const PREVIEW_HELD = {
-  lines: [{ key: "welcome", label: "Sign-Up Rewards", bits: 500 }],
+  lines: [{ key: "welcome", label: "Sign-Up Rewards", bits: 500 }, { key: "locked", label: "Locked Cardbits From Sell Back", bits: PREVIEW_SOLD_BITS }],
   rewards: {
     count: 3, xp: 25, sparks: 50,
     items: [["want-1", "Wishful"], ["username", "Name Tag"], ["icon", "New Look"]].map(([id, title]) => ({ id, title, badge: title, art: `/site/img/badges/${id}.webp` })),
