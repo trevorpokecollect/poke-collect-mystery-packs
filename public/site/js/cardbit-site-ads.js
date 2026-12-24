@@ -111,6 +111,8 @@ button.cbc-foot.cbc-foot:focus-visible,#cardbit-store button.cbc-foot:focus-visi
 .cbc.cbc-slim{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:900px;padding:10px 12px;border-radius:14px;font-size:13px;line-height:1.35}
 .cbc-slim p{flex:1 1 320px;margin:0}
 .cbc-slim p b{color:#fff}
+/* An opening and its results have the whole screen; the box is back on the next page, and nothing loads without a choice. */
+body:has(.cbd) .cbc-slim{display:none}
 .cbc-slim .cbc-row{flex:1 1 220px}
 .cbc-slim button{flex:1 1 90px;min-height:40px;border-radius:10px;font-size:14px}
 @media (min-width:761px){.cbc.cbc-slim{padding:12px 16px;font-size:14px}.cbc-slim .cbc-row{flex:0 0 230px}}`;
@@ -144,7 +146,7 @@ button.cbc-foot.cbc-foot:focus-visible,#cardbit-store button.cbc-foot:focus-visi
     const slim = document.documentElement.dataset.fv === '1';
     if (slim) box.classList.add('cbc-slim');
     box.innerHTML = (slim
-      ? `<p><b>Cookies for Ads.</b> With your OK, ${partners} set cookies to measure our ads. No email, name or phone. Change it anytime in Your Privacy Choices. <a href="/policies#privacy">Privacy Policy</a></p>`
+      ? `<p><b>Cookies for Ads.</b> With your OK, our ad partners (${partners}) set cookies to measure our ads. We never send them your email, name or phone. Change this anytime in Your Privacy Choices. <a href="/policies#privacy">Privacy Policy</a></p>`
       : `<h2>Cookies for Ads</h2><p>With your OK, our ad partners (${partners}) set cookies to measure our ads. We never send them your email, name or phone. Change this anytime in Your Privacy Choices. <a href="/policies#privacy">Privacy Policy</a></p>`) + `<div class="cbc-row"><button type="button" class="cbc-yes">Accept</button><button type="button" class="cbc-no">Decline</button></div>`;
     box.querySelector('.cbc-yes').onclick = () => decide('granted');
     box.querySelector('.cbc-no').onclick = () => decide('denied');

@@ -29,9 +29,9 @@
 
   // ---- Checking ----------------------------------------------------------------------------------
   let checking = null, again = false, waiting = 0;
-  // First visit (Dec 24 2026, first-visit.ts): the free pack's results and the tour are left clear. New things are only looked for once
+  // First visit (Dec 24 2026, first-visit.ts): the free pack's opening, its results and the tour are left clear. New things are only looked for once
   // both are closed, so nothing is marked as shown before it can be seen.
-  const holding = () => document.documentElement.dataset.fv === '1' && !!document.querySelector('.cbd-summary.cbd-free, dialog.cbt[open]');
+  const holding = () => document.documentElement.dataset.fv === '1' && !!document.querySelector('.cbd-first, dialog.cbt[open]');
   function signedOut() {
     if (window.CardbitSiteSession && window.CardbitSiteSession.signedIn === false) return true;
     return Date.now() - Number(ss.get('cbu-out') || 0) < SIGNED_OUT_MS;

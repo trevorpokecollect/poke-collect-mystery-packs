@@ -383,7 +383,9 @@
 
     host.replaceChildren();
     const root = document.createElement('section');
-    root.className = 'cbd' + (seq ? ' cbd-seq' : '');
+    // The free Welcome Pack (Dec 24 2026, first-visit.ts): reward pop-ups wait until this opening is left (cardbit-site-unlocks.js).
+    const free = document.documentElement.dataset.fv === '1' && !replay && !!(options.freeCard || options.firstBuy);
+    root.className = 'cbd' + (seq ? ' cbd-seq' : '') + (free ? ' cbd-first' : '');
     root.setAttribute('aria-label', name + (sample ? ' Demo Opening' : replay ? ' Rip Replay' : ' Opening'));
     // Layout (Trevor, Nov 29): the stage comes first so the animation is on screen without scrolling.
     // Sound and Skip sit on the stage; the title, Reduce Motion, song banner and demo note go below it.
@@ -960,8 +962,8 @@
       const sb = !quiet && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
       // The free Welcome Pack's results (Dec 24 2026, first-visit.ts): one card stands large beside its details, the tour starts from
-      // here, and the reward pop-ups wait until these results are left (cardbit-site-unlocks.js looks for .cbd-free).
-      const free = document.documentElement.dataset.fv === '1' && !replay && !!(options.freeCard || options.firstBuy), hero = free && cards.length === 1;
+      // here.
+      const hero = free && cards.length === 1;
       box.classList.toggle('cbd-free', free); box.classList.toggle('cbd-hero', hero);
       const total = cards.reduce((a, c) => a + bitsOf(c), 0);
       box.innerHTML = '<h2>' + (replay ? esc(String(replay.by || 'Their')) + '’s ' : 'Your ') + esc(name) + ' Pulls</h2><div class="cbd-pulls"></div>' + (total ? '<div class="cbd-total"><span>Total Cardbit Value</span>' + bitsChip('cbd-bits cbd-sum') + '</div>' : '') + '<div class="cbd-rewards"></div><div class="cbd-acts"></div>';
@@ -1208,7 +1210,8 @@
         const side = document.createElement('div'); side.className = 'cbd-side';
         side.innerHTML = '<p class="cbd-side-id" aria-hidden="true"><b>' + (c.mythic ? '<img class="cbd-gem" alt="" src="/site/img/tiers/mythic-v1.webp" width="14" height="14">' : '') + esc(c.tier || '') + '</b><strong>' + esc(shortName(c)) + '</strong></p>' + (v ? '<i class="cbd-pv" aria-hidden="true">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(v) + '</i>' : '');
         const share = [...o.acts.children].find(b => b.textContent === 'Share'), row = box.querySelector('.cbd-binderrow');
-        side.append(...[cell.querySelector('.cbd-sell'), row?.firstElementChild, share].filter(Boolean));
+        const pair = document.createElement('div'); pair.className = 'cbd-side-row'; pair.append(...[row?.firstElementChild, share].filter(Boolean));
+        side.append(...[cell.querySelector('.cbd-sell'), pair.children.length ? pair : null].filter(Boolean));
         row?.remove(); cell.append(side);
       }
       // "Take the Quick Tour": only for an account that has the tour and hasn't finished it (cardbit-site-unlocked.js asks the server).
@@ -1263,6 +1266,9 @@
         // Never smaller than one row needs (so a phone keeps every card on one row), and never under 46px.
         // A sliding row starts at 112px so the picture and the Sell amount stay readable.
         let lo = swipe ? 112 : Math.max(46, Math.min(60, Math.floor((pulls.clientWidth - gap * (n - 1)) / n))), hi = cap;
+        // The free pack's one card: a picture shorter than the details beside it saves no room, so it stops at their height.
+        const side = box.querySelector('.cbd-side');
+        if (side && !fits(lo)) lo = Math.min(hi, Math.max(lo, Math.floor(side.offsetHeight / 1.4)));
         if (fits(hi)) return;
         if (!fits(lo)) return; // a very short window: the smallest size, and the results scroll as a last resort
         while (hi - lo > 2) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
