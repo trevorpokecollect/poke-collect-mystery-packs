@@ -3,8 +3,12 @@
 // as the daily door post, DISCORD_ADVENT_WEBHOOK_URL) and as a pinned staff announcement in chat (both rooms).
 // Each half is claimed in AppValue before it goes out, so restarts, copies and retries never post twice; a failed half
 // frees its claim and the next tick tries again. A post never goes out before its event is live, and never after `until`.
+// Every Discord announcement carries pictures (Trevor, Dec 24 2026: "Always add graphics to discord announcements"), so
+// `art` is required: files in public/site/img/events/discord, sent as attachments (up to 4 show as one grid).
 // Kill switch: SITE_EVENT_POSTS=off.
 import type { PrismaClient } from "@prisma/client";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { siteOrigin } from "../core/auth.server";
 import { spotlightEvents } from "../engage/spotlight.server";
 import { postAnnouncement } from "../play/chat-announce.server";
@@ -18,6 +22,7 @@ export type EventPost = {
   body: string;
   /** Used instead of `body` when a chase named in it is no longer loaded. */
   plain?: string;
+  art: string[];
   pin: { until: string; link: string; label: string };
   live?: (env: Env, now: Date) => boolean;
   /** Chase ids the body names. */
@@ -32,6 +37,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     at: "2026-12-24T22:05:00Z",
     until: "2026-12-24T23:00:00Z",
     body: "Golden Tickets are live! Five are hidden in packs until midnight CT. Find one and pick any slab in the Golden Ticket Vault. 100 sealed booster packs are hidden too, and every top-up gets 10% Bonus Cardbits. Mega Giveaway draw at 8 PM CT, then Chase Frenzy. cardbit.com",
+    art: ["eve-tickets.jpg", "eve-drop.jpg", "eve-chase.jpg"],
     pin: { until: "2026-12-25T06:00:00Z", link: "/packs", label: "Open a Pack" },
     live: (env, now) => during(xmasEveConfig(env), now),
   },
@@ -42,6 +48,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     body: "Last call for the Mega Giveaway! 11 winners at 8 PM CT, 25,000 Cardbits for first. Join free on the Holiday page and open today's door for 20 entries. Chase Frenzy starts at 8 too: Latios PSA 8 in Grail, Mega Dragonite ex in Gold. Rocket's Mewtwo PSA 8 hits Gold at 9. cardbit.com",
     plain: "Last call for the Mega Giveaway! 11 winners at 8 PM CT, 25,000 Cardbits for first. Join free on the Holiday page and open today's door for 20 entries. Chase Frenzy starts at 8 too. cardbit.com",
     names: ["chase-2026-12-24-latios", "chase-2026-12-24-dragonite", "chase-2026-12-24-mewtwo"],
+    art: ["eve-mega.jpg", "eve-chase.jpg"],
     pin: { until: "2026-12-25T02:02:00Z", link: "/holiday", label: "Holiday Page" },
   },
   {
@@ -49,6 +56,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     at: "2026-12-25T17:05:00Z",
     until: "2026-12-25T19:00:00Z",
     body: "Merry Christmas! Every top-up gets 20% Bonus Cardbits today, and every paid pack earns Double XP + Double Sparks, until midnight CT. Door 25 is open on the Holiday page. Tonight from 6 to 10 PM CT, 18 sealed booster boxes are hidden in the Booster Mystery Box. cardbit.com",
+    art: ["xmas-topup.jpg", "xmas-xp.jpg", "xmas-door.jpg", "xmas-box.jpg"],
     pin: { until: "2026-12-26T00:05:00Z", link: "/packs", label: "Open a Pack" },
   },
   {
@@ -56,6 +64,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     at: "2026-12-26T00:05:00Z",
     until: "2026-12-26T01:00:00Z",
     body: "Box Hunt is live until 10 PM CT! 18 sealed booster boxes are hidden in the Booster Mystery Box: Perfect Order, MEGA 30th Celebration, Delta Reign, Pitch Black and Mega Dream ex. One of each is in at a time, and when one gets pulled, the next one goes in. cardbit.com",
+    art: ["xmas-box.jpg"],
     pin: { until: "2026-12-26T04:00:00Z", link: "/packs", label: "Open a Pack" },
     live: (env, now) => during(spotlightEvents(env).find((e) => e.id.startsWith("box-hunt-2026-12-25")), now),
   },
@@ -83,9 +92,24 @@ export function eventDiscordMessage(body: string, origin = siteOrigin()) {
   return {
     username: "Cardbit",
     avatar_url: `${origin}/site/img/app/icon-192.png`,
-    content: `@everyone ${body.replace(/\bcardbit\.com$/, "https://cardbit.com")}`,
+    // The angle brackets keep Discord from adding the site's link preview under the post's own pictures.
+    content: `@everyone ${body.replace(/\bcardbit\.com$/, "<https://cardbit.com>")}`,
     allowed_mentions: { parse: ["everyone"] },
   };
+}
+
+export const ART_DIR = join(process.cwd(), "public", "site", "img", "events", "discord");
+
+/** The webhook request: the message plus its pictures. A picture that can't be read is left out, never the post. */
+async function discordRequest(p: EventPost, body: string): Promise<RequestInit> {
+  const form = new FormData();
+  form.set("payload_json", JSON.stringify(eventDiscordMessage(body)));
+  const files = await Promise.all(p.art.map((name) => readFile(join(ART_DIR, name)).catch(() => null)));
+  files.forEach((file, i) => {
+    if (file) form.set(`files[${i}]`, new Blob([new Uint8Array(file)], { type: "image/jpeg" }), p.art[i]);
+    else console.error("[event-posts] picture missing", p.id, p.art[i]);
+  });
+  return { method: "POST", body: form };
 }
 
 /** Sends whatever is due. Returns one line per due post (for logs and tests). */
@@ -99,11 +123,7 @@ export async function runEventPosts(db: PrismaClient, fetcher: typeof fetch = fe
     if (p.live && !p.live(env, now)) { out.push(`${p.id}: waiting, the event is not live`); console.error(`[event-posts] ${p.id} is waiting: its event is not live`); continue; }
     const body = p.names && p.plain && !(await namesLoaded(db, p.names, env)) ? p.plain : p.body;
     if (!done.has(KEY(p.id, "discord")) && (await claim(db, KEY(p.id, "discord"), now))) {
-      const res = await fetcher(`${env.DISCORD_ADVENT_WEBHOOK_URL}?wait=true`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(eventDiscordMessage(body)),
-      }).catch(() => null);
+      const res = await fetcher(`${env.DISCORD_ADVENT_WEBHOOK_URL}?wait=true`, await discordRequest(p, body)).catch(() => null);
       if (res?.ok) out.push(`${p.id}: discord posted`);
       else {
         // No answer at all may still have posted, so only a clear refusal is tried again.
