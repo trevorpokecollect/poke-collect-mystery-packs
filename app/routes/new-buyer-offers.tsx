@@ -11,6 +11,7 @@ import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pa
 import { gatePage } from "../site/waitlist/gate.server";
 import { OFFER_COOKIE, hasOffer, offerMode, offerPreview, tourReward, type OfferPreview } from "../site/promos/buyer-offers";
 import { FIRST_COOKIE, firstVisitMode } from "../site/promos/first-visit";
+import { PREVIEW_SECONDS, previewLink } from "../site/promos/staff-preview";
 import { doubleStats, doubleStatsHtml, tourStats, tourStatsHtml } from "../site/promos/tour-stats.server";
 
 const PATH = "/new-buyer-offers";
@@ -20,8 +21,8 @@ const go = (to: string, cookies: string[] = []) => {
   for (const c of cookies) headers.append("Set-Cookie", c);
   return new Response(null, { status: 303, headers });
 };
-const cookie = (v: OfferPreview | null) => `${OFFER_COOKIE}=${v ?? ""}; Path=/; Max-Age=${v ? 86_400 : 0}; SameSite=Lax; Secure`;
-const visitCookie = (on: boolean) => `${FIRST_COOKIE}=${on ? 1 : ""}; Path=/; Max-Age=${on ? 86_400 : 0}; SameSite=Lax; Secure`;
+const cookie = (v: OfferPreview | null) => `${OFFER_COOKIE}=${v ?? ""}; Path=/; Max-Age=${v ? PREVIEW_SECONDS : 0}; SameSite=Lax; Secure`;
+const visitCookie = (on: boolean) => `${FIRST_COOKIE}=${on ? 1 : ""}; Path=/; Max-Age=${on ? PREVIEW_SECONDS : 0}; SameSite=Lax; Secure`;
 const PLACES: Record<string, (v: OfferPreview) => string> = { results: () => DEMO, home: () => "/", spin: () => "/packs?free-pack=1", tour: () => "/?tour=1", buy: (v) => `/cardbits?cb_buy=${v === "second" ? 2500 : 1000}` };
 
 const STYLE = `<style>.nbo{max-width:760px;margin:0 auto}.nbo h1{margin:0 0 6px}.nbo>p{margin:0 0 18px;color:#b6c4c5}.nbo section{margin:0 0 14px;padding:16px;border:1px solid #2a3a3f;border-radius:14px;background:#121a1d}.nbo h2{margin:0 0 4px;font-size:20px}.nbo section p{margin:0 0 12px;color:#b6c4c5}.nbo .row{display:flex;flex-wrap:wrap;gap:8px}.nbo .row a{flex:1 1 200px;display:flex;align-items:center;justify-content:center;min-height:46px;padding:0 14px;border-radius:10px;border:1px solid #3e555c;color:#f6faf9;font-weight:800;text-align:center;text-decoration:none}.nbo .row a.main{border-color:#00e6e1;background:#00e6e1;color:#0b1113}.nbo .row a:focus-visible{outline:2px solid #00e6e1;outline-offset:2px}.nbo .on{color:#00e6e1}</style>`;
@@ -38,8 +39,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const show = q.get("show");
   // The free pack window's sample spin ends on that pack's Demo Opening, as the account the tour is for.
   const pack = q.get("pack") ?? "";
-  if (show === "visit" && firstVisitMode() !== "off") return /^[\w-]{1,64}$/.test(pack) ? go(`/demo/${pack}`, [cookie("tour"), visitCookie(true)]) : go(PLACES.spin("visit"), [cookie("visit"), visitCookie(true)]);
-  if (show === "first" || show === "first3" || show === "second" || show === "double" || show === "card" || show === "cardlast" || show === "tour" || show === "loop") return go((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show), [cookie(show)]);
+  if (show === "visit" && firstVisitMode() !== "off") return /^[\w-]{1,64}$/.test(pack) ? go(previewLink(`/demo/${pack}`), [cookie("tour"), visitCookie(true)]) : go(previewLink(PLACES.spin("visit")), [cookie("visit"), visitCookie(true)]);
+  if (show === "first" || show === "first3" || show === "second" || show === "double" || show === "card" || show === "cardlast" || show === "tour" || show === "loop") return go(previewLink((PLACES[q.get("to") ?? ""] ?? PLACES.results)(show)), [cookie(show)]);
   const now = offerPreview(request.headers.get("cookie"));
   const [soFar, doubled] = await Promise.all([tourStats(db).then(tourStatsHtml), doubleStats(db).then(doubleStatsHtml)].map((p) => p.catch(() => ""))); // the page still opens without them
   const row = (v: OfferPreview, results: string) =>
@@ -48,7 +49,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   return htmlResponse(
     simplePage(
       "New Buyer Offers",
-      `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or anything on it that isn’t turned on. Pick one and this device shows the site the way that buyer would see it. ${now ? `<b class="on">Now Showing: ${now === "double" ? "24-Hour Double Cardbits" : now === "second" ? "Second Purchase" : now === "card" ? "Clearer Free Card Message" : now === "cardlast" ? "Free Card, Last 2 Days" : now === "tour" ? "New-Collector Tour and Open Chat" : now === "loop" ? "What a First $10 Opens" : now === "visit" ? "The Free Pack’s First Visit" : now === "hour" ? "New-Collector Tour, One-Hour Bonus" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
+      `${STYLE}<div class="nbo"><h1>New Buyer Offers</h1><p><b>Staff Preview.</b> Customers can’t see this page or anything on it that isn’t turned on. Pick one and this tab shows the site the way that buyer would see it. It ends when you close the tab, after an hour, or with the strip at the top of the page. ${now ? `<b class="on">Now Showing: ${now === "double" ? "24-Hour Double Cardbits" : now === "second" ? "Second Purchase" : now === "card" ? "Clearer Free Card Message" : now === "cardlast" ? "Free Card, Last 2 Days" : now === "tour" ? "New-Collector Tour and Open Chat" : now === "loop" ? "What a First $10 Opens" : now === "visit" ? "The Free Pack’s First Visit" : now === "hour" ? "New-Collector Tour, One-Hour Bonus" : now === "first3" ? "First Purchase, Three Packs" : "First Purchase, Two Packs"}.</b> <a href="${PATH}?stop=1">Turn Off Preview</a>` : ""}</p>` +
         (firstVisitMode() === "off" ? "" : `<section><h2>The Free Pack’s First Visit</h2><p>${firstVisitMode() === "on" ? "On for everyone." : "<b>Only Staff See This.</b>"} The email and text step on one screen, a spin, then results with a bigger card and the tour button. This spin is a sample: it ends on a Demo Opening and saves nothing. For the first screen and sign-in, open cardbit.com in a private tab.</p><div class="row"><a class="main" href="${PATH}?show=visit">Free Pack Window, Results and Tour</a></div></section>`) +
         `<section><h2>New-Collector Tour</h2><p>Five short steps for an account that opened its free Welcome Pack and never bought. Finishing adds ${tourReward()} Bonus Cardbits that unlock with the first top-up. It opens by itself on the first page after the free pack, once. Your place is kept only on this device. Tap Not Now on the last step to see the One-Hour Bonus: +50% on a first top-up for the next hour, added to any Top-Up Bonus running that day.${ten}</p>${soFar}<div class="row"><a class="main" href="${PATH}?show=tour&to=tour">Watch the Tour</a><a href="${PATH}?show=tour&to=results">After a Free Pack</a></div></section>` +
         `<section><h2>Open Chat, Votes and Demo Openings</h2><p>The same account can chat, react and vote for the Pull of the Week, with 30 seconds between messages. The online list shows everyone signed in, and private profiles stay private. Demo Openings of any pack open from the home page and from the free pack’s page in My Vault, besides the pack pages. Trades, friend messages, codes and reward payouts stay locked. Messages you send are posted for everyone.</p><div class="row"><a class="main" href="${PATH}?show=tour&to=home">Home Page and Chat</a></div></section>` +
