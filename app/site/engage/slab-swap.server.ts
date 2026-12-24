@@ -13,7 +13,7 @@
    Config: SITE_SLAB_SWAP="2" = the hour, Central Time. "dry:2" logs tonight's plan once after a start and changes
    nothing. Unset or "off" = no swap. State: AppValue "site:slab-swap". */
 import type { PrismaClient, SiteCopy } from "@prisma/client";
-import { ensureBaseline, exactEvPct, hasPermanentSlabs, lockPack, mythicOnlyByRefill, notEscapeLocked, packEnded, PoolGuardRefused, recordVersion, refreshEvBoost, RestockError, retailOf, ruleBreak } from "../core/restock.server";
+import { chaseEvPts, ensureBaseline, exactEvPct, hasPermanentSlabs, lockPack, mythicOnlyByRefill, notEscapeLocked, packEnded, PoolGuardRefused, recordVersion, refreshEvBoost, RestockError, retailOf, ruleBreak } from "../core/restock.server";
 import { centralHour } from "../core/rotation.server";
 import { blendRules, isBlend } from "../store/blend";
 import { tierFor, tierRules } from "../store/tiers";
@@ -135,7 +135,7 @@ async function loadPlan(db: PrismaClient, nights: Record<string, string[][]>, sk
     const point = (pool.length * pack.priceBits) / Math.max(pack.cardsPerPack, 1) / 100; // Cardbits per EV point
     // A shared-pool pack's EV depends on its source packs too, so its own slabs may not add any value.
     const ev = exactEvPct(pack, pool, vals)!;
-    const room = isBlend(pack.id) ? 0 : Math.min(EV_UP, Math.max(0, capOf(pack) - EV_ROOM - ev));
+    const room = isBlend(pack.id) ? 0 : Math.min(EV_UP, Math.max(0, capOf(pack) - chaseEvPts(pack) - EV_ROOM - ev));
     windows.push({ id: pack.id, up: room * point, down: EV_DOWN * point });
     info.set(pack.id, { pack, pool, vals, jpOnly: pool.every((c) => c.language === "Japanese") });
     pool.forEach((c, i) => {

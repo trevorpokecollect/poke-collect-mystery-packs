@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { allowedKinds, blendRebalanceEv, exactEvPct, reshufflePack, retailOf, routeCard, runAutoRestock, poolStates, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
+import { allowedKinds, blendRebalanceEv, CHASE_LOCK, chaseEvPts, exactEvPct, refreshEvBoost, reshufflePack, retailOf, routeCard, runAutoRestock, poolStates, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
 import { rotatePools } from "../core/rotation.server";
 import { freeSpinKind } from "../promos/welcome-pack.server";
 import { returnSlabs, syncSlabInvasion } from "./slab-invasion.server";
@@ -146,6 +146,22 @@ describe.skipIf(!url)("Permanent slabs", () => {
     await syncPermanentSlabs(db, NOW);
     expect((await slabsIn("ps-big")).map((c) => c.id).sort()).toEqual(own);
     expect((await get(cheap[0].id)).status).toBe("DRAFT");
+  });
+
+  it("a live Limited Chase's EV room is not spent on slabs", async () => {
+    // The chase lifts the band by about 2.5 points; the slabs must still swap in, not add on top (the pool guard refuses that).
+    const chase = await copy("POOLED", 6000, { packId: "ps-big", restockId: CHASE_LOCK + "test" });
+    for (const v of [5000, 4800, 4500]) await slab(v);
+    await refreshEvBoost(db, true);
+    expect(chaseEvPts({ id: "ps-big" })).toBeGreaterThan(2);
+    const run = await syncPermanentSlabs(db, NOW);
+    expect(run.packs.find((p) => p.packId === "ps-big")).toMatchObject({ adds: 0, swaps: 3 });
+    expect(await slabsIn("ps-big")).toHaveLength(3);
+    expect(await get(chase.id)).toMatchObject({ status: "POOLED", packId: "ps-big" });
+    // Once the chase ends the pack is inside its normal band.
+    await db.siteCopy.update({ where: { id: chase.id }, data: { status: "DRAFT", packId: null, restockId: null } });
+    await refreshEvBoost(db, true);
+    expect(await ev("ps-big")).toBeLessThanOrEqual(98.89);
   });
 
   it("dry run writes nothing", async () => {
