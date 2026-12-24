@@ -1,7 +1,8 @@
 // The free pack page for ad clicks (Trevor, Dec 24 2026: "What else needs fixed?"). Almost every ad promises a free pack
 // ("Get Your Free Pack") and links to cardbit.com, where Home opened on its own banners, so about 65% of the people an ad sent
 // never started a sign-in (Dec 21 to 24). Someone who comes from one of those ads now sees the free pack first, drawn by the
-// server so it shows before any script runs, with the normal Home right below it. The ads and their links stay as they are,
+// server so it shows before any script runs, with the normal Home right below it. Continue to Cardbit takes the page away for people
+// who would rather see the site first (Trevor, 3:22 PM). The ads and their links stay as they are,
 // and everyone else's Home, with its slim banner, doesn't change. Signing in still comes before the spin.
 //
 // SITE_AD_PACK (Railway):
@@ -76,7 +77,7 @@ function css(n: number) {
   const at = (i: number) => `transform:translate3d(calc(var(--slot)*${-i}),0,0)`;
   const reel = Array.from({ length: n }, (_, i) => `${pct(i / n)},${pct((i + 0.64) / n)}{${at(i)}}`).join("") + `to{${at(n)}}`;
   return `<style>
-.cbfp{--ph:clamp(130px,26.5vh,330px);--ph:clamp(130px,26.5svh,330px);--pw:calc(var(--ph)*.5536);--slot:calc(var(--pw) + clamp(14px,2vw,30px));position:relative;z-index:902;box-sizing:border-box;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;overflow:hidden;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 22px;color:#f6faf9;text-align:center;font:15px/1.4 "Cardbit Atkinson","Atkinson Hyperlegible Next",system-ui,sans-serif;background:radial-gradient(ellipse 75% 44% at 50% 47%,rgba(0,230,225,.34),rgba(0,230,225,.09) 55%,transparent 80%),linear-gradient(180deg,#0b1316,#070b0e 60%,#05080a);border-bottom:1px solid #1f3236}
+.cbfp{--ph:clamp(118px,33vh - 88px,330px);--ph:clamp(118px,33svh - 88px,330px);--pw:calc(var(--ph)*.5536);--slot:calc(var(--pw) + clamp(14px,2vw,30px));position:relative;z-index:902;box-sizing:border-box;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;overflow:hidden;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 22px;color:#f6faf9;text-align:center;font:15px/1.4 "Cardbit Atkinson","Atkinson Hyperlegible Next",system-ui,sans-serif;background:radial-gradient(ellipse 75% 44% at 50% 47%,rgba(0,230,225,.34),rgba(0,230,225,.09) 55%,transparent 80%),linear-gradient(180deg,#0b1316,#070b0e 60%,#05080a);border-bottom:1px solid #1f3236}
 .cbfp *{box-sizing:border-box}
 .cbfp p,.cbfp ol,.cbfp h1{margin:0;padding:0}
 .cbfp a{-webkit-tap-highlight-color:transparent}
@@ -102,14 +103,15 @@ function css(n: number) {
 .cbfp-frame:after{bottom:-12px;border-bottom:15px solid #00e6e1;border-top:0}
 .cbfp .cbfp-go{display:flex;align-items:center;justify-content:center;width:min(360px,100%);min-height:56px;margin-top:clamp(6px,1.2vh,20px);padding:10px 24px;border-radius:999px;background:linear-gradient(180deg,#ffd27e,#ffb65c);color:#2a1600;font:800 20px/1.1 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-decoration:none;box-shadow:0 0 34px rgba(255,182,92,.5),0 5px 0 #a55f10}
 .cbfp .cbfp-go:active{transform:translateY(2px);box-shadow:0 0 34px rgba(255,182,92,.5),0 3px 0 #a55f10}
+.cbfp .cbfp-on{display:flex;align-items:center;justify-content:center;width:min(360px,100%);min-height:44px;margin-top:14px;padding:8px 24px;border:2px solid #2fb8b3;border-radius:999px;background:rgba(8,20,23,.72);color:#e9fbfb;font:800 16px/1.1 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-decoration:none}
+.cbfp .cbfp-on:active{transform:translateY(1px)}
 .cbfp-steps{display:flex;gap:8px;width:100%;max-width:620px;margin-top:clamp(18px,2.8vh,28px)!important;list-style:none}
 .cbfp-steps li{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:6px;color:#f6faf9;font:800 13.5px/1.2 "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif}
 .cbfp-steps li b{display:grid;place-items:center;width:26px;height:26px;border:2px solid #00e6e1;border-radius:50%;color:#00e6e1;font-size:13px}
 .cbfp-fine{max-width:640px;margin-top:clamp(14px,2.2vh,22px)!important;color:#93a7aa;font-size:12px;line-height:1.45}
-.cbfp .cbfp-look{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;padding:0 14px;color:#00e6e1;font-weight:700;text-underline-offset:3px}
-/* The cookie box is up to 175 px tall: on a short screen the button goes above the reel, so it is never under it. */
+/* The cookie box is up to 175 px tall: on a short screen the buttons go above the reel, so they are never under it. */
 @media (max-width:350px){.cbfp-top a span{display:none}}
-@media (max-height:625px){.cbfp-top~*{order:3}.cbfp .cbfp-k,.cbfp .cbfp-h,.cbfp .cbfp-s{order:0}.cbfp .cbfp-go{order:1;margin-top:12px}}
+@media (max-height:625px){.cbfp-top~*{order:3}.cbfp .cbfp-k,.cbfp .cbfp-h,.cbfp .cbfp-s{order:0}.cbfp .cbfp-go{order:1;margin-top:12px}.cbfp .cbfp-on{order:1}}
 @media (min-width:700px){.cbfp{--ph:clamp(150px,33vh,330px);--ph:clamp(150px,33svh,330px)}.cbfp-top img{width:150px;height:30px}.cbfp-k{font-size:13px}.cbfp-s{max-width:46em}.cbfp-steps li{flex-direction:row;justify-content:center;gap:9px;font-size:15px}}
 @keyframes cbfpReel{${reel}}
 @keyframes cbfpPop{0%,${pct(0.64 / n)}{transform:none;opacity:1}${pct(1 / n)},${pct(1 - 0.36 / n)}{transform:scale(.84);opacity:.62}to{transform:none;opacity:1}}
@@ -120,12 +122,14 @@ function css(n: number) {
 /** Runs right after the block, before anything else on the page. A tap that comes before
  *  the sign-in window's script waits for it, and goes to the full sign-in page after four seconds. Inside Facebook and Instagram
  *  the button leaves for the phone's own browser with a friend's code and an email's code this browser had saved (HEAD: so the
- *  request log can count the taps against the arrivals), and the sign-in window opens behind it in case nothing else did. */
+ *  request log can count the taps against the arrivals), and the sign-in window opens behind it in case nothing else did.
+ *  Continue to Cardbit leaves the normal Home, from its top; a reload keeps it that way, except where the page is being tried out. */
 const SCRIPT = `<script>(function(){var d=document,s=d.getElementById("cb-first-pack"),K="cb-first-pack-left",here=location.pathname+location.search;
 function left(){if(!s)return;s.remove();s=null;try{sessionStorage.setItem(K,here)}catch(e){}}
 try{if(sessionStorage.getItem(K)===here)return left()}catch(e){}
 if(s.dataset.preview&&!/(?:^|;\\s*)${AD_COOKIE}=1/.test(d.cookie)){s.remove();return}
-addEventListener("cardbit:storefront-rendered",function(){if(location.pathname!=="/")left()});
+var drawn=false,wait=null;function on(){if(!s)return;if(s.dataset.preview||/[?&]free-pack-page=1/.test(here)){s.remove();s=null}else left();scrollTo(0,0)}
+addEventListener("cardbit:storefront-rendered",function(){drawn=true;if(wait)on();else if(location.pathname!=="/")left()});
 function saved(k,n){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v&&v.code&&Date.now()-v.at<2592e6?"&"+n+"="+v.code:""}catch(e){return""}}
 function leave(a,e){var to=a.dataset.away,x=encodeURIComponent(saved("cbRef","ref")+saved("cardbit:promo:v1","promo"))+(window.cardbitChoice||""),plus=function(u){return u.replace(/return_to=[^&#]*/,"$&"+x)},u=plus(a.dataset.url),n=0,go;
 try{fetch(u,{method:"HEAD",keepalive:true,redirect:"manual"}).catch(function(){})}catch(z){}
@@ -134,7 +138,7 @@ else{e.preventDefault();go=to==="safari"?u.replace(/^http/,"x-safari-http"):"ins
 setTimeout(function step(){if(window.CardbitSiteAuth)window.CardbitSiteAuth.away({to:to,link:go,returnTo:"${FREE_PACK}"});else if(n++<150)setTimeout(step,100)},700)}
 addEventListener("click",function(e){var a=s&&s.contains(e.target)&&e.target.closest("a");if(!a||e.metaKey||e.ctrlKey||e.shiftKey)return;
 if(a.dataset.away){e.stopImmediatePropagation();leave(a,e);return}
-if(a.hash){e.preventDefault();d.querySelector(a.hash).scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});return}
+if("on" in a.dataset){e.preventDefault();e.stopImmediatePropagation();if(drawn)return on();a.textContent="One Moment…";wait=on;setTimeout(function(){if(s)location.href="/"},8000);return}
 if(!/^\\/sign-in/.test(a.pathname)||window.CardbitSiteAuth)return;e.preventDefault();e.stopImmediatePropagation();if(a.dataset.wait)return;
 a.dataset.wait="1";var was=a.innerHTML,t0=Date.now();if(a.className)a.textContent="One Moment…";
 (function ready(){if(window.CardbitSiteAuth){a.innerHTML=was;delete a.dataset.wait;a.click()}else if(Date.now()-t0>4000)location.href=a.href;else setTimeout(ready,60)})()},true)})()</script>`;
@@ -169,10 +173,9 @@ export function adPackBlock(slugs: string[], search = "", preview = false, away:
     `<p class="cbfp-k">No Purchase Needed</p><h1 class="cbfp-h" id="cbfp-h"><span>Spin For Your</span><b>Free Pack</b></h1>` +
     `<p class="cbfp-s">Open a Pokémon Pack Online. Keep the Cards, Ship Them Home or Sell Them Back.</p>` +
     `<div class="cbfp-stage" aria-hidden="true"><div class="cbfp-win"><div class="cbfp-strip">${items}</div></div><div class="cbfp-frame"></div></div>` +
-    `<a class="cbfp-go" ${goes}>Get My Free Pack</a>` +
+    `<a class="cbfp-go" ${goes}>Get My Free Pack</a><a class="cbfp-on" href="/" data-on>Continue to Cardbit</a>` +
     `<ol class="cbfp-steps"><li><b>1</b>Sign In</li><li><b>2</b>Join Emails and Texts</li><li><b>3</b>Spin and Open</li></ol>` +
-    `<p class="cbfp-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>` +
-    `<a class="cbfp-look" href="#cardbit-store">Look Around First</a></section>` +
+    `<p class="cbfp-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p></section>` +
     SCRIPT;
   const hints = [0, 1, -1].map((i) => `<link rel="preload" as="image" href="${fastUrl(`pack-${wrap(i)}.webp`)}"${srcset(wrap(i)) ? ` imagesrcset="${srcset(wrap(i))}" imagesizes="${SIZES}"` : ""} fetchpriority="high">`).join("\n    ");
   return { html, hints };

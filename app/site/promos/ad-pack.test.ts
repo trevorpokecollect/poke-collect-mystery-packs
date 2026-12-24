@@ -90,6 +90,7 @@ describe("the page", () => {
     expect(page.indexOf('id="cb-first-pack"')).toBeLessThan(page.indexOf('id="cardbit-store"'));
     expect(page).not.toContain('id="cbl"');
     expect(home).toContain('id="cbl"');
+    expect(page).toMatch(/Get My Free Pack<\/a><a class="cbfp-on" href="\/" data-on>Continue to Cardbit<\/a>/);
     expect(home).not.toContain("cb-first-pack");
   });
 });
