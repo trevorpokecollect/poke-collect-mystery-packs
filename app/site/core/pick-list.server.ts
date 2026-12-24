@@ -28,13 +28,15 @@ const FULL_CHECK_MS = 5 * 60_000;
 /** Re-steer when the EV is this far from the aim (points). */
 const EV_DRIFT = 1;
 const REMEMBER_MS = 14 * 24 * 3600_000;
+const SOON_MS = 48 * 3600_000;
 
 /** Every pooled single a list could take, with how many other packs on sale can draw it now. */
 async function candidates(db: PrismaClient, packId: string, now: Date) {
   const packs = await db.sitePack.findMany();
   const pack = packs.find((p) => p.id === packId);
   if (!pack) return null;
-  const back = returningPacks(now);
+  // Packs about to return count as on sale, so a list is right from the first minute they are back.
+  const back = returningPacks(now, process.env, undefined, SOON_MS);
   const sold = packs.filter((p) => p.kind === "pack" && p.priceBits > 0 && (p.active || back.has(p.id)) && (!packEnded(p, now) || back.has(p.id)));
   // A shared-pool pack's few own chases hold its EV in range, so they stay its own.
   const homes = packs.filter((p) => p.kind === "pack" && p.style !== "box" && !isBlend(p.id)).map((p) => p.id);
@@ -54,15 +56,18 @@ async function candidates(db: PrismaClient, packId: string, now: Date) {
   };
   for (const p of sold) {
     if (p.id === packId) continue;
-    if (listMode(p.id) === "on") add((await readList(db, p.id))?.ids ?? []);
+    const mode = listMode(p.id, process.env, now);
+    if (mode === "on" || (back.has(p.id) && mode === "staff")) add((await readList(db, p.id))?.ids ?? []);
     else if (isBlend(p.id)) add(blendState(p, packs, rows, (c) => value.get(c.id) ?? 0, packsLeft, process.env, now).pool.map((c) => c.id));
     else add(rows.filter((c) => c.packId === p.id).map((c) => c.id));
   }
   // A LEGEND half, BREAK or Energy card is never a Mythic (chaseAppeal, Dec 14 2026).
   const mythic = LIST_RULES[packId].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
+  // The list's own rules set the value range (Chase's old pool minimum was 40% of its first, higher price).
+  const takes = { ...pack, minValueBits: null, maxValueBits: null };
   // A staged copy (restockId) is on its way out of its pool, or belongs to a timed event.
   const cards = rows
-    .filter((c) => c.restockId == null && !ruleBreak(pack, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
+    .filter((c) => c.restockId == null && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
     .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0 }));
   return { pack, cards };
 }

@@ -1,22 +1,36 @@
-// Pack lineup changes at a set time (Trevor, Dec 23 2026, "Approve, cut Wildcard": the Collector Pack returns and the
-// Wildcard Pack leaves when Saturday Dec 26 starts, and the Grail Pack, whose timer ends that same midnight, returns
-// Monday Dec 28 with new cards). Pure data and helpers; lineup.server.ts applies each step once.
+// Pack lineup changes at a set time (Trevor, Dec 23 2026, "Approve, cut Wildcard"; Dec 24 2026, "For the collector pack
+// and chase pack, make sure they're only back for 7 days"): when Saturday Dec 26 starts, the Collector and Chase Packs
+// return for 7 days and the Wildcard Pack leaves. The Grail Pack's timer ends that same midnight; its cards feed Chase's
+// list all week and it returns when Chase ends. Pure data and helpers; lineup.server.ts applies each step once.
 // SITE_LINEUP=on (Railway) switches the steps and their dated wording on; anything else = nothing changes by itself.
 // Leave it on after the steps have run: a pack that left keeps lending its cards to shared-pool packs because of it (blend.ts).
-export type LineupPack = { active: boolean; priceBits?: number };
+export type LineupPack = {
+  active: boolean;
+  priceBits?: number;
+  /** On sale only until this time (the Limited countdown; the pack ends by itself). */
+  until?: string;
+  /** Off sale, but its pool keeps restocking (another pack's list draws from it): its own end timer is cleared. */
+  keepFilling?: boolean;
+  /** The pack sells only from its published list (store/pick-list.ts): no restock puts cards in a pool of its own. */
+  listOnly?: boolean;
+};
 export type LineupStep = { id: string; at: string; packs: Record<string, LineupPack> };
 
-/** Central time is UTC-6 in December. */
+/** Central time is UTC-6 in winter. */
+const BACK = "2026-12-26T06:00:00Z", OVER = "2027-01-02T06:00:00Z"; // 12 AM CT Sat Dec 26 to 12 AM CT Sat Jan 2: 7 days
 export const LINEUP: LineupStep[] = [
-  { id: "2026-12-26-collector-back", at: "2026-12-26T06:00:00Z", packs: { collector: { active: true, priceBits: 1500 }, amethyst: { active: false } } },
-  { id: "2026-12-28-grail-back", at: "2026-12-28T22:00:00Z", packs: { grail: { active: true, priceBits: 6500 } } }, // 4 PM CT
+  { id: "2026-12-26-collector-back", at: BACK, packs: { collector: { active: true, priceBits: 1500, until: OVER }, amethyst: { active: false } } },
+  // Grail is switched off rather than left ended, so its pool keeps restocking: Chase's list draws from it all week.
+  { id: "2026-12-26-chase-back", at: BACK, packs: { chase: { active: true, priceBits: 6000, until: OVER, listOnly: true }, grail: { active: false, keepFilling: true } } },
+  { id: "2027-01-02-grail-back", at: OVER, packs: { collector: { active: false }, chase: { active: false }, grail: { active: true, priceBits: 6500 } } },
 ];
 
 export const lineupOn = (env: NodeJS.ProcessEnv = process.env) => (env.SITE_LINEUP ?? "").trim().toLowerCase() === "on";
 
-/** Packs a later step puts back on sale: the morning Fresh Shuffle keeps trading their cards while they are away. */
-export const returningPacks = (now = new Date(), env: NodeJS.ProcessEnv = process.env, steps = LINEUP) =>
-  new Set(!lineupOn(env) ? [] : steps.filter((s) => Date.parse(s.at) > now.getTime()).flatMap((s) => Object.entries(s.packs).filter(([, p]) => p.active).map(([id]) => id)));
+/** Packs a later step puts back on sale (`withinMs`: only the ones back that soon): the morning Fresh Shuffle keeps
+ *  trading their cards while they are away. */
+export const returningPacks = (now = new Date(), env: NodeJS.ProcessEnv = process.env, steps = LINEUP, withinMs = Infinity) =>
+  new Set(!lineupOn(env) ? [] : steps.filter((s) => Date.parse(s.at) > now.getTime() && Date.parse(s.at) - now.getTime() <= withinMs).flatMap((s) => Object.entries(s.packs).filter(([, p]) => p.active).map(([id]) => id)));
 
 /** Has a step taken this pack off sale (and no later one put it back)? */
 export function leftLineup(packId: string, now = new Date(), env: NodeJS.ProcessEnv = process.env, steps = LINEUP) {
