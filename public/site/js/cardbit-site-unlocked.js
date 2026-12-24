@@ -60,7 +60,9 @@
     })();
     return asking;
   }
-  const busyPage = () => /^\/open(\/|$)/.test(location.pathname) || [...document.querySelectorAll('dialog[open]')].some(d => d !== dlg);
+  // The pack opening page and its results (/openings/<id>/reveal).
+  const onOpening = () => /^\/open(ings)?(\/|$)/.test(location.pathname);
+  const busyPage = () => onOpening() || [...document.querySelectorAll('dialog[open]')].some(d => d !== dlg);
 
   async function maybeShow(tries = 0) {
     const v = data && data.show ? data : await ask();
@@ -251,8 +253,9 @@
   //   - /?tour=1 opens it for any account that has the tour;
   //   - a staff device with the /new-buyer-offers tour preview (cookie cb_offer=tour) sees it as a new collector would.
   const tourPreview = () => /(?:^|;\s*)cb_offer=tour(?:;|$)/.test(document.cookie);
-  const quietPage = () => !/^\/(open|demo|sign-in|checkout|cardbits|new-buyer-offers|staff)(\/|$)/.test(location.pathname) && !document.documentElement.classList.contains('cb-chat-open') && !busyPage();
-  let tourLoading = null, tourWait = 0;
+  // It never covers a pack opening or its results (the Top Up button is there): it opens on the page they go to next.
+  const quietPage = () => !/^\/(demo|sign-in|checkout|cardbits|new-buyer-offers|staff)(\/|$)/.test(location.pathname) && !document.documentElement.classList.contains('cb-chat-open') && !busyPage();
+  let tourLoading = null, tourWait = 0, tourLink = false;
   function loadTour(then) {
     if (window.CardbitTour) return then();
     tourLoading = tourLoading || new Promise((ok, no) => {
@@ -265,6 +268,7 @@
     tourLoading.then(() => window.CardbitTour && then(), () => { tourLoading = null; });
   }
   function tourSoon(mode) {
+    if (tourLink && mode !== 'open') return; // opened from its link: the saved place doesn't turn it into a button
     clearTimeout(tourWait);
     let tries = 0;
     const go = () => {
@@ -274,10 +278,16 @@
     };
     tourWait = setTimeout(go, mode === 'open' ? 1200 : 400);
   }
+  // The store changes pages without loading them again, and the first answer came before the free pack was opened. So ask once
+  // more when somebody who never paid leaves an opening.
+  let wasOpening = onOpening();
+  function moved() { const left = wasOpening && !onOpening(); wasOpening = onOpening(); if (left && tourOn && wasLocked) setTimeout(ask, 300); }
+  for (const m of ['pushState', 'replaceState']) { const was = history[m]; history[m] = function () { const v = was.apply(this, arguments); try { moved(); } catch (e) { /* never break a page change */ } return v; }; }
+  window.addEventListener('popstate', moved);
   function bootTour() {
     if (location.pathname === '/new-buyer-offers') ss.set('cbt-preview', '');
     if (!signedIn()) return;
-    if (new URLSearchParams(location.search).get('tour') === '1') { ss.set('cbt-preview', ''); return tourSoon('open'); }
+    if (new URLSearchParams(location.search).get('tour') === '1') { tourLink = true; ss.set('cbt-preview', ''); return tourSoon('open'); }
     if (!tourPreview()) return;
     const at = ss.get('cbt-preview');
     if (at !== 'end') tourSoon(at ? 'resume' : 'open');
