@@ -495,7 +495,7 @@
       const c = W.core; if (c.a <= 0 || gpuFx) return; const r = c.r * (1 + .06 * Math.sin(t / 110));
       g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = c.a;
       const rg = g.createRadialGradient(L.cx, L.cy, 0, L.cx, L.cy, r * 3.2); rg.addColorStop(0, '#fff'); rg.addColorStop(.12, hexA(c.color, .95)); rg.addColorStop(.4, hexA(c.color, .25)); rg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = rg; g.beginPath(); g.arc(L.cx, L.cy, r * 3.2, 0, 7); g.fill();
-      g.strokeStyle = hexA(c.color, .7); g.lineWidth = 1.5; for (let i = 0; i < 3; i++) { const a = t * .002 * (i % 2 ? -1 : 1) * (1 + i * .4) + i; g.beginPath(); g.ellipse(L.cx, L.cy, r * (1.5 + i * .35), r * (1.5 + i * .35) * .42, a, 0, Math.PI * 1.4); g.stroke(); }
+      g.strokeStyle = hexA(c.color, .7); g.lineWidth = 1.5; for (let i = 0; i < 3; i++) { const a = t * .002 * (i % 2 ? -1 : 1) * (1 + i * .4) + i; g.beginPath(); g.ellipse(L.cx, L.cy, r * (1.5 + i * .35), r * (1.5 + i * .35) * .42, a, 0, Math.PI * 2); g.stroke(); } // full loops, like the GPU version
       g.restore();
     }
     function drawRing(t) {

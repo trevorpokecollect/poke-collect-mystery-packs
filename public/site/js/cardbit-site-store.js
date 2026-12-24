@@ -344,7 +344,7 @@
     // Pick a Present (Dec 22 2026): three hidden presents; the picker opens by itself the first time.
     if (pres) { row.append(presentNode(openingId, pres)); if (first) playPresent(openingId, pres, true); }
     // Christmas Eve (Dec 24 2026): a Golden Ticket and/or a Sealed Pack Drop this pack won (rolled once on the server).
-    if (xm) { for (const n of xmasNodes(xm)) row.append(n); if (first && xmNew.delete(String(openingId))) playXmas(xm); }
+    if (xm) { for (const n of xmasNodes(xm)) row.append(n); if (xmTake(openingId)) playXmas(xm); }
     // Holiday Tree (Dec 2026): the ornament this pack hung.
     if (orn) {
       const o = el('a', 'cbpr-ornament'); o.href = '/rewards';
@@ -553,8 +553,16 @@
     window.addEventListener('cardbit:storefront-rendered', check); window.addEventListener('popstate', check);
   }
   const xmQueue = []; let xmBusy = false;
-  const xmNew = new Set(); // packs bought on this visit whose win hasn't been shown yet
-  function playXmas(xm) { xmQueue.push(xmList(xm)); if (!xmBusy) { xmBusy = true; setTimeout(nextXmas, 900); } }
+  // Packs whose win hasn't been shown yet. Kept in this browser (Dec 24 2026), so a refresh in the middle of several
+  // packs, or opening them later, still shows the window once.
+  const XM_KEY = 'cbXmasNew';
+  const xmNew = new Set((() => { try { const v = JSON.parse(localStorage.getItem(XM_KEY) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } })());
+  const xmSave = () => { try { if (xmNew.size) localStorage.setItem(XM_KEY, JSON.stringify([...xmNew].slice(-200))); else localStorage.removeItem(XM_KEY); } catch { /* private mode: this visit only */ } };
+  const xmAdd = id => { xmNew.add(String(id)); xmSave(); };
+  const xmTake = id => { const had = xmNew.delete(String(id)); if (had) xmSave(); return had; };
+  // A ticket already used from the "Use Your Golden Ticket" bar needs no window; a sealed pack won with it still does.
+  const xmLeft = xm => { const { tickets, drops } = xmList(xm); return { tickets: tickets.filter(t => t.preview || !ticketUsed(t.n)), drops }; };
+  function playXmas(xm) { const left = xmLeft(xm); if (!left.tickets.length && !left.drops.length) return; xmQueue.push(left); if (!xmBusy) { xmBusy = true; setTimeout(nextXmas, 900); } }
   function nextXmas() {
     const xm = xmQueue.shift();
     if (!xm) { xmBusy = false; return; }
@@ -603,7 +611,7 @@
       const merge = os => ({ tickets: os.map(o => o.rewards.xmas.ticket).filter(Boolean), drops: os.map(o => o.rewards.xmas.drop).filter(Boolean) });
       const box = el('div', 'cbm-xmas'); box.append(...xmasNodes(merge(list)));
       slot.replaceWith(box);
-      const unseen = list.filter(o => xmNew.delete(String(o.id)));
+      const unseen = list.filter(o => xmTake(o.id));
       if (unseen.length) playXmas(merge(unseen));
     },
   });
@@ -935,8 +943,8 @@
         if (any && before?.sparks != null) heldSparks = before.sparks;
       }
       // Christmas Eve wins: remember them until their window has been shown once (results or the back-to-back summary).
-      if (body.rewards?.xmas && body.openingId) xmNew.add(String(body.openingId));
-      for (const o of Array.isArray(body.openings) ? body.openings : []) if (o?.openingId && o.rewards?.xmas) xmNew.add(String(o.openingId));
+      if (body.rewards?.xmas && body.openingId) xmAdd(body.openingId);
+      for (const o of Array.isArray(body.openings) ? body.openings : []) if (o?.openingId && o.rewards?.xmas) xmAdd(o.openingId);
       keepSnap(body.state);
       return { ...body, state: shape(body.state) };
     } catch (error) {
