@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { assertAllowedRegion, RegionBlocked, stateCode } from "./region.server";
 import { cardsUntilFree, parcelFor, processBy, shippingFee } from "./shipping/policy";
 import { DEFAULT_SERVICES, parseAddress, pickRate, ShippingError, statusFromTracking } from "./shipping/service.server";
-import { renderEmail, unwrappedText, type EmailData, type EmailKind } from "./email/templates";
+import { inlineTextColors, renderEmail, unwrappedText, type EmailData, type EmailKind } from "./email/templates";
 import { ResendMailer, MailRejected } from "./email/mailer.server";
 import type { Rate } from "./shipping/shippo.server";
 
@@ -166,6 +166,14 @@ describe("email templates", () => {
         expect(styles[0].length).toBeLessThan(8000);
         // Every visible word sits in a gs/gd pair, and no list markers (Gmail darkens what the blend can't reach).
         expect(unwrappedText(html)).toEqual([]);
+        // A reply drops the style block and the classes: every word must then fall back to the readable gray, not
+        // white, which Gmail turns near-black (customer's reply, Dec 24 2026). The bright color sits in the block.
+        expect(inlineTextColors(html)).toEqual(["#8c8c8c"]);
+        expect(html).not.toMatch(/<img[^>]*(?<![-\w])color:\s*#(?!8c8c8c)/i);
+        const used = new Set([...html.matchAll(/<span class="(t[a-z])">/g)].map((m) => m[1]));
+        // The delivery email is all pictures plus the gray footer, so it has no bright text.
+        if (kind !== "shipment_delivered") expect(used.size).toBeGreaterThan(0);
+        for (const c of used) expect(styles[0]).toMatch(new RegExp(`\\.${c} \\{ color: #[0-9a-f]{6}; \\}`, "i"));
         expect(html).not.toMatch(/<(ol|ul|li)\b/);
         expect(html).not.toMatch(/src="\//);
         for (const [, file] of html.matchAll(/assets\/email\/(cb-[a-z0-9-]+\.png)/g)) {
