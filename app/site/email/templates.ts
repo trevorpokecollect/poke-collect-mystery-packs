@@ -230,7 +230,7 @@ function footer(base: string, footnote?: string, noPromo = false) {
 <table role="presentation" cellpadding="0" cellspacing="0"><tr>${icon(SOCIAL.instagram, "cb-icon-instagram-badge.png", "Instagram")}${icon(SOCIAL.facebook, "cb-icon-facebook-badge.png", "Facebook")}${icon(SOCIAL.discord, "cb-icon-discord-badge.png", "Discord")}</tr></table>
 ${noPromo ? "" : `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:20px"><tr><td style="background:${BRAND.chip};border:1px solid ${BRAND.line};border-radius:14px;padding:11px 16px"><a href="${SOCIAL.whatnot}" style="text-decoration:none;font-family:${B};font-size:14px;color:${BRAND.ink}"><img src="${img(base, "cb-icon-whatnot.png")}" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:middle;border-radius:6px;margin-right:8px">${g(`New To Whatnot? <b style="font-family:${H};color:${BRAND.navy}">Get $25 Credit on Whatnot</b>`)}</a></td></tr></table>
 <p style="margin:8px 0 0;font-family:${B};font-size:11px;line-height:16px;color:${FOOT}">For eligible new Whatnot accounts. Poke-Collect may earn a reward when you use this invite.</p>`}
-<p style="margin:20px 0 0;font-family:${B};font-size:13px;line-height:20px">${link(`${base}/vault`, "My Vault")} &middot; ${link(`${base}/help`, "How It Works")} &middot; ${link(`${base}/pass`, "Pack Pass")} &middot; ${link(`${base}/policies`, "Policies")}</p>
+<p style="margin:20px 0 0;font-family:${B};font-size:13px;line-height:20px;color:${FOOT}">${link(`${base}/vault`, "My Vault")} &middot; ${link(`${base}/help`, "How It Works")} &middot; ${link(`${base}/pass`, "Pack Pass")} &middot; ${link(`${base}/policies`, "Policies")}</p>
 <p style="margin:16px 0 0;font-family:${B};font-size:12px;line-height:19px;color:${FOOT}">${footnote ? `${footnote}<br><br>` : ""}Cardbit LLC &middot; ${ADDRESS}<br>Questions? Reply to this email or write to <a href="mailto:support@cardbit.com" style="color:${FOOT}">support@cardbit.com</a>.</p>
 </td></tr>`;
 }
@@ -253,7 +253,31 @@ export function gmailSafe(html: string) {
   body = body.replace(LEAF, (m, open: string, _tag: string, inner: string, close: string) =>
     !inner.trim() || inner.trim() === "&nbsp;" || /display:none|class="g[sd]"/.test(open) ? m : `${open}${g(inner)}${close}`,
   );
-  return head + wrapLoose(body);
+  return head + quoteSafe(wrapLoose(body));
+}
+
+/**
+ * A reply or forward drops our <style> block and every class name and keeps only the inline styles (raw reply checked
+ * Dec 24 2026); the Gmail app also drops them for mailboxes that aren't Gmail. The gs/gd blend is gone there, so on a
+ * dark-mode iPhone inline white came out as #202124 on the dark panel (Trevor's Dec 24 2026 screenshot of a customer's
+ * reply). So every inline text color is FOOT, the gray that stays readable inverted or not (4.5 to 1 or better both
+ * ways), and the bright color comes from a class on a span right around the words. No style block = gray, never dark.
+ * Templates keep writing BRAND colors inline; this moves them. A new live text color must be added to TEXT_CLASS.
+ */
+const TEXT_CLASS: Record<string, string> = {
+  "#ffffff": "tx",
+  [BRAND.navy]: "tn",
+  [BRAND.ink]: "ti",
+  [BRAND.label]: "tl",
+  [BRAND.muted]: "tm",
+};
+const INLINE_COLOR = /(?<![-\w])color:\s*(#[0-9a-fA-F]{3,6})/;
+function quoteSafe(body: string) {
+  const bright = walk(body, (text, at) => {
+    const cls = at.hidden || !at.color ? undefined : TEXT_CLASS[at.color];
+    return cls ? `<span class="${cls}">${text}</span>` : text;
+  });
+  return bright.replace(new RegExp(INLINE_COLOR.source, "g"), (m, c: string) => (TEXT_CLASS[c.toLowerCase()] ? `color:${FOOT}` : m));
 }
 
 /**
@@ -262,8 +286,10 @@ export function gmailSafe(html: string) {
  * near-black (Trevor's Dec 14 2026 screenshots: gift message, Vault steps). unwrappedText() is the test's check.
  */
 const VOID = new Set(["img", "br", "meta", "link", "hr", "input", "wbr", "col", "source"]);
-function walk(body: string, onText: (text: string, covered: boolean) => string) {
-  const stack: { tag: string; gs: boolean; hidden: boolean }[] = [];
+/** Where a text run sits: inside a gs/gd pair, inside something hidden, and the inline color it inherits. */
+type TextAt = { blend: boolean; hidden: boolean; color?: string };
+function walk(body: string, onText: (text: string, at: TextAt) => string) {
+  const stack: ({ tag: string } & TextAt)[] = [];
   let out = "";
   let i = 0;
   while (i < body.length) {
@@ -271,8 +297,8 @@ function walk(body: string, onText: (text: string, covered: boolean) => string) 
     const end = lt === -1 ? body.length : lt;
     if (end > i) {
       const text = body.slice(i, end);
-      const covered = stack.some((f) => f.gs || f.hidden);
-      out += text.replace(/&nbsp;|\s/g, "") ? onText(text, covered) : text;
+      const at = stack.at(-1) ?? { blend: false, hidden: false };
+      out += text.replace(/&nbsp;|\s/g, "") ? onText(text, at) : text;
     }
     if (lt === -1) break;
     const gt = body.indexOf(">", lt);
@@ -286,20 +312,35 @@ function walk(body: string, onText: (text: string, covered: boolean) => string) 
       const at = stack.map((f) => f.tag).lastIndexOf(name);
       if (at >= 0) stack.length = at;
     } else if (!VOID.has(name) && !tag.endsWith("/>")) {
-      stack.push({ tag: name, gs: /class="g[sd]"/.test(tag), hidden: name === "style" || name === "title" || name === "script" || /display:none/.test(tag) });
+      const up = stack.at(-1);
+      stack.push({
+        tag: name,
+        blend: !!up?.blend || /class="g[sd]"/.test(tag),
+        hidden: !!up?.hidden || name === "style" || name === "title" || name === "script" || /display:none/.test(tag),
+        color: INLINE_COLOR.exec(tag)?.[1].toLowerCase() ?? up?.color,
+      });
     }
   }
   return out;
 }
-const wrapLoose = (body: string) => walk(body, (text, covered) => (covered ? text : g(text)));
+const wrapLoose = (body: string) => walk(body, (text, at) => (at.blend || at.hidden ? text : g(text)));
 /** Visible text runs that Gmail dark mode would darken (no gs/gd pair around them). Empty = safe. */
 export function unwrappedText(html: string) {
   const found: string[] = [];
-  walk(html.slice(html.indexOf("<body")), (text, covered) => {
-    if (!covered) found.push(text.trim());
+  walk(html.slice(html.indexOf("<body")), (text, at) => {
+    if (!at.blend && !at.hidden) found.push(text.trim());
     return text;
   });
   return found;
+}
+/** Inline colors of the visible text: what is left when a reply drops the style block. Only FOOT is safe. */
+export function inlineTextColors(html: string) {
+  const found = new Set<string>();
+  walk(html.slice(html.indexOf("<body")), (text, at) => {
+    if (!at.hidden) found.add(at.color ?? `none: ${text.trim()}`);
+    return text;
+  });
+  return [...found];
 }
 
 // Up to five real card pictures in a row on the teal glow, sized so they fit a phone.
@@ -339,6 +380,11 @@ html, body { margin: 0 !important; padding: 0 !important; background: ${BRAND.bg
 table { border-spacing: 0; border-collapse: separate; mso-table-lspace: 0; mso-table-rspace: 0; }
 img { border: 0; outline: none; display: block; height: auto; }
 a { color: ${BRAND.navy}; }
+.tx { color: #ffffff; }
+.tn { color: ${BRAND.navy}; }
+.ti { color: ${BRAND.ink}; }
+.tl { color: ${BRAND.label}; }
+.tm { color: ${BRAND.muted}; }
 u + .body .gs { background: #000; mix-blend-mode: screen; }
 u + .body .gd { background: #000; mix-blend-mode: difference; }
 @media (max-width: 520px) {
@@ -369,7 +415,7 @@ ${GMAIL_STYLE}
 </head>
 <body class="body" style="margin:0;padding:0;background:${BRAND.bg}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${BRAND.bg}">${esc(o.preheader)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.bg}" style="background:${BRAND.bg}"><tr><td align="center" style="padding:24px 12px 40px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${BRAND.bg}" style="background:${BRAND.bg}"><tr><td align="center" style="padding:24px 12px 40px;color:${FOOT}">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
 <tr><td class="pad" style="padding:6px 28px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td align="left"><a href="${esc(base)}/"><img src="${img(base, "cardbit-email-logo-badge.png")}" width="164" height="44" alt="cardbit" style="width:164px;height:44px"></a></td>
