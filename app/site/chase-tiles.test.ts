@@ -39,3 +39,38 @@ describe("top chases on pack tiles", () => {
     expect(tiles([pack("mystery", 1000, [low, card("A", 3000)])])[0]).toEqual(["A", "Raichu BREAK"]);
   });
 });
+
+// Slab photos on small tiles (Trevor, Dec 24 2026: "its loading images slowly" while scrolling).
+describe("slab photo sizes on tiles", () => {
+  const src = read("cardbit-storefront.js");
+  const ctx = createContext({}) as Record<string, unknown>;
+  runInContext(`const esc=s=>String(s), icon=()=>'', safeImage=u=>u||'', artURL=c=>c.image;
+    ${src.slice(src.indexOf("  function smallArt("), src.indexOf("  function cardBuyback("))}
+    ${src.slice(src.indexOf("  function scanError("), src.indexOf("  function scanError(") + src.slice(src.indexOf("  function scanError(")).indexOf("\n  }\n") + 4)}
+    this.tile=image=>miniature({image}, CHASE_TILE); this.scanError=scanError;`, ctx);
+  const tile = ctx.tile as (image: string) => string;
+
+  it("offers the 220 px photo next to the full one, which stays the picture's own address", () => {
+    const html = tile("/media/slab/cmabc123def456/v3/still.webp");
+    expect(html).toContain('srcset="/media/slab/cmabc123def456/v3/still-220.webp 220w, /media/slab/cmabc123def456/v3/still.webp 411w"');
+    expect(html).toContain(' src="/media/slab/cmabc123def456/v3/still.webp"');
+    expect(html).toContain('sizes="(max-width:440px) 73px');
+  });
+
+  it("leaves every other picture as it was", () => {
+    for (const image of ["https://product-images.tcgplayer.com/fit-in/1000x1000/123.jpg", "/media/slab/cmabc123def456/v3/still.png", "/media/slab/cmabc123def456/v3/front.jpg", "https://cards.example/a.webp"])
+      expect(tile(image)).not.toContain("srcset");
+  });
+
+  it("goes back to the full photo when the small one can't load, and removes the picture only after that fails too", () => {
+    const attrs = new Set(["srcset"]);
+    let removed = false;
+    const image = { dataset: {}, matches: (s: string) => s.split(",").some((x) => x.trim() === ".cb-mini-scan img" || (x.trim() === ".cb-mini-scan img[srcset]" && attrs.has("srcset"))),
+      removeAttribute: (n: string) => attrs.delete(n), remove: () => { removed = true; } };
+    const fail = () => (ctx.scanError as (e: unknown) => void)({ target: image });
+    fail();
+    expect([attrs.has("srcset"), removed]).toEqual([false, false]);
+    fail();
+    expect(removed).toBe(true);
+  });
+});

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
+import { PNG as PngFile } from "pngjs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   STALE_MS, claimJob, completeJob, failJob, heartbeat, isMp4, jobPhoto, listRenders, mediaFile, mediaUrls, parseRange,
@@ -215,6 +216,20 @@ describe.skipIf(!url)("slab render queue", () => {
     expect(row?.status).toBe("FAILED");
     expect(row?.error).toBe("boom 3");
     expect((await claimJob(db, "pc-b")).job).toBeNull();
+  });
+
+  it("serves the front still full size and 220 px wide for small tiles (Dec 24 2026)", async () => {
+    const r = await queue();
+    const { job } = await claimJob(db, "pc-a");
+    const slab = new PngFile({ width: 600, height: 600 });
+    for (let y = 20; y < 580; y++) for (let x = 120; x < 480; x++) slab.data.set([x % 256, y % 256, 90, 255], (y * 600 + x) * 4);
+    await completeJob(db, job!.id, "pc-a", { video: MP4, poster: PngFile.sync.write(slab) });
+    const [full, small] = [await mediaFile(db, r.id, "still.webp"), await mediaFile(db, r.id, "still-220.webp")];
+    expect([full!.type, small!.type]).toEqual(["image/webp", "image/webp"]);
+    const width = (b: Uint8Array) => (b[12] === 0x56 && b[15] === 0x58 ? 1 + (b[24] | (b[25] << 8) | (b[26] << 16)) : (b[26] | (b[27] << 8)) & 0x3fff);
+    expect(width(full!.data!)).toBe(394); // the slab is 360 px wide, plus 3% of its height each side
+    expect(width(small!.data!)).toBe(220);
+    expect(small!.data!.length).toBeLessThan(full!.data!.length);
   });
 
   it("queues listed slabs automatically and holds them out of packs until the video is done (Dec 8 2026)", async () => {
