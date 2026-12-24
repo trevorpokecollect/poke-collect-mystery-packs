@@ -349,5 +349,5 @@
     else if (page.pathname !== location.pathname) { page.searchParams.set('tour', '1'); location.assign(page.href); return; }
     await open();
   }
-  window.CardbitTour = { open, pill, away, bar, unbar, back, busy: () => !!dlg || opening, _go: go };
+  window.CardbitTour = { open, close: shut, pill, away, bar, unbar, back, busy: () => !!dlg || opening, _go: go };
 })();
