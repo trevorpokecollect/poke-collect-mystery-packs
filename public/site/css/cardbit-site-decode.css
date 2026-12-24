@@ -516,6 +516,20 @@ video.cbd-slab-vid.is-src{opacity:0!important}
   :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn{flex:1 1 0;min-width:0;min-height:38px;padding:0 8px;font-size:13px;border-radius:9px}
   :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-btn.cbd-primary{flex:1 1 100%;min-height:42px;font-size:15px}
 }
+/* Buy Cardbits on phones (Dec 24 2026): it shared one row with View Vault, Share and React, and its label was cut off. The lead
+   button and the second one (Buy Cardbits, or Open Another when Buy Cardbits leads) now share the first row. The second leaves its
+   price off to fit. If the two still don't fit side by side, each gets a full row. */
+@media (max-width:600px){
+  .cbd-fit .cbd-actbar>.cbd-pair{display:flex;flex:0 0 100%;order:-2;gap:6px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-pair .cbd-btn{flex:1 1 auto;min-height:42px;padding:0 8px;font-size:14px;white-space:nowrap}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-pair .cbd-btn.cbd-primary{flex:4 1 auto;font-size:15px}
+  :is(#cardbit-store,html) .cbd-pair .cbd-second .cbd-price{display:none}
+}
+@media (max-width:379px){
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-pair .cbd-btn{gap:4px;padding:0 6px;font-size:13px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-pair .cbd-btn.cbd-primary{font-size:14px}
+  :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-pair .cbd-price{padding:2px 6px}
+}
 /* Booster on phones (Trevor, Dec 11 2026: "small images and you cannot read the sell back numbers"): 4+ cards stay big
    in one row that slides sideways, snapping per card, and the Sell amount gets a full readable line. */
 .cbd-fit .cbd-pulls.cbd-swipe{flex-wrap:nowrap;justify-content:flex-start;align-self:stretch;max-width:none;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 8% 4px;scroll-padding:0 8%;overscroll-behavior-x:contain}
