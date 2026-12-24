@@ -91,7 +91,10 @@
     if (frozenAt !== null) return;
     frozenAt = window.scrollY || 0;
     const b = document.body.style;
-    b.position = 'fixed'; b.top = -frozenAt + 'px'; b.left = '0'; b.right = '0'; b.width = '100%';
+    // The side insets are 0 except where a camera sits at the side (closed folding iPhone, phone turned sideways): the page
+    // then keeps the same place behind the window instead of widening under the camera.
+    const L = 'env(safe-area-inset-left, 0px)', R = 'env(safe-area-inset-right, 0px)';
+    b.position = 'fixed'; b.top = -frozenAt + 'px'; b.left = L; b.right = R; b.width = 'calc(100% - ' + L + ' - ' + R + ')';
   }
   function unfreezePage() {
     if (frozenAt === null) return;

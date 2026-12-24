@@ -10,7 +10,9 @@
 :root{--cb-tab-h:62px;--cb-dock-h:48px;--cb-safe-b:max(env(safe-area-inset-bottom,0px),8px);--cb-tabbar-total:calc(var(--cb-tab-h) + var(--cb-safe-b));--cb-dock-bottom:calc(var(--cb-tabbar-total) + 8px)}
 html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
 .cb-tabbar,.cb-dockbar,.cb-head-pass,.cb-friends-btn{display:none}
-@media (orientation:landscape){html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}}
+/* Keep the page clear of a camera at the side: phones turned sideways, and a closed folding iPhone held upright (its camera
+   and clock sit in a column down the right). Windows, bars and pop-ups: cardbit-site-sides.css. */
+html{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 
 /* ---- Cardbit nav icons (shared by the tab bar and the desktop header): art images in full color (Dec 4 2026: the old
    gray-when-idle look read as disabled on phones; the current tab still glows and gets the top marker) ---- */
@@ -150,7 +152,8 @@ html[data-dock="bar"]{--cb-dock-bottom:calc(var(--cb-tabbar-total) + 4px)}
   .cb-social-btn:focus-visible{outline:2px solid #FFB65C;outline-offset:3px}
   .cb-social-n{position:absolute;top:-5px;right:-6px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#d6243f;color:#fff;font:800 11px/20px "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0a1214}
   .cb-social-n[hidden]{display:none}
-  .cb-pop-menu{position:fixed;z-index:875;width:250px;padding:6px;box-sizing:border-box;border-radius:16px;
+  /* Above the staff announcement notice (905), which covered half of an open menu on short screens. */
+  .cb-pop-menu{position:fixed;z-index:906;width:250px;padding:6px;box-sizing:border-box;border-radius:16px;
     border:1px solid #2c4a4e;background:#0f1d1f;box-shadow:0 14px 34px #000d;font-family:"Cardbit Outfit","Cardbit Outfit Fallback",var(--cb-display,system-ui),sans-serif}
   .cb-pop-menu[hidden]{display:none}
   .cb-social-menu{right:max(14px,env(safe-area-inset-right));bottom:calc(var(--cb-tabbar-total) + 74px)}

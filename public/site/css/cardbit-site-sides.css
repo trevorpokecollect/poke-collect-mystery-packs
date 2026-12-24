@@ -1,0 +1,78 @@
+/* Phones whose camera or clock sits at the side of the screen (folding iPhone, Dec 24 2026).
+   A closed folding iPhone keeps its camera, clock and signal in a column down the right side, and that column moves to the
+   left for the left half of a split screen. Browsers that draw the page edge to edge report the column as
+   env(safe-area-inset-right / -left). Pages already kept clear of it with the phone turned sideways; windows, sheets, bars
+   and pop-ups are pinned to the screen, so each needs its own room. The live chat's close button sat under the camera.
+   Loaded after the other site styles. Every rule adds or subtracts the two insets and changes nothing when they are 0
+   (all other phones held upright, computers). Rules start with "html" so they also win over styles a script adds later. */
+:root{--cb-side-l:env(safe-area-inset-left,0px);--cb-side-r:env(safe-area-inset-right,0px);--cb-sides:calc(var(--cb-side-l) + var(--cb-side-r))}
+
+/* Full-screen layers: the shade still covers the whole screen, and everything inside (close and Skip buttons too) moves
+   clear of the column. */
+html :is(.cbsk,.cbgp,.cbxm,.cbdr-stage,.cbfr-confirm,.cbmk-back,.cbpc-back,.cbbk-back,.cbrp-rec,.cbb-ios,.cbl,.ny-reveal),
+html .cbr .cbr-spin-modal{border-style:solid;border-color:transparent;border-width:0 var(--cb-side-r) 0 var(--cb-side-l);background-origin:border-box}
+html .hd-reveal{padding-left:calc(16px + var(--cb-side-l));padding-right:calc(16px + var(--cb-side-r))}
+html .hd-reveal .hd-skip{right:calc(14px + var(--cb-side-r))}
+
+/* Live chat: on phones it fills the screen. */
+@media (max-width:640px){
+  html .cb-chat-rail{border-style:solid;border-color:transparent;border-width:0 var(--cb-side-r) 0 var(--cb-side-l)}
+  html .cb-chat-peek{max-width:calc(100vw - 88px - var(--cb-sides))}
+}
+
+/* Windows that open in the middle of the screen, or as a sheet from the bottom. */
+html :is(.cbuw,.cbg-dialog,.cbr-age,#cbsh-view,dialog.cb-chat-zoom,dialog.paydlg),
+html #cardbit-store :is(.cb-dialog,.bb-dialog){left:var(--cb-side-l);right:var(--cb-side-r)}
+/* These set no max-width of their own, so this is the browser's own limit for an open dialog, less the column. */
+html :is(.cbuw,dialog.paydlg),html #cardbit-store .bb-dialog{max-width:calc(100% - 6px - 2em - var(--cb-sides))}
+html .cbg-dialog{max-width:calc(100vw - 16px - var(--cb-sides))}
+html dialog.cb-chat-zoom{max-width:min(420px,calc(100vw - 24px - var(--cb-sides)))}
+html #cbsh-view{max-width:min(calc(92vw - var(--cb-sides)),760px)}
+html #cardbit-store .cb-dialog{max-width:calc(100vw - 28px - var(--cb-sides))}
+@media (max-width:640px){html #cardbit-store .cb-dialog.cbx.cbx-sheet{width:calc(100vw - var(--cb-sides));max-width:calc(100vw - var(--cb-sides))}}
+/* The multi-pack window fills a phone's screen and pads itself there. */
+@media (min-width:701px){html dialog.cbws{left:var(--cb-side-l);right:var(--cb-side-r);max-width:calc(100% - var(--cb-sides))}}
+
+/* New collector tour, its way back in, and the bar shown during a demo. */
+html .cbt{left:calc(6px + var(--cb-side-l));right:calc(6px + var(--cb-side-r));width:calc(100% - 12px - var(--cb-sides))}
+html .cbt-pill{left:calc(50% + (var(--cb-side-l) - var(--cb-side-r)) / 2);max-width:calc(100vw - 16px - var(--cb-sides))}
+html .cbt-return{padding-left:calc(14px + var(--cb-side-l));padding-right:calc(14px + var(--cb-side-r))}
+@media (min-width:820px){
+  html .cbt{left:var(--cb-side-l);right:var(--cb-side-r);width:min(980px,100vw - 48px - var(--cb-sides))}
+  html .cbt-return{left:calc(50% + (var(--cb-side-l) - var(--cb-side-r)) / 2);padding:0}
+}
+
+/* Cards, notices and small panels along the edges. */
+html .cbmy{left:calc(20px + var(--cb-side-l));max-width:calc(100vw - 24px - var(--cb-sides))}
+html .cbu-host{right:calc(16px + var(--cb-side-r));max-width:calc(100vw - 24px - var(--cb-sides))}
+html .cbrv-card{right:calc(16px + var(--cb-side-r));max-width:calc(100vw - 16px - var(--cb-sides))}
+html .cbdr-pill{left:calc(18px + var(--cb-side-l));max-width:calc(100vw - 24px - var(--cb-sides))}
+html .cbdr-toast{left:calc(50% + (var(--cb-side-l) - var(--cb-side-r)) / 2);max-width:calc(100vw - 20px - var(--cb-sides))}
+html .cbb-panel{max-width:calc(100vw - 16px - var(--cb-sides))}
+html .cbb-tip{left:calc(8px + var(--cb-side-l));right:calc(8px + var(--cb-side-r))}
+html .cbm-fab{left:calc(15px + var(--cb-side-l))}
+html .cbc{left:calc(16px + var(--cb-side-l));right:calc(16px + var(--cb-side-r))}
+@media (max-width:720px){
+  html .cbu-host{left:calc(12px + var(--cb-side-l));right:calc(12px + var(--cb-side-r))}
+  html .cbrv-card{left:calc(8px + var(--cb-side-l));right:calc(8px + var(--cb-side-r))}
+}
+@media (max-width:640px){
+  html :is(.cbmy,.cbdr-pill){left:calc(12px + var(--cb-side-l));right:calc(12px + var(--cb-side-r))}
+  html .cb-help-panel{left:var(--cb-side-l);right:var(--cb-side-r)}
+  html .cb-launch-panel{left:calc(8px + var(--cb-side-l));right:calc(8px + var(--cb-side-r))}
+}
+
+/* The Mew page's opening picture spans the screen from inside the page. */
+html .mw-hero{width:calc(100vw - var(--cb-sides));margin-left:calc(50% - 50vw + var(--cb-sides) / 2)}
+@media (max-width:760px){html .mw-scene{width:calc(100vw - var(--cb-sides))}}
+html .mw-copy{max-width:calc(100vw - 32px - var(--cb-sides))}
+
+/* The Booster Mystery Box title stays on one line on phones, sized to the room that is left. */
+@media (max-width:760px){
+  html #cardbit-store .cb-feature-box h2{font-size:min(22px,calc((100vw - var(--cb-sides)) * .05))}
+  html #cardbit-store .cb-feature-box .cb-count-line{font-size:min(11.5px,calc((100vw - var(--cb-sides)) * .0305))}
+}
+
+/* A pack opening is part of the page, which already keeps clear; its own left inset on top of that squeezed the results to half
+   width in the left half of a split screen. */
+@media (orientation:portrait){html .cbd{padding-left:16px;padding-right:16px}}
