@@ -58,6 +58,10 @@ startMoneyWatchClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 import { startWelcomeExpiryClock } from "./promos/welcome-expiry.server";
 startWelcomeExpiryClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
 
+// Trustpilot review email 5 days after a package is delivered (Trevor, Dec 25 2026). SITE_REVIEW_FOLLOWUP=on; else nothing.
+import { startReviewFollowupClock } from "./engage/review-followup.server";
+startReviewFollowupClock(() => ({ db, mailer: mailerFromEnv(), env: process.env }));
+
 // Early Buyback (Trevor, Dec 11 2026): one pass per SITE_EARLY_BUYBACK run id buys back free Welcome Pack cards under $4
 // at 100% from accounts that never paid and were inactive 3+ days, with a bell notice only. Unset or "off" = nothing.
 import { startEarlyBuyback } from "./promos/early-buyback.server";

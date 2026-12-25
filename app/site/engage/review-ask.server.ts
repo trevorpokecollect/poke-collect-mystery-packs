@@ -5,6 +5,8 @@
 //     outcome-neutral (a delivered shipment, a 30th paid pack opening). Never add a trigger based on what someone
 //     pulled, won, or how much they spent, and never skip customers because they had a problem or a ticket.
 // Each ask shows once (state in AppValue "site-review-ask:<customerId>"), and at most one ask per 90 days.
+// SITE_REVIEW_FOLLOWUP=on (Dec 25 2026) moves the delivery ask out of the "Your Cards Made It Home!" email and this
+// on-site card into one email 5 days after delivery (review-followup.server.ts): one ask per package.
 // SITE_REVIEW_ASK=off hides the on-site prompt. The Trustpilot widget stays hidden until TRUSTPILOT_WIDGET=on and
 // TRUSTPILOT_BUSINESS_UNIT_ID are set (plan: turn it on at ~20 reviews).
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -28,6 +30,9 @@ export function trustpilotConfig(env: Env = process.env) {
   };
 }
 
+/** The delivery ask is its own email days later, instead of the delivered email + the on-site card. Off unless "on". */
+export const reviewFollowupOn = (env: Env = process.env) => env.SITE_REVIEW_FOLLOWUP === "on";
+
 type State = { asked: Record<string, string>; lastAt?: string };
 const keyOf = (customerId: string) => `site-review-ask:${customerId}`;
 
@@ -45,6 +50,12 @@ export type ReviewAsk =
   | { reason: "delivered"; key: string; cardCount: number; reviewUrl: string }
   | { reason: "packs"; key: string; packs: number; reviewUrl: string };
 
+/** True when this customer was asked (on the site or by email) in the last 90 days, or already about this package. */
+export async function askedLately(db: Db, customerId: string, key: string, now = new Date()) {
+  const state = await readState(db, customerId);
+  return Boolean(state.asked[key]) || Boolean(state.lastAt && now.getTime() - new Date(state.lastAt).getTime() < COOLDOWN_DAYS * DAY);
+}
+
 /** The one ask this customer should see now, or null. Same rule for every customer. */
 export async function reviewAskFor(db: Db, customerId: string, env: Env = process.env, now = new Date()): Promise<ReviewAsk | null> {
   const cfg = trustpilotConfig(env);
@@ -54,7 +65,7 @@ export async function reviewAskFor(db: Db, customerId: string, env: Env = proces
   const state = await readState(db, customerId);
   if (state.lastAt && now.getTime() - new Date(state.lastAt).getTime() < COOLDOWN_DAYS * DAY) return null;
 
-  const delivered = await db.siteShipment.findFirst({
+  const delivered = reviewFollowupOn(env) ? null : await db.siteShipment.findFirst({
     where: { customerId, status: "DELIVERED", deliveredAt: { gte: new Date(now.getTime() - DELIVERED_WINDOW_DAYS * DAY) } },
     orderBy: { deliveredAt: "desc" },
     select: { id: true, cardCount: true },
@@ -72,8 +83,8 @@ export async function reviewAskFor(db: Db, customerId: string, env: Env = proces
 export const ASK_ACTIONS = ["shown", "clicked", "dismissed"] as const;
 export type AskAction = (typeof ASK_ACTIONS)[number];
 
-/** Records that an ask was shown (or clicked / dismissed). Showing it once uses it up. */
-export async function recordReviewAsk(db: Db, customerId: string, key: string, action: AskAction, now = new Date()) {
+/** Records that an ask was shown, clicked, dismissed or emailed. Showing or emailing it once uses it up. */
+export async function recordReviewAsk(db: Db, customerId: string, key: string, action: AskAction | "emailed", now = new Date()) {
   if (!/^(delivered:[\w-]{1,40}|packs\d{1,4})$/.test(key)) return false;
   const state = await readState(db, customerId);
   state.asked[key] = state.asked[key] || now.toISOString();

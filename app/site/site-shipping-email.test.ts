@@ -117,6 +117,7 @@ const samples: { [K in EmailKind]: EmailData[K] } = {
   },
   shipment_shipped: { shipmentId: "shp_1", cards: ["Aipom 026"], carrier: "usps", trackingNumber: "9400100000000000000000", trackingUrl: "https://tools.usps.com/x" },
   shipment_delivered: { shipmentId: "shp_1", cardCount: 2, trackingUrl: null },
+  review_request: { shipmentId: "shp_1" },
   plan_payment: { paymentId: "pay_1", first: true, tierName: "Pro", paidCents: 4999, bits: 4999, bonusBits: 151, balanceBits: 5150, renewsAt: "2026-12-25T18:00:00Z" },
   plan_canceled: { tierName: "Pro", perksUntil: "2026-12-25T18:00:00Z", byBreak: false },
   want_restock: { cards: [{ title: "Umbreon ex 161/131", href: "https://site.test/chase/x", where: "In the Gold pack pool" }] },
@@ -171,8 +172,8 @@ describe("email templates", () => {
         expect(inlineTextColors(html)).toEqual(["#8c8c8c"]);
         expect(html).not.toMatch(/<img[^>]*(?<![-\w])color:\s*#(?!8c8c8c)/i);
         const used = new Set([...html.matchAll(/<span class="(t[a-z])">/g)].map((m) => m[1]));
-        // The delivery email is all pictures plus the gray footer, so it has no bright text.
-        if (kind !== "shipment_delivered") expect(used.size).toBeGreaterThan(0);
+        // The delivery and review emails are all pictures plus the gray footer, so it has no bright text.
+        if (kind !== "shipment_delivered" && kind !== "review_request") expect(used.size).toBeGreaterThan(0);
         for (const c of used) expect(styles[0]).toMatch(new RegExp(`\\.${c} \\{ color: #[0-9a-f]{6}; \\}`, "i"));
         expect(html).not.toMatch(/<(ol|ul|li)\b/);
         expect(html).not.toMatch(/src="\//);

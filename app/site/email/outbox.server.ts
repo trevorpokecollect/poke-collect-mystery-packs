@@ -5,6 +5,7 @@
 import type { PrismaClient, SiteEmail, SiteShipment } from "@prisma/client";
 import type { ShipEmailKind } from "../shipping/service.server";
 import type { Address } from "../shipping/shippo.server";
+import { reviewFollowupOn } from "../engage/review-ask.server";
 import { MailRejected, type Mailer } from "./mailer.server";
 import { renderEmail, type EmailData, type EmailKind } from "./templates";
 
@@ -133,7 +134,8 @@ export function shipmentNotifier(deps: EmailDeps) {
         trackingUrl: s.trackingUrl,
       }, s.id);
     } else {
-      await sendEmail(deps, kind, s.toEmail, { shipmentId: s.id, cardCount: s.cardCount, trackingUrl: s.trackingUrl }, s.id);
+      // One Trustpilot ask per package: this email carries it, or the review email days later does (never both).
+      await sendEmail(deps, kind, s.toEmail, { shipmentId: s.id, cardCount: s.cardCount, trackingUrl: s.trackingUrl, review: !reviewFollowupOn(deps.env) }, s.id);
     }
   };
 }

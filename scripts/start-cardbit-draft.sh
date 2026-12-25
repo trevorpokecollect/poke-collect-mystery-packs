@@ -66,6 +66,7 @@ export SITE_DISCORD_ROLES=off
 export SITE_TRACKING_SYNC=off
 export CARDBIT_SITE_INDEXING=off
 export SITE_REVIEW_ASK=off
+export SITE_REVIEW_FOLLOWUP=off
 # Draft pools stay as staged (no hourly restock/rebalance moving cards); background mail-outs stay off.
 export SITE_AUTO_RESTOCK="${DRAFT_AUTO_RESTOCK:-off}"
 export SITE_AUTO_REBALANCE=off

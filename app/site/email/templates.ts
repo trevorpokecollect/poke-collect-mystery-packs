@@ -69,7 +69,10 @@ export type EmailData = {
     trackingNumber: string;
     trackingUrl: string | null;
   };
-  shipment_delivered: { shipmentId: string; cardCount: number; trackingUrl: string | null };
+  /** review: false = no Trustpilot box here, because the review email asks a few days later (review-followup.server.ts). */
+  shipment_delivered: { shipmentId: string; cardCount: number; trackingUrl: string | null; review?: boolean };
+  /** The one Trustpilot ask for a delivered package, sent days later (Dec 25 2026, engage/review-followup.server.ts). */
+  review_request: { shipmentId: string };
   /** Monthly plan: first payment (first=true) or a renewal. Doubles as the auto-renewal acknowledgment. */
   plan_payment: {
     paymentId: string;
@@ -476,6 +479,19 @@ const fmtDate = (iso: string) =>
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" });
 
+/**
+ * The Trustpilot ask, the same for every customer: no reward, no "how was it?" gate first, never asks for a good or
+ * 5-star review (Trustpilot guidelines + FTC 16 CFR 465). Upbeat wording is fine (Trevor, Dec 5 2026).
+ * The words are drawn into cb-tp-review.png, so a change here needs new art (design/site-email/make-review-art.py).
+ */
+const reviewAsk = (href: string): NonNullable<Layout["review"]> => ({
+  title: "Share Your Experience",
+  sub: "Your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!",
+  caption: "Tap the stars to review us on Trustpilot",
+  cta: "Write A Review",
+  href,
+});
+
 /** Pack shelf panel: the always-on cardbit.com/packs lineup (art: design/site-email/packs-shelf/). Limited packs are
  * left out of the picture because emails outlive them; the copy points to /packs for those. */
 const editionsPanel = (base: string): Panel => {
@@ -692,11 +708,10 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     }
     case "shipment_delivered": {
       const d = data as EmailData["shipment_delivered"];
-      const preheader = "Your cards made it home. Tell other collectors how it went.";
+      const ask = d.review !== false;
+      const preheader = ask ? "Your cards made it home. Tell other collectors how it went." : "Your cards made it home.";
       const review = trustpilotConfig(env).reviewUrl;
       const cards = `${d.cardCount} card${d.cardCount === 1 ? "" : "s"}`;
-      // Same ask for every delivery, no reward, no "how was it?" gate first, never asks for a good or 5-star review
-      // (Trustpilot guidelines + FTC 16 CFR 465). Upbeat wording is fine (Trevor, Dec 5 2026).
       return {
         subject: "Your Cards Made It Home!",
         preheader,
@@ -709,13 +724,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           heading: "Your Cards Made It Home!",
           headingHtml: `Your Cards ${accent("Made It Home!")}`,
           intro: `Tracking shows your ${cards} arrived. We hope they look even better in person.`,
-          review: {
-            title: "Share Your Experience",
-            sub: "Your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!",
-            caption: "Tap the stars to review us on Trustpilot",
-            cta: "Write A Review",
-            href: review,
-          },
+          review: ask ? reviewAsk(review) : undefined,
           cta2: d.trackingUrl ? { label: "See Tracking", href: d.trackingUrl } : undefined,
           panels: [
             {
@@ -729,7 +738,29 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           ],
           footnote: "Package missing or damaged? File a claim with the carrier, and write to us if you need help.",
         }),
-        text: `Your cards made it home!\n\nTracking shows your ${cards} arrived. We hope they look even better in person.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nShare your experience: your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!\nWrite a review on Trustpilot: ${review}\n\nReady for your next rip? ${base}/packs${tf}`,
+        text: `Your cards made it home!\n\nTracking shows your ${cards} arrived. We hope they look even better in person.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}${ask ? `\n\nShare your experience: your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!\nWrite a review on Trustpilot: ${review}` : ""}\n\nReady for your next rip? ${base}/packs${tf}`,
+      };
+    }
+    case "review_request": {
+      // Only the ask: no promos, no rewards, and nothing about a Mail Day photo or its Cardbits.
+      const preheader = "Tell other collectors about your experience. It takes about a minute.";
+      const review = trustpilotConfig(env).reviewUrl;
+      const intro = "You've had a few days with your cards. How was everything, from order to mailbox?";
+      return {
+        subject: "How Did Your Cardbit Order Go?",
+        preheader,
+        html: layout({
+          base,
+          preheader,
+          noPromo: true,
+          hero: hero("cb-hero-review.jpg", `How Did We Do? ${intro}`, review),
+          bakedHeading: true,
+          heading: "How Did We Do?",
+          intro,
+          review: reviewAsk(review),
+          footnote: "You get this once after a Cardbit package arrives, and never more than once every 90 days. Need help with your order? Reply to this email. To stop emails like this one, reply &ldquo;unsubscribe&rdquo;.",
+        }),
+        text: `How did we do?\n\n${intro}\n\nYour review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!\nWrite a review on Trustpilot: ${review}\n\nYou get this once after a Cardbit package arrives, and never more than once every 90 days. Need help with your order? Reply to this email. To stop emails like this one, reply "unsubscribe".${tf}`,
       };
     }
     case "plan_payment": {

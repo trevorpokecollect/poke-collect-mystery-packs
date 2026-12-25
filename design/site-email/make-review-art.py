@@ -4,6 +4,7 @@ image buttons). Gmail on iPhone re-colors live buttons and panels, so buttons an
 
 Outputs (public/site/assets/email/):
   cb-hero-delivered-v2.jpg   face-down card backs fanned out of a Cardbit mailer + check badge (never card faces)
+  cb-hero-review.jpg         the same mailer for the review email sent 5 days after delivery (Dec 25 2026)
   cb-tp-review.png           official white Trustpilot logo + five official EMPTY star squares (unaltered brand
                              assets; a filled 5-star image would read as our rating, banned by Trustpilot rules)
   cb-btn-write-review.png    full-width cyan button
@@ -51,6 +52,7 @@ def shot(name, w, h, body, fmt="png", bg=PANEL):
 
 BACK = f"file://{S}/fast/card-back-en.webp"
 EMB = f"file://{S}/assets/cardbit-brand-emblem.png"
+LOCKUP = f"file://{S}/fast/brand-lockup.webp"  # the live site header logo
 TP_LOGO = f"file://{S}/assets/trustpilot-logo-white.svg"
 # Official Trustpilot empty star square (#DCDCE6 square, white star), same file the site card uses.
 STAR = f'<img src="file://{S}/assets/email/tp-star-empty.png" style="width:58px;height:58px">'
@@ -91,6 +93,36 @@ def hero():
 </div></div>""", fmt="jpg")
 
 
+def review_hero():
+    """Hero of the review email sent 5 days after delivery (Dec 25 2026): the open mailer with the live header logo."""
+    cards = "".join(
+        f'<img src="{BACK}" style="position:absolute;left:50%;bottom:112px;width:158px;margin-left:-79px;'
+        f'transform-origin:50% 120%;transform:rotate({r}deg) translateY({y}px);border-radius:9px;'
+        f'box-shadow:0 14px 30px rgba(0,0,0,.6)">'
+        for r, y in ((-16, 0), (0, -12), (16, 0)))
+    stars = "".join(
+        f'<span style="position:absolute;left:{x}px;top:{t}px;width:{s}px;height:{s}px;border-radius:50%;'
+        f'background:{c};box-shadow:0 0 {s*3}px {c}"></span>'
+        for x, t, s, c in ((70, 80, 4, "#00e6e1"), (120, 210, 3, "#fff"), (500, 60, 4, "#00e6e1"),
+                           (530, 210, 3, "#fff"), (90, 310, 3, "#00e6e1"), (480, 310, 4, "#fff"),
+                           (190, 40, 3, "#fff"), (420, 34, 3, "#00e6e1")))
+    shot("cb-hero-review", 600, 560, f"""
+<div style="position:relative;width:600px;height:560px;overflow:hidden;background:{PANEL}"><div style="position:relative;width:600px;height:380px;overflow:hidden;
+  background:radial-gradient(60% 70% at 50% 62%,#0f5a5c 0%,#0b2a2c 50%,{PANEL} 100%)">
+ {stars}
+ {cards}
+ <div style="position:absolute;left:50%;bottom:34px;width:310px;margin-left:-155px;height:110px;border-radius:14px;
+   background:linear-gradient(180deg,#1d2b2f,#121b1e);border:2px solid #2c3a3d;box-shadow:0 18px 40px rgba(0,0,0,.6),inset 0 2px 0 rgba(255,255,255,.06)">
+   <div style="position:absolute;left:-2px;right:-2px;top:-14px;height:24px;border-radius:12px 12px 4px 4px;background:linear-gradient(180deg,#26363a,#1b272a);border:2px solid #2c3a3d"></div>
+   <img src="{LOCKUP}" style="position:absolute;left:50%;top:38px;width:230px;margin-left:-115px">
+ </div>
+</div>
+<div style="padding:8px 32px 0">
+ <div class="o" style="font-size:44px;line-height:48px;letter-spacing:-1px;color:#f6faf9">How Did <span style="color:#00e6e1">We Do?</span></div>
+ <div style="margin-top:12px;font-size:24px;line-height:33px;color:#e3ecec">You've had a few days with your cards. How was everything, from order to mailbox?</div>
+</div></div>""", fmt="jpg")
+
+
 def tp_block():
     shot("cb-tp-review", 536, 390, f"""
 <div style="text-align:center;padding:0 6px 22px">
@@ -125,6 +157,7 @@ def packs_row():
 
 if __name__ == "__main__":
     hero()
+    review_hero()
     tp_block()
     btn("cb-btn-write-review", "Write A Review &rarr;", 536, 64, True)
     btn("cb-obtn-tracking", "See Tracking", 172, 48, False)
