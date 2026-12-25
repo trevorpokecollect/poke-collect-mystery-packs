@@ -2842,7 +2842,18 @@
   /* SITE (Dec 24 2026): a redraw replaces everything in the root, and Sign In, Buy Cardbits and the spin window are drawn in it by other
      scripts. The 30-second pool check or coming back to the tab threw an open Buy window away and left the page unable to scroll.
      Background refreshes wait until every window is closed; the next check or focus catches up. */
-  const windowOpen = () => !!dialog || !!root?.querySelector('dialog[open]');
+  const otherWindow = () => [...(root?.querySelectorAll('dialog[open]')||[])].some(d => d!==dialog);
+  const windowOpen = () => !!dialog || otherWindow();
+  /* The same for a full refresh: the live data that follows a page's saved first draw, and the re-read after a payment (it wiped the
+     Cardbits Added window). The new state counts at once, the page redraws when the window closes. */
+  let redrawTimer = 0;
+  function redrawOnceClosed(){
+    clearTimeout(redrawTimer);
+    redrawTimer=setTimeout(()=>{
+      if(working||windowOpen())redrawOnceClosed();
+      else if(!root?.querySelector('section.cbd, [data-cb-opening], .cb-opening, .cbd-stage, .cbd-root'))render();
+    },400);
+  }
   function closeDialog(){
     if(!dialog)return;const old=dialog;dialog=null;if(old.open)old.close();old.remove();
     if(lastFocus?.isConnected) lastFocus.focus({preventScroll:true});
@@ -2985,6 +2996,7 @@
   }
   function render(){
     if(!root||!root.isConnected)return;
+    clearTimeout(redrawTimer);
     /* SITE: slab tier glow (Dec 20 2026), staff preview first; the server says who sees it (state.slabTierGlow). */ root.classList.toggle('cb-slab-tierglow',!!state?.slabTierGlow);
     /* SITE: load timing mark (Dec 14 2026) */ try{performance.mark("cb-render-start");}catch{}
     detachSeriesPool();
@@ -3178,9 +3190,10 @@
     }
   }
   async function refresh(){
-    const ticket=++version;
+    const ticket=++version,shown=state;
     try{if(!window.CardbitStore)throw Error('The Store Connection Could Not Be Loaded. Please Reload This Page.');const next=await window.CardbitStore.state();if(ticket!==version)return;state=next;message='';}
-    catch(e){if(ticket!==version)return;state=null;message=e.message||'The Store Is Temporarily Unavailable.';}
+    catch(e){if(ticket!==version||shown&&otherWindow())return;state=null;message=e.message||'The Store Is Temporarily Unavailable.';}
+    if(shown&&otherWindow()){redrawOnceClosed();return;}
     render();
     if(restoreShopOnLoad && state){restoreShopOnLoad=false;if(readRoute()==='shop')restoreShopPosition();}
   }

@@ -12,11 +12,18 @@ const body = (name: string) => {
 
 describe("an open window outlives the page's background refresh", () => {
   it("counts windows other scripts draw in the store, not only the store's own", () => {
-    expect(js).toContain("const windowOpen = () => !!dialog || !!root?.querySelector('dialog[open]');");
+    expect(js).toContain("const otherWindow = () => [...(root?.querySelectorAll('dialog[open]')||[])].some(d => d!==dialog);");
+    expect(js).toContain("const windowOpen = () => !!dialog || otherWindow();");
   });
   it.each(["refreshFixture", "syncCollectorState"])("%s checks before it reads the shop and again before it redraws", (name) => {
     const code = body(name), read = code.indexOf("CardbitStore.state()");
     expect(code.slice(0, read)).toContain("windowOpen()");
     expect(code.slice(read)).toContain("windowOpen()");
+  });
+  // After the saved first draw of a page, and 0.3 seconds after a payment (it wiped the Cardbits Added window).
+  it("a full refresh keeps the new state and redraws once the window closes", () => {
+    const start = js.lastIndexOf("async function refresh(){"), code = js.slice(start, js.indexOf("\n  }", start));
+    expect(code).toContain("if(shown&&otherWindow()){redrawOnceClosed();return;}");
+    expect(code.indexOf("redrawOnceClosed()")).toBeLessThan(code.indexOf("render();"));
   });
 });
