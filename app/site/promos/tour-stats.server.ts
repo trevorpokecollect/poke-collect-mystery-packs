@@ -4,6 +4,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { isTestEmail } from "../core/test-accounts.server";
 import type { Steps } from "../payments/checkout-steps.server";
+import { inOfferHalf, offerMode } from "./buyer-offers";
 import { FIRST_DOUBLE_CODE } from "./first-double.server";
 import { FIRST_TOPUP_KEY } from "./first-topup.server";
 import type { TourState } from "./tour.server";
@@ -155,6 +156,42 @@ function buyWindowText(b: BuyWindow) {
     [b.paid, "paid"],
   ] as const;
   return `Of the ones who tapped Top Up, ${parts.filter(([v]) => v).map(([v, t]) => `${num(v)} ${t}`).join(", ")}.${b.amounts.length ? ` Last amount in the window: ${amountList(b.amounts)}.` : ""} `;
+}
+
+export type QuickStats = Record<"short" | "usual", BuyWindow>;
+
+/** The short Buy window (SITE_QUICK_BUY=half) against the usual one: everyone who opened the window before ever buying, by the half they are
+ *  in, since the first time a customer got the short one. Null before that, and when the halves aren't both running. */
+export async function quickStats(db: PrismaClient): Promise<QuickStats | null> {
+  if (offerMode("quick-buy") !== "half") return null;
+  const seen = await db.$queryRaw<{ customerId: string; email: string; createdAt: Date }[]>`SELECT t."customerId", c.email, t."createdAt" FROM "SiteTopup" t JOIN "SiteCustomer" c ON c.id = t."customerId" WHERE t."createdAt" > now() - interval '30 days' AND t."checkoutSteps"->>'short' IS NOT NULL ORDER BY t."createdAt" LIMIT 500`;
+  const since = seen.find((r) => !isTestEmail(r.email) && inOfferHalf("quick-buy", r.customerId))?.createdAt;
+  if (!since) return null;
+  const rows = await db.siteTopup.findMany({ where: { createdAt: { gte: since }, kind: "CARDBITS" }, orderBy: { createdAt: "asc" }, select: { customerId: true, cents: true, createdAt: true, status: true, checkoutSteps: true } });
+  const ids = [...new Set(rows.map((r) => r.customerId))];
+  const [people, before] = await Promise.all([
+    db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } }),
+    db.siteTopup.findMany({ where: { customerId: { in: ids }, createdAt: { lt: since }, status: { not: "PENDING" } }, select: { customerId: true } }),
+  ]);
+  const skip = new Set([...before.map((r) => r.customerId), ...people.filter((p) => isTestEmail(p.email)).map((p) => p.id)]);
+  const windows = new Map<string, WindowRow[]>();
+  for (const r of rows) {
+    if (skip.has(r.customerId)) continue;
+    const mine = windows.get(r.customerId) ?? [];
+    if (!mine.some((m) => m.status !== "PENDING")) windows.set(r.customerId, [...mine, r]); // up to the first purchase
+  }
+  const half = (short: boolean) => buyWindow([...windows].filter(([id]) => inOfferHalf("quick-buy", id) === short).map(([, w]) => w));
+  return { short: half(true), usual: half(false) };
+}
+
+export function quickStatsHtml(s: QuickStats | null) {
+  if (!s) return "";
+  const line = (name: string, b: BuyWindow) => {
+    const all = b.left + b.card + b.tried + b.failed + b.paid;
+    const of = (v: number) => `${num(v)} (${Math.round((v / Math.max(1, all)) * 100)}%)`;
+    return `<b>${name}:</b> ${num(all)} people opened it, ${of(b.left)} closed it without trying to pay, ${of(b.paid)} paid.`;
+  };
+  return `<p>${line("Short Window", s.short)}<br>${line("Usual Window", s.usual)}</p>`;
 }
 
 /** One paragraph for the staff page. */

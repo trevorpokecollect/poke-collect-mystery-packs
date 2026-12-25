@@ -131,6 +131,9 @@
     dlg.innerHTML = '<button type="button" class="cbx-x" data-cbx="close" aria-label="Close">' + CLOSE + '</button>' + html;
     (store() || document.body).append(dlg);
     dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    // The second tap of a double tap on the button that opened this: on a computer it landed beside the window and closed it.
+    const shownAt = performance.now();
+    if (/\bcbs-quick\b/.test(cls)) dlg.addEventListener('click', e => { if (performance.now() - shownAt < 500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     dlg.addEventListener('click', e => {
       if (e.target === dlg) { const b = dlg.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) close(); }
     });
@@ -397,6 +400,12 @@
   // Wallets come only from Stripe's answer for this exact phone and browser (Dec 6 2026: guessing Apple Pay from an
   // iPhone left iPhone Chrome with no way to pay). Card is always one tap away.
   const WALLET_WAIT_MS = 3500;
+  // The short window for someone who never bought (firstTopup.quick; SITE_QUICK_BUY in buyer-offers.ts). Dec 24 2026: half of the
+  // people who tapped Top Up on the tour closed the window before it showed a way to pay. Android phones needed about 6 seconds (Google
+  // Pay answers after WALLET_WAIT_MS there), and on phones the buttons started below the edge of the screen. Here Pay With Card is there
+  // from the first moment, the wallets fill a space kept for them, and the bonus details and promo code are one tap away.
+  const QUICK_WALLET_WAIT_MS = 10000, QUICK_MAX = 10000;
+  const quickBuy = () => !!firstTopup()?.quick;
 
   let S = null; // the open sheet
   const sheetOpen = () => !!(S && dlg && dlg.classList.contains('cbx-sheet') && dlg === S.dlg);
@@ -406,7 +415,7 @@
     try {
       const id = S && S.pay && S.pay.topupId;
       if (!id) return;
-      if (step === 'card' || step === 'closed' || step === 'cancel') { S.sent = S.sent || {}; if (S.sent[id + step]) return; S.sent[id + step] = 1; }
+      if (step === 'card' || step === 'closed' || step === 'cancel' || step === 'short') { S.sent = S.sent || {}; if (S.sent[id + step]) return; S.sent[id + step] = 1; }
       const fd = new FormData();
       fd.append('topup', id); fd.append('step', step);
       if (detail) fd.append('detail', String(detail).slice(0, 200));
@@ -590,8 +599,9 @@
     } else if (validCustom(Number(amount))) start = Number(amount);
     try { window.CardbitPay?.preload(); } catch {}
     const billing = local.get(BILLING_KEY) || {};
+    const quick = !pack && quickBuy(), chips = quick ? presets().filter(b => b <= QUICK_MAX) : presets();
     S = {
-      amount: start, typed: presets().includes(start) ? '' : String(start / 100), fresh: true,
+      quick, chips, amount: start, typed: chips.includes(start) ? '' : String(start / 100), fresh: true,
       promo: savedPromo(), promoOpen: false, promoError: session.get(PROMO_NOTE) || '', promoAdded: '', state: billing.state || '', zip: billing.zip || '', stateOpen: false,
       wallets: null, cardOpen: false, keypad: false,
       need, pack, packEdit: false, pay: null, ctrl: null, gen: 0, loading: true, updating: false, inflight: false, timer: 0, redirect: null, dlg: null,
@@ -602,15 +612,15 @@
       '<span class="cbs-grab" aria-hidden="true"></span>' +
       '<div class="cbs-top"><a class="cbs-icon" href="/cardbits" aria-label="Balance History">' + ICON.clock + '</a>' +
       '<h2 id="cbx-title" class="cbs-title" tabindex="-1" data-cbx-focus>' + (window.cardbitValueIcon ? '<img alt="" width="22" height="24" src="' + esc(window.cardbitValueIcon) + '">' : '') + (pack ? 'Buy &amp; Open' : 'Buy Cardbits') + '</h2></div>' +
-      (pack ? packHead(pack, start, need) : '<p class="cbs-bal">' + (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Balance: <b>' + num(bal) + '</b>' : '') : Number.isFinite(bal) ? 'Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + '</p>') +
+      (pack ? packHead(pack, start, need) : quick && !need && !bal ? '' : '<p class="cbs-bal">' + (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Balance: <b>' + num(bal) + '</b>' : '') : Number.isFinite(bal) ? 'Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + '</p>') +
       '<button type="button" class="cbs-amount" data-cbx="keypad" aria-label="Amount. Tap to Type a Different Amount"><span data-cbs-dollars></span></button>' +
       '<div class="cbs-sum" aria-live="polite"><span>You Pay <b data-cbs-pay-total></b></span><span class="cbs-get">You Get ' + (window.cardbitValueIcon ? '<img alt="" width="18" height="20" src="' + esc(window.cardbitValueIcon) + '">' : '') + '<b data-cbs-bits></b></span></div>' +
-      '<p class="cbs-opens" data-cbs-opens></p><p class="cbx-mewline" data-cbs-mew hidden></p>' +
+      (quick ? '<button type="button" class="cbs-why" data-cbx="why" aria-expanded="false" aria-controls="cbs-more"><span data-cbs-why></span>' + ICON.chevron + '</button><div id="cbs-more" class="cbs-more" data-cbs-more>' : '') +
+      '<p class="cbs-opens" data-cbs-opens></p>' + (quick ? offerLines(pack) + '</div>' : '') + '<p class="cbx-mewline" data-cbs-mew hidden></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
-      offerLines(pack) +
-      '<div class="cbs-promo" data-cbs-promo></div>' + (pack ? '' : passLine()) +
+      (quick ? '' : offerLines(pack) + PROMO_ROW) + (pack ? '' : passLine()) +
       (pack ? '<button type="button" class="cbx-link cbs-other" data-cbx="pack-edit">Choose a Different Amount</button>' : '') +
-      '<div class="cbs-presets' + (presets().length % 4 === 3 ? ' is-full' : '') + '" role="radiogroup" aria-label="Amount">' + presets().map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
+      '<div class="cbs-presets' + (chips.length % 4 === 3 ? ' is-full' : '') + '" role="radiogroup" aria-label="Amount">' + chips.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
       '<button type="button" class="cbs-other-chip" data-cbx="keypad" aria-expanded="false">Other</button></div>' +
       '<div class="cbs-keypad" data-cbs-keypad hidden>' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'done', '0', 'del'].map(k =>
         k === 'del' ? '<button type="button" data-cbx="key" data-key="del" aria-label="Delete">' + ICON.del + '</button>'
@@ -620,7 +630,7 @@
       errorLine +
       '<p class="cbs-fine">By Purchasing, You Agree to Our <a href="/policies#terms" target="_blank" rel="noopener">Terms</a> and <a href="/policies#refund-policy" target="_blank" rel="noopener">Refund Policy</a>. Cardbits Are Final Sale. Not Available in HI, ID, NV, UT or WA.</p>' +
       '<div class="cbs-pay" data-cbs-pay-area>' +
-      '<p class="cbs-express-wait" data-cbs-express-wait role="status" hidden><span class="cbx-spin" aria-hidden="true"></span>Loading Payment Options…</p>' +
+      '<p class="cbs-express-wait" data-cbs-express-wait role="status" hidden><span class="cbx-spin" aria-hidden="true"></span>' + (quick ? 'Loading Faster Ways to Pay…' : 'Loading Payment Options…') + '</p>' +
       '<div class="cbs-express" data-cbs-express hidden></div>' +
       '<p class="cbs-or" data-cbs-or hidden><span>or</span></p>' +
       '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card or Cash App</span></button>' +
@@ -628,21 +638,23 @@
       '<button type="button" class="cb-primary cbx-wide cbs-card-pay" data-cbs-pay hidden disabled>' + LOCK + '<span data-cbs-pay-label>Pay</span></button>' +
       '<button type="button" class="cb-primary cbx-wide cbs-retry" data-cbx="sheet-retry" hidden>Try Again</button>' +
       '<a class="cb-primary cbx-wide cbs-redirect" data-cbs-redirect hidden href="#">' + LOCK + '<span>Continue to Secure Checkout</span></a>' +
-      '<div class="cbs-wait" data-cbs-wait><span class="cbx-spin" aria-hidden="true"></span><span data-cbs-wait-text>Loading Secure Checkout…</span></div></div>' +
+      '<div class="cbs-wait" data-cbs-wait><span class="cbx-spin" aria-hidden="true"></span><span data-cbs-wait-text>Loading Secure Checkout…</span></div></div>' + (quick ? PROMO_ROW : '') +
       '<p class="cbs-links"><a href="/redeem">Redeem a Gift Card</a><span aria-hidden="true">·</span><a href="/gift-cards">Give a Gift Card</a><span aria-hidden="true">·</span><a href="/cardbits">Balance History</a></p>',
-      'cbx-buy cbx-sheet');
+      'cbx-buy cbx-sheet' + (quick ? ' cbs-quick' : ''));
     if (previewNote()) S.dlg.querySelector('.cbs-top').insertAdjacentHTML('afterend', previewNote());
     render();
     startCheckout();
   }
 
+  const PROMO_ROW = '<div class="cbs-promo" data-cbs-promo></div>';
   const offerLines = pack => eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount', Boolean(pack));
   // A first top-up code typed in the Promo Code box: it is on the account now, so the lines above the box change instead of this checkout.
   function sheetCode(offer) {
     codeClaimed(offer);
     S.promo = ''; S.promoAdded = '+' + num(offer.pct) + '% on Your First Top-Up';
     S.dlg.querySelectorAll('.cbx-firsttopup').forEach(el => el.remove());
-    S.dlg.querySelector('[data-cbs-promo]').insertAdjacentHTML('beforebegin', offerLines(S.pack));
+    const more = S.dlg.querySelector('[data-cbs-more]');
+    if (more) more.insertAdjacentHTML('beforeend', offerLines(S.pack)); else S.dlg.querySelector('[data-cbs-promo]').insertAdjacentHTML('beforebegin', offerLines(S.pack));
   }
   function packHead(pack, cents, need) {
     const name = pack.count > 1 ? num(pack.count) + ' ' + pack.title + ' Packs' : pack.title + ' Pack';
@@ -680,7 +692,9 @@
     // A first top-up also unlocks the Cardbits waiting on the account (Trevor, Dec 6 2026: "$10 should say 1,700 and tell
     // you why"): sign-up (or Founding) Cardbits and the locked half of Sell Backs. Only what this account really has locked.
     const un = ok ? unlockNow() : { signup: 0, sell: 0 };
-    q('[data-cbs-bits]').textContent = ok ? num(bits + ft + mb + tp + r2 + un.signup + un.sell) : '—';
+    const gets = bits + ft + mb + tp + r2 + un.signup + un.sell;
+    q('[data-cbs-bits]').textContent = ok ? num(gets) : '—';
+    if (S.quick) { q('[data-cbs-why]').textContent = 'Includes ' + num(gets - S.amount) + ' in Bonuses and Rewards'; q('.cbs-why').hidden = !ok || gets <= S.amount; }
     const extra = ok ? bits - S.amount : 0, dbl = ft + evb > 0 && !!boosted() && !boosted().stacks;
     const parts = [].concat(extra - evb > 0 ? [num(extra - evb) + ' Bonus'] : [], dbl ? [num(ft + evb) + ' Double Cardbits Bonus'] : evb > 0 ? [num(evb) + ' Today’s Bonus'] : [], ft > 0 && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp > 0 ? [num(tp) + ' New Collector Bonus'] : [], r2 > 0 ? [num(r2) + ' Round Two Bonus'] : [], mb > 0 ? [num(mb) + ' Top-Up Boost'] : [],
       un.signup > 0 ? [num(un.signup) + ' Sign-Up Cardbits Unlocked'] : [], un.sell > 0 ? [num(un.sell) + ' Locked Cardbits Unlocked'] : []);
@@ -720,7 +734,7 @@
     q('[data-cbs-keypad]').classList.add('has-done');
     const other = q('.cbs-other-chip');
     other.setAttribute('aria-expanded', String(showKeys));
-    other.classList.toggle('is-on', showKeys || (S.typed !== '' && !presets().includes(S.amount)));
+    other.classList.toggle('is-on', showKeys || (S.typed !== '' && !S.chips.includes(S.amount)));
     // Wallet button only once Stripe says this device has one; no wallet (or no answer in time) = card form open.
     const hasWallet = !!(S.wallets && S.wallets.length);
     const cardShown = S.cardOpen || (S.wallets !== null && !hasWallet);
@@ -734,7 +748,8 @@
     const name = STATE_NAME[S.state] || S.state;
     const taxed = TAX_STATES.includes(S.state);
     const bill = q('[data-cbs-bill]');
-    const billHtml = S.stateOpen || !S.state
+    const billHtml = S.quick && S.loading && !S.state && !S.stateOpen ? '<p class="cbs-bill-line">Checking Your Billing State…</p>' // the server guesses it: no list of 50 states meanwhile
+      : S.stateOpen || !S.state
       ? '<div class="cbs-bill-edit"><div><label for="cbs-state">Billing State</label><select id="cbs-state">' + '<option value="">Choose…</option>' +
         STATES.map(([c, n]) => '<option value="' + c + '"' + (S.state === c ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>' +
         (taxed ? '<div><label for="cbs-zip">Billing ZIP</label><input id="cbs-zip" inputmode="numeric" autocomplete="billing postal-code" maxlength="5" value="' + esc(S.zip) + '"></div>' : '') + '</div>' +
@@ -753,8 +768,8 @@
     const ex = q('[data-cbs-express]');
     ex.hidden = !hasWallet || !!S.redirect;
     q('[data-cbs-express-wait]').hidden = !pending;
-    q('[data-cbs-or]').hidden = !hasWallet || cardShown || !!S.redirect;
-    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed || pending || !!S.waitingForZip;
+    q('[data-cbs-or]').hidden = !(hasWallet || (S.quick && pending)) || cardShown || !!S.redirect;
+    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed || (pending && !S.quick) || !!S.waitingForZip;
     q('[data-cbx=sheet-retry]').hidden = !failed;
     const pay = q('[data-cbs-pay]');
     pay.hidden = !cardShown || !!S.redirect || failed;
@@ -762,7 +777,7 @@
     const redir = q('[data-cbs-redirect]');
     redir.hidden = !S.redirect; if (S.redirect) redir.href = S.redirect;
     const wait = q('[data-cbs-wait]');
-    wait.hidden = !(S.loading || S.updating) || !!S.redirect;
+    wait.hidden = !(S.loading ? !S.quick : S.updating) || !!S.redirect;
     q('[data-cbs-wait-text]').textContent = S.loading ? 'Loading Secure Checkout…' : 'Updating Total…';
     void ready;
   }
@@ -807,6 +822,7 @@
     if (r.redirect) { S.loading = false; S.redirect = r.redirect; render(); return; }
     const pay = r.embedded;
     S.pay = pay;
+    if (S.quick) sheetStep('short');
     if (pay.state) S.state = pay.state;
     if (pay.firstTopup) sheetCode(pay.firstTopup);
     if (promo && !pay.promo) S.promo = '';
@@ -819,7 +835,7 @@
     // the wallets, so on a slow phone the two waits stacked up to ~20 s). Shown when the shopper picks Card, as before.
     else { try { ctrl.showCard(); } catch {} }
     // Stripe normally answers in well under a second; if it hasn't, open the card form so there is always a way to pay.
-    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; S.cardOpen = true; sheetStep('wallets', 'timeout'); render(); } }, WALLET_WAIT_MS);
+    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; S.cardOpen = true; sheetStep('wallets', 'timeout'); render(); } }, S.quick ? QUICK_WALLET_WAIT_MS : WALLET_WAIT_MS);
     render();
     if (!matched()) queueUpdate(0);
   }
@@ -901,7 +917,7 @@
       S.inflight = false; S.updating = false;
       if (e.code === 'promo') { S.promoError = e.message; S.promo = S.pay.promo || ''; render(); if (!matched()) queueUpdate(0); return; }
       // Keep what Stripe will charge and what the sheet shows the same.
-      S.amount = S.pay.amount; S.typed = presets().includes(S.amount) ? '' : String(S.amount / 100); S.fresh = true;
+      S.amount = S.pay.amount; S.typed = S.chips.includes(S.amount) ? '' : String(S.amount / 100); S.fresh = true;
       render(); setError(e.message || 'That Amount Couldn’t Be Set. Please Try Again.'); return;
     }
     if (gen !== S.gen || !sheetOpen()) return;
@@ -1288,6 +1304,7 @@
       else if (act === 'keypad' && sheetOpen()) { e.preventDefault(); if (!busy) { if (S.keypad) keypad('done'); else { S.keypad = true; S.fresh = true; render(); } } }
       else if (act === 'sheet-retry' && sheetOpen()) { e.preventDefault(); if (!busy) { setError(''); startCheckout(); } }
       else if (act === 'card-open' && sheetOpen()) { e.preventDefault(); if (!busy) { S.cardOpen = true; render(); S.dlg.querySelector('[data-cbs-card-wrap]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }
+      else if (act === 'why' && sheetOpen()) { e.preventDefault(); t.setAttribute('aria-expanded', String(S.dlg.querySelector('[data-cbs-more]').classList.toggle('is-open'))); }
       else if (act === 'promo-toggle' && sheetOpen()) { e.preventDefault(); S.promoOpen = !S.promoOpen; S.promoError = ''; render(); if (S.promoOpen) S.dlg.querySelector('#cbs-promo')?.focus(); }
       else if (act === 'state-change' && sheetOpen()) { e.preventDefault(); S.stateOpen = true; render(); S.dlg.querySelector('#cbs-state')?.focus(); }
       else if (act === 'paid-done') { e.preventDefault(); close(); location.reload(); }
@@ -1319,7 +1336,9 @@
     }
   }, true);
 
-  window.CardbitSiteAuth = Object.freeze({ signIn, away, buy, close, claim: maybeClaim, coverFor: need => coverFor(need), firstTen, twoPackOffer, roundTwoCard });
+  // The tour's last step: fetch Stripe's script while they read it, so the short window's wallet buttons come sooner.
+  const warm = () => { if (quickBuy()) window.CardbitPay?.preload(); };
+  window.CardbitSiteAuth = Object.freeze({ signIn, away, buy, close, warm, claim: maybeClaim, coverFor: need => coverFor(need), firstTen, twoPackOffer, roundTwoCard });
 
   // ---------- First Top-Up bar + Top-Up Lock (Trevor, Dec 6 2026) ----------
   // "A very slim banner at the top of the page for new accounts that lets them know their first top-up gets the 20%

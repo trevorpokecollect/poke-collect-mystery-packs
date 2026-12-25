@@ -254,7 +254,7 @@
     copy.scrollTop = 0;
     show(0, dir || 1, true);
     dlg.querySelector('.cbt-foot').innerHTML = footHtml(s);
-    if (s.last && !data.unlocked && data.quotes.length) countTo(quote().total, 0);
+    if (s.last && !data.unlocked && data.quotes.length) { countTo(quote().total, 0); window.CardbitSiteAuth?.warm?.(); }
   }
   function go(n) {
     if (late || n < 0 || n > LAST || n === at) return;
