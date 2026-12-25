@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { MAX_LEN } from "../play/chat.server";
-import { ART_DIR, EVENT_POSTS, eventDiscordMessage, runEventPosts } from "./event-posts.server";
+import { ART_DIR, EVENT_POSTS, eventDiscordMessage, runEventPostEdits, runEventPosts } from "./event-posts.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -35,6 +35,9 @@ describe("event post copy", () => {
       expect(p.art.reduce((n, a) => n + statSync(join(ART_DIR, a)).size, 0)).toBeLessThan(4_000_000);
     }
   });
+  it("never says how many boxes there are (Trevor, Dec 25 2026)", () => {
+    for (const p of EVENT_POSTS) for (const b of [p.body, p.plain ?? ""]) expect(b).not.toMatch(/\d+ (sealed )?(booster )?box/i);
+  });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
     expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM"]);
@@ -64,6 +67,29 @@ describe.skipIf(!url)("event posts", () => {
     expect(p).toHaveLength(1);
     expect(p[0]).toMatchObject({ body: golden.body, rooms: ["main", "club"], link: "/packs", linkLabel: "Open a Pack" });
     expect(p[0].endsAt?.toISOString()).toBe("2026-12-25T06:00:00.000Z");
+  });
+
+  it("edits a post that is already up once, in place, with its new words and pictures", async () => {
+    const edits = [{ id: merry.id, messageId: "123", until: "2026-12-26T06:00:00Z" }];
+    const down = vi.fn(async () => new Response("no", { status: 503 })) as unknown as typeof fetch;
+    expect(await runEventPostEdits(db, down, env, at(merry.at, 60), edits)).toEqual([`${merry.id}: discord edit failed (HTTP 503)`]);
+    const f = ok();
+    const both = await Promise.all([runEventPostEdits(db, f, env, at(merry.at, 61), edits), runEventPostEdits(db, f, env, at(merry.at, 61), edits)]);
+    expect(both.flat()).toEqual([`${merry.id}: discord edited`]);
+    const [url, init] = (f as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0];
+    expect([url, init.method]).toEqual([`${env.DISCORD_ADVENT_WEBHOOK_URL}/messages/123`, "PATCH"]);
+    expect(sent(f)[0].content).toBe(eventDiscordMessage(merry.body).content);
+    expect(sent(f)[0].attachments).toEqual(merry.art.map((filename, id) => ({ id, filename })));
+    expect(pictures(f)[0]).toHaveLength(merry.art.length);
+    expect(await runEventPostEdits(db, f, env, at(merry.at, 62), edits)).toEqual([]);
+    expect(await runEventPostEdits(db, ok(), env, at("2026-12-26T06:00:00Z"), edits)).toEqual([]);
+    expect(await pins()).toHaveLength(0);
+  });
+  it("a post that can't be edited is left alone", async () => {
+    const gone = vi.fn(async () => new Response("no", { status: 404 })) as unknown as typeof fetch;
+    const edits = [{ id: merry.id, messageId: "123", until: "2026-12-26T06:00:00Z" }];
+    expect(await runEventPostEdits(db, gone, env, at(merry.at, 60), edits)).toEqual([`${merry.id}: discord edit failed (HTTP 404)`]);
+    expect(await runEventPostEdits(db, gone, env, at(merry.at, 61), edits)).toEqual([]);
   });
 
   it("waits until the event is live, and never posts late", async () => {

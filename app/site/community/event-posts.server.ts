@@ -71,9 +71,16 @@ export const EVENT_POSTS: readonly EventPost[] = [
   },
 ];
 
+/** Posts already in Discord whose words or pictures changed later: the same message is edited once, in place, with the
+ *  post's current body and pictures. An edit never pings anyone. Trevor, Dec 25 2026: "for any marketing don't show the
+ *  amount of boxes available", said after the 11:05 AM post was up. */
+export const EVENT_POST_EDITS: readonly { id: string; messageId: string; until: string }[] = [
+  { id: "2026-12-25-merry-christmas", messageId: "1586067303865258154", until: "2026-12-26T06:00:00Z" },
+];
+
 export const eventPostsConfigured = (env: Env = process.env) => Boolean(env.DISCORD_ADVENT_WEBHOOK_URL) && env.SITE_EVENT_POSTS !== "off";
 
-const KEY = (id: string, half: "discord" | "pin") => `cardbit-site:event-post:${id}:${half}`;
+const KEY = (id: string, half: "discord" | "pin" | "edit") => `cardbit-site:event-post:${id}:${half}`;
 const claim = (db: PrismaClient, key: string, now: Date) =>
   db.appValue.create({ data: { key, value: JSON.stringify({ at: now.toISOString() }) } }).then(() => true, () => false);
 const free = (db: PrismaClient, key: string) => db.appValue.delete({ where: { key } }).catch(() => undefined);
@@ -102,15 +109,35 @@ export function eventDiscordMessage(body: string, origin = siteOrigin()) {
 export const ART_DIR = join(process.cwd(), "public", "site", "img", "events", "discord");
 
 /** The webhook request: the message plus its pictures. A picture that can't be read is left out, never the post. */
-async function discordRequest(p: EventPost, body: string): Promise<RequestInit> {
+async function discordRequest(p: EventPost, body: string, edit = false): Promise<RequestInit> {
   const form = new FormData();
-  form.set("payload_json", JSON.stringify(eventDiscordMessage(body)));
   const files = await Promise.all(p.art.map((name) => readFile(join(ART_DIR, name)).catch(() => null)));
+  const { content, allowed_mentions, ...who } = eventDiscordMessage(body);
+  // An edit keeps only the pictures it lists, so the new ones take the place of the old ones.
+  const attachments = files.flatMap((file, i) => (file ? [{ id: i, filename: p.art[i] }] : []));
+  form.set("payload_json", JSON.stringify(edit ? { content, allowed_mentions, attachments } : { ...who, content, allowed_mentions }));
   files.forEach((file, i) => {
     if (file) form.set(`files[${i}]`, new Blob([new Uint8Array(file)], { type: "image/jpeg" }), p.art[i]);
     else console.error("[event-posts] picture missing", p.id, p.art[i]);
   });
-  return { method: "POST", body: form };
+  return { method: edit ? "PATCH" : "POST", body: form };
+}
+
+/** Edits whatever in EVENT_POST_EDITS hasn't been edited yet. A refused edit is tried again on the next tick. */
+export async function runEventPostEdits(db: PrismaClient, fetcher: typeof fetch = fetch, env: Env = process.env, now = new Date(), edits = EVENT_POST_EDITS) {
+  if (!eventPostsConfigured(env)) return [];
+  const out: string[] = [];
+  for (const e of edits) {
+    const p = EVENT_POSTS.find((x) => x.id === e.id), key = KEY(e.id, "edit");
+    if (!p || now.getTime() < Date.parse(p.at) || now.getTime() >= Date.parse(e.until)) continue;
+    if ((await db.appValue.findUnique({ where: { key }, select: { key: true } })) || !(await claim(db, key, now))) continue;
+    const res = await fetcher(`${env.DISCORD_ADVENT_WEBHOOK_URL}/messages/${e.messageId}`, await discordRequest(p, p.body, true)).catch(() => null);
+    // 4xx = the message is gone or isn't this webhook's: trying again can't help, so the claim stays.
+    if (!res?.ok && !(res && res.status >= 400 && res.status < 500 && res.status !== 429)) await free(db, key);
+    out.push(`${e.id}: ${res?.ok ? "discord edited" : `discord edit failed (${res ? `HTTP ${res.status}` : "network"})`}`);
+  }
+  if (out.length) console.log("[event-posts]", out.join("; "));
+  return out;
 }
 
 /** Sends whatever is due. Returns one line per due post (for logs and tests). */

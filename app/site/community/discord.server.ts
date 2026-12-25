@@ -18,7 +18,7 @@ import { activeTier, activeTiers } from "../play/subscriptions.server";
 import { siteOrigin } from "../core/auth.server";
 import { SITE_SHOP, alias } from "../rewards/rewards.server";
 import { adventDiscordConfigured, runAdventDiscord } from "./advent-discord.server";
-import { eventPostsConfigured, runEventPosts } from "./event-posts.server";
+import { eventPostsConfigured, runEventPostEdits, runEventPosts } from "./event-posts.server";
 import { onceAcrossCopies } from "../core/lease.server";
 import { dropsDiscordConfigured, giveawayDiscordConfigured, runDropsDiscord, runGiveawayDiscord } from "./drops-discord.server";
 
@@ -460,7 +460,7 @@ export function startDiscordClocks(db: PrismaClient) {
     const tick = () => {
       if (eventRunning) return;
       eventRunning = true;
-      void onceAcrossCopies(db, "event-posts", 20_000, () => runEventPosts(db))
+      void onceAcrossCopies(db, "event-posts", 20_000, () => runEventPosts(db).finally(() => runEventPostEdits(db)))
         .catch((e) => console.error("[event-posts] clock failed", (e as Error).message))
         .finally(() => (eventRunning = false));
     };
