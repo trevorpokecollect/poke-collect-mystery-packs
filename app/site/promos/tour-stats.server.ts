@@ -4,6 +4,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { isTestEmail } from "../core/test-accounts.server";
 import type { Steps } from "../payments/checkout-steps.server";
+import { inOfferHalf, offerMode } from "./buyer-offers";
 import { FIRST_DOUBLE_CODE } from "./first-double.server";
 import { FIRST_TOPUP_KEY } from "./first-topup.server";
 import type { TourState } from "./tour.server";
@@ -155,6 +156,52 @@ function buyWindowText(b: BuyWindow) {
     [b.paid, "paid"],
   ] as const;
   return `Of the ones who tapped Top Up, ${parts.filter(([v]) => v).map(([v, t]) => `${num(v)} ${t}`).join(", ")}.${b.amounts.length ? ` Last amount in the window: ${amountList(b.amounts)}.` : ""} `;
+}
+
+export type QuickStats = Record<"short" | "usual", BuyWindow> & { mode: "half" | "on" };
+const QUICK_BEFORE_MS = 72 * 3600_000;
+
+/** Everyone who opened the Buy window between two moments and had never bought before the first of them, each with their windows up to the
+ *  first purchase. */
+async function firstTimeWindows(db: PrismaClient, from: Date, to?: Date) {
+  const rows = await db.siteTopup.findMany({ where: { createdAt: { gte: from, ...(to ? { lt: to } : {}) }, kind: "CARDBITS" }, orderBy: { createdAt: "asc" }, select: { customerId: true, cents: true, createdAt: true, status: true, checkoutSteps: true } });
+  const ids = [...new Set(rows.map((r) => r.customerId))];
+  const [people, before] = await Promise.all([
+    db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } }),
+    db.siteTopup.findMany({ where: { customerId: { in: ids }, createdAt: { lt: from }, status: { not: "PENDING" } }, select: { customerId: true } }),
+  ]);
+  const skip = new Set([...before.map((r) => r.customerId), ...people.filter((p) => isTestEmail(p.email)).map((p) => p.id)]);
+  const windows = new Map<string, WindowRow[]>();
+  for (const r of rows) {
+    if (skip.has(r.customerId)) continue;
+    const mine = windows.get(r.customerId) ?? [];
+    if (!mine.some((m) => m.status !== "PENDING")) windows.set(r.customerId, [...mine, r]);
+  }
+  return windows;
+}
+
+/** The short Buy window (SITE_QUICK_BUY) against the usual one, since the first time a customer got the short one: half by half while it is
+ *  on for half, else against the three days before it. Null before that. */
+export async function quickStats(db: PrismaClient): Promise<QuickStats | null> {
+  const mode = offerMode("quick-buy");
+  if (mode !== "half" && mode !== "on") return null;
+  const seen = await db.$queryRaw<{ customerId: string; email: string; createdAt: Date }[]>`SELECT t."customerId", c.email, t."createdAt" FROM "SiteTopup" t JOIN "SiteCustomer" c ON c.id = t."customerId" WHERE t."createdAt" > now() - interval '30 days' AND t."checkoutSteps"->>'short' IS NOT NULL ORDER BY t."createdAt" LIMIT 500`;
+  const since = seen.find((r) => !isTestEmail(r.email) && (mode === "on" || inOfferHalf("quick-buy", r.customerId)))?.createdAt;
+  if (!since) return null;
+  const after = await firstTimeWindows(db, since);
+  if (mode === "on") return { mode, short: buyWindow([...after.values()]), usual: buyWindow([...(await firstTimeWindows(db, new Date(since.getTime() - QUICK_BEFORE_MS), since)).values()]) };
+  const half = (short: boolean) => buyWindow([...after].filter(([id]) => inOfferHalf("quick-buy", id) === short).map(([, w]) => w));
+  return { mode, short: half(true), usual: half(false) };
+}
+
+export function quickStatsHtml(s: QuickStats | null) {
+  if (!s) return "";
+  const line = (name: string, b: BuyWindow) => {
+    const all = b.left + b.card + b.tried + b.failed + b.paid;
+    const of = (v: number) => `${num(v)} (${Math.round((v / Math.max(1, all)) * 100)}%)`;
+    return `<b>${name}:</b> ${num(all)} ${all === 1 ? "person" : "people"} opened it, ${of(b.left)} closed it without trying to pay${b.leftSeconds ? ` (half within ${num(b.leftSeconds)} seconds)` : ""}, ${of(b.paid)} paid.`;
+  };
+  return `<p>${line("Short Window", s.short)}<br>${line(s.mode === "on" ? "Usual Window, the 3 Days Before" : "Usual Window", s.usual)}</p>`;
 }
 
 /** One paragraph for the staff page. */

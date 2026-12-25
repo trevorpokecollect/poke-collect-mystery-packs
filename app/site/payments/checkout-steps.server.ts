@@ -5,14 +5,14 @@
 //   wallets: which one-tap wallets Stripe offered ("applePay,link", "none" or "timeout")
 //   card:    the card form was shown          tap:    Pay tapped or a wallet payment started (taps = how many times)
 //   cancel:  a wallet sheet was dismissed     error:  last payment error the shopper saw
-//   closed:  the window was closed without paying
+//   closed:  the window was closed without paying          short:  it was the short window for someone who never bought (SITE_QUICK_BUY)
 //
 // Only the owner's own PENDING Cardbits top-up is touched, and only through raw SQL so updatedAt (used as the credit time) never moves.
 import type { PrismaClient } from "@prisma/client";
 
-export const CHECKOUT_STEPS = ["wallets", "card", "tap", "cancel", "error", "closed"] as const;
+export const CHECKOUT_STEPS = ["wallets", "card", "tap", "cancel", "error", "closed", "short"] as const;
 export type CheckoutStep = (typeof CHECKOUT_STEPS)[number];
-export type Steps = Partial<Record<"card" | "tap" | "cancel" | "closed", string>> & { wallets?: string; taps?: number; error?: { at: string; msg: string } };
+export type Steps = Partial<Record<"card" | "tap" | "cancel" | "closed" | "short", string>> & { wallets?: string; taps?: number; error?: { at: string; msg: string } };
 
 const WALLETS = new Set(["applePay", "googlePay", "link"]);
 const clean = (s: string, max: number) => s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
@@ -39,7 +39,7 @@ export function mergeStep(prev: Steps | null | undefined, step: string, detail: 
       break;
     }
     default:
-      s[step as "card" | "cancel" | "closed"] ??= at;
+      s[step as "card" | "cancel" | "closed" | "short"] ??= at;
   }
   return s;
 }
