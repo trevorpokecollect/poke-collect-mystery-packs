@@ -4,7 +4,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { isTestEmail } from "../core/test-accounts.server";
 import type { Steps } from "../payments/checkout-steps.server";
-import { FIRST_DOUBLE_CODE } from "./first-double.server";
+import { doubleOffer } from "./first-double.server";
 import { FIRST_TOPUP_KEY } from "./first-topup.server";
 import type { TourState } from "./tour.server";
 
@@ -97,13 +97,13 @@ export async function tourStats(db: PrismaClient): Promise<TourStats> {
 
 export type DoubleStats = { buyers: number; cents: number; bonusBits: number; usualBits: number; amounts: { cents: number; count: number }[]; laterCents: number; otherFirst: number; allCents: number };
 
-/** What Double Cardbits (promo code row FIRST100) sold, or null before it starts. `bonusBits` = everything paid on top of the
+/** What the latest run of Double Cardbits (first-double.server.ts) sold, or null before the first one starts. `bonusBits` = everything paid on top of the
  *  Cardbits bought, `usualBits` = what the normal +20% would have paid. `otherFirst` = first purchases in the same time that got
  *  another first top-up bonus; `allCents` = everything sold on the site in that time. */
 export async function doubleStats(db: PrismaClient, now = new Date()): Promise<DoubleStats | null> {
-  const row = await db.sitePromoCode.findUnique({ where: { code: FIRST_DOUBLE_CODE }, select: { value: true, startsAt: true, endsAt: true } });
-  if (!row?.startsAt || !row.endsAt || now < row.startsAt) return null;
-  const sold = await db.siteTopup.findMany({ where: { createdAt: { gte: row.startsAt, lt: row.endsAt }, status: "CREDITED" }, select: { id: true, customerId: true, cents: true, baseBits: true, eventBits: true } });
+  const run = await doubleOffer(db, { fresh: true, at: now });
+  if (!run || now < run.startsAt) return null;
+  const sold = await db.siteTopup.findMany({ where: { createdAt: { gte: run.startsAt, lt: run.endsAt }, status: "CREDITED" }, select: { id: true, customerId: true, cents: true, baseBits: true, eventBits: true } });
   const ids = [...new Set(sold.map((t) => t.customerId))];
   const [people, bonuses] = await Promise.all([
     db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } }),
@@ -116,7 +116,7 @@ export async function doubleStats(db: PrismaClient, now = new Date()): Promise<D
     out.allCents += t.cents;
     const bonus = first.get(t.id);
     if (!bonus) continue;
-    if (bonus.note !== `First Top-Up Bonus (+${row.value}%)`) { out.otherFirst++; continue; }
+    if (bonus.note !== `First Top-Up Bonus (+${run.pct}%)`) { out.otherFirst++; continue; }
     buyers.add(t.customerId);
     out.buyers++;
     out.cents += t.cents;
