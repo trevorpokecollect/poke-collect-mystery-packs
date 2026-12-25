@@ -594,6 +594,8 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 .cbd-offer-pair{flex:none;display:flex}.cbd-offer-pair .cbd-offer-pack+.cbd-offer-pack{margin-left:-18px}
 .cbm-summary .cbd-offer{--cbd-cy:#45e3ec;--cbd-ink:#03262a;--cbd-display:"Cardbit Outfit","Cardbit Outfit Fallback","Outfit",system-ui,sans-serif;margin:16px 0 0;padding:12px}
 @media (max-width:600px){:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-offer~.cbd-acts .cbd-again{padding:0 4px;font-size:12px;white-space:nowrap}}
+@media (max-width:600px){:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-offer-r2~* .cbd-btn.cbd-btn{flex:1 1 auto;padding:0 5px;font-size:12px}}
+@media (max-width:345px){:is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-offer-r2~* .cbd-btn.cbd-btn{padding:0 3px;font-size:11.5px}}
 
 /* ---------- The free Welcome Pack's results, first visit (Dec 24 2026; decode.js freeResults) ---------- */
 .cbd-summary.cbd-free{justify-content:safe center}
