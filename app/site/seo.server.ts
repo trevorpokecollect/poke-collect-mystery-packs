@@ -3,6 +3,8 @@
 // host never competes with it. Account, checkout and staff pages stay noindex. robots.txt blocks every
 // non-canonical host and lists the sitemap. CARDBIT_SITE_INDEXING=off turns indexing off everywhere.
 
+import { guidePaths } from "./guides-mode";
+
 /** First path segments that are public storefront pages. */
 export const PUBLIC_BASES = new Set(["", "packs", "chase", "card", "shop", "help", "welcome", "rewards", "leaderboard", "policies", "official-rules", "partners"]);
 
@@ -54,7 +56,7 @@ export function robotsTxt(host: string, env: NodeJS.ProcessEnv = process.env) {
 export function sitemapXml(env: NodeJS.ProcessEnv = process.env, lastmod = new Date().toISOString().slice(0, 10), extra: string[] = []) {
   const origin = siteOrigin(env);
   const fixed = ["/", "/packs", "/chase", "/shop", "/help", "/pass", "/gift-cards", "/gift-packs", "/verified-shuffle", "/rewards", "/bitbots", "/trade", "/leaderboard", "/sparks", "/welcome", "/policies", "/official-rules", "/partners", "/mailday", "/hits"];
-  const paths = [...new Set([...fixed, ...extra])];
+  const paths = [...new Set([...fixed, ...guidePaths(env), ...extra])];
   const url = (p: string) => `  <url><loc>${origin}${p === "/" ? "/" : p}</loc><lastmod>${lastmod}</lastmod></url>`;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(url).join("\n")}\n</urlset>\n`;
 }
