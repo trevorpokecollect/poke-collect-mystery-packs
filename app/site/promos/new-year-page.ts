@@ -64,8 +64,8 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny-pic img{display:block;width:auto;max-width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 14px rgba(0,0,0,.5))}
 .ny-num{position:absolute;left:50%;top:53.5%;transform:translate(-50%,-50%) rotate(1deg);font:800 1.7rem/1 'Cardbit Outfit',sans-serif;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6)}
 .ny-when{font:800 .88rem/1.2 'Cardbit Outfit',sans-serif;color:#dbe6e8}
-.ny-get{display:inline-flex;gap:5px;align-items:center;min-height:28px;font:800 .92rem/1.1 'Cardbit Outfit',sans-serif;color:#fff}
-.ny-get img{width:20px;height:20px;object-fit:contain}
+.ny-get{display:inline-flex;gap:4px;align-items:center;min-height:28px;white-space:nowrap;font:800 .86rem/1.1 'Cardbit Outfit',sans-serif;color:#fff}
+.ny-get img{flex:none;width:18px;height:18px;object-fit:contain}
 .ny-foot{margin-top:auto;width:100%;min-height:44px;display:grid;place-items:center;font:800 .88rem 'Cardbit Outfit',sans-serif;color:#9fb0b3}
 .ny-foot form{margin:0;width:100%}
 .ny-go{display:grid;place-items:center;width:100%;min-height:44px;padding:0 6px;border:0;border-radius:12px;background:#00e6e1;color:#06181c;font:800 1rem 'Cardbit Outfit',sans-serif;text-decoration:none;cursor:pointer}
@@ -109,6 +109,8 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
   .ny-launch.big .ny-go,.ny-go.big{width:100%;max-width:300px;margin:0 auto}.ny-stage{min-height:242px}
   .ny h2{margin-top:26px}.ny-row{gap:8px}.ny-day{padding:10px 6px}.ny-pic{height:128px}.ny-num{font-size:1.35rem}.ny-get{font-size:.78rem;gap:3px;white-space:nowrap}.ny-get img{width:16px;height:16px}.ny-when{font-size:.82rem}
 }
+@media (max-width:400px){.ny-day:not(.final) .ny-get{font-size:.72rem;gap:2px}.ny-day:not(.final) .ny-get img{width:14px;height:14px}}
+@media (max-width:350px){.ny-day:not(.final) .ny-get img{display:none}}
 @media (prefers-reduced-motion:reduce){.ny-day.open .ny-pic,.ny-go::after{animation:none!important}.ny-reveal.shown .ny-win{transition:none}}
 `;
 
