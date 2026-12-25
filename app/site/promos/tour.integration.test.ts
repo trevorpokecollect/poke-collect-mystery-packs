@@ -168,13 +168,13 @@ describe.skipIf(!url)("against payments", () => {
     expect([at10.startCents, at10.quotes]).toEqual([1000, at25.quotes]);
     await pay(c.id, 1000); expect(await tourData(db, c)).not.toHaveProperty("startCents");
   });
-  it("today's top chases: the biggest hit still in each pack, biggest first, never what it is worth", async () => {
+  it("today's top chases: the biggest hit still in each pack, biggest first, each with its own Cardbits price", async () => {
     const card = (id: string, name: string, priceBits: number, extra = {}) => ({ id, name, kind: "card", image: `https://product-images.tcgplayer.com/fit-in/400x400/${priceBits}.jpg`, appeal: 1, remaining: 1, priceBits, buybackBits: 1, retailBits: priceBits, sameCard: `k-${name}`, ...extra });
     const pack = (id: string, priceBits: number, cards: object[], extra = {}) => ({ id, title: `${id} Pack`, priceBits, remaining: cards.length, staffTest: false, style: "pack", blend: null, cards, ...extra });
     const packs = [pack("gold", 3500, [card("a", "Mew - 151/165", 9000), card("b", "Eevee", 20000, { remaining: 0 })]), pack("japanese", 1000, [card("c", "Lugia (Secret)", 30000, { kind: "slab", image: "/media/slab/c/v1/still.webp" })]), pack("mystery", 1000, [card("d", "Box", 50000, { kind: "sealed" }), card("f", "Snorlax", 8000)]), pack("pixel", 400, [card("e", "Pikachu", 99999)], { staffTest: true }), pack("booster", 1200, [], {})];
     const shown = tourChases(packs as never);
-    expect(shown.map((c) => [c.name, c.pack, c.bits, c.slab])).toEqual([["Lugia", "japanese Pack", 1000, true], ["Mew", "gold Pack", 3500, false], ["Snorlax", "mystery Pack", 1000, false]]);
-    expect(shown[1].image).toContain("/api/card-image?w=400&u="); expect(Object.keys(shown[0]).sort()).toEqual(["art", "bits", "image", "name", "pack", "slab"]);
+    expect(shown.map((c) => [c.name, c.price, c.pack, c.slab])).toEqual([["Lugia", 30000, "japanese Pack", true], ["Mew", 9000, "gold Pack", false], ["Snorlax", 8000, "mystery Pack", false]]);
+    expect(shown[1].image).toContain("/api/card-image?w=400&u="); expect(Object.keys(shown[0]).sort()).toEqual(["art", "bits", "image", "name", "pack", "price", "slab"]);
     expect((await tourData(db, await person())).chases).toEqual([]); // nothing in packs here: the step shows plain packs
   });
   it("an earned Tour Reward says it is earned, so nothing offers it again", async () => {

@@ -187,16 +187,18 @@ function packArt(id: string) {
   }
 }
 
-/** Today's top chases: the biggest card still in each pack, the one its tile leads with (sealed boxes aside), biggest first. Never what
- *  it is worth: the picture says which pack it is in and what that pack costs. Fewer than three: the step shows plain packs instead. */
+/** Today's top chases: the biggest card still in each pack, the one its tile leads with (sealed boxes aside), biggest first. The
+ *  picture says the card's own Cardbits price, the same number as everywhere else on the site, and which pack it is in (Trevor, Dec 25 2026:
+ *  "show the cardbit prices of the cards not the pack"). `bits`, the pack's price, stays for pages opened before that. Fewer than three:
+ *  the step shows plain packs instead. */
 export const TOUR_CHASES = 6;
 type PackView = Awaited<ReturnType<typeof shopCatalog>>["packViews"][number];
 export function tourChases(packs: readonly PackView[]) {
   const top = topChases(packs.filter((p) => !p.staffTest).map((p) => ({ ...p, cards: p.cards.filter((c) => c.kind !== "sealed") })), 1);
   return packs.filter((p) => !p.staffTest && p.style !== "box").flatMap((p) => {
     const c = top.get(p.id)?.[0], art = packArt(p.id);
-    return c?.image && art ? [{ value: c.priceBits ?? 0, name: chaseName(c.name), image: chasePicture(c.image), slab: c.kind === "slab", pack: p.title, bits: p.priceBits, art }] : [];
-  }).sort((a, b) => b.value - a.value).slice(0, TOUR_CHASES).map(({ value: _, ...c }) => c);
+    return c?.image && art ? [{ name: chaseName(c.name), price: c.priceBits, image: chasePicture(c.image), slab: c.kind === "slab", pack: p.title, bits: p.priceBits, art }] : [];
+  }).sort((a, b) => (b.price ?? 0) - (a.price ?? 0)).slice(0, TOUR_CHASES);
 }
 
 /** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */

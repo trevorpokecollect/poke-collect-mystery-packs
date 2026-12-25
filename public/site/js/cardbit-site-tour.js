@@ -22,9 +22,9 @@
  *   Trevor, 7:58 PM: "Yes I’m good with 50% for one hour"), or Double Cardbits with its own end when the account has that.
  * - Top Up tapped, then the Buy window closed without paying: the same screen, once (Trevor, Dec 25 2026). The Buy window says when
  *   that happens (cardbit:buy-closed); a refused checkout, or an account that has a limited-time bonus already, gets nothing.
- * - The packs step opens on Today's Top Chases: the biggest hit still in each pack, with its pack and that pack's price, never what
- *   the card is worth (Trevor, Dec 25 2026: "I particularly like showing the top chases of the day"). The list is as fresh as the
- *   tour itself. With fewer than three it shows the pack picture it had before.
+ * - The packs step opens on Today's Top Chases: the biggest hit still in each pack, with the card's own Cardbits price and its
+ *   pack (Trevor, Dec 25 2026: "I particularly like showing the top chases of the day", "show the cardbit prices of the cards not
+ *   the pack"). The list is as fresh as the tour itself. With fewer than three it shows the pack picture it had before.
  * - Android's back goes one step back; Esc on a keyboard leaves the tour.
  * - One scene is in the page at a time. Everything that moves is transform or opacity; reduced motion gets still pictures.
  * Styles: prefix cbt-. Scenes: public/site/img/tour (made in ChatGPT, Cardbit project).
@@ -70,7 +70,7 @@
   }
   // Today's top chases: one big card in the middle and the others fanned out behind it, each taking its turn.
   const FAN_MS = 1700, hasChases = d => d.chases?.length >= 3;
-  const chaseCap = c => '<b>' + esc(c.name) + '</b><span>' + pic(c.art, '') + esc(c.pack) + '<i>' + bits(15) + fmt(c.bits) + '</i></span>';
+  const chaseCap = c => '<b><span>' + esc(c.name) + '</span>' + (c.price ? '<i>' + bits(17) + fmt(c.price) + '</i>' : '') + '</b><span>' + pic(c.art, '') + 'In the ' + esc(c.pack) + '</span>';
   const chaseArt = d => '<span class="cbt-spot"></span>' + d.chases.map((c, i) => '<span class="cbt-chase' + (c.slab ? ' is-slab' : '') + '" data-p="' + place(i, 0, d.chases.length) + '">' + pic(c.image, '') + (c.slab ? '' : '<i class="cbt-shine"></i>') + '</span>').join('') + '<span class="cbt-cap">' + chaseCap(d.chases[0]) + '</span>';
   // Where a card stands: 0 in the middle, 1 and 2 to its right, -1 and -2 to its left, 9 waiting behind.
   function place(i, front, n) { const k = (i - front + n) % n, at = k > n / 2 ? k - n : k; return Math.abs(at) > 2 ? 9 : at; }

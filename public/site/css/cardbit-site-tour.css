@@ -79,9 +79,10 @@
 .cbt-chase[data-p="9"] { z-index:1; opacity:0; transform:scale(.5); }
 .cbt-chase:not([data-p="0"]) .cbt-shine { visibility:hidden; }
 .cbt-cap { z-index:6; left:50%; bottom:3cqh; translate:-50% 0; display:grid; justify-items:center; width:max-content; max-width:calc(100% - 16px); padding:5px 14px 6px; border-radius:14px; border:1px solid rgba(69,227,236,.6); background:rgba(4,14,20,.93); color:#e8f7fa; line-height:1.2; box-shadow:0 8px 22px rgba(0,0,0,.6); animation:cbt-in-up .35s .12s both; }
-.cbt-cap b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#fff; font:var(--head); font-size:clamp(15px,4.4cqw,22px); }
+.cbt-cap b { display:flex; align-items:center; gap:9px; min-width:0; max-width:100%; white-space:nowrap; color:#fff; font:var(--head); font-size:clamp(15px,4.4cqw,22px); }
+.cbt-cap b > span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .cbt-cap > span { display:flex; align-items:center; gap:6px; margin-top:2px; font-size:clamp(13.5px,3.6cqw,17px); white-space:nowrap; } .cbt-cap > span > img { width:auto; height:1.5em; }
-.cbt-cap i { display:flex; align-items:center; gap:3px; margin-left:2px; color:var(--cy); font:var(--head); font-style:normal; font-size:1.02em; }
+.cbt-cap i { flex:none; display:flex; align-items:center; gap:3px; color:var(--cy); font:var(--head); font-size:1em; font-style:normal; }
 
 /* 2b Rip, sell back, rip again: three stops on a ring, and a light that runs round it */
 .is-loop .cbt-bg { filter:brightness(.4); }
