@@ -31,7 +31,7 @@ describe.skipIf(!url)("payments", () => {
     await db.siteTopup.deleteMany(); await db.siteLedger.deleteMany(); await db.siteWallet.deleteMany(); await db.siteWebhookEvent.deleteMany();
     await db.siteOpening.deleteMany({ where: { packId: "double-pack" } });
     await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@double.test" } } });
-    await db.sitePromoCode.deleteMany({ where: { code: FIRST_DOUBLE_CODE } });
+    await db.sitePromoCode.deleteMany({ where: { code: { startsWith: FIRST_DOUBLE_CODE } } });
     _resetDouble();
   };
   const person = async (openedHoursAgo: number | null = 48) => {
@@ -74,6 +74,38 @@ describe.skipIf(!url)("payments", () => {
   it("only for accounts that opened a pack before it started", async () => {
     await start();
     for (const id of [await person(null), await person(0.5)]) { expect((await firstTopupOffer(db, id))?.boost).toBeUndefined(); expect((await pay(id, 1000)).got).toBe(1500); }
+  });
+
+  // Every week (Trevor, Dec 24 2026): one row per run, and nobody is offered it twice.
+  it("a later run is only for accounts that opened their first pack since the run before it started", async () => {
+    const at = (h: number) => new Date(Date.now() + h * H).toISOString(), week = "FIRST100-1229";
+    await start({ startsAt: at(-150), endsAt: at(-126) });
+    await start({ code: week });
+    const had = await person(200), used = await person(200), during = await person(140), fresh = await person(20), late = await person(0.5), none = await person(null);
+    await db.siteOpening.create({ data: { customerId: had, packId: "double-pack", priceBits: 0, createdAt: new Date(Date.now() - 30 * H) } }); // opened again since: still had its turn
+    expect((await pay(used, 1000, { createdAt: new Date(Date.now() - 130 * H) })).got).toBe(2000); // paid in the first run
+    for (const id of [had, late, none]) { expect((await firstTopupOffer(db, id))?.boost).toBeUndefined(); expect((await pay(id, 1000)).got).toBe(1500); }
+    for (const id of [during, fresh]) { expect(await firstTopupOffer(db, id)).toMatchObject({ pct: 100, boost: true, endsAt: (await doubleOffer(db))!.endsAt.toISOString() }); expect((await pay(id, 1000)).got).toBe(2000); }
+    expect([await firstTopupOffer(db, used), (await pay(used, 1000)).got]).toEqual([null, 1000]);
+    // Off or on, the first run still counts as a past one; its row being off doesn't give anyone a second turn.
+    await start({ startsAt: at(-150), endsAt: at(-126), active: false });
+    expect((await firstTopupOffer(db, await person(200)))?.boost).toBeUndefined();
+    await expect(quotePromo(db, { code: week, customerId: await person(), cents: 1000, baseBits: 1000 })).rejects.toThrow(/No code needed/);
+  });
+
+  it("between runs nobody has it, and the next run's row doesn't end the one before early", async () => {
+    const at = (h: number) => new Date(Date.now() + h * H).toISOString();
+    await start();
+    await start({ code: "FIRST100-NEXT", startsAt: at(100), endsAt: at(124) });
+    expect((await doubleOffer(db, { fresh: true }))?.code).toBe(FIRST_DOUBLE_CODE);
+    expect((await pay(await person(), 1000)).got).toBe(2000);
+    expect((await doubleOffer(db, { at: new Date(Date.now() + 50 * H) }))?.code).toBe(FIRST_DOUBLE_CODE); // ended, the last one that ran
+    expect((await firstTopupOffer(db, await person(), { now: new Date(Date.now() + 50 * H) }))?.boost).toBeUndefined();
+    expect((await doubleOffer(db, { at: new Date(Date.now() + 101 * H) }))?.code).toBe("FIRST100-NEXT");
+    // A payment that finishes after the next run started is judged by the run its checkout was started in.
+    await start({ startsAt: at(-150), endsAt: at(-126) });
+    await start({ code: "FIRST100-NEXT", startsAt: at(-1), endsAt: at(23) });
+    expect((await pay(await person(200), 1000, { createdAt: new Date(Date.now() - 130 * H) })).got).toBe(2000);
   });
 
   it("a top-up bonus event counts toward it, 10% or 20%", async () => {

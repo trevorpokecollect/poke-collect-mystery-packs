@@ -18,7 +18,7 @@
 // SITE_FIRST_TOPUP_FROM (ISO time; optional, only used with a deadline).
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
-import { doubleBits, doubleOffer, doubleRunning } from "./first-double.server";
+import { doubleBits, doubleFor, doubleOffer, doubleRunning } from "./first-double.server";
 import { asFirstCode, codeRunning, firstCodeOffer, firstCodes, saveFirstCode } from "./first-code.server";
 import { hourOffer } from "./hour-offer.server";
 import { PromoCodeError } from "./promo-codes.server";
@@ -86,8 +86,8 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
   if (await db.siteLedger.count({ where: { customerId, kind: "TOPUP", delta: { gt: 0 } } }) > (opts.excludeTopupId ? 1 : 0)) return null;
   if (await db.siteLedger.findUnique({ where: { idempotencyKey: FIRST_TOPUP_KEY + customerId } })) return null;
   const now = opts.now ?? new Date();
-  const dbl = await doubleOffer(db, { fresh: !!opts.excludeTopupId });
-  if (doubleRunning(dbl, now) && (await db.siteOpening.findFirst({ where: { customerId, demo: false, createdAt: { lt: dbl.startsAt } }, select: { id: true } })))
+  const dbl = await doubleOffer(db, { fresh: !!opts.excludeTopupId, at: now });
+  if (doubleRunning(dbl, now) && (await doubleFor(db, customerId, dbl)))
     return { pct: dbl.pct, capBits: dbl.capBits, endsAt: dbl.endsAt.toISOString(), boost: true, basePct: cfg.pct };
   const [hour, code] = await Promise.all([hourOffer(db, customerId, now, opts.env), firstCodeOffer(db, customerId, now, { fresh: !!opts.excludeTopupId })]);
   const timed = hour && code ? (code.pct > hour.pct || (code.pct === hour.pct && code.endsAt > hour.endsAt) ? code : hour) : (hour ?? code);
