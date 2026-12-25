@@ -42,8 +42,13 @@ export function zonedMidnight(day: string, tz = TZ): Date {
   return new Date(guess.getTime() - tzOffset(first, tz));
 }
 
-export const localDay = (at: Date, tz = TZ) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+// One formatter per time zone: building one takes far longer than using it, and the profit feed asks per card movement.
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+export const localDay = (at: Date, tz = TZ) => {
+  let f = dayFormats.get(tz);
+  if (!f) dayFormats.set(tz, (f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" })));
+  return f.format(at);
+};
 
 const addDays = (day: string, n: number) => {
   const [y, m, d] = day.split("-").map(Number);
