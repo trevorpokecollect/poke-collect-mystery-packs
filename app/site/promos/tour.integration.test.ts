@@ -13,9 +13,9 @@ import { firstTopupOffer } from "./first-topup.server";
 import { savePromo } from "./promo-codes.server";
 import { invalidateMailDayHits } from "./mailday-auto.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
-import { TOUR_REWARD_BITS } from "./buyer-offers";
+import { TOUR_REWARD_BITS, inOfferHalf } from "./buyer-offers";
 import { TOUR_AMOUNTS, TOUR_PHOTOS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
-import { doubleStats, doubleStatsHtml, tourStats, tourStatsHtml } from "./tour-stats.server";
+import { doubleStats, doubleStatsHtml, quickStats, quickStatsHtml, tourStats, tourStatsHtml } from "./tour-stats.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
 import { heldView, unlockedWindowView } from "./unlocked-window.server";
@@ -271,6 +271,34 @@ describe.skipIf(!url)("against payments", () => {
     expect(s.buy).toEqual({ none: 1, left: 2, card: 1, tried: 1, failed: 1, paid: 0, leftSeconds: 8, amounts: [{ cents: 1000, count: 3 }, { cents: 2500, count: 2 }], errors: [{ msg: "Card <declined>", count: 1 }] });
     expect([s.topUp, s.paid]).toEqual([6, 0]);
     expect(tourStatsHtml(s)).toContain("Of the ones who tapped Top Up, 2 closed the Buy window without trying to pay (half within 8 seconds), 1 opened the card form and stopped, 1 tapped Pay or a wallet and didn’t finish, 1 saw a payment error (Card &#60;declined&#62;), 1 never got a Buy window. Last amount in the window: $10 (3), $25 (2).");
+  });
+  it("the staff page compares the short Buy window with the usual one, half by half, from the first customer who got it", async () => {
+    const prevQuick = process.env.SITE_QUICK_BUY;
+    const open = (id: string, cents: number, steps: object | null, minutesAgo: number, status = "PENDING") => db.siteTopup.create({ data: { customerId: id, cents, baseBits: cents, bonusBits: 0, billingState: "TX", billingZip: "75001", status, createdAt: new Date(Date.now() - minutesAgo * 60_000), ...(steps ? { checkoutSteps: steps } : {}) } });
+    const inHalf = async (short: boolean) => { for (;;) { const c = await person(); if (inOfferHalf("quick-buy", c.id) === short) return c; } };
+    try {
+      process.env.SITE_QUICK_BUY = "half";
+      const early = await inHalf(false); await open(early.id, 1000, {}, 90); // before the test began
+      expect(await quickStats(db)).toBeNull();
+      const staff = await db.siteCustomer.create({ data: { email: `quick-${Date.now()}@cardbit.com` } }); await open(staff.id, 1000, { short: "x" }, 80); // a staff look doesn't start it
+      expect(await quickStats(db)).toBeNull();
+      const a = await inHalf(true), b = await inHalf(true), c = await inHalf(false), old = await inHalf(true);
+      await open(old.id, 1000, {}, 200, "CREDITED"); await open(old.id, 1000, {}, 20); // bought before: never in it
+      await open(a.id, 1000, { short: "x", card: "x", tap: "x" }, 60, "CREDITED"); await open(a.id, 2500, {}, 10); // the window after the first purchase doesn't count
+      await open(b.id, 1000, { short: "x", closed: "x" }, 50);
+      await open(c.id, 1000, { closed: "x" }, 40);
+      const s = await quickStats(db);
+      await db.siteTopup.deleteMany({ where: { customerId: staff.id } }); await db.siteCustomer.delete({ where: { id: staff.id } });
+      expect(s).toMatchObject({ short: { left: 1, paid: 1, card: 0 }, usual: { left: 1, paid: 0 } });
+      expect(quickStatsHtml(s)).toContain("<b>Short Window:</b> 2 people opened it, 1 (50%) closed it without trying to pay, 1 (50%) paid.");
+      // On for everyone: since the first short window, against the three days before it.
+      process.env.SITE_QUICK_BUY = "on";
+      const all = await quickStats(db);
+      expect(all).toMatchObject({ mode: "on", short: { left: 2, paid: 1 }, usual: { left: 1, paid: 1 } });
+      expect(quickStatsHtml(all)).toContain("<b>Usual Window, the 3 Days Before:</b> 2 people opened it, 1 (50%) closed it without trying to pay, 1 (50%) paid.");
+      process.env.SITE_QUICK_BUY = "staff";
+      expect(await quickStats(db)).toBeNull();
+    } finally { if (prevQuick === undefined) delete process.env.SITE_QUICK_BUY; else process.env.SITE_QUICK_BUY = prevQuick; }
   });
   it("the staff page keeps what Double Cardbits sold apart from the rest of the site", async () => {
     expect(await doubleStats(db)).toBeNull();
