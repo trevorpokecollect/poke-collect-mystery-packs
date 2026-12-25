@@ -10,17 +10,18 @@ export type RocketReward = { bits?: number; sparks?: number };
 /** launched: how many of the first six are done (New Year's Day rocket only). */
 export type Rocket = { left: number; day: string; reward: RocketReward; state: RocketState; launched?: number };
 
-/** Days left until 2027 → that day's fixed reward, the same for everyone. Jan 1 = 500 Bonus Cardbits (Trevor, Dec 23 2026). */
+/** Days left until 2027 → that day's fixed reward, the same for everyone. Raised on Dec 25 2026 ("increase the new years
+ *  rewards a lot"): all Bonus Cardbits, no Sparks. How It Works, Policies and the chat tip name these amounts too. */
 export const ROCKETS: readonly Omit<Rocket, "state">[] = [
-  { left: 6, day: "2026-12-26", reward: { bits: 25 } },
-  { left: 5, day: "2026-12-27", reward: { sparks: 100 } },
-  { left: 4, day: "2026-12-28", reward: { bits: 50 } },
-  { left: 3, day: "2026-12-29", reward: { sparks: 150 } },
-  { left: 2, day: "2026-12-30", reward: { bits: 50 } },
-  { left: 1, day: "2026-12-31", reward: { bits: 100 } },
-  { left: 0, day: "2027-01-01", reward: { bits: 500 } },
+  { left: 6, day: "2026-12-26", reward: { bits: 100 } },
+  { left: 5, day: "2026-12-27", reward: { bits: 100 } },
+  { left: 4, day: "2026-12-28", reward: { bits: 150 } },
+  { left: 3, day: "2026-12-29", reward: { bits: 150 } },
+  { left: 2, day: "2026-12-30", reward: { bits: 200 } },
+  { left: 1, day: "2026-12-31", reward: { bits: 300 } },
+  { left: 0, day: "2027-01-01", reward: { bits: 1000 } },
 ];
-/** Rockets to launch Dec 26-31 for the New Year's Day 500 Cardbits. */
+/** Rockets to launch Dec 26-31 for the New Year's Day gift. */
 export const FINAL_MIN_ROCKETS = 5;
 
 const num = (n: number) => n.toLocaleString("en-US");
@@ -156,7 +157,7 @@ export function countdownHtml(p: CountdownPage) {
   <details class="ny-fine"><summary>Rules &amp; Fine Print</summary><ul>
     <li>For collectors 18+ in the US whose account has bought Cardbits: a credited top-up (not a gift card) or a paid Pack Pass month, not refunded. One account per person, 3 accounts per internet connection.</li>
     <li>Each rocket is ready from 12:00 AM to 11:59 PM Central on its day. A missed rocket can't be launched later.</li>
-    <li>Rewards are fixed and nothing is random. The New Year's Day 500 Cardbits are for collectors who launched ${FINAL_MIN_ROCKETS} or more rockets Dec 26–31.</li>
+    <li>Rewards are fixed and nothing is random. The New Year's Day ${num(ROCKETS[6].reward.bits ?? 0)} Cardbits are for collectors who launched ${FINAL_MIN_ROCKETS} or more rockets Dec 26–31.</li>
     <li>Bonus Cardbits have no cash value and show as a bonus in your history. Rockets still launch during a cool-off; self-exclusion pauses them.</li>
     <li><a href="/help#hiw-new-year">How It Works</a> · <a href="/policies">Policies</a></li>
   </ul></details>${reveal}</div>`;

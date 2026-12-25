@@ -16,6 +16,8 @@ const at = (iso: string) => new Date(iso);
 /** 9 AM CT on the day of the rocket with this many days left. */
 const day = (left: number) => at(ROCKETS.find((r) => r.left === left)!.day + "T15:00:00Z");
 const ON = { SITE_NEW_YEAR: "on" } as NodeJS.ProcessEnv;
+/** Bonus Cardbits these rockets pay together. */
+const pays = (...lefts: number[]) => lefts.reduce((t, left) => t + (ROCKETS.find((r) => r.left === left)!.reward.bits ?? 0), 0);
 
 describe("New Year Countdown switch, dates and copy", () => {
   it("is staff-only until SITE_NEW_YEAR=on, then runs Dec 26 to Jan 1 Central", () => {
@@ -47,13 +49,15 @@ describe("New Year Countdown switch, dates and copy", () => {
     vi.useFakeTimers({ now: NEW_YEAR_START_UTC - 1, toFake: ["Date"] });
     expect([siteFacts(true), withNewYearCopy(hiw), knowledge()].filter((t) => /New Year Countdown/.test(t))).toEqual([]);
     vi.setSystemTime(NEW_YEAR_START_UTC);
-    expect(siteFacts(true)).toMatch(/2027 rocket gives 500 Bonus Cardbits/);
+    expect(siteFacts(true)).toContain(`2027 rocket gives ${rewardText(ROCKETS[6].reward)}`);
     expect([withNewYearCopy(hiw), knowledge()].filter((t) => /New Year Countdown/.test(t))).toHaveLength(2);
     vi.useRealTimers();
     vi.unstubAllEnvs();
   });
   it("states the same rewards in How It Works and the page", () => {
     const hiw = withNewYearCopy(readFileSync(new URL("../partials/how-it-works.html", import.meta.url), "utf8"), true);
+    expect(withNewYearCopy(readFileSync(new URL("../partials/policies.html", import.meta.url), "utf8"), true)).toContain(`Day rocket gives ${rewardText(ROCKETS[6].reward)}`);
+    expect(readFileSync(new URL("../play/chat-tips.server.ts", import.meta.url), "utf8")).toContain(`New Year's Day gives you ${rewardText(ROCKETS[6].reward)}`);
     for (const r of ROCKETS) expect(hiw).toContain(r.left ? `<strong>${rewardText(r.reward)}</strong> on Dec ${r.day.slice(8)}` : `<strong>${rewardText(r.reward)}</strong>`);
   });
   it("draws every staff preview day with one Launch button, or none once launched", () => {
@@ -120,12 +124,12 @@ describe.skipIf(!url)("New Year Countdown rockets", () => {
   it("pays today's rocket once, even with simultaneous taps", async () => {
     const r = await Promise.all([launch(a, 6), launch(a, 6), launch(a, 6)]);
     expect(r.filter((x) => !x.replay)).toHaveLength(1);
-    expect(await bal(a)).toBe(25);
+    expect(await bal(a)).toBe(pays(6));
     const led = await db.siteLedger.findMany({ where: { customerId: a } });
     expect(led).toHaveLength(1);
-    expect(led[0]).toMatchObject({ kind: "BONUS", ref: "promo:new-year", delta: 25 });
+    expect(led[0]).toMatchObject({ kind: "BONUS", ref: "promo:new-year", delta: pays(6) });
     expect((await launch(a, 6, day(5))).replay).toBe(true); // a refresh the next day still pays nothing
-    expect(await bal(a)).toBe(25);
+    expect(await bal(a)).toBe(pays(6));
     const v = await newYearView(db, a, day(5));
     expect(v.rockets.map((x) => x.state)).toEqual(["launched", "open", "locked", "locked", "locked", "locked", "locked"]);
   });
@@ -152,32 +156,32 @@ describe.skipIf(!url)("New Year Countdown rockets", () => {
     await db.siteTopup.update({ where: { id: t.id }, data: { kind: "CARDBITS" } });
     expect((await newYearView(db, free, day(6))).bought).toBe(true);
     await launch(free, 6); // the first top-up unlocks today's rocket right away
-    expect(await bal(free)).toBe(25);
+    expect(await bal(free)).toBe(pays(6));
     await db.siteTopup.update({ where: { id: t.id }, data: { status: "REFUNDED" } });
     await expect(launch(free, 5)).rejects.toMatchObject(refused);
   });
 
-  it("gives 500 Cardbits on New Year's Day for 5 launches", async () => {
+  it("pays the New Year's Day gift once, for 5 launches", async () => {
     for (const left of [6, 5, 4, 3]) await launch(a, left);
     await expect(launch(a, 0)).rejects.toThrow("needs 5 launches. You launched 4.");
     expect((await newYearView(db, a, day(0))).rockets[6]).toMatchObject({ state: "locked", launched: 4 });
     await launch(a, 1);
-    expect(await bal(a)).toBe(25 + 50 + 100);
-    expect(await sparks(a)).toBe(250);
+    expect(await bal(a)).toBe(pays(6, 5, 4, 3, 1));
+    expect(await sparks(a)).toBe(0); // every gift is Bonus Cardbits since Dec 25 2026
     expect((await newYearView(db, a, day(0))).rockets[6].state).toBe("open");
     const both = await Promise.all([launch(a, 0), launch(a, 0)]);
     expect(both.filter((x) => !x.replay)).toHaveLength(1);
-    expect(await bal(a)).toBe(175 + 500);
+    expect(await bal(a)).toBe(pays(6, 5, 4, 3, 1, 0));
   });
 
   it("allows three accounts per connection per rocket, and pauses for self-exclusion", async () => {
     for (const n of ["c1", "c2", "c3"]) { const c = await make(n); await buy(c); await launch(c, 4); }
     await expect(launch(a, 4)).rejects.toMatchObject({ status: 429 });
     await launch(a, 4, day(4), "9.9.9.9");
-    expect(await bal(a)).toBe(50);
+    expect(await bal(a)).toBe(pays(4));
     await selfExclude(db, b, 6, day(4));
     await expect(launch(b, 3, day(3), "8.8.8.8")).rejects.toThrow();
-    expect(await sparks(b)).toBe(0);
+    expect(await bal(b)).toBe(0);
   });
 
   it("rings the bell once a day until the rocket is launched", async () => {
