@@ -69,9 +69,10 @@ function live(c: (typeof copies)[number]) {
 describe.skipIf(!url)("feeds that read only the range", () => {
   const prices = new Map<string, number>();
   const value = new Map<string, number>();
+  const wipe = () => db.$executeRawUnsafe(`TRUNCATE "SiteCopyEvent", "SiteCopy", "SiteOpening", "SiteCustomer", "SitePack", "SitePrice" CASCADE`);
   beforeAll(async () => {
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
-    await db.$executeRawUnsafe(`TRUNCATE "SiteCopyEvent", "SiteCopy", "SiteOpening", "SiteCustomer", "SitePack", "SitePrice" CASCADE`);
+    await wipe();
     copies.forEach(live);
     events.sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
     for (let i = 0; i < 40; i++) for (const c of ["Near Mint", "Lightly Played"]) prices.set(priceKey(`pk${i}`, c), Math.floor(rand() * 15000));
@@ -83,7 +84,10 @@ describe.skipIf(!url)("feeds that read only the range", () => {
     await db.siteOpening.createMany({ data: openings });
     await db.siteCopyEvent.createMany({ data: events });
   }, 60_000);
-  afterAll(() => db.$disconnect());
+  afterAll(async () => {
+    await wipe();
+    await db.$disconnect();
+  });
 
   const ranges = [["2026-12-20", "2026-12-20"], ["2026-12-12", "2026-12-12"], ["2026-12-08", "2026-12-14"], ["2026-12-03", "2026-12-20"]] as const;
 
