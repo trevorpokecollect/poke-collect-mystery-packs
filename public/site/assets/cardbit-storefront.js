@@ -2209,7 +2209,7 @@
     const signal = controller.signal;
     let unavailable = false, reading = false;
     async function refreshFixture(fromMount) {
-      if (working || dialog || signal.aborted || reading) return;
+      if (working || windowOpen() || signal.aborted || reading) return;
       /* SITE (Dec 16 2026, Pixel odds jumped ~8 times on refresh): each redraw mounts this again, and an immediate re-check
          could get a slightly different count from another server copy (a shared pool settles over a few seconds), redraw,
          mount, check again... Right after live data arrived the page has nothing newer to ask for: wait for the 30 s check. */
@@ -2217,7 +2217,7 @@
       reading = true;
       try {
         const next = await window.CardbitStore.state();
-        if (signal.aborted || working || dialog) return;
+        if (signal.aborted || working || windowOpen()) return;
         const poolState = packs => id === 'compare' ? packs : known(packs,id);
         if (!unavailable && JSON.stringify(poolState(next.packs)) === JSON.stringify(poolState(state?.packs))) return;
         const guideOpen = panel.querySelector('details.cg-guide:not(.cb-restocks):not(.cb-cond-guide)')?.open;
@@ -2839,6 +2839,10 @@
     const value=readRequest(action,id)||window.CardbitStore.requestKey();
     memoryRequests.set(key,value);try{sessionStorage.setItem(key,value);}catch{}return value;
   }
+  /* SITE (Dec 24 2026): a redraw replaces everything in the root, and Sign In, Buy Cardbits and the spin window are drawn in it by other
+     scripts. The 30-second pool check or coming back to the tab threw an open Buy window away and left the page unable to scroll.
+     Background refreshes wait until every window is closed; the next check or focus catches up. */
+  const windowOpen = () => !!dialog || !!root?.querySelector('dialog[open]');
   function closeDialog(){
     if(!dialog)return;const old=dialog;dialog=null;if(old.open)old.close();old.remove();
     if(lastFocus?.isConnected) lastFocus.focus({preventScroll:true});
@@ -3158,11 +3162,11 @@
        opened shows a saved result that never changes. Reading the whole shop again here made phones load and compare it twice
        at the exact moment the pack should appear, and could redraw the opening. cardbit-site-store.js reads the new pools shortly after. */
     if(site() && (window.CardbitStore?.justSaved?.() || (/^openings\/[^/]+\/reveal$/.test(path) && known(state?.openings,decodeURIComponent(path.split('/')[1]))))) return;
-    if(!state || working || dialog || !/^(account|orders|cardbits|openings|chase|ship-together|shipments|vault|binder|welcome)(?:\/|$)/.test(path))return;
+    if(!state || working || windowOpen() || !/^(account|orders|cardbits|openings|chase|ship-together|shipments|vault|binder|welcome)(?:\/|$)/.test(path))return;
     const ticket=++version;
     try{
       const next=await window.CardbitStore.state();
-      if(ticket!==version || readRoute()!==path || working || dialog || JSON.stringify(next)===JSON.stringify(state))return;
+      if(ticket!==version || readRoute()!==path || working || windowOpen() || JSON.stringify(next)===JSON.stringify(state))return;
       const f=document.activeElement,editing=f?.matches('[data-cf-query]'),start=editing?f.selectionStart:null;
       state=next;render();
       if(editing){const input=root.querySelector('[data-cf-query]');input?.focus({preventScroll:true});input?.setSelectionRange(start,start);}
