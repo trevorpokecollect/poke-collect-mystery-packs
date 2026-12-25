@@ -1263,7 +1263,7 @@
   /* The pack page's line for it, with this pack's odds. */
   function freePackNote(pack) {
     const f=site()&&state?.freePackChance, n=f&&Date.parse(f.endsAt)>Date.now()&&Number(f.oneIn?.[pack.id]);
-    return n ? '<p class="cb-spotlight cb-freepack"><b>Free Pack Chance</b><span> · 1 in '+number(n)+' Comes With a Free Random Pack</span></p>' : '';
+    return n ? '<p class="cb-spotlight cb-freepack"><b>Free Pack Chance</b> <span>1 in '+number(n)+' Comes With a Free Random Pack</span></p>' : '';
   }
   /* SITE: 12 Days of Cardbit deal bar above the packs (Trevor, Dec 21 2026: "change the holiday event banner that
      currently says 2x XP to a slim banner like the event banners that explains today's bonus"). state.holidayDeal comes

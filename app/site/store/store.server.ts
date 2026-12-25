@@ -602,6 +602,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
         cardCount: cards.length,
         cards: o.sealed ? [] : cards.map((c) => copyView(c, openingPrices)),
         welcome: welcomeSet.has(o.id),
+        free: o.priceBits === 0, // a Free Pack: its results point to the next one waiting
         rewards: o.sealed ? null : welcomeSet.has(o.id) ? { xp: 0, sparks: 0, welcome: true } : guaranteeOf.get(o.id) ? { xp: 0, sparks: 0, ...(earned.get(o.id) ?? {}), guarantee: guaranteeOf.get(o.id) } : earned.get(o.id) ?? null,
       };
     }),

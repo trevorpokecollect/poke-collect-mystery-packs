@@ -2196,6 +2196,16 @@ button.cbpr-golden:disabled { cursor:default; opacity:1; }
 button.cbpr-freepack { border-color:#19e6e1; box-shadow:0 0 18px rgba(25,230,225,.22); }
 button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7ff3ee; }
 .cbd-fit .cbpr-freepack b, .cbd-fit .cbpr-freepack .cbpr-stocking-kicker { white-space:nowrap; }
+.cbd-fit .cbpr-freepack { flex:0 0 auto; }
+/* The shop's button reset (#cardbit-store button) would strip the tile's frame. */
+:is(#cardbit-store,html) button.cbpr-freepack { padding:10px 12px; background:#0c1f22; border:1px solid #19e6e1; color:inherit; font-weight:400; }
+:is(#cardbit-store,html) .cbd-fit button.cbpr-freepack { padding:6px 10px; }
+@media (max-width:600px) {
+  /* A Free Pack gets its own line on phones, so it never squeezes the XP. */
+  .cbd-fit .cbpr-row:has(.cbpr-freepack) { flex-wrap:wrap; }
+  .cbd-fit .cbpr-row > .cbpr-freepack { flex:1 1 100%; order:-1; justify-content:center; }
+  .cbd-fit .cbpr-freepack img { width:32px; height:32px; }
+}
 .cbxm-free .cbxm-card { border-color:#19aeb0; background:radial-gradient(120% 70% at 50% 0%,rgba(25,230,225,.2),transparent 70%),#0b1416; }
 .cbxm-free h2 { color:#eafcfb; }
 #cardbit-store .cbt-burst.cbt-golden{width:86px;height:86px;margin:-11px 0}

@@ -42,6 +42,17 @@ describe("Chase Frenzy bar", () => {
     expect([v.title, v.startsAt, v.endsAt, v.chases.length]).toEqual(["Chase Frenzy", "2026-12-25T02:00:00.000Z", "2026-12-25T04:00:00.000Z", 3]);
     expect(await frenzyView(db(all), new Date("2026-12-25T04:00:00Z"), eve)).toBeNull();
   });
+  it("lists Saturday's seven chases, one every 2 hours, from 8 AM CT", async () => {
+    const at = (h: number) => new Date(Date.UTC(2026, 11, 26, 16 + h)).toISOString();
+    const packs = ["collector", "collector", "collector", "chase", "collector", "chase", "collector"];
+    const day = { SITE_BOX_HUNT: JSON.stringify([...JSON.parse(env.SITE_BOX_HUNT), ...packs.map((p, i) => ev(`chase-2026-12-26-${i}`, p, `s${i}`, at(i * 2), at(i * 2 + 2)))]) };
+    const slabs = packs.map((_, i) => copy(`s${i}`, { kind: "slab" }));
+    expect(await frenzyView(db(slabs), new Date("2026-12-26T13:59:59Z"), day)).toBeNull();
+    const v = (await frenzyView(db(slabs, { "chase-2026-12-26-0": "FOUND", "chase-2026-12-26-1": "LIVE" }), new Date("2026-12-26T18:30:00Z"), day))!;
+    expect([v.title, v.startsAt, v.endsAt]).toEqual(["New Chase Every 2 Hours", at(0), "2026-12-27T06:00:00.000Z"]);
+    expect(v.chases.map((c) => [c.packId, c.state])).toEqual(packs.map((p, i) => [p, i === 0 ? "found" : i === 1 ? "live" : "soon"]));
+    expect(await frenzyView(db(slabs), new Date("2026-12-27T06:00:00Z"), day)).toBeNull();
+  });
   it("is gone after the last round, off by switch, and empty on other nights", async () => {
     expect(await frenzyView(db(all), new Date(E10), env)).toBeNull();
     expect(await frenzyView(db(all), new Date("2026-12-24T02:20:00Z"), { ...env, SITE_FRENZY_BAR: "off" })).toBeNull();

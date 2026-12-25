@@ -962,7 +962,7 @@
       if (opening) markShown([opening.id]);
       const acct = lastAccount;
       if (!opening || !acct) return null;
-      const box = rewardsNode(opening.id, opening.rewards, acct.level || null, acct.sparks != null, Number(opening.priceBits) === 0);
+      const box = rewardsNode(opening.id, opening.rewards, acct.level || null, acct.sparks != null, opening.free === true && !opening.welcome);
       if (!fresh.size && heldSparks != null) {
         heldSparks = null;
         const v = fmt(acct.sparks);
