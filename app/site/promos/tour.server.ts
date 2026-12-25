@@ -239,6 +239,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     card: card?.image ? { name: card.name, image: card.image, tier: card.tier } : null,
     keepCard: keep,
     packs: shelf,
+    chases: tourChases(shelfNow),
     rewardBits: reward || null,
     ...(tour ? { earned: true } : {}), // the Tour Reward is already waiting: nothing offers it again
     loop: LOOP,

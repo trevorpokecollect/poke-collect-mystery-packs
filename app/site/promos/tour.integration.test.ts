@@ -175,6 +175,7 @@ describe.skipIf(!url)("against payments", () => {
     const shown = tourChases(packs as never);
     expect(shown.map((c) => [c.name, c.pack, c.bits, c.slab])).toEqual([["Lugia", "japanese Pack", 1000, true], ["Mew", "gold Pack", 3500, false], ["Snorlax", "mystery Pack", 1000, false]]);
     expect(shown[1].image).toContain("/api/card-image?w=400&u="); expect(Object.keys(shown[0]).sort()).toEqual(["art", "bits", "image", "name", "pack", "slab"]);
+    expect((await tourData(db, await person())).chases).toEqual([]); // nothing in packs here: the step shows plain packs
   });
   it("an earned Tour Reward says it is earned, so nothing offers it again", async () => {
     const c = await person();
