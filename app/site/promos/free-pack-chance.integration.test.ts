@@ -124,9 +124,10 @@ describe.skipIf(!url)("free pack chance", () => {
     expect(won.length).toBeGreaterThanOrEqual(2);
     expect(await ready(c)).toMatchObject({ source: "chance", title: "Free Pack", left: won.length });
     // Results after a refresh or from My Packs show the same wins.
-    const shown = (await storeState(db, c)).openings.filter((o) => o.rewards?.freePack);
+    const winOf = (o: { rewards: object | null }) => (o.rewards as { freePack?: { state: string } } | null)?.freePack;
+    const shown = (await storeState(db, c)).openings.filter(winOf);
     expect(shown.map((o) => o.id).sort()).toEqual([...won].sort());
-    expect(shown.every((o) => o.rewards!.freePack!.state === "waiting")).toBe(true);
+    expect(shown.every((o) => winOf(o)!.state === "waiting" && !o.free)).toBe(true);
 
     const xp = await db.cardbitXpEvent.count({ where: { customerId: c.id } }), sparks = await db.cardbitSparkTxn.count({ where: { customerId: c.id } });
     const before = await balanceOf(db, c.id);
@@ -143,9 +144,9 @@ describe.skipIf(!url)("free pack chance", () => {
     expect(await balanceOf(db, c.id)).toBe(before);
     expect(await db.cardbitXpEvent.count({ where: { customerId: c.id } })).toBe(xp);
     expect(await db.cardbitSparkTxn.count({ where: { customerId: c.id } })).toBe(sparks);
-    const after = (await storeState(db, c)).openings.filter((o) => o.rewards?.freePack);
+    const after = (await storeState(db, c)).openings.filter(winOf);
     expect(after).toHaveLength(won.length);
-    expect(after.every((o) => o.rewards!.freePack!.state === "opened")).toBe(true);
+    expect(after.every((o) => winOf(o)!.state === "opened")).toBe(true);
   }, 90_000);
 
   it("one pack at a time wins too, and the reply says so", async () => {
