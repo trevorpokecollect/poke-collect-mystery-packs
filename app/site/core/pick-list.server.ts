@@ -13,7 +13,7 @@ import { maxDistinctPacks } from "../play/fair.server";
 import { chaseAppeal } from "./chase-appeal";
 import { returningPacks } from "./lineup";
 import { claimRun } from "./lease.server";
-import { evBoostPts, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak } from "./restock.server";
+import { CHASE_EV_MAX, evBoostPts, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak } from "./restock.server";
 
 /** What the picker remembers between runs (kept apart from the list so an opening never reads it). */
 type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string };
@@ -74,6 +74,14 @@ async function candidates(db: PrismaClient, packId: string, now: Date) {
 
 export type ListRun = { packId: string; version: number; why: string; size: number; added: number; removed: number; evPct: number | null; newPct: number | null; jpPct: number; tiers: Record<string, number> };
 
+/** EV points the listed cards give up so list + chases stay within CHASE_EV_MAX points over the aim. 0 without a chase. */
+export function chaseRoomPts(rule: { size: number; aimPct: number }, priceBits: number, chases: readonly number[]) {
+  if (!chases.length) return 0;
+  const cards = rule.size + chases.length;
+  const aim = ((rule.aimPct + CHASE_EV_MAX) * cards - (100 * chases.reduce((a, v) => a + v, 0)) / priceBits) / rule.size;
+  return Math.max(0, rule.aimPct - aim);
+}
+
 /** Bring one list up to date. Null = nothing to change. `rand` is for tests. */
 export async function refreshList(db: PrismaClient, packId: string, opts: { now?: Date; force?: boolean; rand?: () => number } = {}): Promise<ListRun | null> {
   const base = LIST_RULES[packId];
@@ -81,14 +89,20 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   // A timed EV event lifts the aim and the range together, the same as every other pack's band.
   await refreshEvBoost(db);
   const boost = evBoostPts({ id: packId });
-  const rule = { ...base, aimPct: base.aimPct + boost, loPct: base.loPct + boost, hiPct: base.hiPct + boost };
   const now = opts.now ?? new Date();
   const list = await readList(db, packId);
   const memory = parse<Memory>((await db.appValue.findUnique({ where: { key: memoryKey(packId) } }))?.value);
   const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { priceBits: true } });
   if (!pack?.priceBits) return null;
   const day = listDay(now);
-  const live = list ? (await listedCopies(db, packId, list)).filter((c) => c.restockId == null) : [];
+  const pooled = list ? await listedCopies(db, packId, list) : [];
+  const live = pooled.filter((c) => c.restockId == null);
+  // Limited Chase (Trevor, Dec 25 2026: "a chase every 2 hours all day, focusing mostly on collector pack"): the chase is
+  // drawn with the list but isn't on it. The pack may go CHASE_EV_MAX points over its aim while one is in; what a bigger
+  // chase adds past that comes out of the listed cards' values, and is back as soon as it's pulled or its time is up.
+  const chases = (await retailOf(db, pooled.filter((c) => c.restockId?.startsWith(LIST_CHASE_LOCK)))).map((v) => v ?? 0);
+  const shift = boost - chaseRoomPts(base, pack.priceBits, chases);
+  const rule = { ...base, aimPct: base.aimPct + shift, loPct: base.loPct + shift, hiPct: base.hiPct + shift };
   const ev = listEvPct((await retailOf(db, live)).map((v) => ({ v: v ?? 0 })), pack.priceBits);
   const morning = !memory || memory.day !== day;
   const ruleKey = JSON.stringify(base);

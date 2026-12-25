@@ -63,7 +63,10 @@ export function amountFor(kind: StockingKind, priceBits: number, r = randomInt(5
   }
 }
 
-type FreeRow = { openingId: string; eventId: string; target: number; at: string; label?: "present" };
+/** A Free Pack waiting on an account. label = which event it came from (none = Stocking Stuffers). */
+type FreeRow = { openingId: string; eventId: string; target: number; at: string; label?: "present" | "chance" };
+/** The Free Pack's own id. One opening can win from Free Pack Chance and from a stocking, so the two never share one. */
+const spinIdOf = (f: Pick<FreeRow, "openingId" | "label">) => (f.label === "chance" ? `fpk_${f.openingId}` : stockingSpinId(f.openingId));
 async function freeList(db: Db, customerId: string): Promise<FreeRow[]> {
   const row = await db.appValue.findUnique({ where: { key: freeKey(customerId) } });
   try { return row ? (JSON.parse(row.value) as FreeRow[]) : []; } catch { return []; }
@@ -95,7 +98,7 @@ export async function stockingForOpening(tx: Tx, customerId: string, openingId: 
  * Pay one bonus for a paid opening (Stocking Stuffers and Pick a Present share it). Keys are per opening, so a retry
  * never pays twice and reverseStockingForOpening takes any of them back. Returns the amount paid (XP after its rules).
  */
-export async function payBonus(tx: Tx, customerId: string, openingId: string, ev: { id: string; title: string; capBits: number | null }, kind: StockingKind, amount: number, now = new Date(), label?: "present"): Promise<number> {
+export async function payBonus(tx: Tx, customerId: string, openingId: string, ev: { id: string; title: string; capBits: number | null }, kind: StockingKind, amount: number, now = new Date(), label?: FreeRow["label"]): Promise<number> {
   if (kind === "bits" || kind === "bits_big") {
     await applyLedger(tx, { customerId, delta: amount, kind: "BONUS", idempotencyKey: `stocking:${openingId}`, ref: `promo:${label ?? "stocking"}:${ev.id}`, note: `${ev.title}: Bonus Cardbits` });
   } else if (kind === "xp") {
@@ -130,19 +133,42 @@ export async function stockingsFor(db: Db, customerId: string, openingIds: strin
   return out;
 }
 
-/** The oldest unused stocking Free Pack (shape of a top-up Free Pack "ready"), or null. */
-export async function stockingFreeReady(db: Db, customerId: string, now = new Date()) {
+const FREE_TITLE = { stocking: "Stocking Stuffers Free Pack", present: "Pick a Present Free Pack", chance: "Free Pack" } as const;
+
+/** Every Free Pack won with a pack that can still be opened, oldest first: not used, not expired, its pack not reversed. */
+async function freeWaiting(db: Db, customerId: string, now: Date) {
   const list = (await freeList(db, customerId)).filter((f) => Date.parse(f.at) > now.getTime() - CLAIM_DAYS * 86_400_000);
-  if (!list.length) return null;
-  const used = new Set(
-    (await db.siteOpening.findMany({ where: { customerId, promo: { in: list.map((f) => "topup-spin:" + stockingSpinId(f.openingId)) } }, select: { promo: true } })).map((o) => o.promo),
-  );
-  const f = list.find((x) => !used.has("topup-spin:" + stockingSpinId(x.openingId)));
+  if (!list.length) return [];
+  const [opened, sources] = await Promise.all([
+    db.siteOpening.findMany({ where: { customerId, promo: { in: list.map((f) => "topup-spin:" + spinIdOf(f)) } }, select: { promo: true } }),
+    // A reversed opening's Free Pack is gone too; the others still wait.
+    db.siteOpening.findMany({ where: { id: { in: list.map((f) => f.openingId) }, customerId, reversedAt: null }, select: { id: true } }),
+  ]);
+  const used = new Set(opened.map((o) => o.promo)), valid = new Set(sources.map((o) => o.id));
+  return list.filter((f) => !used.has("topup-spin:" + spinIdOf(f)) && valid.has(f.openingId));
+}
+
+/** The oldest unused Free Pack won with a pack (shape of a top-up Free Pack "ready"), or null. */
+export async function stockingFreeReady(db: Db, customerId: string, now = new Date()) {
+  const waiting = await freeWaiting(db, customerId, now);
+  const f = waiting[0];
   if (!f) return null;
-  // A reversed opening's Free Pack is gone too.
-  const src = await db.siteOpening.findFirst({ where: { id: f.openingId, customerId }, select: { reversedAt: true } });
-  if (!src || src.reversedAt) return null;
-  return { eventId: stockingSpinId(f.openingId), title: f.label === "present" ? "Pick a Present Free Pack" : "Stocking Stuffers Free Pack", target: f.target, minDollars: 0, endsAt: new Date(Date.parse(f.at) + CLAIM_DAYS * 86_400_000).toISOString(), source: (f.label === "present" ? "present" : "stocking") as "stocking" | "present" };
+  const source = f.label ?? "stocking";
+  return { eventId: spinIdOf(f), title: FREE_TITLE[source], target: f.target, minDollars: 0, endsAt: new Date(Date.parse(f.at) + CLAIM_DAYS * 86_400_000).toISOString(), source, left: waiting.length };
+}
+
+export type FreePackWin = { endsAt?: string; state: "waiting" | "opened" | "expired" };
+/** The Free Pack Chance wins of these openings: when each expires, and whether it waits, was opened, or ran out (results and replays). */
+export async function freePackWinsFor(db: Db, customerId: string, openingIds: string[], now = new Date()) {
+  const out = new Map<string, FreePackWin>();
+  const won = openingIds.length ? (await freeList(db, customerId)).filter((f) => f.label === "chance" && openingIds.includes(f.openingId)) : [];
+  if (!won.length) return out;
+  const opened = new Set((await db.siteOpening.findMany({ where: { customerId, promo: { in: won.map((f) => "topup-spin:" + spinIdOf(f)) } }, select: { promo: true } })).map((o) => o.promo));
+  for (const f of won) {
+    const ends = Date.parse(f.at) + CLAIM_DAYS * 86_400_000;
+    out.set(f.openingId, { endsAt: new Date(ends).toISOString(), state: opened.has("topup-spin:" + spinIdOf(f)) ? "opened" : ends > now.getTime() ? "waiting" : "expired" });
+  }
+  return out;
 }
 
 /** Staff pack reversal / demo wipe: take back the stocking's Bonus Cardbits (as far as the balance allows), XP and Sparks. */

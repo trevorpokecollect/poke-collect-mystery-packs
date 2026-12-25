@@ -68,7 +68,8 @@
     if (paused) { document.querySelector('.cbe-bar')?.remove(); reserve(0); return; }
     // Sell Back Bonus is a targeted offer: holders get a bell notice instead of the public bar (Trevor, Dec 6 2026).
     // Slab Invasion has its own bar above Shop Packs only (Trevor, Dec 14 2026 5:02 PM CT: "This is the only banner we need").
-    const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now() && e.kind !== 'sellback_bonus' && e.kind !== 'slab_invasion');
+    const evs = (data?.events || []).filter(e => Date.parse(e.endsAt) > now() && !['sellback_bonus', 'slab_invasion', 'free_pack_chance'].includes(e.kind));
+    // Free Pack Chance (Dec 26 2026) too: events never take this bar.
     // Pack Sales show only in their own bar (below); a not-yet-live one isn't announced.
     const ownSale = e => e.kind === 'pack_sale' || (e.kind === 'double_xp' && e.packId);
     const live = evs.filter(e => Date.parse(e.startsAt) <= now());

@@ -21,7 +21,7 @@ import { shownIcon } from "../play/pass-icons";
 import { shownRing } from "../play/pass-rings";
 import { hatIcon, hatHolders, scarfField } from "../engage/santa-hat.server";
 import { HOLIDAY_TREE, ORNAMENTS, ornamentUrl } from "../engage/ornaments.server";
-import { stockingsFor, type Stocking } from "../promos/stocking.server";
+import { freePackWinsFor, stockingsFor, type FreePackWin, type Stocking } from "../promos/stocking.server";
 import { presentsFor, type PresentView } from "../promos/presents.server";
 
 type Tx = Prisma.TransactionClient;
@@ -79,7 +79,7 @@ export async function siteRewardsForOpening(
   return { xp, sparks };
 }
 
-export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string }; stocking?: Stocking; present?: PresentView; xmas?: XmasResult };
+export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string }; stocking?: Stocking; present?: PresentView; xmas?: XmasResult; freePack?: FreePackWin };
 const xpKey = (openingId: string) => "pack:site-open:" + openingId;
 const sparkKey = (openingId: string) => "spark:site-open:" + openingId;
 // Cardbit Club bonus on top of the base award (see subscriberBonusForOpening).
@@ -102,6 +102,9 @@ export async function openingRewards(db: PrismaClient | Tx, customerId: string, 
   // Stocking Stuffers (Dec 21 2026): the stocking each paid opening rolled (stored once, so replays show the same one).
   const stockings = await stockingsFor(db, customerId, openingIds).catch(() => new Map<string, Stocking>());
   for (const [id, st] of stockings) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), stocking: st });
+  // Free Pack Chance (Dec 26 2026): this pack came with a Free Pack, and whether it still waits to be opened.
+  const freePacks = await freePackWinsFor(db, customerId, openingIds).catch(() => new Map<string, FreePackWin>());
+  for (const [id, f] of freePacks) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), freePack: f });
   // Pick a Present (Dec 22 2026): hidden until picked (only the count goes out), then all three open.
   const presents = await presentsFor(db, customerId, openingIds).catch(() => new Map<string, PresentView>());
   for (const [id, pv] of presents) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), present: pv });

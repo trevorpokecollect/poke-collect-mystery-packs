@@ -23,7 +23,9 @@ import {
   exactEvPct,
   isPrizePool,
   packEnded,
+  CHASE_EV_MAX,
   evBoostPts,
+  LIST_CHASE_LOCK,
   refreshEvBoost,
   retailOf,
   setPoolGuardSink,
@@ -94,7 +96,8 @@ export async function moneyLines(db: PrismaClient, now = new Date()): Promise<Mo
     let band: { hi: number } | null = null;
     if (listMode(p.id) === "on") {
       const pool = await listedCopies(db, p.id);
-      band = { hi: LIST_RULES[p.id].hiPct + evBoostPts(p) };
+      // A Limited Chase may lift a list pack by CHASE_EV_MAX points while it is in.
+      band = { hi: LIST_RULES[p.id].hiPct + evBoostPts(p) + (pool.some((c) => c.restockId?.startsWith(LIST_CHASE_LOCK)) ? CHASE_EV_MAX : 0) };
       if (pool.length) ev = listEvPct((await retailOf(db, pool)).map((v) => ({ v: v ?? 0 })), p.priceBits);
     } else if (isBlend(p.id)) {
       ev = (await blendRebalanceEv(db, p))?.evPct ?? null;

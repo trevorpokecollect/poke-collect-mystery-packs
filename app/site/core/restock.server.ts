@@ -335,6 +335,11 @@ export const notEscapeLocked = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restoc
  *  So EV planners (pool states, the hourly add-only fix, Reshuffle) COUNT these items in the pack's EV, but never take them
  *  out (removal paths only move copies with no restockId, and Reshuffle keeps them). */
 export const SPOTLIGHT_LOCK = ESCAPE_LOCK + "spotlight:";
+/** A timed chase in a list pack (Collector, Chase): its own pool isn't what an opening draws from, so nothing that keeps that
+ *  pool's EV may react to the chase. The list makes room for it instead (pick-list.server.ts). */
+export const LIST_CHASE_LOCK = ESCAPE_LOCK + "list-chase:";
+/** The lock (restockId) a running spotlight's item carries in this pack. */
+export const spotlightLock = (packId: string, id: string) => (LIST_RULES[packId] ? LIST_CHASE_LOCK : SPOTLIGHT_LOCK) + id;
 export const evCountedPool = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restockId: null }, { NOT: { restockId: { startsWith: ESCAPE_LOCK } } }, { restockId: { startsWith: SPOTLIGHT_LOCK } }] });
 /** Unowned, unstaged copies a pool may take: Drafts and Active market listings. */
 /** Copies saved for a scheduled chase (Trevor, Dec 22 2026: "Save it for tomorrow", Latios PSA 8). spotlight.server

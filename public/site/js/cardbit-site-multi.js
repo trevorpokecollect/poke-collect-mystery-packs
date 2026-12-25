@@ -359,6 +359,7 @@
       '<div class="cbm-stats">' + stat('Packs', fmt(openings.length)) + stat('Cards', fmt(cards.length)) + stat('Total Cardbit Value', bitsHtml(value)) +
       (xp ? stat('XP Earned', '+' + fmt(xp)) : '') + (sparks ? stat('Sparks Earned', '+' + fmt(sparks)) : '') + '</div>' +
       '<div data-cbm-xmas></div>' +
+      '<div data-cbm-freepacks></div>' +
       '<div data-cbm-presents></div>' +
       (sealed.length ? '<p class="cbm-note">' + sealed.length + ' ' + (sealed.length === 1 ? 'Pack Is' : 'Packs Are') + ' Still Sealed. ' + ctx.link('account/openings', 'Open Them From My Packs', 'cb-textlink') + '</p>' : '') +
       (reversedCount ? '<p class="cbm-note">' + reversedCount + ' ' + (reversedCount === 1 ? 'Pack Was' : 'Packs Were') + ' Reversed by Support and Are Not Shown.</p>' : '') +
@@ -371,6 +372,7 @@
       ctx.link(one ? 'packs/' + encodeURIComponent(one.id) : 'packs', one ? 'Back to ' + esc(name) : 'Browse Packs', 'cb-secondary') + '</div></section>';
     // Christmas Eve (Dec 24 2026): Golden Tickets and sealed packs these packs won, first.
     window.CardbitXmas?.summary?.(host.querySelector('[data-cbm-xmas]'), openings.map(o => o.id));
+    window.CardbitFreePacks?.summary?.(host.querySelector('[data-cbm-freepacks]'), openings.map(o => o.id));
     window.CardbitPresents?.summary?.(host.querySelector('[data-cbm-presents]'), openings.map(o => o.id));
     // Round Two Bonus (Dec 23 2026): one card when the balance can't cover this pack again (cardbit-site-auth.js).
     const r2 = one && window.CardbitSiteAuth?.roundTwoCard?.({ title: name.replace(/ Edition$/, ''), image: wrapperOf(one), priceBits: one.priceBits });
@@ -457,14 +459,15 @@
     // Free Pack Spin earned with a $20+ top-up (Dec 16 2026): its banner comes first, until it's spun.
     const tr = s?.account?.topupSpin?.ready;
     if (root && shelf && tr) {
-      if (old?.dataset.cbwPack === 'topup') return;
+      const at = tr.eventId + ':' + (Number(tr.left) || 1);
+      if (old?.dataset.cbwPack === 'topup' && old.dataset.free === at) return;
       const main = root.querySelector('#cb-stage');
       if (!main) return;
       old?.remove();
       const box = document.createElement('section');
-      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.setAttribute('aria-label', 'Free Pack');
-      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">' + (tr.source === 'present' ? 'Pick a Present' : tr.source === 'stocking' ? 'Stocking Stuffer' : 'Top-Up Bonus') + '</p><h2>' + (Number(tr.left) > 1 ? 'Your ' + Number(tr.left) + ' Free Packs Are Ready' : 'Your Free Pack Is Ready') + '</h2>' +
-        '<p>' + (tr.source === 'present' ? 'Your Present Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Go Straight to Your Vault.</p></div>' +
+      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.dataset.free = at; box.setAttribute('aria-label', 'Free Pack');
+      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">' + freeKicker(tr) + '</p><h2>' + (Number(tr.left) > 1 ? 'Your ' + Number(tr.left) + ' Free Packs Are Ready' : 'Your Free Pack Is Ready') + '</h2>' +
+        '<p>' + (tr.source === 'chance' ? 'You Won It With a Pack You Opened. ' + (Number(tr.left) > 1 ? 'Each One Is' : 'It&rsquo;s') + ' Picked at Random From the Packs on Sale.' : tr.source === 'present' ? 'Your Present Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Go Straight to Your Vault.</p></div>' +
         '<button type="button" class="cb-primary" data-cbw-open="topup">Get My Free Pack</button>';
       main.prepend(box);
       return;
@@ -521,6 +524,8 @@
   // Saved on the account (server: welcomeHiddenAt), so it holds on every device; the local copy covers the moment before the state reloads.
   const hidden = () => { if (window.cardbitWelcomeRetest) return false; if (liveState()?.account?.welcomePack?.hidden) return true; try { return !!localStorage.getItem(hideKey()); } catch { return false; } };
   let spinDlg = null;
+  // Where a waiting Free Pack came from (server: topupSpin.ready.source; none = a top-up).
+  const freeKicker = tr => ({ chance: 'Free Pack Win', present: 'Pick a Present', stocking: 'Stocking Stuffer' })[tr.source] || 'Top-Up Bonus';
 
   // Trevor, Dec 8 2026: after winning the free pack his phone stayed zoomed in and he had to pinch out to re-centre the
   // site. If the page is zoomed when the window lands or closes, snap it back: iPhone Safari resets to 1x when the
@@ -569,7 +574,7 @@
     d._packs = packs.slice(); d._mode = topup ? 'topup' : 'welcome';
     d.innerHTML = '<canvas class="cbws-bg" aria-hidden="true"></canvas>' +
       '<button type="button" class="cbws-x" data-cbws="close" aria-label="Close">×</button>' +
-      '<p class="cbws-kicker">' + (topup ? (topupReady(s).source === 'present' ? 'Pick a Present' : topupReady(s).source === 'stocking' ? 'Stocking Stuffer' : 'Top-Up Bonus' + (Number(topupReady(s).left) > 1 ? ' · ' + Number(topupReady(s).left) + ' Free Packs Left' : '')) : 'Free Welcome Pack') + '</p>' +
+      '<p class="cbws-kicker">' + (topup ? freeKicker(topupReady(s)) + (Number(topupReady(s).left) > 1 ? ' · ' + Number(topupReady(s).left) + ' Free Packs Left' : '') : 'Free Welcome Pack') + '</p>' +
       '<h2 id="cbws-title" class="cbws-h"><span>' + (topup ? 'Here&rsquo;s Your' : 'Spin For Your') + '</span><b>Free Pack</b></h2>' +
       '<div class="cbws-stage" aria-hidden="true"><div class="cbws-grid"></div><div class="cbws-rays"></div><div class="cbws-win"><div class="cbws-strip"></div></div>' +
       '<div class="cbws-frame"></div><i class="cbws-tri cbws-tri-t"></i><i class="cbws-tri cbws-tri-b"></i><canvas class="cbws-fx"></canvas></div>' +
@@ -579,9 +584,10 @@
       '<div class="cbws-ts" data-cbws-ts></div>' + (topup ? '' : gateHtml(s)) +
       '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">' + (topup ? 'Get My Free Pack' : 'Spin') + '</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
+      (topup && topupReady(s).source === 'chance' ? '<p class="cbws-fine">You Won This Free Pack With a Pack You Opened. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && topupReady(s).source === 'present' ? '<p class="cbws-fine">Your Present Held a Free Pack. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && topupReady(s).source === 'stocking' ? '<p class="cbws-fine">You Found a Free Pack in Your Stocking. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
-      (topup && topupReady(s).source !== 'stocking' && topupReady(s).source !== 'present' ? '<p class="cbws-fine">' + (/\bevery\b/i.test(topupReady(s).title || '') ? 'One Free Pack for Every $' + esc(Number(topupReady(s).minDollars) || 50) + ' Topped Up During the Event.' : 'One Free Pack per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event.') + ' The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
+      (topup && !topupReady(s).source ? '<p class="cbws-fine">' + (/\bevery\b/i.test(topupReady(s).title || '') ? 'One Free Pack for Every $' + esc(Number(topupReady(s).minDollars) || 50) + ' Topped Up During the Event.' : 'One Free Pack per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event.') + ' The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup ? '' : (FV ? '<p class="cbws-fine cbws-fine-gate">One Free Pack per Person, Picked at Random. Premium Packs Like Gold Are Rare. You Can Unsubscribe Any Time and Keep Your Cards.</p>' : '') + '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>');
     (store() || document.body).append(d);
     gateMode(d, topup ? { email: false, sms: false } : needsOf(s));
@@ -994,6 +1000,7 @@
   // Free Pack Spin (Dec 16 2026): opens by itself once a qualifying top-up is credited (on the next page draw), once per
   // visit per event; Not Now leaves it under the banner on Home and Packs.
   const topupSeenKey = () => 'cardbit:topup-spin-seen:' + (topupReady(liveState())?.eventId || '') + ':' + (window.CardbitSiteSession?.id || '');
+  const laterFree = () => { try { sessionStorage.setItem(topupSeenKey(), '1'); } catch {} };
   let topupTries = 0, topupTimer = 0;
   function autoTopupSpin() {
     clearTimeout(topupTimer);
@@ -1045,6 +1052,9 @@
     mount,
     openAllLink,
     withFreePack,
+    // The "You Won a Free Pack" window (cardbit-site-store.js): open it now, or leave it on Home and Packs without popping up again.
+    openFree: () => openSpin('topup'),
+    laterFree,
   };
   if (FV) welcomeBanner();
 })();

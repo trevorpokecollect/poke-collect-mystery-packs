@@ -15,7 +15,9 @@
 //   (public/site/js/cardbit-site-drop.js). SITE_SPOTLIGHT=off turns it off; SITE_SPOTLIGHT=<json> replaces the event.
 import type { PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
-import { ESCAPE_LOCK, ensureBaseline, evBand, evCountedPool, evPct, lockPack, recordVersion, refreshEvBoost, registerReservedCopies, removedTo, retailOf } from "../core/restock.server";
+import { ESCAPE_LOCK, ensureBaseline, evBand, evCountedPool, evPct, lockPack, recordVersion, refreshEvBoost, registerReservedCopies, removedTo, retailOf, spotlightLock } from "../core/restock.server";
+import { refreshList } from "../core/pick-list.server";
+import { LIST_RULES, listMode } from "../store/pick-list";
 import { displayName } from "./social/usernames.server";
 import { boxPicture, sealedCutPicture } from "../core/box-cutout.server";
 
@@ -129,7 +131,10 @@ export const BOX_DOUBLE_MYTHIC: SpotlightEvent = {
 };
 
 const KEY = "cardbit-site:spotlight:";
-const lockOf = (e: SpotlightEvent) => ESCAPE_LOCK + "spotlight:" + e.id;
+const lockOf = (e: SpotlightEvent) => spotlightLock(e.packId, e.id);
+/** The most a chase may add to a list pack (EV points of the full list). The list takes back everything over CHASE_EV_MAX by
+ *  picking lower-valued cards while the chase is in; more than this would strip its good cards. */
+export const LIST_CHASE_MAX_PTS = 10;
 const holdLockOf = (e: SpotlightEvent) => ESCAPE_LOCK + "spotlight-hold:" + e.id;
 const ACTOR = "system:spotlight";
 const SHOW_ENDED_MS = 2 * 60 * 60_000;
@@ -257,6 +262,9 @@ async function readState(db: Pick<Db, "appValue">, id: string): Promise<Spotligh
 export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()): Promise<SpotlightState | null> {
   const pack = await db.sitePack.findUnique({ where: { id: e.packId } });
   if (!pack) return null;
+  // A list pack that isn't selling from its list yet: the chase waits (nothing is written).
+  const list = LIST_RULES[pack.id];
+  if (list && listMode(pack.id, process.env, now) !== "on") return null;
   return db.$transaction(async (tx) => {
     await lockPack(tx, pack.id);
     // Asked again under the pack lock (Trevor, Dec 25 2026: "only have one of each at a time"): when a slow run and the
@@ -275,6 +283,10 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
       return s;
     };
     if (!c) return skip(e.fromDraft ? "card is not a free Draft copy" : "card is not a free Card Shop single");
+    if (list) {
+      const pts = (100 * ((await retailOf(tx as unknown as Db, [c]))[0] ?? 0)) / (list.size * pack.priceBits);
+      if (!(pts <= LIST_CHASE_MAX_PTS)) return skip(`worth ${Math.round(pts * 10) / 10} EV points of the ${pack.id} list (limit ${LIST_CHASE_MAX_PTS})`);
+    }
     const prev = await ensureBaseline(tx, pack.id, ACTOR);
     const version = prev.version! + 1;
     await tx.siteCopy.update({ where: { id: c.id }, data: { status: "POOLED", packId: pack.id, restockId: lockOf(e), autoRestock: false } });
@@ -455,7 +467,11 @@ export async function spotlightTick(db: Db, now = new Date(), env: Env = process
       const was = (await readState(db, e.id))?.status;
       const s = await tickOne(db, e, now);
       // A chase just went in or came out: raise or drop its pack's EV range now, before the next automatic Reshuffle.
-      if (s && s.status !== was && (s.status === "LIVE" || was === "LIVE")) await refreshEvBoost(db, true);
+      if (s && s.status !== was && (s.status === "LIVE" || was === "LIVE")) {
+        await refreshEvBoost(db, true);
+        // A list pack makes room for the chase (or takes it back) right away, not at its clock's next run.
+        if (LIST_RULES[s.packId]) await refreshList(db, s.packId, { now });
+      }
       out.push(s);
     } catch (err) { console.error(`[spotlight] ${e.id} tick failed`, (err as Error).message); out.push(null); }
   }
@@ -469,7 +485,10 @@ export async function endSpotlightNow(db: Db, now = new Date(), env: Env = proce
     if (id && e.id !== id) continue;
     const s = await readState(db, e.id);
     const r = !s || s.status !== "LIVE" ? s : await finish(db, e, s, now, "staff");
-    if (r !== s) await refreshEvBoost(db, true);
+    if (r !== s) {
+      await refreshEvBoost(db, true);
+      if (LIST_RULES[e.packId]) await refreshList(db, e.packId, { now });
+    }
     first ??= r;
   }
   return first;

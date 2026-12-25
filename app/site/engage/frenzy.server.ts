@@ -17,6 +17,9 @@ export const FRENZIES: readonly { prefix: string; title: string; leadMs?: number
   // Christmas Eve, 8 and 9 PM CT, under the Golden Ticket bar. Shows from 6 PM (Trevor, Dec 24 2026: "too many banners if
   // we keep the chase frenzy up all day. Probably just start it around 6pm").
   { prefix: "chase-2026-12-24-", title: "Chase Frenzy", leadMs: 2 * 3600_000 },
+  // Trevor, Dec 25 2026 5:13 PM CT: "Let's do a chase every 2 hours all day, focusing mostly on collector pack". 10 AM to
+  // midnight; the bar shows from 8 AM.
+  { prefix: "chase-2026-12-26-", title: "New Chase Every 2 Hours", leadMs: 2 * 3600_000 },
 ];
 
 export type FrenzyChase = { id: string; label: string; packId: string; image: string | null; kind: string; startsAt: string; endsAt: string; state: "soon" | "live" | "found" };

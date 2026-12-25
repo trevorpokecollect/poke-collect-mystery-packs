@@ -260,14 +260,15 @@
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const pct = lv => (lv && lv.nextLevelXp ? Math.max(0, Math.min(100, (lv.levelXp / lv.nextLevelXp) * 100)) : 100);
-  function rewardsNode(openingId, rewards, level, sparksOn) {
+  function rewardsNode(openingId, rewards, level, sparksOn, freeOpening) {
     const earnedXp = rewards?.xp || 0, earnedSparks = rewards?.sparks || 0;
     const orn = rewards?.ornament || null;
     const guarantee = rewards?.guarantee || 0, welcome = !!rewards?.welcome;
     const stk = rewards?.stocking || null;
     const pres = rewards?.present || null;
     const xm = rewards?.xmas || null;
-    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk && !pres && !xm) return null;
+    const fpk = rewards?.freePack || null, more = !fpk && freeOpening ? freeWaiting() : 0;
+    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk && !pres && !xm && !fpk && !more) return null;
     const first = fresh.get(openingId);
     fresh.delete(openingId);
     const box = el('section', 'cbpr-rewards' + (first ? ' is-fresh' : ''));
@@ -345,6 +346,9 @@
     if (pres) { row.append(presentNode(openingId, pres)); if (first) playPresent(openingId, pres, true); }
     // Christmas Eve (Dec 24 2026): a Golden Ticket and/or a Sealed Pack Drop this pack won (rolled once on the server).
     if (xm) { for (const n of xmasNodes(xm)) row.append(n); if (xmTake(openingId)) playXmas(xm); }
+    // Free Pack Chance (Dec 26 2026): this pack came with a Free Pack; a Free Pack's own results point to the next one waiting.
+    if (fpk) { row.append(freePackNode([fpk])); if (fpkTake(openingId) && fpk.state === 'waiting') playFreePacks(1); }
+    else if (more) row.append(freePackNode([{ state: 'waiting' }], more));
     // Holiday Tree (Dec 2026): the ornament this pack hung.
     if (orn) {
       const o = el('a', 'cbpr-ornament'); o.href = '/rewards';
@@ -555,11 +559,12 @@
   const xmQueue = []; let xmBusy = false;
   // Packs whose win hasn't been shown yet. Kept in this browser (Dec 24 2026), so a refresh in the middle of several
   // packs, or opening them later, still shows the window once.
-  const XM_KEY = 'cbXmasNew';
-  const xmNew = new Set((() => { try { const v = JSON.parse(localStorage.getItem(XM_KEY) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } })());
-  const xmSave = () => { try { if (xmNew.size) localStorage.setItem(XM_KEY, JSON.stringify([...xmNew].slice(-200))); else localStorage.removeItem(XM_KEY); } catch { /* private mode: this visit only */ } };
-  const xmAdd = id => { xmNew.add(String(id)); xmSave(); };
-  const xmTake = id => { const had = xmNew.delete(String(id)); if (had) xmSave(); return had; };
+  function unshown(key) {
+    const ids = new Set((() => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } })());
+    const save = () => { try { if (ids.size) localStorage.setItem(key, JSON.stringify([...ids].slice(-200))); else localStorage.removeItem(key); } catch { /* private mode: this visit only */ } };
+    return [id => { ids.add(String(id)); save(); }, id => { const had = ids.delete(String(id)); if (had) save(); return had; }];
+  }
+  const [xmAdd, xmTake] = unshown('cbXmasNew'), [fpkAdd, fpkTake] = unshown('cbFreePackNew');
   // A ticket already used from the "Use Your Golden Ticket" bar needs no window; a sealed pack won with it still does.
   const xmLeft = xm => { const { tickets, drops } = xmList(xm); return { tickets: tickets.filter(t => t.preview || !ticketUsed(t.n)), drops }; };
   function playXmas(xm) { const left = xmLeft(xm); if (!left.tickets.length && !left.drops.length) return; xmQueue.push(left); if (!xmBusy) { xmBusy = true; setTimeout(nextXmas, 900); } }
@@ -613,6 +618,59 @@
       slot.replaceWith(box);
       const unseen = list.filter(o => xmTake(o.id));
       if (unseen.length) playXmas(merge(unseen));
+    },
+  });
+  /* Free Pack Chance (Trevor, Dec 25 2026: "a chance to pull a free random pack with every pack"). The server rolled it with
+     the paid pack and the Free Pack already waits on the account. This only shows it: a tile on the results, and once,
+     after the cards show, a window that goes straight to the Free Pack. */
+  const FREE_ART = '/site/img/events/free-pack.webp';
+  const freeWaiting = () => { try { const r = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.ready; return r ? Math.max(1, Number(r.left) || 1) : 0; } catch { return 0; } };
+  function freePackNode(list, ready) {
+    const left = list.filter(f => f.state === 'waiting').length, n = ready || left || list.length;
+    const node = el(left ? 'button' : 'div', 'cbpr-stocking cbpr-freepack'), icon = el('img'), text = el('div');
+    if (left) { node.type = 'button'; node.setAttribute('data-cbw-open', 'topup'); }
+    icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = FREE_ART;
+    text.append(el('small', 'cbpr-stocking-kicker', left ? 'Tap to Open' : 'Free Pack'),
+      el('b', '', left ? (n > 1 ? n + ' Free Packs!' : 'You Won a Free Pack!') : n > 1 ? 'You Won ' + n + ' Free Packs' : 'You Won a Free Pack'),
+      el('small', '', left ? (n > 1 ? 'They Wait in Your Account for 7 Days.' : 'It Waits in Your Account for 7 Days.') : list.every(f => f.state === 'opened') ? (n > 1 ? 'Already Opened. The Cards Are in Your Vault.' : 'Already Opened. The Card Is in Your Vault.') : 'The 7 Days to Open It Are Over.'));
+    if (ready) text.querySelector('b').textContent = n > 1 ? n + ' More Free Packs!' : 'Your Next Free Pack Is Ready';
+    node.append(icon, text);
+    return node;
+  }
+  function playFreePacks(n) { setTimeout(() => showFreePacks(n), 900); }
+  function showFreePacks(n) {
+    // Opened from its tile already, or another window is up: the tile on the results still says it.
+    if (!freeWaiting() || document.querySelector('dialog[open]')) return;
+    const ov = el('div', 'cbxm cbxm-free' + (reduced() ? ' is-still' : ''));
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', n > 1 ? 'You Won ' + n + ' Free Packs' : 'You Won a Free Pack');
+    const card = el('div', 'cbxm-card'), pic = el('img', 'cbxm-art'), row = el('div', 'cbxm-row');
+    pic.alt = ''; pic.src = FREE_ART;
+    const go = el('button', 'cb-primary', n > 1 ? 'Open the First One' : 'Open My Free Pack'), later = el('button', 'cb-secondary', 'Later');
+    go.type = later.type = 'button'; row.append(go, later);
+    card.append(pic, el('h2', '', n > 1 ? 'You Won ' + n + ' Free Packs!' : 'You Won a Free Pack!'),
+      el('p', '', (n > 1 ? 'Each One Is' : 'It’s') + ' Picked at Random From the Packs on Sale. You Have 7 Days to Open ' + (n > 1 ? 'Them.' : 'It.')), row);
+    const close = () => { if (!ov.isConnected) return; ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') wait(); };
+    const wait = () => { window.CardbitMultiPack?.laterFree?.(); close(); };
+    go.addEventListener('click', () => { close(); window.CardbitMultiPack?.openFree?.(); });
+    later.addEventListener('click', wait);
+    ov.addEventListener('click', e => { if (e.target === ov) wait(); });
+    document.addEventListener('keydown', onKey);
+    ov.append(card); document.body.append(ov);
+    closeOnPageChange(ov, close);
+    go.focus();
+  }
+  // Skip All and the back-to-back summary: one tile for every Free Pack these packs won, one window for those not shown yet.
+  window.CardbitFreePacks = Object.freeze({
+    summary(slot, openingIds) {
+      const want = new Set(openingIds.map(String));
+      let won = [];
+      try { won = (window.CardbitStoreContext?.state?.()?.openings || []).filter(o => o && want.has(String(o.id)) && !o.sealed && !o.reversed && o.rewards?.freePack); } catch { /* */ }
+      if (!slot || !won.length) return;
+      const box = el('div', 'cbm-xmas'); box.append(freePackNode(won.map(o => o.rewards.freePack)));
+      slot.replaceWith(box);
+      const unseen = won.filter(o => fpkTake(o.id) && o.rewards.freePack.state === 'waiting');
+      if (unseen.length) playFreePacks(unseen.length);
     },
   });
   /* The vault picker: every slab still in the Golden Ticket Vault (read fresh), most valuable first. The server move is
@@ -904,7 +962,7 @@
       if (opening) markShown([opening.id]);
       const acct = lastAccount;
       if (!opening || !acct) return null;
-      const box = rewardsNode(opening.id, opening.rewards, acct.level || null, acct.sparks != null);
+      const box = rewardsNode(opening.id, opening.rewards, acct.level || null, acct.sparks != null, Number(opening.priceBits) === 0);
       if (!fresh.size && heldSparks != null) {
         heldSparks = null;
         const v = fmt(acct.sparks);
@@ -960,6 +1018,8 @@
       // Christmas Eve wins: remember them until their window has been shown once (results or the back-to-back summary).
       if (body.rewards?.xmas && body.openingId) xmAdd(body.openingId);
       for (const o of Array.isArray(body.openings) ? body.openings : []) if (o?.openingId && o.rewards?.xmas) xmAdd(o.openingId);
+      // Free Pack Chance: the same, for its window.
+      for (const o of [body, ...(Array.isArray(body.openings) ? body.openings : [])]) if (o?.openingId && o.rewards?.freePack) fpkAdd(o.openingId);
       keepSnap(body.state);
       return { ...body, state: shape(body.state) };
     } catch (error) {

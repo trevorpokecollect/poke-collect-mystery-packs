@@ -28,7 +28,7 @@ import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
-import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, hasPermanentSlabs, notEscapeLocked, overHardStop, packEnded, restockHistory } from "../core/restock.server";
+import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, hasPermanentSlabs, notEscapeLocked, overHardStop, packEnded, restockHistory, spotlightLock } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
 import { blendLockIds, blendRules, blendState, isBlend } from "./blend";
 import { listedCopies, listedFrom, readList } from "./list-read.server";
@@ -40,6 +40,7 @@ import { openingRewards, siteProgress, siteRewardsForOpening } from "../rewards/
 import { holidayShipFor } from "../promos/holiday-ship.server";
 import { holidayForOpening } from "../promos/holiday.server";
 import { stockingForOpening, stockingView } from "../promos/stocking.server";
+import { freePackChanceView, freePackForOpening } from "../promos/free-pack-chance.server";
 import { PresentError, pickPresent, pickPresents, presentView, presentsForOpening } from "../promos/presents.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { TicketError, useTicket, xmasForOpening, xmasView } from "../promos/christmas-eve.server";
@@ -294,7 +295,7 @@ async function loadShopCatalog(db: PrismaClient) {
       boxHunt: (() => {
         const live = hunts.filter((h) => h.packSlug === p.id);
         if (!live.length) return null;
-        const ids = new Set(live.map((h) => ESCAPE_LOCK + "spotlight:" + h.id));
+        const ids = new Set(live.map((h) => spotlightLock(p.id, h.id)));
         const chance = odds ? pool.reduce((t, c, i) => t + (c.restockId && ids.has(c.restockId) ? odds.copy[i] ?? 0 : 0), 0) : 0;
         return {
           endsAt: live.map((h) => h.endsAt).sort().pop()!,
@@ -443,6 +444,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Pick a Present bar above the packs (Dec 22 2026); staff preview sees tonight's event early.
   const present = (preview ? await presentView(db, preview).catch(() => null) : null) ?? (await presentView(db, now).catch(() => null));
   // Christmas Eve Golden Ticket + Sealed Pack Drop bar (Dec 24 2026); staff see it 12 h early, ticket holders until the deadline.
+  // Free Pack Chance bar and each pack's odds (Dec 26 2026); staff preview sees tonight's event early.
+  const freePackChance = (preview ? await freePackChanceView(db, packViews, preview).catch(() => null) : null) ?? (await freePackChanceView(db, packViews, now).catch(() => null));
   const xmasEve = await xmasView(db, packViews.map((p) => ({ id: p.id, priceBits: p.priceBits })), customer?.id ?? null, preview ?? now, process.env, !!preview || (!!customer && isTestEmail(customer.email) && process.env.SITE_STAFF_PREVIEW !== "off")).catch((e) => { console.error("[xmas-eve] view", (e as Error).message); return null; });
   // Chase Frenzy bar above the packs (Trevor, Dec 23 2026): the night's timed chases by round, read from SITE_BOX_HUNT.
   const frenzy = await frenzyView(db, now).catch((e) => { console.error("[frenzy] view", (e as Error).message); return null; });
@@ -464,7 +467,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // React button on Live Pulls and Biggest Hits Today (Dec 21 2026): everyone, or staff only (pull-react.server.ts).
   const pullReact = pullReactFor(customer?.email);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, present, xmasEve, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, freePackChance, present, xmasEve, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -576,6 +579,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     giveawayBoost,
     nightDeals,
     stocking,
+    freePackChance,
     present,
     xmasEve,
     frenzy,
@@ -815,11 +819,13 @@ export async function openOnePack(
   const guarantee = opts.gift ? null : await firstPackForOpening(tx, customerId, { id: opening.id, priceBits: pack.priceBits, title: pack.title }, pulledBuyback);
   // Stocking Stuffers (Dec 21 2026): one surprise bonus per paid opening while a pack_bonus event runs (no-op otherwise).
   const stocking = opts.gift ? null : await stockingForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
+  // Free Pack Chance (Dec 26 2026): this pack may come with a Free Pack while the event runs (no-op otherwise).
+  const freePack = opts.gift ? false : await freePackForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
   // Pick a Present (Dec 22 2026): three hidden presents per paid opening; paid when the member picks one.
   const present = opts.gift || stocking ? null : await presentsForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
   // Christmas Eve Golden Ticket + Sealed Pack Drop (Dec 24 2026): price-weighted rolls, fixed supply (no-op otherwise).
   const xmas = opts.gift ? null : await xmasForOpeningFor(tx, customerId, opening.id, pack, opts.at ?? null);
-  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}), ...(present ? { present } : {}), ...(xmas ? { xmas } : {}) }, copyIds: drawn.map((c) => c.id) };
+  return { openingId: opening.id, sealed: opening.sealed, rewards: { xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}), ...(freePack ? { freePack: { state: "waiting" } } : {}), ...(present ? { present } : {}), ...(xmas ? { xmas } : {}) }, copyIds: drawn.map((c) => c.id) };
 }
 
 /** Shown while a pack's EV is over its hard stop (Dec 16 2026). */
@@ -1037,7 +1043,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         await lockKey(tx, `topup-spin:${customer.id}`);
         const pv = staffPreviewAt(customer.email); // staff preview (Dec 16 2026)
         const spin = await topupSpinToUse(tx, customer.id, pv ?? new Date(), pv ? previewFrom() : undefined);
-        if (!spin) throw new StoreError("topup_spin_none", "Top Up the Stated Amount During a Free Pack Event to Earn a Free Pack.", 409);
+        if (!spin) throw new StoreError("topup_spin_none", "No Free Pack Is Waiting on Your Account.", 409);
         const skip = new Set<string>();
         let pack: (Awaited<ReturnType<typeof tx.sitePack.findFirstOrThrow>> & { list?: boolean }) | null = null;
         let pool: SiteCopy[] = [];
