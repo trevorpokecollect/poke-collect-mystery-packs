@@ -17,6 +17,8 @@ const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
 const H = 3600_000, DAY = 24 * H;
 
+const winOf = (o: { rewards: object | null }) => (o.rewards as { freePack?: { state: string } } | null)?.freePack;
+
 describe("free pack odds", () => {
   it("follow the pack's price, so every pack gives back about the same share", () => {
     const at = (price: number) => freePackOneIn(12, price);
@@ -124,7 +126,6 @@ describe.skipIf(!url)("free pack chance", () => {
     expect(won.length).toBeGreaterThanOrEqual(2);
     expect(await ready(c)).toMatchObject({ source: "chance", title: "Free Pack", left: won.length });
     // Results after a refresh or from My Packs show the same wins.
-    const winOf = (o: { rewards: object | null }) => (o.rewards as { freePack?: { state: string } } | null)?.freePack;
     const shown = (await storeState(db, c)).openings.filter(winOf);
     expect(shown.map((o) => o.id).sort()).toEqual([...won].sort());
     expect(shown.every((o) => winOf(o)!.state === "waiting" && !o.free)).toBe(true);
@@ -210,7 +211,7 @@ describe.skipIf(!url)("free pack chance", () => {
     await age(7 * DAY + H);
     expect(await ready(c)).toBeNull();
     await expect(claim(c)).rejects.toMatchObject({ code: "topup_spin_none" });
-    expect((await storeState(db, c)).openings.find((o) => o.id === won[0])!.rewards!.freePack!.state).toBe("expired");
+    expect(winOf((await storeState(db, c)).openings.find((o) => o.id === won[0])!)!.state).toBe("expired");
   }, 60_000);
 
   it("a stocking's Free Pack from the same opening is a second one", async () => {

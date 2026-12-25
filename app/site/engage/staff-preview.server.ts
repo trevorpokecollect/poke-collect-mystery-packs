@@ -11,6 +11,9 @@ import { GOLD_RUSH } from "./missions.server";
 
 // 8 h (Dec 17 2026): staff can see the 6 PM night from 10 AM CT, while a daytime event still runs.
 export const PREVIEW_LEAD_MS = 8 * 3600_000;
+// 12 h (Dec 26 2026): the Free Pack Chance and the chases start at 10 AM CT, so staff can check them the night before.
+export const LONG_PREVIEW_MS = 12 * 3600_000;
+const LONG_PREVIEW_KINDS = ["free_pack_chance"];
 
 /** Event nights staff can preview from 6 h before the start: Gold Rush (Dec 16 2026) and the Japanese Pack sale
  * (Thu Dec 17 2026 6 PM CT = Dec 18 00:00Z, Trevor: "JP special only"). Add the next night's start here. */
@@ -23,14 +26,14 @@ export const STAFF_PREVIEW_STARTS = [GOLD_RUSH.startUtc, Date.UTC(2026, 11, 18, 
    "next we need to make the staff accounts see what tonight will look like"); events already live stay live for staff too (callers merge). */
 // Double Giveaway Entries (giveaway_entries) has its own 36 h staff preview (giveaway-boost.server.ts) and stays out of
 // this list, so a weekend event never moves staff's whole-site preview past tonight's events.
-let dynamicStarts: number[] = [];
+let dynamicStarts: { at: number; lead: number }[] = [];
 let loadedAt = 0;
 export async function loadStaffPreviewStarts(db: PrismaClient | Prisma.TransactionClient, now = new Date()) {
   if (Date.now() - loadedAt < 60_000) return;
   loadedAt = Date.now();
   try {
-    const rows = await db.siteEvent.findMany({ where: { startsAt: { gt: now, lte: new Date(now.getTime() + PREVIEW_LEAD_MS) }, endsAt: { gt: now }, kind: { not: "giveaway_entries" } }, select: { startsAt: true }, take: 50 });
-    dynamicStarts = rows.map((r) => r.startsAt.getTime());
+    const rows = await db.siteEvent.findMany({ where: { startsAt: { gt: now, lte: new Date(now.getTime() + LONG_PREVIEW_MS) }, endsAt: { gt: now }, kind: { not: "giveaway_entries" } }, select: { startsAt: true, kind: true }, take: 50 });
+    dynamicStarts = rows.map((r) => ({ at: r.startsAt.getTime(), lead: LONG_PREVIEW_KINDS.includes(r.kind) ? LONG_PREVIEW_MS : PREVIEW_LEAD_MS }));
   } catch {
     /* keep the last list */
   }
@@ -47,8 +50,8 @@ export function staffPreviewAt(email: string | null | undefined, now = new Date(
   if (process.env.SITE_STAFF_PREVIEW === "off") return null;
   const t = now.getTime();
   if (t >= PREVIEW_PAUSED[0] && t < PREVIEW_PAUSED[1]) return null;
-  const starts = [...STAFF_PREVIEW_STARTS, ...dynamicStarts].filter((s) => t >= s - PREVIEW_LEAD_MS && t < s).sort((a, b) => b - a);
-  return starts.length ? new Date(starts[0] + 60_000) : null;
+  const starts = [...STAFF_PREVIEW_STARTS.map((at) => ({ at, lead: PREVIEW_LEAD_MS })), ...dynamicStarts].filter((s) => t >= s.at - s.lead && t < s.at).sort((a, b) => b.at - a.at);
+  return starts.length ? new Date(starts[0].at + 60_000) : null;
 }
 
 /** Start of the preview hours (a staff top-up after this counts for the Free Pack Spin preview). */

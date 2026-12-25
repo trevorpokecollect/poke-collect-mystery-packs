@@ -68,7 +68,7 @@ import { milestoneBoostOffer, milestoneShipCount } from "../promos/milestones.se
 import { spinPromo, topupSpinFor, topupSpinToUse } from "../promos/topup-spin.server";
 import { goldRushProgress, goldRushView } from "../engage/gold-rush-view.server";
 import { boostView } from "../promos/giveaway-boost.server";
-import { loadStaffPreviewStarts, PREVIEW_LEAD_MS, previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
+import { loadStaffPreviewStarts, LONG_PREVIEW_MS, previewFrom, staffPreviewAt } from "../engage/staff-preview.server";
 import { passInvite } from "../promos/pass-invite.server";
 import { signupLockedBits } from "../promos/signup-lock.server";
 import { centralMidnight } from "../engage/live-counter.server";
@@ -406,13 +406,13 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     }
   }
   // Pack Chase / Box Hunt staff preview (Trevor, Dec 18 2026: Base Set chase 6-8 PM CT; previews are staff-only on live):
-  // up to 8 h before a SITE_BOX_HUNT window opens, staff see its bar above the packs with the item still in Drafts. Nothing
+  // up to 12 h (8 h before Dec 26 2026) before a SITE_BOX_HUNT window opens, staff see its bar above the packs with the item still in Drafts. Nothing
   // joins any pool before the start; customers see nothing until then.
   // Staff previews follow SITE_STAFF_PREVIEW (Trevor, Dec 18 2026 5:02 PM CT: "bring the staff account back to the live
   // website"): with it off, staff see exactly what customers see, including the Pack Chase and Rush bars.
   const staffEarly = !!customer && isTestEmail(customer.email) && process.env.SITE_STAFF_PREVIEW !== "off";
   if (staffEarly) {
-    const soon = boxHuntEvents().filter((e) => !e.after && Date.parse(e.startsAt) > now.getTime() && Date.parse(e.startsAt) - now.getTime() <= PREVIEW_LEAD_MS);
+    const soon = boxHuntEvents().filter((e) => !e.after && Date.parse(e.startsAt) > now.getTime() && Date.parse(e.startsAt) - now.getTime() <= LONG_PREVIEW_MS);
     for (const e of soon) {
       const i = packViews.findIndex((p) => p.id === e.packId);
       if (i < 0 || packViews[i].boxHunt) continue;
@@ -448,7 +448,9 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const freePackChance = (preview ? await freePackChanceView(db, packViews, preview).catch(() => null) : null) ?? (await freePackChanceView(db, packViews, now).catch(() => null));
   const xmasEve = await xmasView(db, packViews.map((p) => ({ id: p.id, priceBits: p.priceBits })), customer?.id ?? null, preview ?? now, process.env, !!preview || (!!customer && isTestEmail(customer.email) && process.env.SITE_STAFF_PREVIEW !== "off")).catch((e) => { console.error("[xmas-eve] view", (e as Error).message); return null; });
   // Chase Frenzy bar above the packs (Trevor, Dec 23 2026): the night's timed chases by round, read from SITE_BOX_HUNT.
-  const frenzy = await frenzyView(db, now).catch((e) => { console.error("[frenzy] view", (e as Error).message); return null; });
+  // Staff preview sees the next day's bar early, with nothing live yet.
+  const frenzyAt = (at: Date) => frenzyView(db, at).catch((e) => { console.error("[frenzy] view", (e as Error).message); return null; });
+  const frenzy = (await frenzyAt(now)) ?? (preview ? await frenzyAt(preview) : null);
   // Today's 12 Days deal as a slim bar above the packs (Dec 21 2026), instead of in the top holiday ribbon.
   const holidayDeal = await holidayDealView(db, now).catch(() => null);
   // Pack Pass first month off bar above the packs (Trevor, Dec 21 2026: "one more banner for the pack pass discount").
