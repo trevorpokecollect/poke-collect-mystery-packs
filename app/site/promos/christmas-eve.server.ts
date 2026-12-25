@@ -335,11 +335,14 @@ export async function xmasView(db: Db, packs: { id: string; priceBits: number }[
   // Before the prizes are locked (staff preview), show the configured slabs that are still free in Drafts.
   const vault = !c.ticket ? [] : s.locked ? await vaultCopies(db, c)
     : (await valued(db, await db.siteCopy.findMany({ where: { id: { in: c.ticket.vault }, status: "DRAFT", ownerId: null } }))).filter((x) => x.bits != null && x.bits <= c.ticket!.maxBits).sort(byValue);
+  // Everything found (Trevor, Dec 24 2026 8:23 PM CT: "All tickets and packs have been found so remove the banner"): not
+  // live any more, so the bar hides itself. A member with an unused ticket still gets their Pick Your Slab bar.
+  const gone = s.locked && (!c.ticket || s.tickets >= shownTotal(ticketCap(c, s), c.ticket.count, s)) && (!c.drop || s.dropped >= shownTotal(dropCap(c, s), c.drop.count, s));
   return {
     id: c.id,
     startsAt: c.startsAt,
     endsAt: c.endsAt,
-    live: t >= start && t < end,
+    live: t >= start && t < end && !gone,
     ticket: c.ticket ? {
       total: shownTotal(ticketCap(c, s), c.ticket.count, s),
       left: Math.max(0, shownTotal(ticketCap(c, s), c.ticket.count, s) - s.tickets),

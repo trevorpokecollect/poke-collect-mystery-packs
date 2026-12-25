@@ -101,6 +101,24 @@ describe.skipIf(!url)("christmas eve golden ticket + sealed pack drop", () => {
     expect(await db.siteCopy.count({ where: { id: { in: [p1.id, p2.id] }, ownerId: a, status: "VAULTED" } })).toBe(1);
   });
 
+  it("hides the bar once every ticket and pack is found, except for a member who still has a ticket to use", async () => {
+    const slab = await copy("slab", 9000), pk = await copy("sealed", 695);
+    setEnv({ ticket: { count: 1, bitsPer: 750000, vault: [slab.id] }, drop: { count: 1, bitsPer: 30000, copyIds: [pk.id] } });
+    await lockPrizes(db, xmasEveConfig(env)!);
+    const view = (who: string | null) => xmasView(db, [{ id: "xm-pack", priceBits: 1000 }], who, new Date(), env);
+    await roll(a, (await opening()).id, 1000, { ticket: 0 });
+    expect((await view(b))?.live).toBe(true); // a sealed pack is still out there
+    await roll(b, (await opening(b)).id, 1000, { drop: 0 });
+    expect((await view(null))?.live).toBe(false);
+    expect((await view(b))?.live).toBe(false);
+    expect((await view(a))?.ticket?.mine.unused).toBe(1); // the bar's Pick Your Slab state
+    expect((await view(a))?.ticket?.vault?.length).toBe(1);
+    await useTicket(db, a, slab.id, new Date(), env);
+    const after = await view(a);
+    expect(after?.live).toBe(false);
+    expect(after?.ticket?.mine).toMatchObject({ unused: 0, used: [{ n: 1, copyId: slab.id }] });
+  });
+
   it("staffFrom: staff see the bar with the free configured slabs and roll previews before the start; customers get nothing", async () => {
     const s1 = await copy("slab", 15000), big = await copy("slab", 25000);
     const later = new Date(Date.now() + 30 * 3600_000), laterEnd = new Date(Date.now() + 38 * 3600_000);
