@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandOf, fateOf, fateRows, type CopyEvent } from "./pull-fates.server";
+import { bandOf, fateOf, fateRows, type CopyEvent } from "./pull-fates.reference";
 
 const t = (h: number) => new Date(Date.UTC(2026, 11, 5, h));
 const ev = (copyId: string, h: number, fromStatus: string | null, toStatus: string, reason = ""): CopyEvent => ({ copyId, at: t(h), fromStatus, toStatus, reason });

@@ -125,6 +125,8 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
   const ns = (col: string) => Prisma.sql`(${Prisma.raw(col)} IS NULL OR NOT (${Prisma.raw(col)} = ANY(${ids}::text[])))`;
   const day = (col: string) => Prisma.sql`to_char((${Prisma.raw(col)} AT TIME ZONE 'UTC') AT TIME ZONE ${tz}, 'YYYY-MM-DD')`;
   const inR = (col: string) => Prisma.sql`${Prisma.raw(col)} >= ${r.start} AND ${Prisma.raw(col)} < ${r.end}`;
+  const vaultMove = Prisma.sql`((e."toStatus" = 'VAULTED' AND (e."fromStatus" IS NULL OR NOT (e."fromStatus" = ANY(${HELD}::text[]))))
+          OR (e."fromStatus" = ANY(${HELD}::text[]) AND e."toStatus" = ANY(${STOCK}::text[])))`;
 
   const [topups, refunds, pass, passRefunds, ship, postage, issued, liab, openings, events] = await Promise.all([
     db.$queryRaw<{ k: string; n: bigint; cents: bigint }[]>`
@@ -161,12 +163,18 @@ export async function profit(db: PrismaClient, input: ReportInput & { side?: unk
       FROM "SiteOpening" o LEFT JOIN "SitePack" p ON p.id = o."packId"
       WHERE NOT o.demo AND o."reversedAt" IS NULL AND ${inR('o."createdAt"')} AND ${ns('o."customerId"')}
       GROUP BY 1`,
-    // Every movement in or out of a vault up to the range end (history is needed to know who held a copy).
+    // Movements in or out of a vault in the range, plus each moved copy's last one before it (who held it, and from which
+    // pack). Reading only these keeps the feed as fast as the range is short, however long the history gets.
     db.$queryRaw<{ copyId: string; fromStatus: string | null; toStatus: string; actor: string; reason: string; at: Date }[]>`
-      SELECT e."copyId", e."fromStatus", e."toStatus", e.actor, e.reason, e."createdAt" at FROM "SiteCopyEvent" e
-      WHERE e."createdAt" < ${r.end}
-        AND ((e."toStatus" = 'VAULTED' AND (e."fromStatus" IS NULL OR NOT (e."fromStatus" = ANY(${HELD}::text[]))))
-          OR (e."fromStatus" = ANY(${HELD}::text[]) AND e."toStatus" = ANY(${STOCK}::text[])))`,
+      WITH moved AS (
+        SELECT e."copyId", e."fromStatus", e."toStatus", e.actor, e.reason, e."createdAt" at FROM "SiteCopyEvent" e
+        WHERE ${inR('e."createdAt"')} AND ${vaultMove}
+        ORDER BY e."createdAt", e.ctid)
+      SELECT p.* FROM (SELECT DISTINCT "copyId" FROM moved) m CROSS JOIN LATERAL (
+        SELECT e."copyId", e."fromStatus", e."toStatus", e.actor, e.reason, e."createdAt" at FROM "SiteCopyEvent" e
+        WHERE e."copyId" = m."copyId" AND e."createdAt" < ${r.start} AND ${vaultMove}
+        ORDER BY e."createdAt" DESC, e.ctid DESC LIMIT 1) p
+      UNION ALL SELECT * FROM moved`,
   ]);
 
   const copyIds = [...new Set(events.map((e) => e.copyId))];
