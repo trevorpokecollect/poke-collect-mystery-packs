@@ -5,6 +5,7 @@
 // frees its claim and the next tick tries again. A post never goes out before its event is live, and never after `until`.
 // Every Discord announcement carries pictures (Trevor, Dec 24 2026: "Always add graphics to discord announcements"), so
 // `art` is required: files in public/site/img/events/discord, sent as attachments (up to 4 show as one grid).
+// Never say how many boxes there are (Trevor, Dec 25 2026: "for any marketing don't show the amount of boxes available").
 // Kill switch: SITE_EVENT_POSTS=off.
 import type { PrismaClient } from "@prisma/client";
 import { readFile } from "node:fs/promises";
@@ -55,7 +56,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     id: "2026-12-25-merry-christmas",
     at: "2026-12-25T17:05:00Z",
     until: "2026-12-25T19:00:00Z",
-    body: "Merry Christmas! Every top-up gets 20% Bonus Cardbits today, and every paid pack earns Double XP + Double Sparks, until midnight CT. Door 25 is open on the Holiday page. Tonight from 6 to 10 PM CT, 22 sealed booster boxes are hidden in the Booster Mystery Box. cardbit.com",
+    body: "Merry Christmas! Every top-up gets 20% Bonus Cardbits today, and every paid pack earns Double XP + Double Sparks, until midnight CT. Door 25 is open on the Holiday page. Tonight from 6 to 10 PM CT, sealed booster boxes are hidden in the Booster Mystery Box. cardbit.com",
     art: ["xmas-topup.jpg", "xmas-xp.jpg", "xmas-door.jpg", "xmas-box.jpg"],
     pin: { until: "2026-12-26T00:05:00Z", link: "/packs", label: "Open a Pack" },
   },
@@ -63,7 +64,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     id: "2026-12-25-box-hunt",
     at: "2026-12-26T00:05:00Z",
     until: "2026-12-26T01:00:00Z",
-    body: "Box Hunt is live until 10 PM CT! 22 sealed booster boxes are in the Booster Mystery Box: Destined Rivals, Perfect Order, MEGA 30th Celebration, Delta Reign, Pitch Black and Mega Dream ex. One of each is in at a time, and when one gets pulled, the next one goes in. cardbit.com",
+    body: "Box Hunt is live until 10 PM CT! Sealed booster boxes are in the Booster Mystery Box: Destined Rivals, Perfect Order, MEGA 30th Celebration, Delta Reign, Pitch Black, Mega Dream ex and Aura Seeker. One of each is in at a time, and when one is pulled, the next goes in. cardbit.com",
     art: ["xmas-box.jpg"],
     pin: { until: "2026-12-26T04:00:00Z", link: "/packs", label: "Open a Pack" },
     live: (env, now) => during(spotlightEvents(env).find((e) => e.id.startsWith("box-hunt-2026-12-25")), now),

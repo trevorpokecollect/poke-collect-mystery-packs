@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { spotlightTick, spotlightView, spotlightViews, spotlightEvents, endSpotlightNow, boxHuntEvents, pickAutoHold, type SpotlightEvent } from "./spotlight.server";
+import { spotlightTick, spotlightView, spotlightViews, spotlightEvents, endSpotlightNow, startSpotlight, boxHuntEvents, pickAutoHold, type SpotlightEvent } from "./spotlight.server";
 import { waitingSlabs } from "./slab-invasion.server";
 import { chaseEvPts, evBand, exactPoolEv, poolStates, refreshEvBoost, reshufflePack, unpooledFree } from "../core/restock.server";
 
@@ -155,6 +155,39 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     await spotlightTick(db, new Date("2026-12-14T12:00:10Z"), envH);
     expect(await db.siteCopy.findUniqueOrThrow({ where: { id: box2.id } })).toMatchObject({ status: "DRAFT", packId: null, restockId: null });
     expect((await db.sitePack.findUniqueOrThrow({ where: { id: "booster-box" } })).targetEvPct).toBe(102);
+  });
+
+  it("Box Hunt live at once: never two of a kind, even when runs overlap or a pulled box is sold back (Trevor, Dec 25 2026)", async () => {
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { targetEvPct: 102, evBandPct: 2 } });
+    const h = "bo-" + n;
+    for (let i = 0; i < 30; i++) await copy("POOLED", 820, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
+    const box = (name: string) => copy("DRAFT", 3_000, { kind: "sealed", sealedType: "Booster Box", name: name + " Booster Box", number: "" });
+    const boxes = [await box("Delta Reign"), await box("Delta Reign"), await box("Delta Reign"), await box("Aura Seeker"), await box("Aura Seeker"), await box("Destined Rivals")];
+    const ids = boxes.map((b) => b.id);
+    const envH = { ...process.env, SITE_SPOTLIGHT: "[]", SITE_BOX_HUNT: JSON.stringify({ id: h, copyIds: ids, startsAt: ev.startsAt, endsAt: ev.endsAt, rounds: 1, liveAtOnce: 3 }) };
+    const inPack = async () => (await db.siteCopy.findMany({ where: { id: { in: ids }, status: "POOLED" }, select: { id: true, name: true } })).sort((a, b) => a.name.localeCompare(b.name));
+    // Two boxes of one kind started at the same moment (a slow run and the next one): only one goes in, the other waits
+    // without being used up.
+    const evs = spotlightEvents(envH);
+    const both = await Promise.all([startSpotlight(db, evs[0], START), startSpotlight(db, evs[1], START)]);
+    expect(both.filter((s) => s?.status === "LIVE")).toHaveLength(1);
+    expect(await db.appValue.count({ where: { key: { startsWith: "cardbit-site:spotlight:" + h } } })).toBe(1);
+    await Promise.all([spotlightTick(db, START, envH), spotlightTick(db, START, envH), spotlightTick(db, START, envH)]);
+    const kinds = ["Aura Seeker Booster Box", "Delta Reign Booster Box", "Destined Rivals Booster Box"];
+    expect((await inPack()).map((c) => c.name)).toEqual(kinds);
+    // Delta Reign pulled and sold straight back to Drafts: the next Delta Reign goes in, the sold-back one stays out.
+    const op = await db.siteOpening.create({ data: { customerId: "bo-c-" + h, packId: "booster-box", priceBits: 3750 } });
+    const seen = new Set<string>();
+    for (let k = 0; k < 3; k++) {
+      const out = (await inPack()).find((c) => c.name.startsWith("Delta"))!;
+      expect(seen.has(out.id)).toBe(false);
+      seen.add(out.id);
+      await db.siteCopy.update({ where: { id: out.id }, data: { status: "DRAFT", packId: null, restockId: null, openingId: op.id, ownerId: null } });
+      const at = new Date(START.getTime() + (k + 1) * 60_000);
+      await Promise.all([spotlightTick(db, at, envH), spotlightTick(db, at, envH), spotlightTick(db, at, envH)]);
+      await spotlightTick(db, new Date(at.getTime() + 20_000), envH);
+      expect((await inPack()).map((c) => c.name)).toEqual(k < 2 ? kinds : kinds.filter((x) => !x.startsWith("Delta")));
+    }
   });
 
   it("Box Hunt started under the old pause gets its Target EV back on the next tick", async () => {

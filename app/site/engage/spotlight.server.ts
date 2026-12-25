@@ -259,6 +259,9 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
   if (!pack) return null;
   return db.$transaction(async (tx) => {
     await lockPack(tx, pack.id);
+    // Asked again under the pack lock (Trevor, Dec 25 2026: "only have one of each at a time"): when a slow run and the
+    // next one overlap, both can see a free slot before either box is in. Nothing is written, so this box waits its turn.
+    if (!(await slotFree(tx as unknown as Db, e))) return null;
     const created = await tx.appValue.create({ data: { key: KEY + e.id, value: JSON.stringify({ id: e.id, status: "STARTING" }) } }).then(() => true, () => false);
     if (!created) return null;
     const from = e.fromDraft ? "DRAFT" : "FOR_SALE";
