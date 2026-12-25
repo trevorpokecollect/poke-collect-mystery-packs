@@ -26,6 +26,7 @@ import { isTestEmail } from "../core/test-accounts.server";
 import { addNotice } from "../engage/notices.server";
 import { FREE_SHIPPING_CARDS } from "../shipping/policy";
 import { cardView, shopCatalog } from "../store/store.server";
+import { chaseName, chasePicture, topChases } from "../store/top-chases";
 import { packSlug } from "../seo-content.server";
 import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
 import { fastUrl } from "../fast-assets";
@@ -51,7 +52,7 @@ export const TOUR_STEPS = 6; // the opening screen (the 500 Cardbits) and five s
 export const TOUR_AMOUNTS = [1000, 2500, 5000] as const; // cents, and the Cardbits they buy
 
 // ---- Progress: AppValue "site-tour:<customer id>" ----
-export type TourState = { step: number; startedAt?: string; skippedAt?: string; hiddenAt?: string; doneAt?: string; buyAt?: string };
+export type TourState = { step: number; startedAt?: string; skippedAt?: string; hiddenAt?: string; doneAt?: string; buyAt?: string; laterAt?: string };
 const keyOf = (customerId: string) => `site-tour:${customerId}`;
 export async function tourState(db: Db, customerId: string): Promise<TourState> {
   const row = await db.appValue.findUnique({ where: { key: keyOf(customerId) } });
@@ -75,6 +76,7 @@ export async function recordTour(db: Db, customerId: string, action: TourAction,
   if (action === "skip" || action === "hide") s.skippedAt ??= at;
   if (action === "hide") s.hiddenAt ??= at;
   if (action === "done" || action === "later") s.doneAt ??= at;
+  if (action === "later") s.laterAt ??= at; // after buyAt: they closed the Buy window without paying
   if (action === "buy") { s.buyAt ??= at; s.doneAt ??= at; }
   const value = JSON.stringify(s);
   await db.appValue.upsert({ where: { key: keyOf(customerId) }, create: { key: keyOf(customerId), value }, update: { value } });
@@ -97,14 +99,15 @@ export async function tourRewardLeft(db: PrismaClient, customer: Customer, env: 
   return (await unlocked(db, customer)) || !(await welcomeOpeningIds(db, customer.id)).length ? 0 : bits;
 }
 
-/** "Not Now" on the last step: what there is to come back to. The limited-time bonus this account already has (Double Cardbits, or
+/** "Not Now" on the last step, or the Buy window it opened closed without paying: what there is to come back to. The limited-time bonus this account already has (Double Cardbits, or
  *  its hour still running), else the One-Hour Bonus starts now, once ever. Null when there is nothing. */
 export async function notNow(db: PrismaClient, customer: Customer, opts: { env?: Env; now?: Date } = {}) {
   const env = opts.env ?? process.env, now = opts.now ?? new Date();
   if ((await unlocked(db, customer)) || !(await welcomeOpeningIds(db, customer.id)).length) return null;
   const offer = await firstTopupOffer(db, customer.id, { env, now });
   if (!offer || offer.boost) return offer;
-  if (!hasOffer("hour", customer, env) || !(await startHour(db, customer.id, now))) return null;
+  // Never for someone who has ever set a limit, a cool-off or a self-exclusion for themselves.
+  if (!hasOffer("hour", customer, env) || (await db.sitePlayControl.count({ where: { customerId: customer.id } })) || !(await startHour(db, customer.id, now))) return null;
   return firstTopupOffer(db, customer.id, { env, now });
 }
 
@@ -184,10 +187,22 @@ function packArt(id: string) {
   }
 }
 
+/** Today's top chases: the biggest card still in each pack, the one its tile leads with (sealed boxes aside), biggest first. Never what
+ *  it is worth: the picture says which pack it is in and what that pack costs. Fewer than three: the step shows plain packs instead. */
+export const TOUR_CHASES = 6;
+type PackView = Awaited<ReturnType<typeof shopCatalog>>["packViews"][number];
+export function tourChases(packs: readonly PackView[]) {
+  const top = topChases(packs.filter((p) => !p.staffTest).map((p) => ({ ...p, cards: p.cards.filter((c) => c.kind !== "sealed") })), 1);
+  return packs.filter((p) => !p.staffTest && p.style !== "box").flatMap((p) => {
+    const c = top.get(p.id)?.[0], art = packArt(p.id);
+    return c?.image && art ? [{ value: c.priceBits ?? 0, name: chaseName(c.name), image: chasePicture(c.image), slab: c.kind === "slab", pack: p.title, bits: p.priceBits, art }] : [];
+  }).sort((a, b) => b.value - a.value).slice(0, TOUR_CHASES).map(({ value: _, ...c }) => c);
+}
+
 /** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */
 export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; later?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date(), preview = !!opts.preview && isTestEmail(customer.email);
-  const [open, state, held, offer, event, spin, friend, community, opened, copy, packs, keep, entries, protectedPack, photos] = await Promise.all([
+  const [open, state, held, offer, event, spin, friend, community, opened, copy, shelfNow, keep, entries, protectedPack, photos] = await Promise.all([
     preview ? Promise.resolve(false) : unlocked(db, customer),
     tourState(db, customer.id),
     preview ? Promise.resolve(PREVIEW_HELD) : heldView(db, customer),
@@ -199,7 +214,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     preview ? Promise.resolve(["preview"]) : welcomeOpeningIds(db, customer.id),
     // The card from the free pack, else the newest card in the Vault.
     db.siteCopy.findFirst({ where: { ownerId: customer.id, status: "VAULTED", kind: "card" }, orderBy: { updatedAt: "desc" } }),
-    shopCatalog(db).then((c) => c.packViews.filter((p) => !p.staffTest && p.remaining > 0 && p.style !== "box")).catch(() => []),
+    shopCatalog(db).then((c) => c.packViews).catch(() => []),
     // The free pack card is bought back on a set day unless they top up (welcome-expiry.server.ts).
     preview ? Promise.resolve(true) : welcomeBuybackFor(db, customer).then(Boolean).catch(() => false),
     db.siteDexEntry.count({ where: { customerId: customer.id } }),
@@ -209,7 +224,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
   const card = copy ? cardView(copy, undefined, copy.id) : null;
   // The free pack's card registers when it is opened; count it here too, so the step never says 0 beside a Pokémon card.
   const species = copy ? speciesOf(copy.name)[0] ?? null : null, dexCount = Math.max(entries, species ? 1 : 0);
-  const byPrice = [...packs].sort((a, b) => a.priceBits - b.priceBits);
+  const byPrice = shelfNow.filter((p) => !p.staffTest && p.remaining > 0 && p.style !== "box").sort((a, b) => a.priceBits - b.priceBits);
   const shelf = byPrice.map((p) => ({ id: p.id, slug: packSlug(p.id), title: p.title, bits: p.priceBits, art: packArt(p.id) })).filter((p) => p.art);
   // The quotes sit on the last step, and reaching it earns the reward, so it counts before it is saved too.
   const tour = held.lines.find((l) => l.key === "tour"), reward = open || !(preview || opened.length) ? 0 : tour?.bits ?? tourReward();
@@ -225,6 +240,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     keepCard: keep,
     packs: shelf,
     rewardBits: reward || null,
+    ...(tour ? { earned: true } : {}), // the Tour Reward is already waiting: nothing offers it again
     loop: LOOP,
     guaranteeBits: protectedPack ? firstPackCap() : null,
     chat: community !== "locked",

@@ -65,6 +65,24 @@
 .cbt-pull { left:50%; bottom:34%; width:20%; margin-left:-10%; border-radius:4%; opacity:0; animation:cbt-pull 4.2s 1.2s cubic-bezier(.3,.9,.3,1) infinite; }
 :where(.cbt) .cbt-burst { left:50%; top:26%; width:56%; aspect-ratio:1; margin:-28% 0 0 -28%; border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.9), rgba(69,227,236,.6) 25%, rgba(69,227,236,0) 62%); opacity:0; animation:cbt-burst 4.2s 1.2s ease-out infinite; }
 
+/* 2a Today's top chases: they fill the picture, whatever its shape, and take turns in the middle */
+.is-chases { container-type:size; }
+.is-chases .cbt-frame { position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; }
+.is-chases .cbt-bg { filter:brightness(.4) saturate(1.15); }
+.cbt-spot { left:50%; top:42%; width:min(130cqh, 118cqw); aspect-ratio:1; translate:-50% -50%; border-radius:50%; background:radial-gradient(circle, rgba(69,227,236,.62), rgba(64,87,245,.28) 42%, transparent 66%); animation:cbt-pulse 3.4s ease-in-out infinite; }
+.cbt-chase { --h:min(80cqh, 80cqw); left:50%; top:calc(50cqh - var(--h) * .5 - 6cqh); height:var(--h); aspect-ratio:5/7; margin-left:calc(var(--h) * -.357); border-radius:4.6% / 3.3%; overflow:hidden; background:#0b2a35 url('/site/fast/card-back-en.webp') center/cover; box-shadow:0 12px 26px rgba(0,0,0,.6); transition:transform .62s cubic-bezier(.3,.9,.25,1), opacity .4s; will-change:transform; }
+.cbt-chase.is-slab { overflow:visible; border-radius:0; background:none; box-shadow:none; filter:drop-shadow(0 10px 16px rgba(0,0,0,.6)); }
+.cbt-chase > img { width:100%; height:100%; object-fit:cover; } .cbt-chase.is-slab > img { object-fit:contain; }
+.cbt-chase[data-p="0"] { z-index:5; } .cbt-chase:not(.is-slab)[data-p="0"] { box-shadow:0 14px 30px rgba(0,0,0,.65), 0 0 34px rgba(69,227,236,.55); }
+.cbt-chase[data-p="1"] { z-index:4; transform:translate(68%, 5%) rotate(7deg) scale(.76); } .cbt-chase[data-p="-1"] { z-index:4; transform:translate(-68%, 5%) rotate(-7deg) scale(.76); }
+.cbt-chase[data-p="2"] { z-index:3; transform:translate(122%, 11%) rotate(13deg) scale(.6); } .cbt-chase[data-p="-2"] { z-index:3; transform:translate(-122%, 11%) rotate(-13deg) scale(.6); }
+.cbt-chase[data-p="9"] { z-index:1; opacity:0; transform:scale(.5); }
+.cbt-chase:not([data-p="0"]) .cbt-shine { visibility:hidden; }
+.cbt-cap { z-index:6; left:50%; bottom:3cqh; translate:-50% 0; display:grid; justify-items:center; width:max-content; max-width:calc(100% - 16px); padding:5px 14px 6px; border-radius:14px; border:1px solid rgba(69,227,236,.6); background:rgba(4,14,20,.93); color:#e8f7fa; line-height:1.2; box-shadow:0 8px 22px rgba(0,0,0,.6); animation:cbt-in-up .35s .12s both; }
+.cbt-cap b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#fff; font:var(--head); font-size:clamp(15px,4.4cqw,22px); }
+.cbt-cap > span { display:flex; align-items:center; gap:6px; margin-top:2px; font-size:clamp(13.5px,3.6cqw,17px); white-space:nowrap; } .cbt-cap > span > img { width:auto; height:1.5em; }
+.cbt-cap i { display:flex; align-items:center; gap:3px; margin-left:2px; color:var(--cy); font:var(--head); font-style:normal; font-size:1.02em; }
+
 /* 2b Rip, sell back, rip again: three stops on a ring, and a light that runs round it */
 .is-loop .cbt-bg { filter:brightness(.4); }
 .cbt-ring { left:50%; top:50%; height:88%; aspect-ratio:1; translate:-50% -50%; rotate:-90deg; overflow:visible; }
@@ -270,6 +288,15 @@
 @media (max-height:620px) and (max-width:819px) { .cbt-mail { --w:17%; --x:22%; --gap:19.5%; inset:0 -70%; } .cbt-mail + .cbt-latch.is-door { left:-40%; } }
 @media (max-height:760px) and (max-width:819px) { .cbt:is([data-step="vault"],[data-step="packs"],[data-step="spins"]) .cbt-stage { max-height:25dvh; } .cbt[data-step="dex"] .cbt-stage { max-height:20dvh; } .cbt[data-step="later"] .cbt-stage { max-height:17dvh; } .cbt[data-step="intro"] .cbt-stage { max-height:36dvh; } }
 @media (max-height:620px) and (max-width:819px) { .cbt { --up:max(26px, env(safe-area-inset-bottom, 0px) + 12px); } .cbt:is([data-step="vault"],[data-step="packs"],[data-step="spins"],[data-step="dex"]) .cbt-stage { max-height:17dvh; } .cbt[data-step="intro"] .cbt-stage { max-height:32dvh; } .cbt:is([data-step="packs"],[data-step="spins"]) h2 { font-size:20px; } .cbt[data-step="vault"] h2 { font-size:21px; } .cbt-rows { margin-top:4px; } .cbt[data-step="vault"] .cbt-k { display:none; } .cbt-rows { gap:5px; } .cbt-rows button { min-height:50px; padding-block:4px; } .cbt-rows small { font-size:13.5px; } .cbt-ri { width:32px; height:32px; } .cbt[data-step="dex"] .cbt-stage { max-height:23dvh; } .cbt[data-step="dex"] .cbt-k { display:none; } .cbt-goals li { min-height:40px; } .cbt-stage { max-height:36dvh; } .cbt-copy { padding-top:8px; } .cbt-note { margin-top:8px; padding:6px 10px; font-size:14px; } .cbt-foot { padding-top:10px; } .cbt[data-step="unlock"] .cbt-k { display:none; } .cbt[data-step="unlock"] .cbt-stage { max-height:19dvh; } }
+/* Today's top chases get a big picture on phones: only the row whose turn it is shows its words */
+@media (max-height:880px) and (max-width:819px) {
+  .cbt.has-chases .cbt-k { display:none; } .cbt.has-chases .cbt-copy { padding-top:8px; }
+  .cbt.has-chases .cbt-rows button { min-height:70px; } .cbt.has-chases .cbt-rows button[aria-pressed="false"] { min-height:44px; padding-block:3px; }
+  .cbt.has-chases [aria-pressed="false"] small { display:none; } .cbt.has-chases [aria-pressed="false"] .cbt-ri { height:34px; }
+}
+@media (max-height:760px) and (max-width:819px) { .cbt.has-chases .cbt-stage { max-height:36dvh; } }
+@media (max-height:660px) and (max-width:819px) { .cbt.has-chases .cbt-stage { max-height:32dvh; } }
+@media (max-height:620px) and (max-width:819px) { .cbt.has-chases .cbt-stage { max-height:27dvh; } }
 
 @keyframes cbt-in { from { opacity:0; transform:translateX(calc(var(--dir,1) * 36px)); } }
 @keyframes cbt-fill { from { transform:scaleX(0); } }

@@ -118,6 +118,9 @@
     unfreezePage();
     if (lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
     lastFocus = null;
+    // The Buy window closed with nothing paid: the new-collector tour asks once whether to show its One-Hour Bonus (Dec 25 2026).
+    // refused = the checkout couldn't start here (a blocked state, a limit they set), or it went on to another page.
+    if (S && S.dlg === old) try { document.dispatchEvent(new CustomEvent('cardbit:buy-closed', { detail: { refused: !!S.redirect || !(S.pay || S.loading || S.waitingForZip || S.waitingForAmount) } })); } catch {}
   }
   function open(label, html, cls) {
     // Close a storefront dialog that asked the shopper to sign in, so only one window shows.

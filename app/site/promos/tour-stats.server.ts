@@ -15,7 +15,7 @@ const STEP_NAMES = ["Opening Screen", "Your Card", "Packs", "Missions", "Spins",
 /** Everyone who tapped Top Up on the last step, counted once at the furthest point they reached. `amounts` = the last amount each
  *  one had in the window; `leftSeconds` = half of those who closed it without trying to pay did so within this time. */
 export type BuyWindow = { none: number; left: number; card: number; tried: number; failed: number; paid: number; leftSeconds: number | null; amounts: { cents: number; count: number }[]; errors: { msg: string; count: number }[] };
-export type TourStats = { buy: BuyWindow; opened: number; finished: number; skipped: number; stopped: { step: string; count: number }[]; notNow: number; topUp: number; paid: number; paidCents: number };
+export type TourStats = { buy: BuyWindow; opened: number; finished: number; skipped: number; stopped: { step: string; count: number }[]; notNow: number; topUp: number; askedBack: number; askedBackPaid: number; paid: number; paidCents: number };
 
 type WindowRow = { cents: number; status: string; createdAt: Date; checkoutSteps: unknown };
 const count = <K,>(m: Map<K, number>, k: K) => m.set(k, (m.get(k) ?? 0) + 1);
@@ -71,7 +71,7 @@ export async function tourStats(db: PrismaClient): Promise<TourStats> {
   ]);
   const finished = new Set(rewards.map((r) => r.customerId));
   const windows: WindowRow[][] = [];
-  const out: TourStats = { buy: buyWindow([]), opened: 0, finished: 0, skipped: 0, stopped: STEP_NAMES.map((step) => ({ step, count: 0 })), notNow: 0, topUp: 0, paid: 0, paidCents: 0 };
+  const out: TourStats = { buy: buyWindow([]), opened: 0, finished: 0, skipped: 0, stopped: STEP_NAMES.map((step) => ({ step, count: 0 })), notNow: 0, topUp: 0, askedBack: 0, askedBackPaid: 0, paid: 0, paidCents: 0 };
   for (const { id, email } of people) {
     const s = states.get(id);
     if (!s?.startedAt || isTestEmail(email)) continue;
@@ -90,6 +90,10 @@ export async function tourStats(db: PrismaClient): Promise<TourStats> {
     else if (s.doneAt) out.notNow++;
     const after = topups.filter((t) => t.customerId === id && t.status === "CREDITED" && t.createdAt >= start);
     if (after.length) out.paid++;
+    if (s.buyAt && s.laterAt && s.laterAt > s.buyAt) {
+      out.askedBack++;
+      if (after.some((t) => t.createdAt >= new Date(s.laterAt!))) out.askedBackPaid++;
+    }
     out.paidCents += after.reduce((n, t) => n + t.cents, 0);
   }
   out.buy = buyWindow(windows);
@@ -214,6 +218,7 @@ export function tourStatsHtml(s: TourStats) {
     (left ? `Not finished, by step: ${left}. ` : "") +
     `On the last step, ${num(s.topUp)} tapped Top Up and ${num(s.notNow)} tapped Not Now. ` +
     (s.topUp ? buyWindowText(s.buy) : "") +
+    (s.askedBack ? `${num(s.askedBack)} closed it without paying and were asked back with the One-Hour Bonus (since December 25), ${num(s.askedBackPaid)} of them paid after that. ` : "") +
     `${share(s.paid)} bought Cardbits after opening it, ${usd(s.paidCents)} in total.</p>`
   );
 }

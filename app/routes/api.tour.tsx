@@ -2,7 +2,7 @@
 // GET -> everything the tour shows for this account; ?preview=1 (staff accounts only) draws it as a new collector sees it, and
 // &later=1 as it is after "Not Now", with the One-Hour Bonus running.
 // POST {action: "start" | "step" | "skip" | "hide" | "done" | "later" | "buy", step} saves the place; "skip" and "hide" leave a reminder in the bell.
-// "later" (Not Now on the last step) starts the One-Hour Bonus and answers with the tour again when a limited-time bonus is running. A staff preview never saves anything.
+// "later" (Not Now on the last step, or the Buy window opened there closed without paying) starts the One-Hour Bonus and answers with the tour again when a limited-time bonus is running. A staff preview never saves anything.
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";

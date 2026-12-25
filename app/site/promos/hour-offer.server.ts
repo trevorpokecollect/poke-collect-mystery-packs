@@ -1,7 +1,8 @@
 // One-Hour Bonus (Trevor, Dec 23 2026 7:44 PM CT: "If someone clicks “not now” and doesn’t top up, we should offer them a limited
 // time bonus"; 7:58 PM: "Yes I’m good with 50% for one hour").
 //
-// "Not Now" on the tour's last step starts it, once ever per account: +50% on the first Cardbits purchase, up to 2,500 Bonus
+// "Not Now" on the tour's last step starts it, and since Dec 25 2026 (Trevor: "fix everything else and push it now") so does closing the
+// Buy window opened there without paying. Never for an account with its own limits or breaks (notNow). Once ever per account: +50% on the first Cardbits purchase, up to 2,500 Bonus
 // Cardbits, for the next 60 minutes on our clock. It is the First Top-Up Bonus at another size (first-topup.server.ts): the same
 // ledger key, so an account, card or device gets one of them once, and a refund takes it back. It takes the place of the +20% and adds to
 // a Top-Up Bonus event of any size (Trevor, Dec 24 2026: "It should add to the bonus not replace it"; the 2,500 limit is for this

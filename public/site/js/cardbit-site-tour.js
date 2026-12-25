@@ -20,6 +20,12 @@
  *   leaving the demo any other way opens the tour again (cardbit-site-unlocked.js).
  * - "Not Now" on the last step shows one more screen, once: the One-Hour Bonus (+50% on the first top-up, hour-offer.server.ts;
  *   Trevor, 7:58 PM: "Yes I’m good with 50% for one hour"), or Double Cardbits with its own end when the account has that.
+ * - Top Up tapped, then the Buy window closed without paying: the same screen, once (Trevor, Dec 25 2026). The Buy window says when
+ *   that happens (cardbit:buy-closed); a refused checkout, or an account that has a limited-time bonus already, gets nothing.
+ * - The packs step opens on Today's Top Chases: the biggest hit still in each pack, with its pack and that pack's price, never what
+ *   the card is worth (Trevor, Dec 25 2026: "I particularly like showing the top chases of the day"). The list is as fresh as the
+ *   tour itself. With fewer than three it shows the pack picture it had before.
+ * - Android's back goes one step back; Esc on a keyboard leaves the tour.
  * - One scene is in the page at a time. Everything that moves is transform or opacity; reduced motion gets still pictures.
  * Styles: prefix cbt-. Scenes: public/site/img/tour (made in ChatGPT, Cardbit project).
  */
@@ -39,7 +45,7 @@
   const bits = (px = 18) => '<img class="cbt-ico" alt="" width="' + px + '" height="' + px + '" src="' + esc(document.querySelector('.cb-wallet-link .cb-balance img')?.getAttribute('src') || '/site/assets/cardbit-bits-card-emblem.png') + '">';
   const usd = cents => '$' + (cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
 
-  let data = null, dlg = null, at = 0, preview = false, late = false, tick = 0, pillEl = null, pickedCents = 2500, chosen = false, swap = 0, turn = 0, countRaf = 0, opening = false;
+  let data = null, dlg = null, at = 0, preview = false, late = false, tick = 0, pillEl = null, pickedCents = 2500, chosen = false, swap = 0, turn = 0, countRaf = 0, opening = false, earnedNow = false, fan = 0;
 
   // ---- The opening screen and the five steps -----------------------------------------------------------------------------
   // body: text under the title; note: the boxed line; extra: what stands under them; tryIt: a place to go and look.
@@ -62,6 +68,32 @@
       at('rip', cheapest(d)?.art || CARD(d), 'Rip') + at('card', CARD(d), 'Reveal') + at('sell', IMG + 'stack.webp', 'Sell Back') +
       (d.loop ? '<span class="cbt-count"><b>' + d.loop.packs + '+</b>Packs</span>' : '');
   }
+  // Today's top chases: one big card in the middle and the others fanned out behind it, each taking its turn.
+  const FAN_MS = 1700, hasChases = d => d.chases?.length >= 3;
+  const chaseCap = c => '<b>' + esc(c.name) + '</b><span>' + pic(c.art, '') + esc(c.pack) + '<i>' + bits(15) + fmt(c.bits) + '</i></span>';
+  const chaseArt = d => '<span class="cbt-spot"></span>' + d.chases.map((c, i) => '<span class="cbt-chase' + (c.slab ? ' is-slab' : '') + '" data-p="' + place(i, 0, d.chases.length) + '">' + pic(c.image, '') + (c.slab ? '' : '<i class="cbt-shine"></i>') + '</span>').join('') + '<span class="cbt-cap">' + chaseCap(d.chases[0]) + '</span>';
+  // Where a card stands: 0 in the middle, 1 and 2 to its right, -1 and -2 to its left, 9 waiting behind.
+  function place(i, front, n) { const k = (i - front + n) % n, at = k > n / 2 ? k - n : k; return Math.abs(at) > 2 ? 9 : at; }
+  function turnFan() {
+    clearInterval(fan);
+    if (reduced() || !dlg?.querySelector('.cbt-scene:not(.is-out) .cbt-chase')) return;
+    let front = 0;
+    fan = setInterval(() => {
+      const sc = dlg?.querySelector('.cbt-scene:not(.is-out)'), cards = sc ? [...sc.querySelectorAll('.cbt-chase')] : [];
+      if (!cards.length) { clearInterval(fan); return; }
+      front = (front + 1) % cards.length;
+      cards.forEach((c, i) => { c.dataset.p = place(i, front, cards.length); });
+      const cap = sc.querySelector('.cbt-cap'), next = cap.cloneNode(false); // a new element, so its little entrance plays again
+      next.innerHTML = chaseCap(data.chases[front]); cap.replaceWith(next);
+    }, FAN_MS);
+  }
+  const RIP = {
+    id: 'packs', scene: 'stage', ms: 4200, name: 'Rip a Pack', icon: d => cheapest(d)?.art || CARD(d), text: d => (cheapest(d) ? 'Packs Start at ' + fmt(cheapest(d).bits) + ' Cardbits (' + usd(cheapest(d).bits) + ') and Show Their Odds.' : 'Every Pack Shows Its Odds. 100 Cardbits = $1.'), art: d => {
+      const p = spread(d, 3), one = (x, c) => x ? pic(x.art, 'cbt-pack ' + c) : '';
+      return one(p[1], 'is-left') + one(p[2], 'is-right') + '<span class="cbt-burst"></span>' + pic('/site/fast/card-back-en.webp', 'cbt-pull') + one(p[0], 'is-mid') + pic(LATCH + 'cheer.webp', 'cbt-latch is-right');
+    },
+  };
+  const CHASES = { ...RIP, id: 'chases', name: 'Today’s Top Chases', text: d => (cheapest(d) ? 'Packs From ' + fmt(cheapest(d).bits) + ' Cardbits (' + usd(cheapest(d).bits) + '). ' : '') + 'Every Pack Shows Its Odds.', pre: d => d.chases.map(c => c.image), art: chaseArt };
   const STEPS = [
     {
       id: 'intro', start: true,
@@ -83,14 +115,11 @@
       ],
     },
     {
-      id: 'packs', kicker: 'Packs and Demos', next: 'Opening Packs', rows: true,
-      title: () => 'How Opening Packs Works',
+      id: 'packs', kicker: 'Packs and Demos', next: d => hasChases(d) ? 'Today’s Top Chases' : 'Opening Packs', rows: true,
+      title: d => hasChases(d) ? 'What You Could Pull Today' : 'How Opening Packs Works',
       body: () => '',
       views: [
-        { id: 'packs', scene: 'stage', ms: 4200, name: 'Rip a Pack', icon: d => cheapest(d)?.art || CARD(d), text: d => (cheapest(d) ? 'Packs Start at ' + fmt(cheapest(d).bits) + ' Cardbits (' + usd(cheapest(d).bits) + ') and Show Their Odds.' : 'Every Pack Shows Its Odds. 100 Cardbits = $1.'), art: d => {
-          const p = spread(d, 3), one = (x, c) => x ? pic(x.art, 'cbt-pack ' + c) : '';
-          return one(p[1], 'is-left') + one(p[2], 'is-right') + '<span class="cbt-burst"></span>' + pic('/site/fast/card-back-en.webp', 'cbt-pull') + one(p[0], 'is-mid') + pic(LATCH + 'cheer.webp', 'cbt-latch is-right');
-        } },
+        RIP, // or CHASES (ready())
         { id: 'loop', scene: 'stage', ms: 5400, name: 'Sell Back and Rip Again', icon: () => IMG + 'stack.webp', text: d => loopText(d) || 'Cards You Don’t Want Turn Into Cardbits for the Next Pack.', art: loopArt },
         { id: 'demo', scene: 'holo', ms: 4200, name: 'Try a Demo Opening', icon: d => dearest(d)?.art || CARD(d), text: () => 'Same Packs, Same Odds, Free to Try. You Don’t Keep Those Cards.', art: d => '<span class="cbt-holo">' + spread(d, 4).map((x, i) => pic(x.art, 'cbt-holo-pack', ' style="--i:' + i + '"')).join('') + '<i class="cbt-scan"></i></span><span class="cbt-free">' + bits(22) + '0</span>' },
       ],
@@ -201,7 +230,7 @@
   function save(action) {
     if (preview) { ss.set(PREVIEW, action === 'skip' ? 'skip' : action === 'hide' || action === 'done' || action === 'buy' ? 'end' : String(at + 1)); return; }
     fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action, step: at }) })
-      .then(r => r.ok ? r.json() : null).then(r => { if (r?.granted > 0) earned(r.granted); if (action === 'skip') window.CardbitBell?.refresh?.(); }).catch(() => null);
+      .then(r => r.ok ? r.json() : null).then(r => { if (r?.granted > 0) { earnedNow = true; earned(r.granted); } if (action === 'skip') window.CardbitBell?.refresh?.(); }).catch(() => null);
   }
   // The Tour Reward was just added: the wallet's lock chip and the Buy window count it without a reload.
   function earned(n) {
@@ -218,19 +247,21 @@
       ? back + '<button type="button" class="cbt-btn is-next" data-cbt="done">Start Collecting</button>'
       : back + '<button type="button" class="cbt-btn is-buy" data-cbt="buy">' + buyHtml(quote().cents) + '</button>';
     const t = s.tryIt && s.tryIt(data);
-    return back + (t ? '<a class="cbt-btn is-try" data-cbt="try" href="' + esc(t.href) + '">' + esc(t.label) + '</a>' : '') + '<button type="button" class="cbt-btn is-next" data-cbt="next">' + (s.start ? 'Start the Tour' : 'Next: ' + esc(STEPS[at + 1].next)) + '</button>';
+    return back + (t ? '<a class="cbt-btn is-try" data-cbt="try" href="' + esc(t.href) + '">' + esc(t.label) + '</a>' : '') + '<button type="button" class="cbt-btn is-next" data-cbt="next">' + (s.start ? 'Start the Tour' : 'Next: ' + esc(nextName(STEPS[at + 1]))) + '</button>';
   }
+  const nextName = s => typeof s.next === 'function' ? s.next(data) : s.next;
   const rowsHtml = s => '<div class="cbt-rows">' + s.views.map((v, k) => '<button type="button" data-cbt="view" data-view="' + k + '"><span class="cbt-ri">' + pic(typeof v.icon === 'function' ? v.icon(data) : IMG + v.icon + '.webp', '') + '</span><span><b>' + esc(v.name) + '</b><small>' + esc(v.text(data)) + '</small></span></button>').join('') + '</div>';
   const step = () => late ? LATER : STEPS[at];
   // One picture on the stage. dir: which way it slides (0 = the other picture of the same step, which fades).
   function show(i, dir, auto) {
     const s = step(), v = s.views[i], still = reduced(), stage = dlg.querySelector('.cbt-stage');
-    clearTimeout(swap); clearTimeout(turn);
+    clearTimeout(swap); clearTimeout(turn); clearInterval(fan);
     stage.querySelectorAll('.is-out').forEach(x => x.remove());
     const old = stage.querySelector('.cbt-scene'), sc = document.createElement('div');
     sc.className = 'cbt-scene is-' + v.id + (dir ? '' : ' is-fade'); sc.style.setProperty('--dir', dir < 0 ? -1 : 1);
     sc.innerHTML = '<div class="cbt-frame" aria-hidden="true">' + pic(IMG + v.scene + '.webp', 'cbt-bg') + v.art(data) + '</div>';
     stage.prepend(sc);
+    if (v.id === 'chases') turnFan();
     if (old) { if (still) old.remove(); else { old.style.setProperty('--dir', dir < 0 ? -1 : 1); old.classList.toggle('is-fade', !dir); old.classList.add('is-out'); swap = setTimeout(() => old.remove(), 420); } }
     const tabs = dlg.querySelector('.cbt-views');
     if (tabs.dataset.of !== s.id) { tabs.dataset.of = s.id; tabs.innerHTML = s.views.length < 2 || s.rows ? '' : s.views.map((x, k) => '<button type="button" data-cbt="view" data-view="' + k + '">' + esc(x.name) + '</button>').join(''); }
@@ -242,6 +273,7 @@
   function draw(dir) {
     const s = step(), note = s.note && s.note(data), body = s.body(data);
     dlg.dataset.step = s.id;
+    dlg.classList.toggle('has-chases', s.id === 'packs' && hasChases(data));
     dlg.querySelector('.cbt-top').classList.toggle('is-late', late);
     dlg.querySelectorAll('.cbt-bars i').forEach((b, i) => b.classList.toggle('is-on', i < at));
     dlg.querySelector('.cbt-n').textContent = at ? at + ' of ' + LAST : LAST + ' Steps';
@@ -258,13 +290,14 @@
   }
   function go(n) {
     if (late || n < 0 || n > LAST || n === at) return;
+    if (n === LAST) earnedNow = true; // skipping after going back from here never offers the reward again
     const dir = n - at; at = n; draw(dir); save('step');
     dlg.querySelector('#cbt-title')?.focus({ preventScroll: true });
   }
-  function shut() { const d = dlg; dlg = null; late = false; clearInterval(tick); cancelAnimationFrame(countRaf); clearTimeout(swap); clearTimeout(turn); if (d) { try { d.close(); } catch (e) { /* not modal */ } d.remove(); } }
+  function shut() { const d = dlg; dlg = null; late = false; clearInterval(tick); cancelAnimationFrame(countRaf); clearTimeout(swap); clearTimeout(turn); clearInterval(fan); if (d) { try { d.close(); } catch (e) { /* not modal */ } d.remove(); } }
   function end(action) {
     save(action); shut(); away();
-    if (action === 'skip' && data.rewardBits && !data.unlocked) pill({ preview, earn: true, bits: data.rewardBits });
+    if (action === 'skip' && data.rewardBits && !data.unlocked && !data.earned && !earnedNow) pill({ preview, earn: true, bits: data.rewardBits });
   }
   // Leaving the last step. The first "Not Now" of an account that never paid gets one more screen when there is a limited-time
   // bonus for it; the server decides, and starts the hour. Nothing there, or no answer within 3 seconds: the tour just closes.
@@ -276,30 +309,56 @@
     if (asking) return;
     asking = true;
     dlg.classList.add('is-busy');
-    let next = null;
-    try {
-      const stop = AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined, head = { Accept: 'application/json' };
-      const r = preview
-        ? await fetch('/api/tour?preview=1&later=1', { credentials: 'same-origin', cache: 'no-store', headers: head, signal: stop })
-        : await fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { ...head, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'later', step: at }), signal: stop });
-      const v = r.ok ? await r.json() : null;
-      next = preview ? v : v?.tour;
-    } catch (e) { /* closes below */ }
+    const next = await askLater();
     asking = false;
     if (preview) ss.set(PREVIEW, 'end');
     if (!dlg) return;
     dlg.classList.remove('is-busy');
-    if (!next?.offer?.boost || !next.quotes?.length || !(Date.parse(next.offer.endsAt) > Date.now())) { shut(); away(); return; }
+    if (!next) { shut(); away(); return; }
+    showLater(next);
+    dlg.querySelector('#cbt-title')?.focus({ preventScroll: true });
+  }
+  // The bonus to come back to, or null. Asking starts the hour, on the server.
+  async function askLater() {
+    try {
+      const stop = AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined, head = { Accept: 'application/json' };
+      const r = preview
+        ? await fetch('/api/tour?preview=1&later=1', { credentials: 'same-origin', cache: 'no-store', headers: head, signal: stop })
+        : await fetch('/api/tour', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { ...head, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'later', step: LAST }), signal: stop });
+      const v = r.ok ? await r.json() : null, next = preview ? v : v?.tour;
+      return next?.offer?.boost && next.quotes?.length && Date.parse(next.offer.endsAt) > Date.now() ? next : null;
+    } catch (e) { return null; }
+  }
+  function showLater(next) {
     data = next; late = true;
     boosted(next.offer);
-    draw(1);
+    if (dlg) draw(1); else { at = LAST; render(); }
+    clearInterval(tick);
     tick = setInterval(() => {
       const el = dlg?.querySelector('[data-cbt-clock]');
       if (!el) return;
       if (Date.parse(data.offer.endsAt) <= Date.now()) { shut(); away(); return; }
       el.textContent = clock();
     }, 500);
-    dlg.querySelector('#cbt-title')?.focus({ preventScroll: true });
+  }
+  // Top Up opened the Buy window. Closed without paying, on the same page and with nothing else open: the One-Hour Bonus, once.
+  let watching = null;
+  function unwatch() { if (watching) for (const t of ['cardbit:buy-closed', 'cardbit:topup-credited']) document.removeEventListener(t, watching); watching = null; }
+  function watchBuy() {
+    unwatch();
+    if (late || data.unlocked || data.offer?.boost) return;
+    const page = location.pathname;
+    watching = e => {
+      unwatch();
+      if (e.type !== 'cardbit:buy-closed' || e.detail?.refused || location.pathname !== page) return;
+      setTimeout(async () => { // after the window has let go of the page
+        const free = () => !dlg && !document.querySelector('dialog[open]') && location.pathname === page;
+        if (!free()) return;
+        const next = await askLater();
+        if (next && free()) showLater(next); else if (next) boosted(next.offer);
+      }, 150);
+    };
+    for (const t of ['cardbit:buy-closed', 'cardbit:topup-credited']) document.addEventListener(t, watching);
   }
   // The Buy window and the bar at the top count the bonus, and its time, without a reload.
   function boosted(o) {
@@ -323,7 +382,9 @@
     else if (a === 'amt') pick(Number(t.dataset.cents));
     else if (a === 'try') { save('step'); ss.set(BACK, /^\/(open|demo|rip)/.test(location.pathname) ? '/' : location.pathname + location.search); } // started on a pack's results: going back there would play the pack again
     else if (a === 'buy') {
-      const cents = quote().cents;
+      const cents = quote().cents, acct = window.CardbitStoreContext?.state?.()?.account;
+      if (cents === 2500 && acct) acct.buy25 = true; // the Buy window has a $25 button too, so the amount picked here is lit there
+      watchBuy();
       end('buy');
       setTimeout(() => { if (window.CardbitSiteAuth?.buy) window.CardbitSiteAuth.buy(cents); else location.assign('/cardbits?cb_buy=' + cents); }, 60);
     }
@@ -341,8 +402,13 @@
       '<div class="cbt-stage"><div class="cbt-views" role="group" aria-label="Pictures"></div></div><div class="cbt-copy"></div><div class="cbt-foot"></div>';
     document.body.append(dlg);
     dlg.addEventListener('click', onClick);
-    dlg.addEventListener('cancel', e => { e.preventDefault(); if (at === LAST) leave(); else end('skip'); });
-    dlg.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); });
+    // Esc on a keyboard leaves. Android's back sends the same event without a key, and goes one step back.
+    let esc = false;
+    const box = dlg;
+    dlg.addEventListener('cancel', e => { if (e.target !== box) return; e.preventDefault(); if (at === LAST) leave(); else if (at && !esc) go(at - 1); else end('skip'); esc = false; });
+    // Back twice without touching the screen: the browser closes the window without asking.
+    dlg.addEventListener('close', e => { if (e.target !== box || dlg !== box) return; if (late) { shut(); away(); } else end(at === LAST ? 'done' : 'skip'); });
+    dlg.addEventListener('keydown', e => { esc = e.key === 'Escape'; if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); });
     swipe(dlg.querySelector('.cbt-stage'));
     draw(1);
     try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
@@ -356,11 +422,22 @@
     const r = await fetch('/api/tour' + (preview ? '?preview=1' : ''), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).catch(() => null);
     if (!r || !r.ok) return false;
     data = await r.json();
+    ready();
     if (!chosen) pickedCents = data.startCents || 2500;
     if (data.quotes.length && !data.quotes.some(q => q.cents === pickedCents)) pickedCents = data.quotes[0].cents;
     const kept = preview ? Number(ss.get(PREVIEW)) - 1 : data.ended ? 0 : data.step;
     at = kept > 0 && kept <= LAST ? kept : 0;
     return true;
+  }
+  // Today's top chases take the first place in the packs step; their pictures load behind the screens before it.
+  function ready() {
+    const s = STEPS.find(x => x.id === 'packs');
+    s.views[0] = hasChases(data) ? { ...CHASES, ms: data.chases.length * FAN_MS } : RIP; // every card has its turn
+  }
+  function warmChases() {
+    if (!hasChases(data) || at > 2) return;
+    const load = list => list.forEach(c => { new Image().src = c.image; });
+    load(data.chases.slice(0, 3)); setTimeout(() => load(data.chases.slice(3)), 1200);
   }
   /** Opens the tour where the collector left off (from the start once it has ended). */
   async function open(o = {}) {
@@ -368,7 +445,7 @@
     opening = true;
     try {
       if (!(await load({ preview, ...o })) || document.querySelector('dialog[open]')) return;
-      away(); render(); save('start');
+      away(); render(); save('start'); warmChases();
     } finally { opening = false; }
   }
   async function pill(o = {}) {

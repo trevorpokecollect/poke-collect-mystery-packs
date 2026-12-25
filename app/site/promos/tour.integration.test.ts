@@ -14,7 +14,7 @@ import { savePromo } from "./promo-codes.server";
 import { invalidateMailDayHits } from "./mailday-auto.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
 import { TOUR_REWARD_BITS, inOfferHalf } from "./buyer-offers";
-import { TOUR_AMOUNTS, TOUR_PHOTOS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourData, tourPrompt, tourState } from "./tour.server";
+import { TOUR_AMOUNTS, TOUR_PHOTOS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourChases, tourData, tourPrompt, tourState } from "./tour.server";
 import { doubleStats, doubleStatsHtml, quickStats, quickStatsHtml, tourStats, tourStatsHtml } from "./tour-stats.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
@@ -168,6 +168,20 @@ describe.skipIf(!url)("against payments", () => {
     expect([at10.startCents, at10.quotes]).toEqual([1000, at25.quotes]);
     await pay(c.id, 1000); expect(await tourData(db, c)).not.toHaveProperty("startCents");
   });
+  it("today's top chases: the biggest hit still in each pack, biggest first, never what it is worth", async () => {
+    const card = (id: string, name: string, priceBits: number, extra = {}) => ({ id, name, kind: "card", image: `https://product-images.tcgplayer.com/fit-in/400x400/${priceBits}.jpg`, appeal: 1, remaining: 1, priceBits, buybackBits: 1, retailBits: priceBits, sameCard: `k-${name}`, ...extra });
+    const pack = (id: string, priceBits: number, cards: object[], extra = {}) => ({ id, title: `${id} Pack`, priceBits, remaining: cards.length, staffTest: false, style: "pack", blend: null, cards, ...extra });
+    const packs = [pack("gold", 3500, [card("a", "Mew - 151/165", 9000), card("b", "Eevee", 20000, { remaining: 0 })]), pack("japanese", 1000, [card("c", "Lugia (Secret)", 30000, { kind: "slab", image: "/media/slab/c/v1/still.webp" })]), pack("mystery", 1000, [card("d", "Box", 50000, { kind: "sealed" }), card("f", "Snorlax", 8000)]), pack("pixel", 400, [card("e", "Pikachu", 99999)], { staffTest: true }), pack("booster", 1200, [], {})];
+    const shown = tourChases(packs as never);
+    expect(shown.map((c) => [c.name, c.pack, c.bits, c.slab])).toEqual([["Lugia", "japanese Pack", 1000, true], ["Mew", "gold Pack", 3500, false], ["Snorlax", "mystery Pack", 1000, false]]);
+    expect(shown[1].image).toContain("/api/card-image?w=400&u="); expect(Object.keys(shown[0]).sort()).toEqual(["art", "bits", "image", "name", "pack", "slab"]);
+  });
+  it("an earned Tour Reward says it is earned, so nothing offers it again", async () => {
+    const c = await person();
+    expect(await tourData(db, c)).not.toHaveProperty("earned");
+    await grantTourReward(db, c);
+    expect(await tourData(db, c)).toMatchObject({ earned: true, rewardBits: 500 });
+  });
   it("One-Hour Bonus: once ever, by when the checkout started, never over Double Cardbits, never after a purchase", async () => {
     const c = await person(), t0 = new Date("2027-02-01T18:00:00Z"), at = (m: number) => new Date(t0.getTime() + m * 60_000);
     expect(await notNow(db, await person(false), { now: t0 })).toBeNull(); // no free pack yet
@@ -192,6 +206,15 @@ describe.skipIf(!url)("against payments", () => {
     expect(await notNow(db, e, { now: t0 })).toMatchObject({ pct: 100, endsAt: at(600).toISOString(), boost: true });
     expect(await db.appValue.findUnique({ where: { key: `hour-offer:${e.id}` } })).toBeNull();
     await db.sitePromoCode.deleteMany({ where: { code: "FIRST100" } }); _resetDouble();
+  });
+
+  it("One-Hour Bonus: never for someone who set a limit or a break for themselves", async () => {
+    const c = await person(), paused = await person();
+    await db.sitePlayControl.create({ data: { customerId: c.id, limits: { spendDay: 2000 } } });
+    await db.sitePlayControl.create({ data: { customerId: paused.id, coolOffUntil: new Date(Date.now() - 86_400_000) } });
+    expect([await notNow(db, c), await notNow(db, paused)]).toEqual([null, null]);
+    expect(await db.appValue.count({ where: { key: { in: [c.id, paused.id].map((id) => `hour-offer:${id}`) } } })).toBe(0);
+    await db.sitePlayControl.deleteMany({ where: { customerId: { in: [c.id, paused.id] } } });
   });
 
   it("opens once after the free pack, comes back as a button, and stops for good", async () => {
@@ -252,6 +275,15 @@ describe.skipIf(!url)("against payments", () => {
     expect(s).toMatchObject({ opened: 3, finished: 2, skipped: 1, topUp: 1, notNow: 1, paid: 1, paidCents: 2500 });
     expect(s.stopped.filter((x) => x.count)).toEqual([{ step: "Packs", count: 1 }]);
     expect(tourStatsHtml(s)).toContain("3 opened it, 2 (67%) finished, 1 (33%) skipped. Not finished, by step: Packs 1. On the last step, 1 tapped Top Up and 1 tapped Not Now. Of the ones who tapped Top Up, 1 paid. Last amount in the window: $25 (1). 1 (33%) bought Cardbits after opening it, $25 in total.");
+  });
+  it("the staff page counts who was asked back after closing the Buy window", async () => {
+    const last = TOUR_STEPS - 1, t0 = new Date(Date.now() - 60_000), at = (s: number) => new Date(t0.getTime() + s * 1000);
+    const closed = async () => { const c = await person(); await recordTour(db, c.id, "start", 0, t0); await recordTour(db, c.id, "buy", last, at(20)); await recordTour(db, c.id, "later", last, at(30)); return c; };
+    await closed(); await pay((await closed()).id, 1000);
+    const first = await person(); await recordTour(db, first.id, "start", 0, t0); await recordTour(db, first.id, "later", last, at(20)); await recordTour(db, first.id, "buy", last, at(30)); // Not Now, then Top Up on the bonus screen
+    const s = await tourStats(db);
+    expect([s.topUp, s.askedBack, s.askedBackPaid]).toEqual([3, 2, 1]);
+    expect(tourStatsHtml(s)).toContain("2 closed it without paying and were asked back with the One-Hour Bonus (since December 25), 1 of them paid after that.");
   });
   it("the staff page says how far each one got in the Buy window after tapping Top Up", async () => {
     const at = (s: number) => new Date(Date.now() + s * 1000);

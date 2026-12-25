@@ -27,7 +27,7 @@
 //                    longer wait between messages (unlock.server.ts communityLock). Everything that pays out stays locked.
 //   SITE_MORE_DEMOS  Demo Openings on the home page and after the free Welcome Pack, for any pack (state account.moreDemos; a
 //                    pack picker that opens the usual /demo pages). They spend zero Cardbits and award nothing, exactly like the ones on the pack pages.
-//   SITE_HOUR_OFFER  +50% on a first top-up for one hour after "Not Now" on the tour's last step (hour-offer.server.ts). Not set =
+//   SITE_HOUR_OFFER  +50% on a first top-up for one hour after "Not Now" on the tour's last step or an unpaid Buy window opened there (hour-offer.server.ts). Not set =
 //                    whoever has the tour.
 //   SITE_BUY_LOOP    the Buy window tells someone who never paid how many packs a first $10 usually opens (LOOP below; state
 //                    account.firstTopup.loop). Dec 23 2026: 95% of them close the window without touching a payment button.
