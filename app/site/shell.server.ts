@@ -546,8 +546,9 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     "data-promos": homePromosAttr(),
     "data-shelf-title": "Shop Packs",
     // Shelf order (Trevor, Dec 15 2026 9:08 AM CT): the Booster Mystery Box leads (top left of the desktop rows; on phones
-    // its banner sits at the top), then Pixel Pack right under it. Limited packs (Chase, Collector, Bit) come next (Dec 4).
-    "data-order": "booster-box,pixel,grail,chase,collector,bit,crown,sapphire,vintage,mystery,booster,gold,japanese,wildcard",
+    // its banner sits at the top). Collector, then Chase come right under it while they are on sale (asked for on
+    // Dec 25 2026: "put collector pack at the top just below booster mystery", "Then chase below collector"), then the others.
+    "data-order": "booster-box,collector,chase,pixel,grail,bit,crown,sapphire,vintage,mystery,booster,gold,japanese,wildcard",
     "data-animate-header": "true",
     "data-autoplay-hero": "true",
     // Shop Packs on phones: Top Chases sit beside each pack (cardbit-site.css). Remove for the 3-card row under it.
