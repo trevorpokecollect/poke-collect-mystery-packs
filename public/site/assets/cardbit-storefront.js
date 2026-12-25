@@ -1360,7 +1360,7 @@
     const packs=[...new Set(left.map(shortPack).filter(Boolean))].sort((a,b)=>/Box$/.test(a)-/Box$/.test(b)).map(n=>/Box$/.test(n)?'the '+n:n);
     const day=Number(new Date(cur.from).toLocaleTimeString('en-US',{hour:'numeric',hourCycle:'h23',timeZone:'America/Chicago'}))<17?'Today':'Tonight';
     const text=!live?'<b>'+word+' Big Chase'+(left.length===1?'':'s')+'</b> in '+esc(join(packs))+'.'
-      :open.length?(single?'<b>'+esc(open[0].label)+'</b> Is in '+esc(shortPack(open[0])||'Its')+' Packs Now.':'<b>In Packs Now:</b> '+esc(join(open.map(c=>c.label)))+'.')
+      :open.length?(single?'<b>'+esc(open[0].label)+'</b> Is in '+esc(shortPack(open[0])||'Its')+' Packs.':'<b>In Packs Now:</b> '+esc(join(open.map(c=>c.label)))+'.')
       :single?'<b>'+esc(cur.items[0].label)+'</b> Was Pulled.'+(rounds[next+1]?' The Next Chase Starts at '+hour(rounds[next+1].from)+' CT.':'')
       :'<b>Every Chase This Round Was Pulled.</b>'+(rounds[next+1]?' The Next Round Starts at '+hour(rounds[next+1].from)+' CT.':'');
     const kicker=!live?day+' · Starts at '+hour(cur.from)+' CT':next===rounds.length-1?'Live Now · Final '+(single?'Chase':'Round'):'Live Now · '+(single?'Chase':'Round')+' '+(next+1)+' of '+rounds.length;
