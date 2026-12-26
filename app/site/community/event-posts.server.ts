@@ -87,7 +87,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     id: "2026-12-27-slab-invasion",
     at: "2026-12-27T18:05:00Z",
     until: "2026-12-27T20:00:00Z",
-    body: "Slab Invasion is live until midnight CT! Graded slabs are hiding in Collector, Chase, Gold, Mystery, Japanese and Booster Packs. More drop at 4 PM, and the biggest at 8 PM. All day: 10% Bonus Cardbits on top-ups, Double XP, Double Sparks and 20% off your first Pack Pass month. cardbit.com",
+    body: "Slab Invasion is live until midnight CT! Graded slabs are hiding in Collector, Chase, Gold, Mystery, Japanese and Booster Packs. More drop at 4 PM, and the biggest at 8 PM. All day: 10% Bonus Cardbits, Double XP, Double Sparks and 20% off your first Pack Pass month. cardbit.com",
     art: ["slab-noon.jpg"],
     pin: { until: "2026-12-27T22:05:00Z", link: "/packs", label: "Open a Pack" },
     slabs: [],
