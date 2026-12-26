@@ -20,6 +20,17 @@ describe("packing slip", () => {
     expect(slipOrderNumber(base.id)).toBe("CB-9F3K7Q2P");
   });
 
+  it("prints a slab's spot on the slab shelf, not a singles box (Trevor, Dec 26 2026)", () => {
+    expect(slipLocation(200001, 15)).toBe("SB1-R1-S15");
+    expect(slipLocation(200004, 21)).toBe("SB2-R2-S21"); // was printed as B1267-R4-S14-C21
+    expect(slipLocation(200006, null)).toBe("SB3-R2");
+    const slab = { ...base.items[0], id: "c", copyId: "c3", title: "Eevee 11/53 · Holofoil (WoTC Promo) PSA 8", slot: 200004, pocket: 21 };
+    const html = packingSlipHtml({ ...base, items: [slab, ...base.items] });
+    expect(html).toContain("<em>SB2-R2-S21</em>");
+    expect(html).toContain("<em>B1-R1-S1-C1</em>");
+    expect(html).not.toContain("B1267");
+  });
+
   it("splits card names from number and finish", () => {
     expect(splitTitle("Dhelmise - 091/084 - Holofoil (ME05: Pitch Black)")).toEqual({ name: "Dhelmise", detail: "091/084 · Holofoil (ME05: Pitch Black)" });
     expect(splitTitle("Surfing Pikachu V 008/025 - Holofoil (Celebrations)")).toEqual({ name: "Surfing Pikachu V", detail: "008/025 · Holofoil (Celebrations)" });

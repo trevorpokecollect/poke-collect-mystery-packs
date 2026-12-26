@@ -11,6 +11,7 @@ import type { PrismaClient, SiteShipment, SiteShipmentItem } from "@prisma/clien
 import { esc, siteUrl, usd } from "../brand/html";
 import type { Address } from "./shippo.server";
 import { FAVICON_TAGS } from "../core/favicon";
+import { isSlabSlot, slabAddress } from "../core/slab-shelf";
 import { shelfAddress } from "../core/stock.server";
 
 const SHIP_FROM = "Cardbit · 181 Hughes Road, Suite 5 · Madison, AL 35758";
@@ -45,9 +46,14 @@ function thermalLogo() {
   return logoSvg;
 }
 
-/** "B1-R2-S7-C14" (Box, Row, Slot, Card): the code printed on the sleeve label. */
+/** "B1-R2-S7-C14" (Box, Row, Slot, Card), or "SB2-R2-S21" (Slab Box, Row, Slab): the code printed on the item's label. */
 export function slipLocation(slot: number | null, pocket: number | null) {
   if (slot == null) return "—";
+  // Slabs have their own shelf. Read as a singles slot, theirs printed a box that doesn't exist (Trevor, Dec 26 2026).
+  if (isSlabSlot(slot)) {
+    const s = slabAddress(slot);
+    return `SB${s.box}-R${s.row}${pocket != null ? `-S${pocket}` : ""}`;
+  }
   const a = shelfAddress(slot);
   return `B${a.box}-R${a.row}-S${a.rowSlot}${pocket != null ? `-C${pocket}` : ""}`;
 }
