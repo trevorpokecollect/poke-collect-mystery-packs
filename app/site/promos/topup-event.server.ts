@@ -38,11 +38,21 @@ export async function topupEventBonus(db: Db, baseBits: number, at = new Date())
   return bits > 0 ? { id: ev.id, pct, bits } : null;
 }
 
+/**
+ * Double XP / Double Sparks running on every paid pack at least as long as the bonus, for one line in its bar (Trevor,
+ * Dec 26 2026: "We could do a double sparks & do day too"): at most two event bars show, so they never get their own.
+ * Sale, series (12 Days) and one-pack multipliers are said elsewhere.
+ */
+async function alongside(db: Db, endsAt: Date, now: Date) {
+  const rows = await Promise.all((["double_xp", "double_sparks"] as const).map((k) => liveEvent(db, k, now, { packId: "-" }))); // "-" = site-wide rows only
+  return rows.flatMap((r, i) => (r && !r.series && r.multiplier === 2 && r.endsAt >= endsAt ? [i ? "Double Sparks" : "Double XP"] : []));
+}
+
 /** What the Buy Cardbits window and site bar show (30 s cache), or null. */
 export async function topupEventView(db: Db, now = new Date()) {
   const ev = await liveEvent(db, "topup_bonus", now);
   if (!ev) return null;
-  return { id: ev.id, title: ev.title, pct: pctOf(ev.multiplier), capBits: ev.capBits && ev.capBits > 0 ? ev.capBits : null, minDollars: minDollarsOf(ev.title) || null, endsAt: ev.endsAt.toISOString() };
+  return { id: ev.id, title: ev.title, pct: pctOf(ev.multiplier), capBits: ev.capBits && ev.capBits > 0 ? ev.capBits : null, minDollars: minDollarsOf(ev.title) || null, endsAt: ev.endsAt.toISOString(), also: await alongside(db, ev.endsAt, now) };
 }
 
 /**
