@@ -3,6 +3,7 @@
 // as the daily door post, DISCORD_ADVENT_WEBHOOK_URL) and as a pinned staff announcement in chat (both rooms).
 // Each half is claimed in AppValue before it goes out, so restarts, copies and retries never post twice; a failed half
 // frees its claim and the next tick tries again. A post never goes out before its event is live, and never after `until`.
+// At most two posts a day ping @everyone; the rest carry `ping: false` (Trevor, Dec 26 2026).
 // Every Discord announcement carries pictures (Trevor, Dec 24 2026: "Always add graphics to discord announcements"), so
 // `art` is required: files in public/site/img/events/discord, sent as attachments (up to 4 show as one grid).
 // Never say how many boxes there are (Trevor, Dec 25 2026: "for any marketing don't show the amount of boxes available").
@@ -30,6 +31,8 @@ export type EventPost = {
   names?: string[];
   /** A Slab Invasion post: waits until one is live and these slabs (copy ids) are out of Drafts. */
   slabs?: string[];
+  /** false = no @everyone. At most two posts a day may ping (Trevor, Dec 26 2026: "We need to limit discord to at most 2 pings per day"). */
+  ping?: false;
 };
 
 const during = (e: { startsAt: string; endsAt: string } | null | undefined, now: Date) => Boolean(e) && now.getTime() >= Date.parse(e!.startsAt) && now.getTime() < Date.parse(e!.endsAt);
@@ -95,6 +98,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     until: "2026-12-27T23:30:00Z",
     body: "New slabs just dropped! More graded slabs are hiding in our packs until midnight CT. Next up at 8 PM, the biggest ones: Lucario & Melmetal GX, Rayquaza V and Pikachu ex, all PSA 10. Get 10% Bonus Cardbits on every top-up while you wait. cardbit.com",
     art: ["slab-4pm.jpg"],
+    ping: false,
     pin: { until: "2026-12-28T02:05:00Z", link: "/packs", label: "Open a Pack" },
     slabs: [],
   },
@@ -143,13 +147,13 @@ async function slabsIn(db: PrismaClient, ids: string[], now: Date) {
   return live > 0 && !waiting;
 }
 
-export function eventDiscordMessage(body: string, origin = siteOrigin()) {
+export function eventDiscordMessage(body: string, origin = siteOrigin(), ping = true) {
   return {
     username: "Cardbit",
     avatar_url: `${origin}/site/img/app/icon-192.png`,
     // The angle brackets keep Discord from adding the site's link preview under the post's own pictures.
-    content: `@everyone ${body.replace(/\bcardbit\.com$/, "<https://cardbit.com>")}`,
-    allowed_mentions: { parse: ["everyone"] },
+    content: `${ping ? "@everyone " : ""}${body.replace(/\bcardbit\.com$/, "<https://cardbit.com>")}`,
+    allowed_mentions: { parse: ping ? ["everyone"] : ([] as string[]) },
   };
 }
 
@@ -159,7 +163,7 @@ export const ART_DIR = join(process.cwd(), "public", "site", "img", "events", "d
 async function discordRequest(p: EventPost, body: string, edit = false): Promise<RequestInit> {
   const form = new FormData();
   const files = await Promise.all(p.art.map((name) => readFile(join(ART_DIR, name)).catch(() => null)));
-  const { content, allowed_mentions, ...who } = eventDiscordMessage(body);
+  const { content, allowed_mentions, ...who } = eventDiscordMessage(body, undefined, p.ping !== false);
   // An edit keeps only the pictures it lists, so the new ones take the place of the old ones.
   const attachments = files.flatMap((file, i) => (file ? [{ id: i, filename: p.art[i] }] : []));
   form.set("payload_json", JSON.stringify(edit ? { content, allowed_mentions, attachments } : { ...who, content, allowed_mentions }));

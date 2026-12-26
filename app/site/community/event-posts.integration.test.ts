@@ -42,6 +42,11 @@ describe("event post copy", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
     expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM"]);
   });
+  it("pings @everyone at most twice a day (Trevor, Dec 26 2026)", () => {
+    const days = new Map<string, number>();
+    for (const p of EVENT_POSTS) if (p.ping !== false) { const d = new Date(p.at).toLocaleDateString("en-US", { timeZone: "America/Chicago" }); days.set(d, (days.get(d) ?? 0) + 1); }
+    expect(Math.max(...days.values())).toBeLessThanOrEqual(2);
+  });
   it("holds the Saturday post until one of its chases is on", () => {
     const sat = EVENT_POSTS.find((p) => p.id === "2026-12-26-two-events")!, now = new Date(sat.at);
     const chase = (id: string, startsAt: string, endsAt: string) => ({ SITE_BOX_HUNT: JSON.stringify([{ id, packId: "collector", copyIds: ["c1"], startsAt, endsAt, label: "Umbreon V TAG 10", rounds: 1, bar: false }]) }) as unknown as NodeJS.ProcessEnv;
@@ -111,12 +116,14 @@ describe.skipIf(!url)("event posts", () => {
   });
 
   it("holds a Slab Invasion post until the event is live and its named slabs are out of Drafts", async () => {
-    const [noon, , big] = EVENT_POSTS.filter((p) => p.slabs), f = ok(), run = (iso: string) => runEventPosts(db, f, env, at(iso, 1));
+    const [noon, four, big] = EVENT_POSTS.filter((p) => p.slabs), f = ok(), run = (iso: string) => runEventPosts(db, f, env, at(iso, 1));
     const wipe = () => Promise.all([db.siteEvent.deleteMany({ where: { id: "evt_post_slabs" } }), db.siteCopy.deleteMany({ where: { id: { in: big.slabs } } })]);
     await wipe();
     expect((await run(noon.at))[0]).toContain("waiting");
     await db.siteEvent.create({ data: { id: "evt_post_slabs", kind: "slab_invasion", title: "Slab Invasion", multiplier: 1, startsAt: at("2026-12-27T18:00:00Z"), endsAt: at("2026-12-28T06:00:00Z") } });
     expect(await run(noon.at)).toEqual([`${noon.id}: discord posted`, `${noon.id}: pinned`]);
+    expect(await run(four.at)).toEqual([`${four.id}: discord posted`, `${four.id}: pinned`]);
+    expect(sent(f).map((m) => [m.content.startsWith("@everyone"), m.allowed_mentions.parse])).toEqual([[true, ["everyone"]], [false, []]]);
     for (const id of big.slabs!) await db.siteCopy.create({ data: { id, receiptKey: id, printingKey: id, title: id, game: "pokemon", setName: "Test Set", number: "1/999", name: id, finish: "Holofoil", language: "English", condition: "PSA 10", lookKey: id, faceKey: id, kind: "slab", status: "DRAFT", retailBits: 30_000 } });
     expect((await run(big.at))[0]).toContain("waiting");
     await db.siteCopy.updateMany({ where: { id: { in: big.slabs } }, data: { status: "POOLED" } });
