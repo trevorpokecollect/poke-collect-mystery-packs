@@ -10,7 +10,7 @@ import { siteFacts } from "../help/facts.server";
 import { knowledge } from "../help/knowledge.server";
 import { handleCoinflowEvent, topupPackage } from "../payments/coinflow.server";
 import { FIRST_DOUBLE_CODE, _resetDouble, doubleBits, doubleOffer } from "./first-double.server";
-import { firstTopupOffer } from "./first-topup.server";
+import { firstTopupOffer, firstTopupPart } from "./first-topup.server";
 import { quotePromo, savePromo } from "./promo-codes.server";
 import { heldView } from "./unlocked-window.server";
 
@@ -112,6 +112,15 @@ describe.skipIf(!url)("payments", () => {
     await start();
     expect((await pay(await person(), 1000, { bonusBits: 100, eventBits: 100 })).got).toBe(2000);
     expect((await pay(await person(), 5000, { bonusBits: 1000, eventBits: 1000 })).got).toBe(10000);
+  });
+
+  it("a big first top-up on a 10% day never pays less than the usual +20% and the 10% together", () => {
+    const dbl = { pct: 100, capBits: 5000, boost: true as const }, cfg = { pct: 20, capBits: 0 } as Parameters<typeof firstTopupPart>[3];
+    const total = (bits: number, event: number) => event + firstTopupPart(bits, event, dbl, cfg);
+    expect([1000, 5000, 10_000, 15_000].map((b) => total(b, b / 10))).toEqual([1000, 5000, 5000, 5000]);
+    expect([20_000, 50_000].map((b) => total(b, b / 10))).toEqual([6000, 15_000]);
+    expect([1000, 50_000].map((b) => total(b, b / 5))).toEqual([1000, 10_000]); // a 20% event never adds to the +20%
+    expect([1000, 50_000].map((b) => total(b, 0))).toEqual([1000, 10_000]);
   });
 
   it("judged by when the checkout started; off, ended or incomplete rows pay the normal bonus", async () => {
