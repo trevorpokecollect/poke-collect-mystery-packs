@@ -109,6 +109,8 @@ export type ListCard = {
   jp: boolean;
   /** Other packs on sale that can draw this copy right now. */
   others: number;
+  /** A graded slab, only while a Slab Invasion covers this pack (Dec 27 2026): it takes a single's place in its tier. */
+  slab?: boolean;
 };
 
 export type PickInput = {
@@ -156,9 +158,23 @@ export function pickList(input: PickInput): PickResult {
   const put = (c: ListCard) => { list.set(c.key, c); if (c.jp) jp++; };
   const drop = (c: ListCard) => { list.delete(c.key); if (c.jp) jp--; };
   const free = (c: ListCard) => !list.has(c.key) && (!c.jp || jp < maxJp);
+  const count = (i: number) => [...list.values()].filter((c) => tierOf(c.v) === i).length;
+  const want = tiers.map((t) => Math.round((rule.size * t.pct) / 100));
+  // Slab Invasion: slabs go on first, biggest first, each in a single's place in its own tier, so every tier keeps its
+  // share of the list and the single Mythic spot can be a slab (Trevor, Dec 20 2026: "slabs replace the mythics").
+  const slabTiers = new Set<number>();
+  for (const c of fits.filter((x) => x.slab).sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : 1))) {
+    const i = tierOf(c.v);
+    if (count(i) >= want[i] || !free(c)) continue;
+    put(c);
+    slabTiers.add(i);
+  }
   for (const id of input.repick ? [] : input.current) {
     const c = byId.get(id);
-    if (c && free(c) && list.size < rule.size) put(c);
+    if (!c || c.slab || !free(c) || list.size >= rule.size) continue;
+    const i = tierOf(c.v);
+    if (slabTiers.has(i) && count(i) >= want[i]) continue; // a slab has this single's place
+    put(c);
   }
   const before = new Set(input.current);
 
@@ -171,24 +187,22 @@ export function pickList(input: PickInput): PickResult {
     const quota = Math.ceil((rule.size * rule.newPerDayPct) / 100);
     const stay = rule.size - quota;
     tiers.forEach((t, i) => {
-      const old = [...list.values()].filter((c) => tierOf(c.v) === i && !isNew(c));
+      const old = [...list.values()].filter((c) => !c.slab && tierOf(c.v) === i && !isNew(c));
       const keep = Math.round((stay * t.pct) / 100);
-      const spare = fits.filter((c) => tierOf(c.v) === i && !list.has(c.key) && isNew(c)).length;
+      const spare = fits.filter((c) => !c.slab && tierOf(c.v) === i && !list.has(c.key) && isNew(c)).length;
       old.sort((a, b) => jitter.get(a.id)! - jitter.get(b.id)!).slice(0, Math.max(0, Math.min(old.length - keep, spare))).forEach(drop);
     });
   }
 
   // Fill each tier with the cards that have been away longest. A tier that runs short is made up from its neighbours.
   const queues = tiers.map((_, i) =>
-    fits.filter((c) => tierOf(c.v) === i).sort((a, b) => {
+    fits.filter((c) => !c.slab && tierOf(c.v) === i).sort((a, b) => {
       const ra = rest(a), rb = rest(b);
       // Anything away for a week counts as new again; the order among those is random, so mornings don't repeat.
       const da = ra >= 168 ? 168 : Math.floor(ra / 6) * 6, db = rb >= 168 ? 168 : Math.floor(rb / 6) * 6;
       return db - da || jitter.get(a.id)! - jitter.get(b.id)!;
     }),
   );
-  const count = (i: number) => [...list.values()].filter((c) => tierOf(c.v) === i).length;
-  const want = tiers.map((t) => Math.round((rule.size * t.pct) / 100));
   // The list never holds more Mythics than its share, however short another tier runs.
   const full = (i: number) => tiers[i].name === MYTHIC && count(i) >= want[i];
   const take = (i: number) => { const c = full(i) ? undefined : queues[i].find(free); if (c) put(c); return !!c; };
@@ -211,10 +225,12 @@ export function pickList(input: PickInput): PickResult {
     if (Math.abs(delta) <= (tol / 100) * priceBits * on.length) break;
     const scale = priceBits;
     let best: { x: ListCard; y: ListCard; score: number } | undefined;
-    const pool = fits.filter((c) => !list.has(c.key));
+    const pool = fits.filter((c) => !c.slab && !list.has(c.key));
     const noMore = tiers.map((_, i) => full(i));
-    for (const sameTier of [true, false]) {
+    // Singles make room for the slabs; a slab only gives its place back when no single can bring the EV in.
+    for (const [sameTier, slab] of [[true, false], [false, false], [true, true], [false, true]]) {
       for (const x of on) {
+        if (!!x.slab !== slab) continue;
         const tx = tierOf(x.v);
         const cost = before.has(x.id) ? 0.35 : 0;
         for (const y of pool) {

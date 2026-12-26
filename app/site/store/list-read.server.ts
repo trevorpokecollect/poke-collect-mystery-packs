@@ -24,11 +24,11 @@ export async function readList(db: Db, packId: string): Promise<PublishedList | 
 const eventLocked = (c: { restockId: string | null }) => !!c.restockId?.startsWith("grail-escape:");
 const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** From the shop's own read of every pooled copy (display). */
-export function listedFrom<T extends { id: string; kind: string; packId: string | null; restockId: string | null }>(list: PublishedList | null, packId: string, pooled: readonly T[]): T[] {
+/** From the shop's own read of every pooled copy (display). A listed slab is on the list for a Slab Invasion. */
+export function listedFrom<T extends { id: string; packId: string | null; restockId: string | null }>(list: PublishedList | null, packId: string, pooled: readonly T[]): T[] {
   if (!list) return [];
   const on = new Set(list.ids);
-  return pooled.filter((c) => (c.packId === packId && eventLocked(c)) || (on.has(c.id) && c.kind === "card" && !eventLocked(c))).sort(byId);
+  return pooled.filter((c) => (c.packId === packId && eventLocked(c)) || (on.has(c.id) && !eventLocked(c))).sort(byId);
 }
 
 /** The live pool of a list pack, copy id ascending: listed copies still pooled, plus a timed event card placed in this pack. */
