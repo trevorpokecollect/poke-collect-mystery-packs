@@ -40,7 +40,7 @@ describe("event post copy", () => {
   });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
-    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM"]);
+    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM"]);
   });
   it("holds the Saturday post until one of its chases is on", () => {
     const sat = EVENT_POSTS.find((p) => p.id === "2026-12-26-two-events")!, now = new Date(sat.at);
@@ -108,6 +108,20 @@ describe.skipIf(!url)("event posts", () => {
     expect(await runEventPosts(db, f, env, new Date(golden.until))).toEqual([]);
     expect(await runEventPosts(db, f, { ...env, SITE_EVENT_POSTS: "off" }, at(merry.at))).toEqual([]);
     expect(await runEventPosts(db, f, env, at(boxHunt.at))).toHaveLength(2);
+  });
+
+  it("holds a Slab Invasion post until the event is live and its named slabs are out of Drafts", async () => {
+    const [noon, , big] = EVENT_POSTS.filter((p) => p.slabs), f = ok(), run = (iso: string) => runEventPosts(db, f, env, at(iso, 1));
+    const wipe = () => Promise.all([db.siteEvent.deleteMany({ where: { id: "evt_post_slabs" } }), db.siteCopy.deleteMany({ where: { id: { in: big.slabs } } })]);
+    await wipe();
+    expect((await run(noon.at))[0]).toContain("waiting");
+    await db.siteEvent.create({ data: { id: "evt_post_slabs", kind: "slab_invasion", title: "Slab Invasion", multiplier: 1, startsAt: at("2026-12-27T18:00:00Z"), endsAt: at("2026-12-28T06:00:00Z") } });
+    expect(await run(noon.at)).toEqual([`${noon.id}: discord posted`, `${noon.id}: pinned`]);
+    for (const id of big.slabs!) await db.siteCopy.create({ data: { id, receiptKey: id, printingKey: id, title: id, game: "pokemon", setName: "Test Set", number: "1/999", name: id, finish: "Holofoil", language: "English", condition: "PSA 10", lookKey: id, faceKey: id, kind: "slab", status: "DRAFT", retailBits: 30_000 } });
+    expect((await run(big.at))[0]).toContain("waiting");
+    await db.siteCopy.updateMany({ where: { id: { in: big.slabs } }, data: { status: "POOLED" } });
+    expect(await run(big.at)).toEqual([`${big.id}: discord posted`, `${big.id}: pinned`]);
+    await wipe();
   });
 
   it("tries again after Discord refuses, without pinning twice", async () => {
