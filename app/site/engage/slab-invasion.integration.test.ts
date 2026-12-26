@@ -132,6 +132,8 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
     expect(view.slabInvasion).toMatchObject({ slabs: inside });
     expect(view.slabInvasion!.chance).toBeCloseTo(inside / 100, 6);
     const list = (await readList(db, "collector"))!;
+    // 80 of 100 cards with no refill in between: by luck of the draw what's left can pass the EV hard stop, which pauses the pack.
+    vi.stubEnv("SITE_EV_HARD_STOP", "off");
     for (let i = 0; i < 4; i++) await storeAction(db, c, { action: "open-many", requestId: randomUUID(), id: "collector", quantity: 20, amount: 30_000 });
     const pulled = await db.siteCopy.findMany({ where: { ownerId: c.id, status: "VAULTED" } });
     expect(pulled).toHaveLength(80);
