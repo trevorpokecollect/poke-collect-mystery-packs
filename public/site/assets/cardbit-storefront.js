@@ -1209,7 +1209,7 @@
      site-wide bits_back SiteEvents. Never shows the free pack's average value. */
   function nightDealsBar() {
     if (window.CardbitBarsPaused) return '';
-    const n=state.nightDeals; if (!n) return '';
+    const n=state.nightDeals; if (!n||freePackBoth()) return ''; // said in the Free Pack bar (Dec 26 2026)
     const ms=Math.max(0,Date.parse(n.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const fp=Number(n.freePackMin)>0, back=Number(n.backPct)>0, t=state.topupBonus, tp=Math.round(Number(t?.pct)||0), tmin=Number(t?.minDollars)||0;
@@ -1266,11 +1266,19 @@
     const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
     const hour=new Date(f.endsAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'}).replace(':00','');
     const art='<span class="cbt-burst cbt-freepack"><img alt="" src="/site/img/events/free-packs.webp" width="512" height="512" decoding="async"></span>';
+    const both=freePackBoth();
     return '<section class="cbi-bar cbi-topup cbi-freepack" aria-label="'+esc(f.title)+'"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
-      '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Ends at '+(hour==='12 AM'?'Midnight':hour)+' CT</p><h2>Win a Free Pack</h2>'+
-      '<p class="cbi-text">Every Paid Pack Has a Chance to Come With a <b>Free Random Pack</b>.</p></div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(both?'Tonight':'Today')+' Only · Ends at '+(hour==='12 AM'?'Midnight':hour)+' CT</p><h2>'+(both?'Free Pack for Every $'+both:'Win a Free Pack')+'</h2>'+
+      '<p class="cbi-text">'+(both?'Every <b>$'+both+' in a Top-Up</b> Gets a <b>Free Random Pack</b>. Every Paid Pack Can Win One Too.':'Every Paid Pack Has a Chance to Come With a <b>Free Random Pack</b>.')+'</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(f.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
-      '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
+      (both?'<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button>':'<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a>')+'</div></section>';
+  }
+  /* Free Pack for Every $N Topped Up while Free Pack Chance runs (Dec 26 2026): only two bars fit above the packs and the
+     chases hold one, so this one bar says both. Each top-up counts on its own ($50 = 1, $75 = 1,
+     $100 = 2). Returns the top-up amount, or 0 when they aren't both live. */
+  function freePackBoth() {
+    const n=state.nightDeals, f=state.freePackChance, live=x=>!!x&&Date.parse(x.endsAt)>Date.now();
+    return live(n)&&live(f)&&n.freePackEvery&&!(Number(n.backPct)>0)?Number(n.freePackMin)||0:0;
   }
   /* The pack page's line for it, with this pack's odds. */
   function freePackNote(pack) {
