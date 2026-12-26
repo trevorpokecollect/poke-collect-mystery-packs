@@ -63,11 +63,18 @@ describe("Mew Giveaway pages", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: MEW_OPENS_UTC - 1 });
     expect([siteFacts(true), knowledge()].join()).not.toMatch(/Mew Giveaway/); // switched on early still shows nothing
     vi.setSystemTime(MEW_OPENS_UTC);
-    expect(siteFacts(true)).toMatch(/Green RGB Mew Giveaway, Dec 26 2026/);
+    expect(siteFacts(true)).toMatch(/RGB Mew Giveaway \(the green Mew card\), Dec 26 2026/);
     expect(siteFacts(true)).not.toMatch(/Double Entry|Jan 15|real Mew/i);
     expect(knowledge()).toMatch(/Mew Giveaway[\s\S]*Mew Giveaway/);
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+  it('calls the prize an RGB Mew, never a "Green Mew" (Trevor, Dec 26 2026)', () => {
+    const bar = readFileSync(new URL("../../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
+    expect(bar).toContain("<strong>Win an RGB Mew</strong>");
+    const pages = (Object.keys(MEW_PREVIEWS) as MewPreview[]).map((v) => mewHtml({ ...previewMew(v), path: "/mew", card: "c.jpg", bits: "b.png" }));
+    expect(pages.join()).toContain("Win an <em>RGB Mew</em>");
+    for (const html of [...pages, ...["how-it-works", "official-rules", "policies"].map(read)]) expect(html).not.toMatch(/Green (?:<[^>]+>)?(?:RGB|Mew)/);
   });
   it("mentions postcards and Double Entry Day dates only in the Official Rules (Trevor, Dec 23 2026)", () => {
     const hiw = withMewCopy(read("how-it-works"), true), part = hiw.slice(hiw.indexOf('id="hiw-mew"')).split("<h3")[0];

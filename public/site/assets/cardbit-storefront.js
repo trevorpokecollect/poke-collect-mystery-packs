@@ -1907,7 +1907,7 @@
     const cta=m.phase==='draw'?'See the Result':!open?'See the Drawing':m.claimed?'\u2713 Claimed':'Enter Free';
     return '<div class="cbx-gw cbx-gw-mew"'+(open&&m.claimed?' data-entered':'')+'><a class="cbx-gw-in" href="/mew">'+
       '<span class="cbx-gw-stage" aria-hidden="true"><span class="cbx-gw-float"><img src="https://product-images.tcgplayer.com/fit-in/400x400/717608.jpg" alt="" decoding="async" data-item="card"></span></span>'+
-      '<span class="cbx-gw-copy"><em>'+(m.preview?'Staff Preview':two?'Double Entry Day':'Mew Giveaway')+'</em><strong>Win a Green <span class="cbx-gw-long">RGB </span>Mew</strong><small>'+(two?'Every $1 of Cardbits = '+m.per100*m.boost+' Entries Today':open?m.daily+' Free Entries Every Day':'Live Drawing Fri, Jan 29 at 8 PM CT')+'</small></span>'+
+      '<span class="cbx-gw-copy"><em>'+(m.preview?'Staff Preview':two?'Double Entry Day':'Mew Giveaway')+'</em><strong>Win an RGB Mew</strong><small>'+(two?'Every $1 of Cardbits = '+m.per100*m.boost+' Entries Today':open?m.daily+' Free Entries Every Day':'Live Drawing Fri, Jan 29 at 8 PM CT')+'</small></span>'+
       '<span class="cbx-gw-stats"><span class="cbx-gw-stat"><small>Your Entries</small><b>'+(state.account?Number(m.entries).toLocaleString('en-US'):'\u2014')+'</b></span>'+
       '<span class="cbx-gw-stat cbx-gw-clock"><small>'+(open?'Closes In':'Draw In')+'</small><b>'+when+'</b></span></span>'+
       '<span class="cbx-gw-go">'+cta+'</span></a></div>';

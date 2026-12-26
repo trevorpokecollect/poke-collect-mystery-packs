@@ -150,10 +150,10 @@ function heroAction(p: MewPage) {
 function heroText(p: MewPage): [string, string] {
   const worth = `<span class="mw-worth"><img src="${p.bits}" alt="">${num(MEW_ARV_BITS)} Cardbits</span>`;
   if (p.won === "awarded") return ["The Mew <em>Is Yours!</em>", "It's in your Vault. Keep it, sell it back, or ship it free with insurance and a signature."];
-  if (p.won === "pending") return ["You Were <em>Drawn!</em>", "Email <b>Support@cardbit.com</b> from your account's email within 7 days to confirm and claim your Green RGB Mew."];
+  if (p.won === "pending") return ["You Were <em>Drawn!</em>", "Email <b>Support@cardbit.com</b> from your account's email within 7 days to confirm and claim your RGB Mew."];
   if (p.drawn) return ["The Winner <em>Is Drawn</em>", "Thanks for entering! We've told the winner on Cardbit, and they have 7 days to confirm. If they don't, a backup is next."];
   if (p.phase === "closed") return ["Entries Are <em>Closed</em>", "One collector wins the <b>Mew G/RGB</b>. Watch the live drawing Friday, Jan 29 at 8 PM CT on Discord and Instagram."];
-  return ["Win a Green <em>RGB Mew</em>", `Worth ${worth}. One collector wins it live on Friday, Jan&nbsp;29.`];
+  return ["Win an <em>RGB Mew</em>", `Worth ${worth}. One collector wins it live on Friday, Jan&nbsp;29.`];
 }
 
 const icon = (src: string) => `<img class="mw-ico" src="${src}" alt="" width="72" height="72" loading="lazy" decoding="async">`;
@@ -193,7 +193,7 @@ export function mewHtml(p: MewPage) {
     .map(([when, what, text], i) => `<li class="${i < at ? "past" : i === at ? "now" : ""}"><b>${when}</b><h3>${what}</h3><p>${text}</p></li>`).join("");
   return `<style>${MEW_CSS}</style><div class="mw" id="mw-top">${p.added ? `<p class="mw-pop" role="status">+${p.added} Entries!</p>` : ""}
   <section class="mw-hero"><div class="mw-scene"><picture><source media="(max-width:760px)" srcset="${ART("hero-tall")}"><img src="${ART("hero-wide")}" alt="" width="2000" height="1000" fetchpriority="high"></picture>
-      <div class="mw-card"><span class="mw-tilt"><span class="mw-face"><img src="${esc(p.card)}" alt="Green RGB Mew card, Mew G/RGB from the Pokémon 30th Celebration set" width="660" height="920" decoding="async" fetchpriority="high"></span></span></div></div>
+      <div class="mw-card"><span class="mw-tilt"><span class="mw-face"><img src="${esc(p.card)}" alt="RGB Mew card, Mew G/RGB from the Pokémon 30th Celebration set" width="660" height="920" decoding="async" fetchpriority="high"></span></span></div></div>
     <div class="mw-copy">${open ? `<p class="mw-kick"><span class="mw-chip">Free to Enter</span>${p.boost > 1 ? `<span class="mw-chip x2">Double Entries Today</span>` : ""}</p>` : ""}
       <h1>${title}</h1><p class="mw-sub">${sub}</p><div class="mw-cta">${heroAction(p)}</div></div></section>
   ${bar}
@@ -219,7 +219,7 @@ document.querySelectorAll('.mw form').forEach(function(f){f.addEventListener('su
 document.querySelectorAll('[data-mw-buy]').forEach(function(b){b.addEventListener('click',function(){var n=+b.dataset.mwBuy,a=window.CardbitSiteAuth;if(a&&a.buy)a.buy(n);else location.assign('/cardbits?cb_buy='+n)})});
 var iv=document.querySelector('[data-mw-invite]');
 if(iv)iv.addEventListener('click',function(){var u=location.origin+'/mew?ref='+iv.dataset.mwInvite,say=function(m){var o=iv.dataset.t||(iv.dataset.t=iv.textContent);iv.textContent=m;setTimeout(function(){iv.textContent=o},2600)};
-if(navigator.share&&matchMedia('(pointer:coarse)').matches){navigator.share({title:'Win a Green RGB Mew',text:'Win a Green RGB Mew on Cardbit. It’s free to enter!',url:u}).catch(function(){});return}
+if(navigator.share&&matchMedia('(pointer:coarse)').matches){navigator.share({title:'Win an RGB Mew',text:'Win an RGB Mew on Cardbit. It’s free to enter!',url:u}).catch(function(){});return}
 (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){say('✓ Link Copied')},function(){say(u.replace(/^https?:\\/\\//,''))})});
 var fc=document.querySelector('.mw-face'),hero=document.querySelector('.mw-hero');
 if(fc&&matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches){hero.addEventListener('pointermove',function(e){var r=fc.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/innerWidth,y=(e.clientY-r.top-r.height/2)/innerHeight;fc.style.setProperty('--ry',(x*34).toFixed(1)+'deg');fc.style.setProperty('--rx',(-y*26).toFixed(1)+'deg')});hero.addEventListener('pointerleave',function(){fc.style.removeProperty('--ry');fc.style.removeProperty('--rx')})}

@@ -243,7 +243,7 @@ export async function mewBar(db: Db, customer: Pick<SiteCustomer, "id" | "email"
 export async function ensureMewNotice(db: PrismaClient, customerId: string, now = new Date()) {
   if (!mewLive(now.getTime())) return null;
   const day = cardbitDay(now), joined = (await db.cardbitGiveawayPerson.count({ where: { shop: MEW_SHOP, customerId } })) > 0;
-  if (!joined) return addNotice(db, customerId, { kind: "giveaway", title: "Win a Green RGB Mew", body: `Claim ${MEW_DAILY} free entries every day through Jan 28. Live drawing Jan 29.`, href: "/mew", dedupeKey: "mew-2027-open" });
+  if (!joined) return addNotice(db, customerId, { kind: "giveaway", title: "Win an RGB Mew", body: `Claim ${MEW_DAILY} free entries every day through Jan 28. Live drawing Jan 29.`, href: "/mew", dedupeKey: "mew-2027-open" });
   if (mewBoost(day) < 2) return null;
   return addNotice(db, customerId, { kind: "giveaway", title: "Double Entry Day: Mew Giveaway", body: `Every $1 of Cardbits adds ${MEW_PER_100 * 2} entries today, and your ${MEW_DAILY} free entries are ready.`, href: "/mew", dedupeKey: `mew-2027-2x-${day}` });
 }
@@ -288,7 +288,7 @@ export async function mewView(db: PrismaClient, customerId: string | null, now =
 async function tellWinner(tx: Tx, w: Pick6) {
   // ON CONFLICT DO NOTHING: a caught unique error would abort this transaction (addNotice catches P2002).
   await tx.siteNotice.createMany({
-    data: [{ customerId: w.customerId, kind: "giveaway", title: "You Were Drawn for the Green RGB Mew!", body: "Email Support@cardbit.com from your account's email within 7 days to confirm and claim it.", href: "/mew", dedupeKey: `${w.customerId}:mew-2027-drawn` }],
+    data: [{ customerId: w.customerId, kind: "giveaway", title: "You Were Drawn for the RGB Mew!", body: "Email Support@cardbit.com from your account's email within 7 days to confirm and claim it.", href: "/mew", dedupeKey: `${w.customerId}:mew-2027-drawn` }],
     skipDuplicates: true,
   });
 }
@@ -364,7 +364,7 @@ export async function awardMew(db: PrismaClient, actor: string, customerId: unkn
     picks[at] = { ...w, state: "awarded" };
     await tx.cardbitGiveawayRound.update({ where: ROUND, data: { winnerIds: picks, notifiedAt: new Date() } });
     await tx.cardbitGiveawayAudit.create({ data: { shop: MEW_SHOP, actor: actor.slice(0, 120), action: "award", detail: `${w.customerId} place ${w.place}` } });
-    await addNotice(tx, w.customerId, { kind: "giveaway", title: "The Green RGB Mew Is in Your Vault", body: "Keep it, sell it back, or ship it free with insurance and a signature.", href: "/vault", dedupeKey: "mew-2027-award" });
+    await addNotice(tx, w.customerId, { kind: "giveaway", title: "The RGB Mew Is in Your Vault", body: "Keep it, sell it back, or ship it free with insurance and a signature.", href: "/vault", dedupeKey: "mew-2027-award" });
     return { customerId: w.customerId, place: w.place };
   });
 }

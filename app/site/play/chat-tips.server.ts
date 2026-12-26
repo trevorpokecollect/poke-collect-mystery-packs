@@ -144,7 +144,7 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: "mew",
-    body: "Win a Green RGB Mew! Claim 50 free entries every day through Jan 28, and every 100 Cardbits you buy add 10 more. Live drawing Friday, Jan 29 at 8 PM Central. No purchase necessary; see the Official Rules.",
+    body: "Win an RGB Mew! Claim 50 free entries every day through Jan 28, and every 100 Cardbits you buy add 10 more. Live drawing Friday, Jan 29 at 8 PM Central. No purchase necessary; see the Official Rules.",
     cta: "Enter the Mew Giveaway",
     link: "/mew",
     on: (c) => c.mewOn === true,

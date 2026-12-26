@@ -34,7 +34,7 @@ async function visit(request: Request) {
 }
 
 const shell = (body: string, status = 200, headers: Record<string, string> = {}) =>
-  htmlResponse(simplePage("Green RGB Mew Giveaway", body, siteChromeHead() + appNavTags() + passTag(), { chrome: siteHeader("mew"), footer: siteFooter() + walletScript }), status, headers);
+  htmlResponse(simplePage("RGB Mew Giveaway", body, siteChromeHead() + appNavTags() + passTag(), { chrome: siteHeader("mew"), footer: siteFooter() + walletScript }), status, headers);
 
 const page = (p: Omit<MewPage, "card" | "bits">, extra = "", err?: string, status = 200, headers: Record<string, string> = {}) =>
   shell(`${extra}${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}${mewHtml({ ...p, card: CARD, bits: assetUrl("cardbit-bits-card-emblem.png") })}<script>${MEW_SCRIPT}</script>`, status, headers);
