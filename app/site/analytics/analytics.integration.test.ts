@@ -247,6 +247,45 @@ describe.skipIf(!url)("analytics", () => {
     expect(c.cohorts.at(-1)).toMatchObject({ size: 1 });
     expect(c.cohorts.at(-1)!.weeks[0]).toBe(1);
   });
+  it("counts likely bots on their own and keeps every real customer in", async () => {
+    const now = new Date();
+    const at = new Date(now.getTime() - 2 * 60_000);
+    let i = 0;
+    const visit = async (landingPath: string, extra: Record<string, unknown> = {}) => {
+      const v = await db.siteVisit.create({ data: { visitorId: `visitor-bot-test-${String(++i).padStart(6, "0")}`, landingPath, exitPath: landingPath, source: "direct", device: "mobile", browser: "Chrome", os: "Android", country: "GB", startedAt: at, lastSeenAt: at, ...extra } });
+      await db.sitePageView.create({ data: { visitId: v.id, path: landingPath, createdAt: at } });
+    };
+    // Bots: one private page each, never signed in, gone in the same instant.
+    for (const path of ["/openings/abc123/reveal", "/vault/abc123", "/shipments/abc123", "/ship-together/select/abc123", "/rip/abc123"]) await visit(path);
+    // Real people on Android behind a VPN abroad, each missing one part of the rule.
+    await visit("/openings/abc123/reveal", { customerId: buyerId }); // signed in
+    await visit("/openings/abc123/reveal", { pageviews: 2 }); // went on to a second page
+    await visit("/openings/abc123/reveal", { lastSeenAt: new Date(at.getTime() + 20_000) }); // stayed long enough for a ping
+    await visit("/openings/abc123/reveal", { newVisitor: false }); // has been here before
+    await visit("/shipments/abc123", { source: "email", utmSource: "klaviyo" }); // tapped a link we sent
+    await visit("/packs"); // a public page
+    await visit("/vault"); // their own vault, not one card in it
+
+    const o = await overview(db, {}, { env, now });
+    expect(o.current).toMatchObject({ sessions: 7, visitors: 7, bots: 5 });
+    expect(o.series.reduce((s, x) => s + x.sessions, 0)).toBe(7);
+    expect(o.series.reduce((s, x) => s + x.bots, 0)).toBe(5);
+    const t = await traffic(db, {}, { env, now });
+    expect(t.current).toMatchObject({ sessions: 7, bots: 5 });
+    expect(t.landing.reduce((s, x) => s + x.sessions, 0)).toBe(7);
+    expect(t.pages.reduce((s, x) => s + x.visits, 0)).toBe(7);
+    const l = await live(db, { env, now });
+    expect(l).toMatchObject({ visitors: 7, bots: 5 });
+    expect(l.today).toMatchObject({ sessions: 7, bots: 5 });
+    expect(l.perMinute.reduce((s, x) => s + x.n, 0)).toBe(7);
+    const f = await funnel(db, {}, { env, now });
+    expect(f.sessions[0]).toEqual({ step: "Sessions", n: 7 });
+    expect(f.bots).toBe(5);
+    // The buyer signed up in this range from a direct visit; the 7th real visit came from an email.
+    expect((await marketing(db, {}, { env, now })).channels.find((x) => x.key === "direct")?.sessions).toBe(6);
+    expect(await db.siteVisit.count()).toBe(12); // nothing is deleted
+  });
+
   it("reports pack return, pool health, vault, shipping and rewards cost", async () => {
     const now = new Date();
     await db.sitePack.upsert({ where: { id: "cobalt" }, create: { id: "cobalt", title: "Mystery Pack", priceBits: 1000, active: true, targetEvPct: 110 }, update: { title: "Mystery Pack", priceBits: 1000, cardsPerPack: 1, active: true, targetEvPct: 110 } });
