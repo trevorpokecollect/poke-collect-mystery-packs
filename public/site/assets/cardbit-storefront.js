@@ -1359,16 +1359,17 @@
     const word=['No','One','Two','Three','Four','Five','Six','Seven','Eight'][left.length]||left.length;
     const packs=[...new Set(left.map(shortPack).filter(Boolean))].sort((a,b)=>/Box$/.test(a)-/Box$/.test(b)).map(n=>/Box$/.test(n)?'the '+n:n);
     const day=Number(new Date(cur.from).toLocaleTimeString('en-US',{hour:'numeric',hourCycle:'h23',timeZone:'America/Chicago'}))<17?'Today':'Tonight';
+    const gone=live&&single&&!open.length&&rounds[next+1]; // pulled early: the clock already runs to the next chase
     const text=!live?'<b>'+word+' Big Chase'+(left.length===1?'':'s')+'</b> in '+esc(join(packs))+'.'
       :open.length?(single?'<b>'+esc(open[0].label)+'</b> Is in '+esc(shortPack(open[0])||'Its')+' Packs.':'<b>In Packs Now:</b> '+esc(join(open.map(c=>c.label)))+'.')
-      :single?'<b>'+esc(cur.items[0].label)+'</b> Was Pulled.'+(rounds[next+1]?' The Next Chase Starts at '+hour(rounds[next+1].from)+' CT.':'')
+      :single?'<b>'+esc(cur.items[0].label)+'</b> Was Pulled.'+(gone?' <b>'+esc(rounds[next+1].items[0].label)+'</b> Is Next.':'')
       :'<b>Every Chase This Round Was Pulled.</b>'+(rounds[next+1]?' The Next Round Starts at '+hour(rounds[next+1].from)+' CT.':'');
-    const kicker=!live?day+' · Starts at '+hour(cur.from)+' CT':next===rounds.length-1?'Live Now · Final '+(single?'Chase':'Round'):'Live Now · '+(single?'Chase':'Round')+' '+(next+1)+' of '+rounds.length;
-    const row=rounds.slice(next,next+4).map((r,i)=>'<span class="cbf-round'+(live&&!i?' is-live':'')+'"><b>'+(live&&!i?'Now':hour(r.from))+'</b>'+r.items.filter(c=>safeImage(c.image)).map(c=>
+    const kicker=!live?day+' · Starts at '+hour(cur.from)+' CT':gone?'Pulled · Next Chase at '+hour(rounds[next+1].from)+' CT':next===rounds.length-1?'Live Now · Final '+(single?'Chase':'Round'):'Live Now · '+(single?'Chase':'Round')+' '+(next+1)+' of '+rounds.length;
+    const row=rounds.slice(next,next+4).map((r,i)=>'<span class="cbf-round'+(live&&!i&&!gone?' is-live':'')+'"><b>'+(live&&!i?(gone?'Pulled':'Now'):hour(r.from))+'</b>'+r.items.filter(c=>safeImage(c.image)).map(c=>
       link('packs/'+enc(c.packId),'<img alt="" src="'+esc(safeImage(c.image))+'" loading="lazy" decoding="async">','cbf-item'+(c.found?' is-found':''),'title="'+esc(c.label)+'" aria-label="'+esc(c.label+(c.found?', Already Pulled':'')+' in '+(shortPack(c)||'Its Pack'))+'"')).join('')+'</span>').join('');
     return '<section class="cbi-bar cbi-topup cbi-frenzy" data-frenzy="'+esc(z.key)+'" aria-label="'+esc(z.title)+'"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">'+esc(kicker)+'</p><h2>'+esc(z.title)+'</h2><p class="cbi-text">'+text+'</p><div class="cbf-row">'+row+'</div></div>'+
-      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(live?'Round Ends In':'Starts In')+'" data-cb-countdown="'+new Date(to).toISOString()+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(gone?'Next Chase In':live?'Round Ends In':'Starts In')+'" data-cb-countdown="'+new Date(to).toISOString()+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }
   function frenzyTick() {
