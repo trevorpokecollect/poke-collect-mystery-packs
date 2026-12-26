@@ -43,4 +43,14 @@ describe("Free Pack bar", () => {
     expect(deals).toContain("5% Back");
     expect(free).toContain("<h2>Win a Free Pack</h2>");
   });
+
+  it("takes the Mew bar's place on Shop Packs only while the $50 offer runs", () => {
+    const mew = (nightDeals: unknown) => {
+      const ctx = createContext({ window: {}, state: { nightDeals, mew: { push: true, phase: "open", boost: 2, boostEndsAt: later } } }) as Record<string, unknown>;
+      runInContext(`const mewBar=()=>'MEW'; ${src.slice(src.indexOf("  function mewPacksBar("), src.indexOf("\n  }\n", src.indexOf("  function mewPacksBar(")) + 5)} this.html=mewPacksBar();`, ctx);
+      return ctx.html as string;
+    };
+    expect(mew(every)).toBe("");
+    for (const other of [null, { ...every, endsAt: past }, { ...every, freePackEvery: false }]) expect(mew(other)).toContain("MEW");
+  });
 });
