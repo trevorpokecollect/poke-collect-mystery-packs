@@ -623,7 +623,7 @@
   /* Free Pack Chance (Trevor, Dec 25 2026: "a chance to pull a free random pack with every pack"). The server rolled it with
      the paid pack and the Free Pack already waits on the account. This only shows it: a tile on the results, and once,
      after the cards show, a window that goes straight to the Free Pack. */
-  const FREE_ART = '/site/img/events/free-pack.webp';
+  const FREE_ART = '/site/img/events/free-packs.webp';
   const freeWaiting = () => { try { const r = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.ready; return r ? Math.max(1, Number(r.left) || 1) : 0; } catch { return 0; } };
   function freePackNode(list, ready) {
     const left = list.filter(f => f.state === 'waiting').length, n = ready || left || list.length;

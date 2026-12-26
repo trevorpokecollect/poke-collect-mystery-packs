@@ -1256,7 +1256,8 @@
   }
   /* SITE: Free Pack Chance bar above the packs (Trevor, Dec 25 2026: "a chance to pull a free random pack with every pack").
      state.freePackChance = the live free_pack_chance event with each pack's "1 in N". The bar says no odds (Trevor took them
-     off the stocking bar); every pack's own page does (freePackNote). */
+     off the stocking bar); every pack's own page does (freePackNote).
+     Art: the normal pack wrappers (Trevor, Dec 26 2026: "just show the normal packs instead of the mockup you made"). */
   function freePackBar() {
     if (window.CardbitBarsPaused) return '';
     const f=state.freePackChance; if (!f) return '';
@@ -1264,7 +1265,7 @@
     if (!ms) return '';
     const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
     const hour=new Date(f.endsAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'}).replace(':00','');
-    const art='<span class="cbt-burst cbt-freepack"><img alt="" src="/site/img/events/free-pack.webp" width="512" height="512" decoding="async"></span>';
+    const art='<span class="cbt-burst cbt-freepack"><img alt="" src="/site/img/events/free-packs.webp" width="512" height="512" decoding="async"></span>';
     return '<section class="cbi-bar cbi-topup cbi-freepack" aria-label="'+esc(f.title)+'"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Ends at '+(hour==='12 AM'?'Midnight':hour)+' CT</p><h2>Win a Free Pack</h2>'+
       '<p class="cbi-text">Every Paid Pack Has a Chance to Come With a <b>Free Random Pack</b>.</p></div>'+
