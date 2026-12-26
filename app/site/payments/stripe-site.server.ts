@@ -33,6 +33,8 @@ export const SITE_PAYMENT_METHODS = ["card", "link", "cashapp"];
 
 /** Checkout on our own page (Stripe Elements inside the Buy Cardbits window) when a publishable key is set. */
 export const embeddedCheckout = (config: SiteStripeConfig | null) => Boolean(config?.publishableKey);
+/** The key the Buy window may start Stripe with before our own answer (SITE_FAST_PAY), or null when top-ups don't use Stripe on our page. */
+export const earlyStripeKey = (env: Env = process.env) => (topupProvider(env) === "stripe" ? siteStripeConfig(env)?.publishableKey ?? null : null);
 export type CheckoutUi = "hosted" | "elements";
 export type CheckoutStart =
   | { url: string; clientSecret?: undefined; totalCents?: undefined; taxCents?: undefined }

@@ -15,12 +15,13 @@
   'use strict';
   if (window.CardbitPay) return;
 
+  const STRIPE_JS = 'https://js.stripe.com/endive/stripe.js';
   let stripeJs = null;
   function loadStripe() {
     if (window.Stripe) return Promise.resolve(window.Stripe);
     if (!stripeJs) stripeJs = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'https://js.stripe.com/endive/stripe.js';
+      s.src = STRIPE_JS;
       s.async = true;
       s.onload = () => (window.Stripe ? resolve(window.Stripe) : reject(new Error('stripe')));
       s.onerror = () => { stripeJs = null; s.remove(); reject(new Error('stripe')); };
@@ -55,6 +56,15 @@
     },
   };
   const fonts = [{ cssSrc: 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap' }];
+  const checkout = (Stripe, key, clientSecret) => Stripe(key).initCheckoutElementsSdk({ clientSecret, elementsOptions: { appearance, fonts } });
+  // Wallet buttons Stripe confirms for this device, stacked: Apple Pay (Safari/iOS), Google Pay (Chrome/Android), Link (Trevor, Dec 6 2026).
+  const express = sdk => sdk.createExpressCheckoutElement({
+    buttonHeight: 54, buttonType: { applePay: 'plain', googlePay: 'plain' }, buttonTheme: { applePay: 'white', googlePay: 'white' },
+    // Never maxRows together with overflow 'never': Stripe then silently never draws the buttons or fires 'ready', so after the sheet went
+    // live (Dec 6 1:09 PM CT) until this fix no one saw Apple Pay / Google Pay / Link and everyone waited out WALLET_WAIT_MS (checked live Dec 7 2026).
+    layout: { maxColumns: 1, maxRows: 3 },
+    paymentMethods: { applePay: 'always', googlePay: 'always', link: 'auto', klarna: 'never', amazonPay: 'never', paypal: 'never' },
+  });
   const FAILED = 'Your Payment Didn’t Go Through. Please Try Again.';
 
   async function mount(root, pay, h) {
@@ -67,8 +77,7 @@
     const fail = text => { if (!h.active()) return; h.setError(text); h.setBusy(false); if (!actions) button.disabled = true; };
     let sdk;
     try {
-      const Stripe = await loadStripe();
-      sdk = Stripe(pay.publishableKey).initCheckoutElementsSdk({ clientSecret: pay.clientSecret, elementsOptions: { appearance, fonts } });
+      sdk = checkout(await loadStripe(), pay.publishableKey, pay.clientSecret);
       const loaded = await sdk.loadActions();
       if (loaded.type !== 'success') throw new Error(loaded.error?.message || 'Checkout Could Not Start. Please Try Again.');
       actions = loaded.actions;
@@ -109,6 +118,32 @@
     });
   }
 
+  // SITE_FAST_PAY (Trevor, Dec 26 2026: "I just opened checkout and it took a very long time to load"). Past buyers waited for three
+  // things in a row: Stripe's script (fetched only after the tap), our server, then Stripe's own start.
+  // fetchAhead() downloads the script while they browse, without running it (running it early costs phones more than it saves).
+  function fetchAhead() {
+    if (window.Stripe || stripeJs || document.querySelector('link[rel=preload][href="' + STRIPE_JS + '"]') || navigator.connection?.saveData) return;
+    const l = document.createElement('link');
+    l.rel = 'preload'; l.as = 'script'; l.href = STRIPE_JS; l.fetchPriority = 'low';
+    document.head.append(l);
+  }
+  // begin(key, host) starts Stripe and its wallet buttons in `host` while our server is still answering; the next sheet() hands them the
+  // client secret (Stripe takes a promise for it). Nothing is charged by it. If it goes wrong, sheet() starts over the usual way.
+  let begun = null;
+  const drop = b => { b.lost = true; try { b.exp?.unmount?.(); } catch {} try { b.exp?.destroy?.(); } catch {} };
+  function begin(key, host) {
+    if (begun) drop(begun);
+    const b = begun = { key, host };
+    const secret = new Promise(r => { b.give = r; });
+    b.made = loadStripe().then(Stripe => {
+      if (b.lost || !host.isConnected) throw new Error('closed');
+      b.sdk = checkout(Stripe, key, secret);
+      b.exp = express(b.sdk);
+      b.exp.on('loaderror', () => { b.lost = true; });
+      b.exp.mount(host);
+    });
+    b.made.catch(() => {});
+  }
 
   /*
    * Buy Cardbits sheet (Dec 5 2026): Apple Pay / Google Pay first, card form only when the shopper picks Card.
@@ -122,18 +157,9 @@
    */
   async function sheet(root, pay, h) {
     const button = root.querySelector('[data-cbs-pay]');
-    let actions = null, sdk, card = null;
+    let actions = null, sdk, exp = null, card = null;
     const step = (name, detail) => { try { h.onStep?.(name, detail); } catch {} };
     const fail = text => { if (!h.active()) return; step('error', text); h.setError(text); h.setBusy(false); };
-    try {
-      const Stripe = await loadStripe();
-      sdk = Stripe(pay.publishableKey).initCheckoutElementsSdk({ clientSecret: pay.clientSecret, elementsOptions: { appearance, fonts } });
-      const loaded = await sdk.loadActions();
-      if (loaded.type !== 'success') throw new Error(loaded.error?.message || 'Checkout Could Not Start. Please Try Again.');
-      actions = loaded.actions;
-    } catch (e) { fail(e.message); h.onWallets([]); return null; }
-    if (!h.active()) return null;
-    try { sdk.on?.('change', s => { try { h.onChange?.(s); } catch {} }); } catch {}
     const confirm = opts => {
       const session = actions.getSession();
       if (!session?.total?.total?.amount) throw new Error('Checkout total unavailable');
@@ -143,36 +169,56 @@
       if (result?.type === 'success') { h.onPaid(); return; }
       fail(result?.error?.message || FAILED);
     };
-    // Wallet buttons Stripe confirms for this device, stacked: Apple Pay (Safari/iOS), Google Pay (Chrome/Android), Link (Trevor, Dec 6 2026).
-    const exp = sdk.createExpressCheckoutElement({
-      buttonHeight: 54, buttonType: { applePay: 'plain', googlePay: 'plain' }, buttonTheme: { applePay: 'white', googlePay: 'white' },
-      // Never maxRows together with overflow 'never': Stripe then silently never draws the buttons or fires 'ready', so after the sheet went
-      // live (Dec 6 1:09 PM CT) until this fix no one saw Apple Pay / Google Pay / Link and everyone waited out WALLET_WAIT_MS (checked live Dec 7 2026).
-      layout: { maxColumns: 1, maxRows: 3 },
-      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'auto', klarna: 'never', amazonPay: 'never', paypal: 'never' },
-    });
-    exp.on('ready', e => {
-      const a = e.availablePaymentMethods || {};
-      h.onWallets(['applePay', 'googlePay', 'link'].filter(k => a[k]));
-    });
-    exp.on('loaderror', () => h.onWallets([]));
-    // While Apple Pay / Google Pay is open the Buy window must step aside and nothing may restart the checkout under it
-    // (Trevor, Dec 17 2026, iPhone Chrome: Google Pay's "Complete your payment" screen stuck under the Buy window, page frozen).
-    const walletOpen = on => { try { h.onWalletOpen?.(on); } catch {} };
-    exp.on('click', event => { walletOpen(true); try { event.resolve(); } catch {} });
-    exp.on('cancel', () => { walletOpen(false); step('cancel'); });
-    exp.on('confirm', async event => {
-      if (!h.active()) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); return; }
-      if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); return; }
-      // The wallet's billing address must be in a state we sell to, and match the state the sheet priced (sales tax).
-      const problem = h.checkWallet?.(event.billingDetails || null);
-      step('tap', 'wallet');
-      if (problem) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); fail(problem); return; }
-      h.setError(''); h.setBusy(true);
-      try { const r = await walletDone(exp, await confirm({ expressCheckoutConfirmEvent: event })); walletOpen(false); finish(r); }
-      catch (err) { console.error('[CardbitPay]', err); walletOpen(false); fail(FAILED); }
-    });
-    exp.mount(root.querySelector('[data-cbs-express]'));
+    // Only for the buttons in use: ones dropped after a failed early start say nothing.
+    const listen = mine => {
+      const when = (name, fn) => mine.on(name, e => { if (exp === mine) return fn(e); });
+      when('ready', e => {
+        const a = e.availablePaymentMethods || {};
+        h.onWallets(['applePay', 'googlePay', 'link'].filter(k => a[k]));
+      });
+      when('loaderror', () => h.onWallets([]));
+      // While Apple Pay / Google Pay is open the Buy window must step aside and nothing may restart the checkout under it
+      // (Trevor, Dec 17 2026, iPhone Chrome: Google Pay's "Complete your payment" screen stuck under the Buy window, page frozen).
+      const walletOpen = on => { try { h.onWalletOpen?.(on); } catch {} };
+      when('click', event => { walletOpen(true); try { event.resolve(); } catch {} });
+      when('cancel', () => { walletOpen(false); step('cancel'); });
+      when('confirm', async event => {
+        if (!h.active()) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); return; }
+        if (h.isBusy()) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); return; }
+        // The wallet's billing address must be in a state we sell to, and match the state the sheet priced (sales tax).
+        const problem = h.checkWallet?.(event.billingDetails || null);
+        step('tap', 'wallet');
+        if (problem) { event.paymentFailed?.({ reason: 'fail' }); walletOpen(false); fail(problem); return; }
+        h.setError(''); h.setBusy(true);
+        try { const r = await walletDone(exp, await confirm({ expressCheckoutConfirmEvent: event })); walletOpen(false); finish(r); }
+        catch (err) { console.error('[CardbitPay]', err); walletOpen(false); fail(FAILED); }
+      });
+    };
+    const load = async () => {
+      const loaded = await sdk.loadActions();
+      if (loaded.type !== 'success') throw new Error(loaded.error?.message || 'Checkout Could Not Start. Please Try Again.');
+      actions = loaded.actions;
+    };
+    const host = root.querySelector('[data-cbs-express]');
+    const early = begun && begun.key === pay.publishableKey && begun.host === host ? begun : null;
+    if (early) {
+      begun = null;
+      // The buttons can be ready any moment once they have the secret, so listen first.
+      try {
+        await early.made;
+        if (early.lost) throw new Error('lost');
+        ({ sdk, exp } = early);
+        listen(exp); early.give(pay.clientSecret);
+        await load();
+      }
+      catch { exp = null; drop(early); host.innerHTML = ''; }
+    }
+    try {
+      if (!actions) { sdk = checkout(await loadStripe(), pay.publishableKey, pay.clientSecret); await load(); }
+    } catch (e) { fail(e.message); h.onWallets([]); return null; }
+    if (!h.active()) { if (exp) drop(early); return null; }
+    try { sdk.on?.('change', s => { try { h.onChange?.(s); } catch {} }); } catch {}
+    if (!exp) { exp = express(sdk); listen(exp); exp.mount(host); }
     button?.addEventListener('click', async e => {
       e.preventDefault();
       // The Pay button outlives a checkout restart (amount crossing $100 changes the 3-D Secure rule, a promo change, etc.):
@@ -220,5 +266,5 @@
     return result;
   }
 
-  window.CardbitPay = Object.freeze({ mount, sheet, preload: () => { loadStripe().catch(() => {}); } });
+  window.CardbitPay = Object.freeze({ mount, sheet, begin, fetchAhead, preload: () => { loadStripe().catch(() => {}); } });
 })();

@@ -412,6 +412,9 @@
   // from the first moment, the wallets fill a space kept for them, and the bonus details and promo code are one tap away.
   const QUICK_WALLET_WAIT_MS = 10000, QUICK_MAX = 10000;
   const quickBuy = () => !!firstTopup()?.quick;
+  // The usual window opens the same way while SITE_FAST_PAY is on for the account (Trevor, Dec 26 2026: "I just opened checkout and it took
+  // a very long time to load"), and Stripe starts before our server has answered: cardbit-site-pay.js begin().
+  const fastPay = () => liveAcct()?.fastPay?.key || '';
 
   let S = null; // the open sheet
   const sheetOpen = () => !!(S && dlg && dlg.classList.contains('cbx-sheet') && dlg === S.dlg);
@@ -611,9 +614,9 @@
     } else if (validCustom(Number(amount))) start = Number(amount);
     try { window.CardbitPay?.preload(); } catch {}
     const billing = local.get(BILLING_KEY) || {};
-    const quick = !pack && quickBuy(), chips = quick ? presets().filter(b => b <= QUICK_MAX) : presets();
+    const fast = fastPay(), quick = !pack && quickBuy(), chips = quick ? presets().filter(b => b <= QUICK_MAX) : presets();
     S = {
-      quick, chips, amount: start, typed: chips.includes(start) ? '' : String(start / 100), fresh: true,
+      quick, fast, early: quick || !!fast, chips, amount: start, typed: chips.includes(start) ? '' : String(start / 100), fresh: true,
       promo: savedPromo(), promoOpen: false, promoError: session.get(PROMO_NOTE) || '', promoAdded: '', state: billing.state || '', zip: billing.zip || '', stateOpen: false,
       wallets: null, cardOpen: false, keypad: false,
       need, pack, packEdit: false, pay: null, ctrl: null, gen: 0, loading: true, updating: false, inflight: false, timer: 0, redirect: null, dlg: null,
@@ -642,7 +645,7 @@
       errorLine +
       '<p class="cbs-fine">By Purchasing, You Agree to Our <a href="/policies#terms" target="_blank" rel="noopener">Terms</a> and <a href="/policies#refund-policy" target="_blank" rel="noopener">Refund Policy</a>. Cardbits Are Final Sale. Not Available in HI, ID, NV, UT or WA.' + (mewOpen()?.push ? ' No Purchase Necessary to Win the Mew: <a href="/mew" target="_blank" rel="noopener">Enter Free</a> · <a href="/official-rules#mew" target="_blank" rel="noopener">Rules</a>.' : '') + '</p>' +
       '<div class="cbs-pay" data-cbs-pay-area>' +
-      '<p class="cbs-express-wait" data-cbs-express-wait role="status" hidden><span class="cbx-spin" aria-hidden="true"></span>' + (quick ? 'Loading Faster Ways to Pay…' : 'Loading Payment Options…') + '</p>' +
+      '<p class="cbs-express-wait" data-cbs-express-wait role="status" hidden><span class="cbx-spin" aria-hidden="true"></span>' + (S.early ? 'Loading Faster Ways to Pay…' : 'Loading Payment Options…') + '</p>' +
       '<div class="cbs-express" data-cbs-express hidden></div>' +
       '<p class="cbs-or" data-cbs-or hidden><span>or</span></p>' +
       '<button type="button" class="cbx-wide cbs-card-open" data-cbx="card-open">' + ICON.card + '<span>Pay With Card or Cash App</span></button>' +
@@ -652,7 +655,7 @@
       '<a class="cb-primary cbx-wide cbs-redirect" data-cbs-redirect hidden href="#">' + LOCK + '<span>Continue to Secure Checkout</span></a>' +
       '<div class="cbs-wait" data-cbs-wait><span class="cbx-spin" aria-hidden="true"></span><span data-cbs-wait-text>Loading Secure Checkout…</span></div></div>' + (quick ? PROMO_ROW : '') +
       '<p class="cbs-links"><a href="/redeem">Redeem a Gift Card</a><span aria-hidden="true">·</span><a href="/gift-cards">Give a Gift Card</a><span aria-hidden="true">·</span><a href="/cardbits">Balance History</a></p>',
-      'cbx-buy cbx-sheet' + (quick ? ' cbs-quick' : ''));
+      'cbx-buy cbx-sheet' + (quick ? ' cbs-quick' : '') + (S.early ? ' cbs-early' : ''));
     if (previewNote()) S.dlg.querySelector('.cbs-top').insertAdjacentHTML('afterend', previewNote());
     render();
     startCheckout();
@@ -762,7 +765,7 @@
     const name = STATE_NAME[S.state] || S.state;
     const taxed = TAX_STATES.includes(S.state);
     const bill = q('[data-cbs-bill]');
-    const billHtml = S.quick && S.loading && !S.state && !S.stateOpen ? '<p class="cbs-bill-line">Checking Your Billing State…</p>' // the server guesses it: no list of 50 states meanwhile
+    const billHtml = S.early && S.loading && !S.state && !S.stateOpen ? '<p class="cbs-bill-line">Checking Your Billing State…</p>' // the server guesses it: no list of 50 states meanwhile
       : S.stateOpen || !S.state
       ? '<div class="cbs-bill-edit"><div><label for="cbs-state">Billing State</label><select id="cbs-state">' + '<option value="">Choose…</option>' +
         STATES.map(([c, n]) => '<option value="' + c + '"' + (S.state === c ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>' +
@@ -782,8 +785,8 @@
     const ex = q('[data-cbs-express]');
     ex.hidden = !hasWallet || !!S.redirect;
     q('[data-cbs-express-wait]').hidden = !pending;
-    q('[data-cbs-or]').hidden = !(hasWallet || (S.quick && pending)) || cardShown || !!S.redirect;
-    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed || (pending && !S.quick) || !!S.waitingForZip;
+    q('[data-cbs-or]').hidden = !(hasWallet || (S.early && pending)) || cardShown || !!S.redirect;
+    q('.cbs-card-open').hidden = cardShown || !!S.redirect || failed || (pending && !S.early) || !!S.waitingForZip;
     q('[data-cbx=sheet-retry]').hidden = !failed;
     const pay = q('[data-cbs-pay]');
     pay.hidden = !cardShown || !!S.redirect || failed;
@@ -791,7 +794,8 @@
     const redir = q('[data-cbs-redirect]');
     redir.hidden = !S.redirect; if (S.redirect) redir.href = S.redirect;
     const wait = q('[data-cbs-wait]');
-    wait.hidden = !(S.loading ? !S.quick : S.updating) || !!S.redirect;
+    // Starting over after the wallet buttons were drawn (a new state or code) covers them, as the usual window always did.
+    wait.hidden = !(S.loading ? !S.early || (S.fast && S.again) : S.updating) || !!S.redirect;
     q('[data-cbs-wait-text]').textContent = S.loading ? 'Loading Secure Checkout…' : 'Updating Total…';
     void ready;
   }
@@ -804,7 +808,7 @@
     const gen = ++S.gen;
     clearTimeout(S.timer);
     try { S.ctrl?.destroy?.(); } catch {}
-    S.waitingForZip = false;
+    S.waitingForZip = false; S.again = S.wallets !== null;
     S.pay = null; S.ctrl = null; S.redirect = null; S.loading = true; S.updating = false; S.inflight = false;
     const d = S.dlg;
     d.querySelector('[data-cbs-express]').innerHTML = '';
@@ -818,6 +822,7 @@
     try { device = window.nSureSDK?.getDeviceId?.() || ''; } catch {}
     let r;
     const promo = normPromo(S.promo);
+    if (S.fast) try { window.CardbitPay?.begin?.(S.fast, d.querySelector('[data-cbs-express]')); } catch {}
     try {
       r = await post('/checkout/cardbits', { amount: S.amount, state: S.state || null, zip: S.zip || null, promo, device_id: device, return_to: here() });
     } catch (e) {
@@ -849,7 +854,7 @@
     // the wallets, so on a slow phone the two waits stacked up to ~20 s). Shown when the shopper picks Card, as before.
     else { try { ctrl.showCard(); } catch {} }
     // Stripe normally answers in well under a second; if it hasn't, open the card form so there is always a way to pay.
-    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; S.cardOpen = true; sheetStep('wallets', 'timeout'); render(); } }, S.quick ? QUICK_WALLET_WAIT_MS : WALLET_WAIT_MS);
+    setTimeout(() => { if (sheetOpen() && S.gen === gen && S.wallets === null) { S.wallets = []; S.cardOpen = true; sheetStep('wallets', 'timeout'); render(); } }, S.early ? QUICK_WALLET_WAIT_MS : WALLET_WAIT_MS);
     render();
     if (!matched()) queueUpdate(0);
   }
@@ -1473,7 +1478,8 @@
     note.innerHTML = '<span><b>' + (lockAcct.spins ? 'Daily Spins and Check-In Rewards Unlock With Your First Top-Up.' : 'Mission and Badge Rewards Unlock With Your First Top-Up.') + '</b> Missions, Badges and Your Pokédex Keep Counting Now, and Those Rewards Are Ready to Claim After You Top Up. Daily and Weekly Missions Can Be Claimed Any Time.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button>';
     (grid.closest('section') || grid.parentElement).prepend(note);
   }
-  const drawn = () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); walletAmounts(); });
+  let ahead = 0; // SITE_FAST_PAY: Stripe's script is on the device before Buy is tapped, fetched once the page has settled
+  const drawn = () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); walletAmounts(); if (!ahead && fastPay()) ahead = setTimeout(() => window.CardbitPay?.fetchAhead?.(), 3000); });
   window.addEventListener('cardbit:storefront-rendered', drawn);
   drawn(); // the page can be drawn before this file runs (a quick answer from the server), and then the event is already gone
   // "Not Now" on the tour just started the One-Hour Bonus: its countdown shows even if the +20% bar was closed earlier.
