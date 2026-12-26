@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { SITE_GIVEAWAY_SHOP } from "../../giveaway/site-rates.server";
 import { outboundTarget } from "../analytics/track.server";
 import { offerMode } from "./buyer-offers";
 import { WHATNOT_STEP_PLACE, claimPreview, claimWaits, whatnotStep, whatnotStepPreview } from "./whatnot-step.server";
@@ -45,7 +46,10 @@ const env = (v?: string) => ({ SITE_WHATNOT_STEP: v }) as unknown as NodeJS.Proc
 
 describe.skipIf(!url)("who gets the big Whatnot button", () => {
   const fan = { id: "wnstep-fan", email: "fan@wnstep.test" }, staff = { id: "wnstep-staff", email: "emily@poke-collect.com" };
-  const wipe = () => db.siteOutboundClick.deleteMany({ where: { visitorId: { startsWith: "wnstepvisitor" } } });
+  const wipe = async () => {
+    await db.siteOutboundClick.deleteMany({ where: { visitorId: { startsWith: "wnstepvisitor" } } });
+    await db.cardbitGiveawayPerson.deleteMany({ where: { customerId: { in: [fan.id, staff.id] } } });
+  };
   const tap = (customerId: string, dest = "whatnot-invite", createdAt = new Date()) => db.siteOutboundClick.create({ data: { visitorId: "wnstepvisitor0001", customerId, dest, place: "/", createdAt } });
   beforeAll(() => {
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
@@ -85,6 +89,24 @@ describe.skipIf(!url)("who gets the big Whatnot button", () => {
     await db.siteOutboundClick.create({ data: { visitorId: "wnstepvisitor0001", dest: "whatnot-invite", place: "/whatnot-bonus" } });
     expect(await whatnotStep(db, staff, view, { env: env(), request })).toEqual({ opened: true });
     expect(await whatnotStep(db, staff, view, { env: env() })).toEqual({ opened: false });
+  });
+
+  it("opens the claim form right away for an account that is already past the invite", async () => {
+    const request = new Request("https://cardbit.com/whatnot-bonus"), waits = () => claimWaits(db, fan, request, env("on"));
+    const person = (shop: string, whatnotAt: Date | null) => db.cardbitGiveawayPerson.create({ data: { shop, customerId: fan.id, region: "TX", ageConfirmedAt: new Date(), whatnotAt } });
+    // The giveaway's Whatnot step: only cardbit.com's own, and only once it is finished.
+    await person("another-shop", new Date());
+    await person(SITE_GIVEAWAY_SHOP, null);
+    expect(await waits()).toBe(true);
+    await db.cardbitGiveawayPerson.updateMany({ where: { shop: SITE_GIVEAWAY_SHOP, customerId: fan.id }, data: { whatnotAt: new Date("2026-12-06T18:00:00Z") } });
+    expect(await waits()).toBe(false);
+    // Poke-Collect's Whatnot Shop: this account's own visit, in the last 30 days.
+    await wipe();
+    await tap("someone-else", "whatnot-shop");
+    await tap(fan.id, "whatnot-shop", new Date(Date.now() - 31 * 86_400_000));
+    expect(await waits()).toBe(true);
+    await tap(fan.id, "whatnot-shop");
+    expect(await waits()).toBe(false);
   });
 
   it("holds the bonus page's claim form for the tap, and never when the lookup fails", async () => {
