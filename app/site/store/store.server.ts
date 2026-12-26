@@ -30,7 +30,7 @@ import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinc
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
 import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, hasPermanentSlabs, notEscapeLocked, overHardStop, packEnded, restockHistory, spotlightLock } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
-import { blendLockIds, blendRules, blendState, isBlend } from "./blend";
+import { blendLockIds, blendRules, blendState, isBlend, retiredSources } from "./blend";
 import { listedCopies, listedFrom, readList } from "./list-read.server";
 import { drawsFromList, LIST_RULES, listMode, listPackIds, listTierRules, listVersionId } from "./pick-list";
 import { activeTier, discountedCents, firstMonthEligible, subscriberBonusForOpening, TIERS } from "../play/subscriptions.server";
@@ -219,9 +219,12 @@ export function shopCatalog(db: PrismaClient, opts: { fresh?: boolean } = {}) {
 async function loadShopCatalog(db: PrismaClient) {
   // List packs (Dec 23 2026): a list on staff preview loads beside the pack's own pool, even while the pack is off.
   const listIds = listPackIds();
+  // A retired pool whose pack is switched off (Wildcard, Dec 26 2026) still lends to shared-pool packs: it loads too, so the
+  // cards, chances and packs left shown are the ones an opening draws from.
+  const alsoIds = [...new Set([...listIds, ...retiredSources()])];
   const [loaded, { pooled, forSale }, lists] = await Promise.all([
     // Staff Test packs (inactive, staffTest) load too; storeState shows them to test accounts only.
-    db.sitePack.findMany({ where: { OR: [{ active: true }, { staffTest: true }, ...(listIds.length ? [{ id: { in: listIds } }] : [])] }, orderBy: { sortOrder: "asc" } }),
+    db.sitePack.findMany({ where: { OR: [{ active: true }, { staffTest: true }, ...(alsoIds.length ? [{ id: { in: alsoIds } }] : [])] }, orderBy: { sortOrder: "asc" } }),
     shelfCopies(db),
     Promise.all(listIds.map(async (id) => [id, await readList(db, id)] as const)).then((x) => new Map(x)),
   ]);
@@ -247,7 +250,7 @@ async function loadShopCatalog(db: PrismaClient) {
   // A limited pack set to end (Chase Pack, Dec 3 2026) leaves the shelf once its time is up.
   const packViews = shelf.map(({ p, list, preview }) => {
     // Shared-pool pack (Dec 14 2026): its own chases + every source pool still lending, as one pool.
-    const blend = isBlend(p.id) ? blendState(p, packs, pooled, (c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0, packsLeft) : null;
+    const blend = isBlend(p.id) ? blendState(p, loaded, pooled, (c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0, packsLeft) : null;
     // Same order as the draw (copy id ascending), so odds and draw count the same packs.
     const pool = list ? listedFrom(lists.get(p.id) ?? null, p.id, pooled) : blend ? blend.pool : pooled.filter((c) => c.packId === p.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const n = pool.length;

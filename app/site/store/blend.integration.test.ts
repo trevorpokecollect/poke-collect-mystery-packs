@@ -229,4 +229,27 @@ describe.skipIf(!url)("shared-pool pack", () => {
       process.env.SITE_BLEND_PACKS = "bt-mega=bt-bit,bt-wild,bt-boost";
     }
   });
+  it("Dec 25 2026: a retired pool whose pack is switched off lends the same cards to the page and to the opening", async () => {
+    process.env.SITE_BLEND_PACKS = "bt-mega=bt-wild*,bt-boost";
+    try {
+      await db.sitePack.update({ where: { id: "bt-wild" }, data: { active: false } });
+      await pool("bt-wild", 45, 390);
+      await pool("bt-boost", 5 * 41, 390);
+      const c = await buyer("off@blend.test");
+      const state = await storeState(db, c);
+      const mega = state.packs.find((p) => p.id === "bt-mega")!;
+      expect(mega.cardIds).toHaveLength(45 + 5 * 41);
+      expect(mega.remaining).toBe(45 + 5 * 41);
+      // The page still doesn't sell or name the pack that left.
+      expect(state.packs.some((p) => p.id === "bt-wild")).toBe(false);
+      expect(mega.blend?.sources).toEqual(["bt-boost"]);
+      expect(mega.blend?.lending).toBe(2);
+      // Unmarked, a switched-off pack lends nothing in either place.
+      process.env.SITE_BLEND_PACKS = "bt-mega=bt-wild,bt-boost";
+      forget(CATALOG_KEY);
+      expect((await storeState(db, c)).packs.find((p) => p.id === "bt-mega")!.cardIds).toHaveLength(5 * 41);
+    } finally {
+      process.env.SITE_BLEND_PACKS = "bt-mega=bt-bit,bt-wild,bt-boost";
+    }
+  });
 });
