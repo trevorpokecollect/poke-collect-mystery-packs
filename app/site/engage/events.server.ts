@@ -363,6 +363,9 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
   }
 }
 
+/** Runs 12 hours or more, so its copy says "Today" and not "Tonight" (Pack Pass first month off, all day Dec 27 2026). */
+export const longEvent = (e: { startsAt: Date; endsAt: Date }) => e.endsAt.getTime() - e.startsAt.getTime() >= 12 * 3600_000;
+
 /**
  * Today's 12 Days of Cardbit deal for its slim bar above the packs (Trevor, Dec 21 2026: "change the holiday event banner
  * that currently says 2x XP to a slim banner like the event banners that explains today's bonus"). The live series deal

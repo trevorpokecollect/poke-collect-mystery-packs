@@ -12,7 +12,7 @@ import { pullReactFor } from "../play/pull-react.server";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
-import { eventMultiplier, holidayDealView, liveEvent, slabInvasion, withSalePrice } from "../engage/events.server";
+import { eventMultiplier, holidayDealView, liveEvent, longEvent, slabInvasion, withSalePrice } from "../engage/events.server";
 import { boxHuntEvents, spotlightViews } from "../engage/spotlight.server";
 import { frenzyView } from "../engage/frenzy.server";
 import { firstShipFree } from "../promos/first-ship.server";
@@ -460,7 +460,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Only for visitors who can still use it (signed out, or an account that never had a paid month and no live plan).
   const passOffEv = await liveEvent(db, "pass_discount", preview ?? now).catch(() => null);
   const passOffOk = passOffEv && (!customer || ((await firstMonthEligible(db, customer.id).catch(() => false)) && !(await activeTier(db, customer.id).catch(() => null))));
-  const passDiscount = passOffEv && passOffOk ? { pct: Math.round(passOffEv.multiplier), prices: TIERS.map((t) => ({ id: t.id, name: t.name, cents: t.cents, off: discountedCents(t.cents, Math.round(passOffEv.multiplier)) })), endsAt: passOffEv.endsAt.toISOString() } : null;
+  const passDiscount = passOffEv && passOffOk ? { pct: Math.round(passOffEv.multiplier), prices: TIERS.map((t) => ({ id: t.id, name: t.name, cents: t.cents, off: discountedCents(t.cents, Math.round(passOffEv.multiplier)) })), allDay: longEvent(passOffEv), endsAt: passOffEv.endsAt.toISOString() } : null;
   // Slab tier glow (Trevor, Dec 20 2026: a soft glow of the tier color just inside each slab's white border in Top Chases,
   // so a slab's tier reads from the home page). SITE_SLAB_TIER_GLOW: "on" = everyone; "off" = nobody; unset/"staff" = test
   // accounts only (staff preview on live). CSS only; the storefront adds cb-slab-tierglow to the page when this is true.

@@ -1324,7 +1324,7 @@
     const p=(d.prices||[]).map(x=>esc(x.name)+' <b>'+usd(x.off)+'</b>').join(' · ');
     const art='<span class="cbt-burst cbt-pass"><img alt="" src="/site/img/pass/emotes/latch-gold-legend.svg" width="128" height="128" decoding="async"></span>';
     return '<section class="cbi-bar cbi-topup cbi-passoff" aria-label="Pack Pass First Month Off"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
-      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>'+esc(d.pct)+'% Off Your First Pack Pass Month</h2>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(d.allDay?'Today':'Tonight')+' Only · Ends at Midnight CT</p><h2>'+esc(d.pct)+'% Off Your First Pack Pass Month</h2>'+
       '<p class="cbi-text">'+p+' for your first month, with every monthly Cardbit and up to <b>+25% Bonus Cardbits</b>.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(d.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="/pass">Join Pack Pass'+icon('arrow',16)+'</a></div></section>';

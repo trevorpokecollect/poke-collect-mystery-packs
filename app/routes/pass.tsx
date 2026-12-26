@@ -22,7 +22,7 @@ import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, fmtDate 
 import { PLAN } from "../site/play/plan-brand";
 import { sendPlanCanceledEmail } from "../site/play/plan-emails.server";
 import { SOUNDTRACK, songReady, soundtrackPath, soundtrackReady } from "../site/play/soundtrack.server";
-import { liveEvent } from "../site/engage/events.server";
+import { liveEvent, longEvent } from "../site/engage/events.server";
 import { SubscriptionError, TIERS, currentSubscription, discountedCents, firstMonthBonus, firstMonthEligible, firstMonthPct, requestCancel, subscriptionView, tierById, type TierId } from "../site/play/subscriptions.server";
 import { AGE_REQUIRED, ageConfirmed } from "../lib/cardbit-age.server";
 import { SITE_SHOP } from "../site/rewards/rewards.server";
@@ -68,8 +68,9 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
   // First month off (pass_discount event, Dec 21 2026): replaces the first-month bonus while it runs.
   const offEv = !live && (!customerId || (await firstMonthEligible(db, customerId))) ? await liveEvent(db, "pass_discount") : null;
   const offPct = offEv ? Math.round(offEv.multiplier) : 0;
+  const offWhen = offEv && longEvent(offEv) ? "Today" : "Tonight";
   const firstLine = offPct
-    ? `${offPct}% Off Your First Month Tonight: Plus ${usd(discountedCents(TIERS[0].cents, offPct))}, Pro ${usd(discountedCents(TIERS[1].cents, offPct))}, Ultimate ${usd(discountedCents(TIERS[2].cents, offPct))}.`
+    ? `${offPct}% Off Your First Month ${offWhen}: Plus ${usd(discountedCents(TIERS[0].cents, offPct))}, Pro ${usd(discountedCents(TIERS[1].cents, offPct))}, Ultimate ${usd(discountedCents(TIERS[2].cents, offPct))}.`
     : showFirst ? `+${firstPct}% Bonus Cardbits on Your First Month: Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.` : "";
   // Top banner (Trevor, Dec 6 2026: "That verbiage should be at the top, and better visibility, and should only show
   // if someone hasn't topped up yet"): signed-in accounts with no first purchase only.
@@ -144,7 +145,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
        <p class="kicker">${v.perksTier ? `Your Plan: ${esc(tierById(v.perksTier)?.name || "Member")}` : ready ? "Monthly Plan" : "Coming Soon"}</p>
        <h1 class="title">${esc(PLAN.name)}</h1>
        <p class="sub">Cardbits every month with a bonus on top, faster levels, extra Sparks and member-only perks.</p>
-       ${offPct && !firstTopupBanner ? `<p class="first-month hero-first"><b>${offPct}% Off Your First Month, Tonight Only.</b> Plus ${usd(discountedCents(TIERS[0].cents, offPct))}, Pro ${usd(discountedCents(TIERS[1].cents, offPct))}, Ultimate ${usd(discountedCents(TIERS[2].cents, offPct))} for your first month, then the regular price. You still get every monthly Cardbit.</p>` : showFirst && !firstTopupBanner ? `<p class="first-month hero-first"><b>+${firstPct}% Bonus Cardbits on Your First Month.</b> Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.</p>` : ""}
+       ${offPct && !firstTopupBanner ? `<p class="first-month hero-first"><b>${offPct}% Off Your First Month, ${offWhen} Only.</b> Plus ${usd(discountedCents(TIERS[0].cents, offPct))}, Pro ${usd(discountedCents(TIERS[1].cents, offPct))}, Ultimate ${usd(discountedCents(TIERS[2].cents, offPct))} for your first month, then the regular price. You still get every monthly Cardbit.</p>` : showFirst && !firstTopupBanner ? `<p class="first-month hero-first"><b>+${firstPct}% Bonus Cardbits on Your First Month.</b> Plus +${fmt(firstMonthBonus(TIERS[0]))}, Pro +${fmt(firstMonthBonus(TIERS[1]))}, Ultimate +${fmt(firstMonthBonus(TIERS[2]))}.</p>` : ""}
        <ul class="steps" aria-label="How it works">
          <li><span>1</span>Pick a Plan</li><li><span>2</span>Cardbits Land Every Month</li><li><span>3</span>Cancel Any Time</li>
        </ul>
