@@ -1100,6 +1100,9 @@
      show the 360° spin to people who haven't pulled a slab). While the event runs it is the first home slide: the biggest
      invading slab turns in its 360° video (stacked-alpha MP4 drawn transparent by cardbit-site-alphavid.js; WebM/MP4 as
      fallbacks; Reduce Motion shows the still). */
+  // One slab can sit in several packs at once (shared pools, the Collector and Chase lists): count and show it once.
+  const invasionSlabs = packs => [...new Map(packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab').map(c=>[c.id,{c,p}]))).values()].sort((a,b)=>(Number(b.c.cardbitValue)||0)-(Number(a.c.cardbitValue)||0));
+  const invasionCount = packs => invasionSlabs(packs).length || packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0); // staff preview: an estimate, no slabs in the pools yet
   function invasionSlide() {
     if (window.CardbitBarsPaused) return []; // Pause Bars staff switch (Dec 17 2026)
     if (!site()) return [];
@@ -1107,9 +1110,9 @@
     if (window.matchMedia('(max-width: 760px)').matches) return [];
     const packs=(state.packs||[]).filter(p=>p.slabInvasion);
     if (!packs.length) return [];
-    const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
+    const ev=packs[0].slabInvasion, slabs=invasionCount(packs);
     if (!(Date.parse(ev.endsAt)>Date.now())) return [];
-    const top=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&c.spin).map(c=>({c,p}))).sort((a,b)=>(Number(b.c.cardbitValue)||0)-(Number(a.c.cardbitValue)||0))[0];
+    const top=invasionSlabs(packs).find(x=>x.c.spin);
     const names=packs.map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))), list=names.length>1?names.slice(0,-1).join(', ')+' &amp; '+names[names.length-1]:names[0];
     let art='';
     if (top) {
@@ -1134,11 +1137,11 @@
     if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
     const packs=(state.packs||[]).filter(p=>p.slabInvasion);
     if (!packs.length) return '';
-    const ev=packs[0].slabInvasion, slabs=packs.reduce((n,p)=>n+(Number(p.slabInvasion.slabs)||0),0);
+    const ev=packs[0].slabInvasion, slabs=invasionCount(packs);
     // Dec 17 2026 8 PM CT: right at the end the page could still hold the event with its slabs already back in Drafts,
     // so the bar flashed with no art and vanished. Never draw it once the clock is out or with no slab art.
     if (!(Date.parse(ev.endsAt)>Date.now())) return '';
-    const all=packs.flatMap(p=>(p.cards||[]).filter(c=>c.kind==='slab'&&safeImage(c.image))).sort((a,b)=>(Number(b.cardbitValue)||0)-(Number(a.cardbitValue)||0));
+    const all=invasionSlabs(packs).map(x=>x.c).filter(c=>safeImage(c.image));
     // Staff preview (Dec 17 2026): before the event starts the pools hold no slabs yet; the server sends the art.
     if (!all.length && Array.isArray(ev.pics)) ev.pics.forEach(u=>all.push({image:u}));
     if (!all.length) return '';

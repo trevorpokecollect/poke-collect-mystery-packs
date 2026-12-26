@@ -4,7 +4,10 @@
      - the packs it names also take slabs (SitePack.itemKinds gets "slab"; the kinds before are saved to restore later),
      - the Slab Pack's pooled slabs go back to Drafts once (that pack is inactive; its slabs are needed here),
      - rendered draft slabs are added to those packs, biggest first, as long as each pack stays at or under its EV
-       ceiling and inside its value range (the normal pool rules still check every one).
+       ceiling and inside its value range (the normal pool rules still check every one). Each pack gets its share first,
+       then what's left goes wherever it fits (slabShare). The Collector and Chase lists pick them up from the pools
+       (core/pick-list.server.ts).
+     - with SITE_SLAB_WAVES the bigger slabs wait for their time (slabWaves).
    Once the event has ended (or was ended early), the slabs still in those pools go back to Drafts and each pack's item
    kinds are restored; a pack's permanent slabs (permanent-slabs.server.ts) stay in. Auto-Fill refills the packs with singles as usual.
    State lives in AppValue "site:slab-invasion". SITE_SLAB_INVASION=off stops the clock. */
@@ -61,10 +64,28 @@ export async function waitingSlabs(db: PrismaClient) {
   return slabs.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
 }
 
-async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: string[], extraPts = 0) {
+/** The slabs in the later waves: SITE_SLAB_WAVES="2026-12-27T22:00:00Z=5000,2026-12-28T02:00:00Z=20000" keeps slabs worth
+ *  5,000 Cardbits or more out until the first time and 20,000 or more until the second. Unset = no waiting. */
+export function slabWaves(env: Record<string, string | undefined> = process.env) {
+  return (env.SITE_SLAB_WAVES ?? "").split(",").flatMap((part) => {
+    const [at, min] = part.split("=").map((x) => x.trim());
+    const t = Date.parse(at), v = Number(min);
+    return Number.isFinite(t) && min && Number.isInteger(v) && v > 0 ? [{ at: t, minBits: v }] : [];
+  });
+}
+export const waitsForWave = (v: number, now: Date, waves = slabWaves()) => waves.some((w) => now.getTime() < w.at && v >= w.minBits);
+
+/** Slabs one pack gets before the rest are shared out: an equal part of what's there, at least SWAP_MAX and at most
+ *  SLAB_POOL_PCT of its pool (Dec 27 2026: 8 of Mystery's 668 cards was hard to notice in a big invasion). */
+export const SLAB_POOL_PCT = 6;
+export const slabShare = (poolSize: number, slabs: number, packs: number) => Math.max(SWAP_MAX, Math.min(Math.round((poolSize * SLAB_POOL_PCT) / 100), Math.ceil(slabs / Math.max(1, packs))));
+
+async function fillPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: string[], extraPts = 0, share: Share | null = null) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return 0;
-  const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
+  const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true } });
+  const room = share ? slabShare(pool.length, share.slabs, share.packs) - pool.filter((c) => c.kind === "slab").length : Infinity;
+  if (room <= 0) return 0;
   const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
   // Dec 16 2026 (money-safety audit): the old check, sum ÷ (cards × price), left out cards per pack and the
   // different-printings draw, so a 5-card pack could have been filled to ~5× its ceiling. Now the exact EV of the pool
@@ -80,13 +101,14 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
   // Pack) takes only Japanese slabs.
   const allJp = pool.length > 0 && pool.every((c) => c.language === "Japanese");
   for (const x of [...left]) {
+    if (take.length >= room) break;
     if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
     if (allJp && x.c.language !== "Japanese") continue;
     if (!slabFits(pack, x.c, x.v)) continue;
     const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "" };
     const ev = exactEvPct(pack, [...cur, slab], [...curVals, x.v]);
     if (ev == null || ev > cap) continue;
-    cur.push({ ...slab, language: "", condition: "", retailBits: x.v });
+    cur.push({ ...slab, language: "", condition: "", retailBits: x.v, kind: "slab" });
     curVals.push(x.v);
     take.push(x.c.id);
     left.splice(left.indexOf(x), 1);
@@ -109,17 +131,21 @@ async function fillPack(db: PrismaClient, packId: string, left: { c: { id: strin
 
 /* Swaps (Trevor, Dec 17 2026: slabs in every pack, EV in range). The cheaper pools sit at the top of their EV band, so
    no slab can be ADDED there. Instead a slab goes in and a single of about the same value comes out (to the Card Shop),
-   so the pool's EV stays at or under the cap. Same price-fit rules as fillPack. At most SWAP_MAX slabs per pack, the
+   so the pool's EV stays at or under the cap. Same price-fit rules as fillPack. At most slabShare slabs per pack, the
    cheapest packs first so each takes the biggest slab that fits it. */
 export const SWAP_MAX = 8;
+/** The slabs and packs of one run, for slabShare. */
+type Share = { slabs: number; packs: number };
 /** Only packs at or under this price swap (the premium packs have room for slabs on top). */
 export const SWAP_PRICE_MAX = 1200;
-async function swapPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry?: { add: string[]; remove: string[] }, extraPts = 0) {
+async function swapPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry: { add: string[]; remove: string[] } | undefined, extraPts: number, share: Share | null) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return 0;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true, restockId: true } });
   const have = pool.filter((c) => c.kind === "slab").length;
-  if (have >= SWAP_MAX) return 0;
+  // Without a share (the last step), up to twice SLAB_POOL_PCT.
+  const max = share ? slabShare(pool.length, share.slabs, share.packs) : Math.max(SWAP_MAX, Math.round((pool.length * 2 * SLAB_POOL_PCT) / 100));
+  if (have >= max) return 0;
   const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
   await refreshEvBoost(db);
   const cap = capOf(pack, extraPts);
@@ -128,22 +154,27 @@ async function swapPack(db: PrismaClient, packId: string, left: { c: { id: strin
   const allJp = pool.length > 0 && pool.every((c) => c.language === "Japanese");
   const add: string[] = [];
   const remove: string[] = [];
+  // A pool already a little over its cap still takes slabs, for singles worth at least as much: its EV never goes up
+  // (the pool safety check allows the same).
+  let evNow = exactEvPct(pack, cur, curVals) ?? 0;
   for (const x of [...left]) {
-    if (have + add.length >= SWAP_MAX) break;
+    if (have + add.length >= max) break;
     if (x.v < (pack.minValueBits ?? 0) || x.v > (pack.maxValueBits ?? Infinity)) continue;
     if (allJp && x.c.language !== "Japanese") continue;
     if (!slabFits(pack, x.c, x.v)) continue;
     // Singles worth 85-130% of the slab, closest first; the swap must keep the exact EV at or under the cap.
+    const lo = evNow > cap ? x.v : x.v * 0.85;
     const opts = cur
       .map((c, i) => ({ c, i, v: curVals[i] }))
-      .filter((o) => o.c.kind === "card" && !o.c.restockId && !remove.includes(o.c.id) && !mythicOnlyByRefill(pack, o.v) && o.v >= x.v * 0.85 && o.v <= x.v * 1.3)
+      .filter((o) => o.c.kind === "card" && !o.c.restockId && !remove.includes(o.c.id) && !mythicOnlyByRefill(pack, o.v) && o.v >= lo && o.v <= x.v * 1.3)
       .sort((a, b) => Math.abs(a.v - x.v) - Math.abs(b.v - x.v));
     for (const o of opts.slice(0, 12)) {
       const slab = { id: x.c.id, printingKey: `slab:${x.c.id}`, language: "", condition: "", retailBits: x.v, kind: "slab", restockId: null };
       const nextPool = cur.map((c, i) => (i === o.i ? slab : c));
       const nextVals = curVals.map((v, i) => (i === o.i ? x.v : v));
       const ev = exactEvPct(pack, nextPool, nextVals);
-      if (ev == null || ev > cap) continue;
+      if (ev == null || (ev > cap && ev > evNow)) continue;
+      evNow = ev;
       cur.splice(o.i, 1, slab);
       curVals.splice(o.i, 1, x.v);
       add.push(x.c.id);
@@ -261,6 +292,13 @@ export async function returnSlabs(db: PrismaClient, packId: string, keep: Readon
   return st.staged;
 }
 
+/** What slabShare divides: the slabs free now plus those already in these packs, over the packs that hold their own. */
+async function shareOf(db: PrismaClient, packIds: string[], free: number): Promise<Share> {
+  const own = (await db.sitePack.findMany({ where: { id: { in: packIds }, active: true, priceBits: { gt: 0 } }, select: { id: true } })).map((p) => p.id).filter((id) => !isBlend(id));
+  const inside = await db.siteCopy.count({ where: { packId: { in: own }, kind: "slab", status: "POOLED", ownerId: null } });
+  return { slabs: free + inside, packs: own.length };
+}
+
 export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
   const ev = await slabInvasion(db, now);
   let state = await readState(db);
@@ -295,14 +333,16 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
     await writeState(db, state);
   }
   // Fill: biggest slabs first, most expensive pack first (Grail takes the biggest ones, cheaper packs the smaller ones).
-  const left = await waitingSlabs(db);
+  const left = (await waitingSlabs(db)).filter((x) => !waitsForWave(x.v, now));
   const prices = new Map((await db.sitePack.findMany({ where: { id: { in: ev.packIds } }, select: { id: true, priceBits: true } })).map((p) => [p.id, p.priceBits ?? 0]));
   const order = [...ev.packIds].sort((a, b) => (prices.get(b) ?? 0) - (prices.get(a) ?? 0));
+  const share = await shareOf(db, ev.packIds, left.length);
   let added = 0;
   // 1. Mythic slabs take the Mythic spot, biggest pack first (Dec 20 2026). 2. Swaps for the cheaper packs (cheapest
   // first), so the slabs that fit them aren't all taken by the premium packs' plain fill. 3. The plain fill for every
-  // pack, biggest first. 4. Swaps for the premium packs with what's left (Trevor, Dec 20 2026: "otherwise swap slabs
-  // for singles").
+  // pack, biggest first. 4. Swaps for the premium packs (Trevor, Dec 20 2026: "otherwise swap slabs for singles").
+  // Steps 2 to 4 stop at each pack's share, so no pack takes them all (Dec 27 2026). 5. The plain fill, then swaps, with
+  // what's left, so a later wave's bigger slabs get in when the pools are already at the top of their EV range.
   for (const packId of order) {
     if (!left.length) break;
     const m = await mythicSwap(db, packId, left).catch((e) => { console.error("[slab-invasion] mythic swap failed", packId, (e as Error).message); return null; });
@@ -314,15 +354,23 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
   }
   for (const packId of [...order].reverse().filter((id) => (prices.get(id) ?? 0) <= SWAP_PRICE_MAX)) {
     if (!left.length) break;
-    added += await swapPack(db, packId, left).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
+    added += await swapPack(db, packId, left, undefined, 0, share).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
+  }
+  for (const packId of order) {
+    if (!left.length) break;
+    added += await fillPack(db, packId, left, undefined, 0, share).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
+  }
+  for (const packId of order.filter((id) => (prices.get(id) ?? 0) > SWAP_PRICE_MAX)) {
+    if (!left.length) break;
+    added += await swapPack(db, packId, left, undefined, 0, share).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
   }
   for (const packId of order) {
     if (!left.length) break;
     added += await fillPack(db, packId, left).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
   }
-  for (const packId of order.filter((id) => (prices.get(id) ?? 0) > SWAP_PRICE_MAX)) {
+  for (const packId of order) {
     if (!left.length) break;
-    added += await swapPack(db, packId, left).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
+    added += await swapPack(db, packId, left, undefined, 0, null).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
   }
   if (added) {
     state.added = (state.added ?? 0) + added;
@@ -342,21 +390,25 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   const waiting = await waitingSlabs(db);
   const fromSlabPack = await db.siteCopy.findMany({ where: { kind: "slab", status: "POOLED", packId: "slab", ownerId: null, orderId: null, restockId: null, demo: false, videoReadyAt: { not: null } } });
   const spVals = await retailOf(db, fromSlabPack);
-  const left = [...waiting, ...fromSlabPack.map((c, i) => ({ c, v: spVals[i] ?? 0 })).filter((x) => x.v > 0)].sort((a, b) => b.v - a.v);
+  const at = ev.startsAt > now ? ev.startsAt : now;
+  const everything = [...waiting, ...fromSlabPack.map((c, i) => ({ c, v: spVals[i] ?? 0 })).filter((x) => x.v > 0)].sort((a, b) => b.v - a.v);
+  const left = everything.filter((x) => !waitsForWave(x.v, at));
+  const laterWaves = everything.length - left.length;
   const all = new Map(left.map((x) => [x.c.id, x]));
   const total = left.length;
   const packs = await db.sitePack.findMany({ where: { id: { in: packIds } }, select: { id: true, title: true, priceBits: true } });
   const order = [...packs].sort((a, b) => (b.priceBits ?? 0) - (a.priceBits ?? 0));
   // An EV Boost that will be live when the invasion starts (Dec 17 2026) counts in the dry run before it starts.
   await refreshEvBoost(db, true);
-  const at = ev.startsAt > now ? ev.startsAt : now;
   const boostEv = await db.siteEvent.findFirst({ where: { kind: "ev_boost", startsAt: { lte: at }, endsAt: { gt: at } }, orderBy: { multiplier: "desc" } });
   const boostIds = new Set((boostEv?.packId || "").split(",").map((x) => x.trim()).filter(Boolean));
   const extra = (id: string) => (boostEv && boostIds.has(id) && !evBoostPts({ id }) ? Math.min(3, Math.max(0, boostEv.multiplier)) : 0);
+  const share = await shareOf(db, packIds, left.length);
   const added = new Map<string, string[]>();
   const swapped = new Map<string, { add: string[]; remove: string[] }>();
   const mythic = new Map<string, { add: string[]; remove: string[] }>();
-  // Same order as syncSlabInvasion. Each step reads the pool as it is now (a dry run doesn't see its own earlier steps).
+  // Same order as syncSlabInvasion, without its last fill and swaps. Each step reads the pool as it is now (a dry run doesn't see its
+  // own earlier steps), so slabs only those would place count as unplaced.
   for (const p of order) {
     const sw = { add: [] as string[], remove: [] as string[] };
     if (left.length) await mythicSwap(db, p.id, left, sw, extra(p.id));
@@ -364,17 +416,17 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   }
   for (const p of [...order].reverse().filter((x) => (x.priceBits ?? 0) <= SWAP_PRICE_MAX)) {
     const sw = { add: [] as string[], remove: [] as string[] };
-    if (left.length) await swapPack(db, p.id, left, sw, extra(p.id));
+    if (left.length) await swapPack(db, p.id, left, sw, extra(p.id), share);
     swapped.set(p.id, sw);
   }
   for (const p of order) {
     const ids: string[] = [];
-    if (left.length) await fillPack(db, p.id, left, ids, extra(p.id));
+    if (left.length) await fillPack(db, p.id, left, ids, extra(p.id), share);
     added.set(p.id, ids);
   }
   for (const p of order.filter((x) => (x.priceBits ?? 0) > SWAP_PRICE_MAX)) {
     const sw = { add: [] as string[], remove: [] as string[] };
-    if (left.length) await swapPack(db, p.id, left, sw, extra(p.id));
+    if (left.length) await swapPack(db, p.id, left, sw, extra(p.id), share);
     swapped.set(p.id, sw);
   }
   const removedRows = await db.siteCopy.findMany({ where: { id: { in: [...swapped.values(), ...mythic.values()].flatMap((x) => x.remove) } }, select: { id: true, name: true, setName: true, number: true, condition: true, retailBits: true, image: true } });
@@ -390,7 +442,7 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
       slabs: ids.map((id) => { const x = all.get(id)!; const c = x.c as typeof fromSlabPack[number]; return { id, valueBits: x.v, name: c.name, setName: c.setName, number: c.number, grader: c.grader, grade: c.grade, image: c.renderFront || c.image }; }),
     });
   }
-  return { event: { id: ev.id, startsAt: ev.startsAt.toISOString(), endsAt: ev.endsAt.toISOString() }, evBoost: boostEv ? { pts: boostEv.multiplier, packs: [...boostIds], countedAhead: order.some((p) => extra(p.id) > 0) } : null, available: total, unplaced: left.length, unplacedValues: left.map((x) => x.v), packs: out };
+  return { event: { id: ev.id, startsAt: ev.startsAt.toISOString(), endsAt: ev.endsAt.toISOString() }, evBoost: boostEv ? { pts: boostEv.multiplier, packs: [...boostIds], countedAhead: order.some((p) => extra(p.id) > 0) } : null, available: total, laterWaves, unplaced: left.length, unplacedValues: left.map((x) => x.v), packs: out };
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
