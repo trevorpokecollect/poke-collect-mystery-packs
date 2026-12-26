@@ -44,5 +44,12 @@ describe("Top-Up Bonus bar", () => {
     expect(bar(ten, { ...hour, endsAt: at(-1) })).toContain("<h2>+30% First Top-Up</h2>"); // back to the +20%
   });
 
+  it("says Double XP and Double Sparks when they run the same day", () => {
+    const both = { ...ten, also: ["Double XP", "Double Sparks"] }, line = "Plus <b>Double XP + Double Sparks</b> on Every Paid Pack.";
+    expect(bar(both)).toContain(`on Every Top-Up. No Cap. <span class="cbt-also">${line}</span></p>`);
+    expect(bar(both, twenty)).toContain(`$10 = <b>1,300 Cardbits</b>. <span class="cbt-also">${line}</span></p>`);
+    expect(bar({ ...ten, also: [] })).not.toContain("cbt-also");
+  });
+
   it("doesn't add anything up with a 20% event", () => expect(bar({ ...ten, pct: 20 }, twenty)).toContain("+20% Top-Up Bonus"));
 });

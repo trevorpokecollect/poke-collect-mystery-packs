@@ -18,7 +18,7 @@ describe.skipIf(!url)("top-up bonus event", () => {
     await db.siteTopup.deleteMany();
     await db.siteLedger.deleteMany();
     await db.siteWallet.deleteMany();
-    await db.siteEvent.deleteMany({ where: { kind: "topup_bonus" } });
+    await db.siteEvent.deleteMany({ where: { OR: [{ kind: "topup_bonus" }, { id: { startsWith: "evt_also_" } }] } });
     await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@tev.test" } } });
     clearEventCache();
   };
@@ -47,6 +47,20 @@ describe.skipIf(!url)("top-up bonus event", () => {
     await db.siteEvent.deleteMany({ where: { kind: "topup_bonus" } });
     await event(new Date(now - H), new Date(now + H), 10, 1500);
     expect(await topupEventBonus(db, 200000)).toMatchObject({ bits: 1500 });
+  });
+
+  it("names Double XP and Double Sparks for the bar only when they cover every paid pack until the bonus ends", async () => {
+    const now = Date.now(), start = new Date(now - H), end = new Date(now + H);
+    const add = (id: string, kind: string, more = {}) => db.siteEvent.create({ data: { id: `evt_also_${id}`, kind, title: "x", multiplier: 2, startsAt: start, endsAt: end, ...more } });
+    await event(start, end);
+    await add("pack", "double_xp", { packId: "gold", multiplier: 3 });
+    await add("short", "double_sparks", { endsAt: new Date(now + H / 2) });
+    clearEventCache();
+    expect((await topupEventView(db))?.also).toEqual([]);
+    await add("xp", "double_xp");
+    await db.siteEvent.update({ where: { id: "evt_also_short" }, data: { endsAt: end } });
+    clearEventCache();
+    expect((await topupEventView(db))?.also).toEqual(["Double XP", "Double Sparks"]);
   });
 
   it("credits its own BONUS row on top of the $500 bonus; a refund takes it all back", async () => {

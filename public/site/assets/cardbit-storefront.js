@@ -1200,9 +1200,11 @@
     const ms=Math.max(0,Date.parse(until)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    // Double XP / Double Sparks on the same day ride in this bar (Trevor, Dec 26 2026), never a third one.
+    const also=t.also?.length?' <span class="cbt-also">Plus <b>'+esc(t.also.join(' + '))+'</b> on Every Paid Pack.</span>':'';
     if (mine) return '<section class="cbi-bar cbi-topup" aria-label="First Top-Up Bonus"><div class="cbi-art" aria-hidden="true"><span class="cbi-stack"><img alt="" src="/site/img/events/topup-stack.webp" width="400" height="329" decoding="async"></span><span class="cbt-pct">+'+mine+'%</span></div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">'+(dbl?'Limited Time':'Today Only')+' · One Time</p><h2>'+(dbl&&mine===100?'Double Cardbits':'+'+mine+'% First Top-Up')+'</h2>'+
-      '<p class="cbi-text">'+(dbl?'<b>+'+mine+'%</b> on Your First Top-Up, Up to '+Number(f.capBits).toLocaleString('en-US')+' Extra. ':'Your <b>+'+Number(f.pct)+'%</b> First Top-Up Bonus and <b>+'+pct+'%</b> Today. ')+'$10 = <b>'+(1000+10*mine).toLocaleString('en-US')+' Cardbits</b></p></div>'+
+      '<p class="cbi-text">'+(dbl?'<b>+'+mine+'%</b> on Your First Top-Up, Up to '+Number(f.capBits).toLocaleString('en-US')+' Extra. ':'Your <b>+'+Number(f.pct)+'%</b> First Top-Up Bonus and <b>+'+pct+'%</b> Today. ')+'$10 = <b>'+(1000+10*mine).toLocaleString('en-US')+' Cardbits</b>'+(also&&'.'+also)+'</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(until)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
     const cap=Number(t.capBits)>0?'Up to '+Number(t.capBits).toLocaleString('en-US')+' Bonus Cardbits Per Top-Up.':'No Cap.';
@@ -1214,7 +1216,7 @@
     const ex=big&&!(Number(t.capBits)>0)?' <span class="cbt-ex">Top Up $100 = <b>'+(10000+Math.floor(10000*pct/100)).toLocaleString('en-US')+' Cardbits</b></span>':'';
     return '<section class="cbi-bar cbi-topup'+(big?' cbi-gold':'')+'" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Limited Event</p><h2>+'+pct+'% Top-Up Bonus</h2>'+
-      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+ex+'</p></div>'+
+      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+ex+also+'</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(t.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
   }
