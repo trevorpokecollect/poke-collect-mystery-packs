@@ -2141,6 +2141,9 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // Buyback-loop fix (Trevor, Nov 27 2026): a pack (Auto-Fill on) still outside its EV band after routing gets
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
   // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
+  // Shared-pool packs take what's left (Trevor, Dec 26 2026: "492 sold back cards waiting for auto restock but wont go
+  // into anything"). See planBlendFill.
+  if (!build && blendAutoFillOn()) await planBlendFill(db, states, base, plan, waiting, valueOf, prizeTaken);
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
   const { picks: mythicPicks, roomPicks: mythicRoomPicks } = await mythicRefill(db, states, base, plan, waiting, valueOf);
   await capPlanCopies(db, plan);
@@ -3303,6 +3306,79 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
  * take, together with anything already staged for this pack, and publishes it as a new pool version (new list
  * and hash). Pulled, vaulted and shipped cards are never touched, and past openings keep the version they drew.
  */
+/** SITE_BLEND_AUTOFILL=off stops the automatic restock from filling shared-pool packs (Dec 26 2026). */
+export const blendAutoFillOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_BLEND_AUTOFILL !== "off";
+
+/**
+ * Shared-pool packs in the automatic restock (Trevor, Dec 26 2026: "492 sold back cards waiting for auto restock but wont
+ * go into anything"; "We need as many cards in packs as possible"). Pixel, Sapphire and Crown have no Target EV, so
+ * routeCard never picked them, and once Booster (before it Bit and Wildcard) went off sale, cheap English cards had no
+ * pack left that would take them automatically. After the normal routing, single cards nothing else took go to the
+ * on-sale shared-pool packs, judged on the whole union they draw from against the blend band (95-98.89 by default),
+ * with the pack's own Pool Rules, its shared-pool language rules, tier shares and the one-Mythic rule (Mythics stay
+ * with the Mythic refill). Only the pack's own pool grows; source pools are never touched. Slabs and sealed stay out.
+ */
+export async function planBlendFill(
+  db: PrismaClient,
+  states: Map<string, PoolState>,
+  base: Map<string, { cards: number; retail: number }>,
+  plan: Map<string, SiteCopy[]>,
+  waiting: SiteCopy[],
+  valueOf: Map<string, number>,
+  skip: Set<string> = new Set(),
+) {
+  const blends: PoolState[] = [];
+  for (const st of states.values()) {
+    const p = st.pack;
+    if (!isBlend(p.id) || !p.active || restockEnded(p) || isPrizePool(p)) continue;
+    const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
+    const u = await blendUnion(db, p);
+    const pool = [...own.filter((c) => u.ownIn.has(c.id)), ...u.lent];
+    const vals = await retailOf(db, pool);
+    const planPack = blendPlanPack(p);
+    const u0: PoolState = { pack: planPack, cards: 0, retail: 0, top: 0, topTier: st.topTier, opensPerHour: st.opensPerHour };
+    vals.forEach((v) => {
+      u0.cards++;
+      u0.retail += v ?? 0;
+      countTier(u0, v ?? 0);
+      if (tierFor(v ?? 0, tierRules(p.tierRules)) === u0.topTier) u0.top++;
+    });
+    // Anything this run already planned for the pack (e.g. nothing today; kept for safety) counts too.
+    for (const c of plan.get(p.id) ?? []) {
+      const v = valueOf.get(c.id) ?? 0;
+      u0.cards++;
+      u0.retail += v;
+      countTier(u0, v);
+    }
+    blends.push(u0);
+  }
+  if (!blends.length) return plan;
+  const planned = new Set([...plan.values()].flat().map((c) => c.id));
+  const left = waiting
+    .filter((c) => !planned.has(c.id) && !skip.has(c.id) && copyKind(c) === "card" && (valueOf.get(c.id) ?? 0) > 0)
+    .sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
+  for (const c of left) {
+    const v = valueOf.get(c.id)!;
+    // Keep a cushion over the band's bottom (halfway between it and the aim), so the next chase pulled or a run of
+    // sell-backs doesn't drop the pack under its band; a card that moves EV toward the aim is always fine.
+    const room = blends.filter((b) => {
+      if (!blendMythicFits(b.pack.id, c)) return false;
+      const { lo, aim } = evBand(b.pack)!;
+      const before = evPct(b.retail, b.cards, b.pack);
+      const after = evPct(b.retail + v, b.cards + 1, b.pack);
+      return after != null && (after >= (lo + aim) / 2 || (before != null && Math.abs(after - aim) < Math.abs(before - aim)));
+    });
+    const st = routeCard(v, c, room);
+    if (!st) continue;
+    st.cards++;
+    st.retail += v;
+    countTier(st, v);
+    if (tierFor(v, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
+    plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
+  }
+  return plan;
+}
+
 /**
  * The pack a shared-pool pack's Reshuffle plans with: its band is the blend band (95–98.89 by default) with the aim in
  * the middle, so planRebalance's band checks work although the pack itself has no Target EV.
