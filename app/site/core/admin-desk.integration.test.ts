@@ -125,8 +125,11 @@ describe.skipIf(!url)("staff tools", () => {
       await expect(reversePack(db, ACTOR, { openingId: o2.openingId, reason: "Wants refund", requestId: rid() })).rejects.toThrow(/left the vault/);
       expect((await orderDetail(db, "PACK", o2.openingId)).actions).toMatchObject({ canReversePack: false });
 
-      const timeline = (await orderDetail(db, "PACK", o1.openingId)).timeline.map((e) => e.kind);
-      expect(timeline).toEqual(expect.arrayContaining(["order", "cardbits", "card", "staff"]));
+      await db.siteCopyEvent.create({ data: { copyId: copy.id, fromStatus: "DRAFT", toStatus: "POOLED", actor: "auto-restock", reason: "restock v2: added to cobalt pool" } });
+      const timeline = (await orderDetail(db, "PACK", o1.openingId)).timeline;
+      expect(timeline.map((e) => e.kind)).toEqual(expect.arrayContaining(["order", "cardbits", "card", "staff"]));
+      // Staff read the pack's name, never its id (Dec 26 2026).
+      expect(timeline.map((e) => e.text).join("\n")).toContain("(restock v2: added to Mystery Pack pool)");
     } finally {
       for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     }

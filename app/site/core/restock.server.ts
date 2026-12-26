@@ -697,7 +697,7 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   const before = guardState(pack, beforePool, beforeVals);
   const after = guardState(pack, pool, vals);
   // A chase going in or out is checked against the pack's normal range, never the room the chase itself gives.
-  const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule: meta.event ? null : mythicRule, slack: meta.event ? guardEventSlack() - chaseEvPts(pack) : guardSlack() });
+  const violations = evaluatePoolWrite({ packName: pack.title, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule: meta.event ? null : mythicRule, slack: meta.event ? guardEventSlack() - chaseEvPts(pack) : guardSlack() });
   if (!violations.length) return;
   const override = !meta.auto && meta.override ? String(meta.override).trim().slice(0, 200) : null;
   const refused = mode === "on" && !override;
@@ -733,7 +733,8 @@ export function fitBatchToGuard<T extends GuardCopy>(
   const passes = (m: number) => {
     const take = order.slice(0, m);
     const after = guardState(pack, [...pool, ...take.map((i) => batch[i])], [...poolVals, ...take.map((i) => batchVals[i])]);
-    return !evaluatePoolWrite({ packId: pack.id, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule, slack: guardSlack(env) }).length;
+    // Only whether it passes matters here: the name is never shown.
+    return !evaluatePoolWrite({ packName: pack.id, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule, slack: guardSlack(env) }).length;
   };
   if (passes(order.length)) return [...batch];
   // Largest passing prefix (EV rises with each pricier add, so this is close to monotone; the result is re-checked).
@@ -2214,8 +2215,9 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // A card lent by another pool leaves that pool first (its own logged version) and goes back if the refill fails.
   for (const [packId, { c, from }] of mythicRoomPicks) {
     if (mythicRoomed.some((r) => r.packId === packId && r.version != null)) continue;
+    const to = states.get(packId)?.pack.title ?? packId;
     const lend = async (back: boolean) => {
-      await moveCopies(db, from!, [c.id], back ? "add" : "remove", back ? `Mythic loan to ${packId} undone` : `Mythic lent to ${packId}`);
+      await moveCopies(db, from!, [c.id], back ? "add" : "remove", back ? `Mythic loan to ${to} undone` : `Mythic lent to ${to}`);
     };
     try {
       if (from) await lend(false);

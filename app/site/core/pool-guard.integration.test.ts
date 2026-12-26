@@ -109,7 +109,7 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
       const m3 = await stock("MythThree", 1, price * 6);
       await stageRestock(db, "staff:t", "cobalt", ids(m3), "add");
       const share = await publishRestock(db, "staff:t", "cobalt").catch((e) => e); // 3 = 28.6% > 20%
-      expect((share as PoolGuardRefused).violations.map((v) => v.message).join()).toMatch(/of cobalt's value in Mythics/);
+      expect((share as PoolGuardRefused).violations.map((v) => v.message).join()).toMatch(/of Mystery Pack's value in Mythics/);
     } finally {
       delete process.env.SITE_MYTHIC_RULES;
     }
@@ -178,7 +178,7 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
       expect(ev).toBeLessThanOrEqual(98.5);
       expect(ev).toBeGreaterThanOrEqual(92);
       const notes = (await db.siteRestock.findMany({ where: { status: "LIVE" }, orderBy: { createdAt: "asc" } })).map((r) => `${r.packId}:${r.note}`);
-      expect(notes).toContain("gold:Mythic lent to cobalt");
+      expect(notes).toContain("gold:Mythic lent to Mystery Pack");
       expect(notes).toContain("cobalt:Mythic Refill");
       await new Promise((r) => setTimeout(r, 200));
       const refused = await db.siteStaffAction.findMany({ where: { action: "pool_guard" } });
@@ -285,5 +285,31 @@ describe.skipIf(!url)("pool safety check (Dec 16 2026)", () => {
     await db.sitePrice.updateMany({ data: { retailBits: Math.round(price * 1.14) } });
     const lines = (await moneyLines(db)).filter((l) => l.key.endsWith(":cobalt"));
     expect(lines.map((l) => [l.key, l.level])).toEqual([["loop:cobalt", "critical"]]);
+  });
+
+  it("the refusal and the alert email name the pack by its title, never its id (Dec 26 2026)", async () => {
+    const pack = await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } });
+    const price = pack.priceBits;
+    await stageRestock(db, "staff:t", "cobalt", ids(await stock("NameBase", 10, Math.round(price * 0.95))), "add");
+    await publishRestock(db, "staff:t", "cobalt");
+    await stageRestock(db, "staff:t", "cobalt", ids(await stock("NameBig", 1, price * 3)), "add");
+    const err = (await publishRestock(db, "staff:t", "cobalt").catch((e) => e)) as Error;
+    expect(err.message).toMatch(/^Blocked by the pool safety check: this change would take Mystery Pack to /);
+    await new Promise((r) => setTimeout(r, 200)); // sink writes outside the transaction
+    // A reason logged before Dec 26 2026, with the pack's id in it.
+    await db.siteStaffAction.create({ data: { action: "pool_guard", actor: "auto-restock", orderType: "POOL", orderRef: "prism", reason: "would take prism to 105.73% EV (was 103.68%; range tops out at 98.89%)", detail: { refused: true } } });
+    const text = (await moneyLines(db)).filter((l) => l.key.startsWith("guard:")).map((l) => l.text);
+    expect(text).toEqual([
+      expect.stringMatching(/^Refused: Mystery Pack change by staff:t: would take Mystery Pack to /),
+      "Refused: Booster Pack change by auto-restock: would take Booster Pack to 105.73% EV (was 103.68%; range tops out at 98.89%)",
+    ]);
+    expect(text.join()).not.toMatch(/cobalt|prism/);
+    // Renamed in Card Broker: the next alert follows.
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { title: "Enigma Pack" } });
+    try {
+      expect((await publishRestock(db, "staff:t", "cobalt").catch((e) => e)).message).toMatch(/would take Enigma Pack to /);
+    } finally {
+      await db.sitePack.update({ where: { id: "cobalt" }, data: { title: pack.title } });
+    }
   });
 });
