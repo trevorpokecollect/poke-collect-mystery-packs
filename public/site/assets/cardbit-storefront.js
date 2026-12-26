@@ -247,7 +247,7 @@
 
   function scanError(event) {
     const image = event.target;
-    if (image.matches?.('.cb-mini-scan img[srcset], .cbcr-card-art img[srcset]')) {
+    if (image.matches?.('.cb-mini-scan img[srcset], .cbcr-card-art img[srcset], .cbi-frenzy img[srcset]')) {
       image.removeAttribute('srcset');
       return;
     }
@@ -471,7 +471,7 @@
     const slab = /^(.*\/media\/slab\/[a-z0-9]+\/v\d+\/still)\.webp$/i.exec(String(src || ''));
     return slab ? ' srcset="'+esc(slab[1])+'-220.webp 220w, '+esc(src)+' 411w" sizes="'+sizes+'"' : '';
   }
-  const CHASE_TILE = '(max-width:440px) 73px, (max-width:760px) 110px, 50px', FEED_TILE = '104px', REEL_TILE = '50px';
+  const CHASE_TILE = '(max-width:440px) 73px, (max-width:760px) 110px, 50px', FEED_TILE = '104px', REEL_TILE = '50px', BAR_ART = '58px', BAR_TILE = '42px';
   function miniature(card, sizes) {
     const original = artURL(card);
     const src = smallArt(safeImage(card.thumbnail) || original);
@@ -1367,7 +1367,7 @@
     const left=[...new Map(rounds.slice(next).flatMap(r=>r.items).filter(c=>!c.found).map(c=>[c.id,c])).values()];
     const open=cur.items.filter(c=>!c.found), pics=(live&&open.length?open:left).map(c=>safeImage(c.image)).filter(Boolean);
     const cycle=pics.length===2||pics.length===3?[...pics,...pics,...pics].slice(0,6):pics;
-    const art='<span class="cbd-cycle'+(cycle.length<2?' cbf-one':'')+'" style="--n:'+cycle.length+'">'+cycle.map((u,i)=>'<img alt="" src="'+esc(u)+'" style="--i:'+i+'" decoding="async">').join('')+'</span>';
+    const art='<span class="cbd-cycle'+(cycle.length<2?' cbf-one':'')+'" style="--n:'+cycle.length+'">'+cycle.map((u,i)=>'<img alt=""'+slabSizes(u,BAR_ART)+' src="'+esc(u)+'" style="--i:'+i+'" decoding="async">').join('')+'</span>';
     const word=['No','One','Two','Three','Four','Five','Six','Seven','Eight'][left.length]||left.length;
     const packs=[...new Set(left.map(shortPack).filter(Boolean))].sort((a,b)=>/Box$/.test(a)-/Box$/.test(b)).map(n=>/Box$/.test(n)?'the '+n:n);
     const day=Number(new Date(cur.from).toLocaleTimeString('en-US',{hour:'numeric',hourCycle:'h23',timeZone:'America/Chicago'}))<17?'Today':'Tonight';
@@ -1378,7 +1378,7 @@
       :'<b>Every Chase This Round Was Pulled.</b>'+(rounds[next+1]?' The Next Round Starts at '+hour(rounds[next+1].from)+' CT.':'');
     const kicker=!live?day+' · Starts at '+hour(cur.from)+' CT':gone?'Pulled · Next Chase at '+hour(rounds[next+1].from)+' CT':next===rounds.length-1?'Live Now · Final '+(single?'Chase':'Round'):'Live Now · '+(single?'Chase':'Round')+' '+(next+1)+' of '+rounds.length;
     const row=rounds.slice(next,next+4).map((r,i)=>'<span class="cbf-round'+(live&&!i&&!gone?' is-live':'')+'"><b>'+(live&&!i?(gone?'Pulled':'Now'):hour(r.from))+'</b>'+r.items.filter(c=>safeImage(c.image)).map(c=>
-      link('packs/'+enc(c.packId),'<img alt="" src="'+esc(safeImage(c.image))+'" loading="lazy" decoding="async">','cbf-item'+(c.found?' is-found':''),'title="'+esc(c.label)+'" aria-label="'+esc(c.label+(c.found?', Already Pulled':'')+' in '+(shortPack(c)||'Its Pack'))+'"')).join('')+'</span>').join('');
+      link('packs/'+enc(c.packId),'<img alt="" loading="lazy" decoding="async"'+slabSizes(safeImage(c.image),BAR_TILE)+' src="'+esc(safeImage(c.image))+'">','cbf-item'+(c.found?' is-found':''),'title="'+esc(c.label)+'" aria-label="'+esc(c.label+(c.found?', Already Pulled':'')+' in '+(shortPack(c)||'Its Pack'))+'"')).join('')+'</span>').join('');
     return '<section class="cbi-bar cbi-topup cbi-frenzy" data-frenzy="'+esc(z.key)+'" aria-label="'+esc(z.title)+'"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">'+esc(kicker)+'</p><h2>'+esc(z.title)+'</h2><p class="cbi-text">'+text+'</p><div class="cbf-row">'+row+'</div></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(gone?'Next Chase In':live?'Round Ends In':'Starts In')+'" data-cb-countdown="'+new Date(to).toISOString()+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
