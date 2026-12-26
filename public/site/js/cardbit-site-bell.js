@@ -94,6 +94,9 @@
     // Free Welcome Pack (Trevor, Dec 5 2026: "If someone never wants to claim their free pack, can they dismiss the
     // notification... can it show up elsewhere?"): while it's unclaimed it always waits here, even after the banner's X.
     const freePack = window.CardbitStoreContext?.state?.()?.account?.welcomePack ? '<a class="cbb-mi cbb-mi-free" href="/packs?free-pack=1">' + mi('pack') + '<span>Free Pack</span><b class="cbb-mi-n">1</b></a>' : '';
+    // A Free Pack won with a pack, a top-up or a present waits here too (Dec 26 2026): its banner is only on Home and Packs.
+    const won = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.ready, wonN = won ? Math.max(1, Number(won.left) || 1) : 0;
+    const wonPack = wonN ? '<button type="button" class="cbb-mi cbb-mi-free" data-cbw-open="topup">' + mi('pack') + '<span>' + (wonN > 1 ? 'Open Your Free Packs' : 'Open Your Free Pack') + '</span><b class="cbb-mi-n">' + wonN + '</b></button>' : '';
     // Sell Your Cards + Partners near the top (Trevor, Dec 11 2026: easier to find on phones, where the Account tab opens
     // this menu). Both wear the site's ChatGPT-made art: the Sell Back badge and the Partners nav icon.
     const SELL = 'https://poke-collect.com/apps/buylist?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=account-menu';
@@ -101,7 +104,7 @@
     // destination is a two-across tile (same on phones and desktop), and Sign Out is a slim footer row.
     const art = (src, label, h, ext) => '<a class="cbb-mi cbb-mi-art" href="' + h + '"' + (ext ? ' target="_blank" rel="noopener"' : (location.pathname === h ? ' aria-current="page"' : '')) + '>' +
       '<img src="' + src + '" alt="" width="22" height="22" decoding="async"><span>' + label + (ext ? '<span class="cbb-ext" aria-hidden="true">↗</span><span class="cb-sr"> (opens Poke-Collect in a new tab)</span>' : '') + '</span></a>';
-    return '<nav class="cbb-menu" aria-label="Account">' + freePack + item('vault', href, 'My Account &amp; Vault').replace('class="cbb-mi"', 'class="cbb-mi cbb-mi-main"') +
+    return '<nav class="cbb-menu" aria-label="Account">' + wonPack + freePack + item('vault', href, 'My Account &amp; Vault').replace('class="cbb-mi"', 'class="cbb-mi cbb-mi-main"') +
       '<div class="cbb-grid">' +
       art('/site/img/badges/sellback-10.webp', 'Sell Your Cards', SELL, true) +
       art('/site/img/nav/sm/partners.webp?v=r3', 'Partners', '/partners', false) +

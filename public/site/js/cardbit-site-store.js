@@ -637,7 +637,9 @@
     node.append(icon, text);
     return node;
   }
-  function playFreePacks(n) { setTimeout(() => showFreePacks(n), 900); }
+  // Moved on before it came up (Open Another, Skip to the next pack): never over the next opening. The banner, the account
+  // menu and the window on the next page still have it.
+  function playFreePacks(n) { const at = location.pathname; setTimeout(() => { if (location.pathname === at) showFreePacks(n); }, 900); }
   function showFreePacks(n) {
     // Opened from its tile already, or another window is up: the tile on the results still says it.
     if (!freeWaiting() || document.querySelector('dialog[open]')) return;

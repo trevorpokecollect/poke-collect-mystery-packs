@@ -945,7 +945,7 @@
 
   document.addEventListener('click', e => {
     const opener = e.target.closest?.('[data-cbw-open]');
-    if (opener) { e.preventDefault(); openSpin(opener.dataset.cbwOpen === 'topup' ? 'topup' : undefined); return; }
+    if (opener) { e.preventDefault(); if (opener.closest('.cbb-panel')) document.querySelector('.cbb-panel [data-cbb-close]')?.click(); openSpin(opener.dataset.cbwOpen === 'topup' ? 'topup' : undefined); return; }
     if (e.target.closest?.('a[href="/packs?free-pack=1"]') && liveState()?.account?.welcomePack && !e.metaKey && !e.ctrlKey) {
       e.preventDefault(); e.stopPropagation();
       document.querySelector('.cbb-panel [data-cbb-close]')?.click();
@@ -999,7 +999,8 @@
   }
   // Free Pack Spin (Dec 16 2026): opens by itself once a qualifying top-up is credited (on the next page draw), once per
   // visit per event; Not Now leaves it under the banner on Home and Packs.
-  const topupSeenKey = () => 'cardbit:topup-spin-seen:' + (topupReady(liveState())?.eventId || '') + ':' + (window.CardbitSiteSession?.id || '');
+  // The count is part of it: a second win after Not Now on the first one opens the window again.
+  const topupSeenKey = () => { const r = topupReady(liveState()); return 'cardbit:topup-spin-seen:' + (r?.eventId || '') + ':' + (Number(r?.left) || 1) + ':' + (window.CardbitSiteSession?.id || ''); };
   const laterFree = () => { try { sessionStorage.setItem(topupSeenKey(), '1'); } catch {} };
   let topupTries = 0, topupTimer = 0;
   function autoTopupSpin() {
@@ -1035,7 +1036,8 @@
     };
     setTimeout(go, 300);
   });
-  window.addEventListener('cardbit:storefront-rendered', () => { if (topupReady(liveState()) && !spinDlg) { topupTries = 0; clearTimeout(topupTimer); topupTimer = setTimeout(autoTopupSpin, 1200); } });
+  const armTopup = () => { if (topupReady(liveState()) && !spinDlg) { topupTries = 0; clearTimeout(topupTimer); topupTimer = setTimeout(autoTopupSpin, 1200); } };
+  window.addEventListener('cardbit:storefront-rendered', armTopup);
   let autoArmed = false;
   window.addEventListener('cardbit:storefront-rendered', () => { if (!autoArmed) { autoArmed = true; autoTimer = setTimeout(autoSpin, /[?&]free-pack=1\b/.test(location.search) ? 400 : 3800); } });
   // First visit: drawn with the page itself, so it doesn't push the page down a moment later; and once now, in case the page was
@@ -1057,4 +1059,7 @@
     laterFree,
   };
   if (FV) welcomeBanner();
+  // Drawn before this script ran (a saved page draws at once): nothing redraws it, so a waiting Free Pack showed neither its
+  // window nor its banner on that page (found Dec 25 2026, half of the quick page changes in a phone test).
+  if (topupReady(liveState())) { armTopup(); welcomeBanner(); }
 })();
