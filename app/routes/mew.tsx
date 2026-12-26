@@ -7,12 +7,14 @@ import { clientIp, currentCustomer } from "../site/core/auth.server";
 import { tcgplayerImage } from "../site/core/card-image";
 import { takeToken } from "../site/core/guard.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
+import { confirmSiteAge } from "../site/core/age.server";
 import { isTestEmail } from "../site/core/test-accounts.server";
 import { mewRulesHtml, siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
 import { PlayPaused } from "../site/play/limits.server";
 import { MewError, MewWhatnotNameError, claimMew, claimMewOnce, claimMewWhatnot, isMewOnce, mewView, mewWhatnot, settleMew } from "../site/promos/mew.server";
 import { MEW_COOKIE, MEW_DAILY, MEW_ONCE, MEW_WEEK_BONUS, MEW_WHATNOT, mewMode, mewPreviewCookie, mewPublic, mewWhatnotMode, withMewWhatnotCopy } from "../site/promos/mew-mode";
 import { MEW_CSS, MEW_SCRIPT, isMewPreview, mewHtml, mewPreviewBar, previewMew, type MewPage } from "../site/promos/mew-page";
+import { welcomeBlock } from "../site/promos/welcome-pack.server";
 import { appNavTags, assetUrl, passTag } from "../site/shell.server";
 import { sameOrigin } from "../site/shipping/staff.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
@@ -46,6 +48,12 @@ const justAdded = (request: Request) => {
 };
 
 type Customer = Awaited<ReturnType<typeof currentCustomer>>;
+/** The free Welcome Pack this collector can still open; nothing once they hid its banner. */
+async function freePack(customer: NonNullable<Customer>) {
+  if (customer.welcomeHiddenAt) return null;
+  const block = await welcomeBlock(db, customer.id);
+  return block === "signup" ? "signup" : block ? null : "ready";
+}
 async function live(request: Request, customer: Customer, err?: string, status = 200, badName?: { typed: string; error: string }) {
   const now = new Date();
   await settleMew(db).catch((e) => console.error("[mew] settle", e));
@@ -53,7 +61,8 @@ async function live(request: Request, customer: Customer, err?: string, status =
     mewView(db, customer?.id ?? null, now),
     mewWhatnot(db, customer, request, now).catch((e) => (console.error("[mew] whatnot", e), null)), // the rest of the page still works
   ]);
-  return page({ ...v, whatnot: whatnot && { ...whatnot, ...badName }, now: now.getTime(), signedIn: !!customer, added: justAdded(request), path: PATH }, "", err, status);
+  const pack = customer && v.claimed && v.phase === "open" ? await freePack(customer).catch((e) => (console.error("[mew] free pack", e), null)) : null;
+  return page({ ...v, freePack: pack, whatnot: whatnot && { ...whatnot, ...badName }, now: now.getTime(), signedIn: !!customer, added: justAdded(request), path: PATH }, "", err, status);
 }
 
 /** A staff account can open every state on the live page too (?view=…): sample numbers, nothing saved. */
@@ -92,6 +101,8 @@ export async function action({ request }: ActionFunctionArgs) {
     return live(request, customer, "Too Many Tries. Wait a Minute and Try Again.", 429);
   try {
     const r = what === "whatnot" ? await claimMewWhatnot(db, customer, form.get("username")) : isMewOnce(what) ? await claimMewOnce(db, customer, what) : await claimMew(db, customer, { region: form.get("state"), adult: form.get("age") }, { ip });
+    // The form's 18+ tick answers the site's own question too, so the free pack doesn't ask again.
+    if (!what && form.get("age") === "on") await confirmSiteAge(db, customer.id, "prompt").catch((e) => console.error("[mew] age", e));
     return go(r.replay ? PATH : `${PATH}?added=${r.entries}`);
   } catch (e) {
     if (e instanceof MewWhatnotNameError) return live(request, customer, undefined, e.status, { typed: String(form.get("username") ?? "").slice(0, 60), error: e.message });
