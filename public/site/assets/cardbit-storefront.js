@@ -1188,9 +1188,20 @@
     const t=state.topupBonus, pct=Math.round(Number(t?.pct)||0);
     if (!t||!pct) return '';
     if (Number(t.minDollars)>0&&Number(state.nightDeals?.freePackMin)===Number(t.minDollars)) return ''; // said in the Free Pack bar (Dec 19 2026)
-    const ms=Math.max(0,Date.parse(t.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    // Someone who never bought sees their own first top-up in it (Trevor, Dec 26 2026: "Let's try a new buyer bonus for
+    // tomorrow too"): Double Cardbits, or their +20% (One-Hour +50%) and the event as one number.
+    let f=state.account?.firstTopup; if (f?.endsAt&&Date.parse(f.endsAt)<=Date.now()) f=f.boost?{pct:f.basePct}:null;
+    const live=!!f, dbl=live&&f.boost&&!f.stacks;
+    const mine=dbl?Number(f.pct):live&&pct<20&&!Number(t.capBits)&&!Number(t.minDollars)?Number(f.pct)+pct:0;
+    const until=mine&&f.endsAt&&(dbl||Date.parse(f.endsAt)<Date.parse(t.endsAt))?f.endsAt:t.endsAt;
+    const ms=Math.max(0,Date.parse(until)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    if (mine) return '<section class="cbi-bar cbi-topup" aria-label="First Top-Up Bonus"><div class="cbi-art" aria-hidden="true"><span class="cbi-stack"><img alt="" src="/site/img/events/topup-stack.webp" width="400" height="329" decoding="async"></span><span class="cbt-pct">+'+mine+'%</span></div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(dbl?'Limited Time':'Today Only')+' · One Time</p><h2>'+(dbl&&mine===100?'Double Cardbits':'+'+mine+'% First Top-Up')+'</h2>'+
+      '<p class="cbi-text">'+(dbl?'<b>+'+mine+'%</b> on Your First Top-Up, Up to '+Number(f.capBits).toLocaleString('en-US')+' Extra. ':'Your <b>+'+Number(f.pct)+'%</b> First Top-Up Bonus and <b>+'+pct+'%</b> Today. ')+'$10 = <b>'+(1000+10*mine).toLocaleString('en-US')+' Cardbits</b></p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(until)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
     const cap=Number(t.capBits)>0?'Up to '+Number(t.capBits).toLocaleString('en-US')+' Bonus Cardbits Per Top-Up.':'No Cap.';
     // Big bonus days (Trevor, Dec 20 2026: "make it stand out more than other banners ... yellow/gold border and text"):
     // 15%+ gets the gold, full-size bar with the ChatGPT Cardbit-burst art and a worked example. Cardbits are never drawn as coins (Trevor, Dec 23 2026).
