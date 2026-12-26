@@ -1038,6 +1038,9 @@ html.cbw-claimed #cardbit-store .cbx-promo-welcome+.cbx-promo{border-left:0}
   #cardbit-store .cbx-gw-two .cbx-gw-acts .cbx-gw-go{padding:9px 12px;font-size:13px}
   #cardbit-store .cbx-gw-two .cbx-gw-acts .cbx-gw-free{padding:6px 12px;font-size:12.5px}
 }
+@media (max-width:374px){
+  #cardbit-store .cbx-gw-two .cbx-gw-copy small{font-size:11.5px}
+}
 @media (max-width:1100px){
   #cardbit-store .cbx-gw-in{grid-template-columns:110px minmax(0,1fr) auto auto;gap:14px}
   #cardbit-store .cbx-gw-stat{min-width:0;padding:7px 11px}
