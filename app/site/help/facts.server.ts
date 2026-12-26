@@ -20,7 +20,7 @@ import { milestonesOn } from "../promos/milestones.server";
 import { welcomePackOn } from "../promos/welcome-pack.server";
 import { ADVENT_CARD_MIN_DOORS, LEVELS, MEGA_MAIL_IN_ENTRIES, adventMax } from "../promos/holiday.server";
 import { newYearCopyOn } from "../promos/new-year-mode";
-import { MEW_ARV_BITS, MEW_DAILY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_ONCE, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, mewPublic } from "../promos/mew-mode";
+import { MEW_ARV_BITS, MEW_DAILY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_ONCE, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, mewPublic, mewWhatnotOn } from "../promos/mew-mode";
 import { FINAL_MIN_ROCKETS, ROCKETS, rewardText } from "../promos/new-year-page";
 import { NEW_YEAR_ACCOUNTS_PER_IP } from "../promos/new-year.server";
 import { EMOTES, sourceLabel } from "../play/emotes";
@@ -329,6 +329,9 @@ export function siteFacts(plansOpen: boolean): string {
           "",
           "## RGB Mew Giveaway (the green Mew card), Dec 26 2026 - Jan 28 2027 (cardbit.com/mew)",
           `- One prize: a Mew G/RGB card (Pokémon 30th Celebration, English, Near Mint, ungraded), worth about ${n(MEW_ARV_BITS)} Cardbits. It isn't for sale and isn't in any pack. Entries: ${MEW_DAILY} free once a day on cardbit.com/mew (the first time asks for state and 18+), and every ${MEW_WEEK_DAYS}th claim adds ${MEW_WEEK_BONUS}; ${MEW_PER_100} per 100 purchased Cardbits ($1), so $10 adds ${MEW_PER_100 * 10}, no limit; ${MEW_FRIEND} when a friend you invite makes a first top-up of $20 or more (max ${MEW_FRIEND_MAX} friends); ${MEW_ONCE} once for joining text alerts and ${MEW_ONCE} once for linking Discord, both claimed on that page. Bonus Cardbits, gift cards, Sell Back Cardbits, Pack Pass months, the Welcome Pack and Demo Openings add none. Refunded or charged-back top-ups lose their entries.`,
+          ...(mewWhatnotOn()
+            ? [`- Optional Whatnot step on that page (new Dec 26 2026, for everyone, including people already entered): ${n(MEW_WHATNOT)} entries once. Tap Join Whatnot, Get $25 (Poke-Collect's invite; the $25 credit is for new Whatnot buyers), come back and type the Whatnot username. A Whatnot account you already have counts, and nothing has to be bought on Whatnot. If Cardbit already has your Whatnot username from the Daily Giveaway, it's usually one tap to claim. One Whatnot username per Cardbit account. It's never required. If someone wants these entries without Whatnot, say the Official Rules Part G explain how.`]
+            : []),
           `- Only if someone asks how to enter by mail or whether every free way is listed: the Official Rules Part G list all of them, mail included. Don't bring up mail entries or bonus entry dates on your own.`,
           `- Entries close Thu Jan 28 at 11:59 PM CT. Live drawing Fri Jan 29 at 8 PM CT on Discord and Instagram; watching isn't required. The winner gets a bell notice and an email and has 7 days to confirm and send a W-9, or a backup winner is next. The card then goes to their Vault: keep it, sell it back or ship it free with insurance and a signature. Staff and their households can't win. Official Rules Part G (cardbit.com/official-rules#mew).`,
         ]

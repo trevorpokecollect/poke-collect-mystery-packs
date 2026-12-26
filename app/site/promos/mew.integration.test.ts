@@ -6,11 +6,12 @@ import { drawWinners, snapshotHash, type Ticket } from "../../giveaway/draw";
 import { sha } from "../../giveaway/entries.server";
 import { selfExclude } from "../play/limits.server";
 import { logMailIn } from "./mail-in.server";
+import { outboundTarget } from "../analytics/track.server";
 import { siteFacts } from "../help/facts.server";
 import { knowledge } from "../help/knowledge.server";
 import { MEW_PREVIEWS, mewHtml, previewMew, type MewPreview } from "./mew-page";
-import { MEW_ARV_BITS, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FRIEND, MEW_FRIEND_MAX, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, withMewCopy } from "./mew-mode";
-import { MEW_EVENT, MEW_SHOP, awardMew, claimMew, claimMewOnce, holdMewEntrant, mewFriendEntries, mewFundEntries, mewMine, mewStats, mewTopupEntries, mewView, nextMewWinner, settleMew, voidMewFundEntries } from "./mew.server";
+import { MEW_ARV_BITS, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FRIEND, MEW_FRIEND_MAX, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WHATNOT, MEW_WHATNOT_PLACE, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewWhatnotOn, withMewCopy } from "./mew-mode";
+import { MEW_EVENT, MEW_SHOP, awardMew, claimMew, claimMewOnce, claimMewWhatnot, ensureMewNotice, holdMewEntrant, mewFriendEntries, mewFundEntries, mewMine, mewStats, mewTopupEntries, mewView, mewWhatnot, nextMewWinner, settleMew, voidMewFundEntries } from "./mew.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -85,6 +86,50 @@ describe("Mew Giveaway pages", () => {
     // Trevor, Dec 23 2026: Cardbits are never drawn as coins; the Buy tile shows a stack of the Cardbit icon.
     for (const html of pages) expect(html).not.toMatch(/topup-coins/);
     expect(withMewCopy(read("official-rules"), true)).toMatch(/Double Entry Days:<\/strong> on <strong>December 26, 2026, January 15, 2027 and January 28, 2027/);
+  });
+  it("keeps the Whatnot step's copy off every page and Ask Latch until its own switch is on, then states one amount", () => {
+    const at = DAY.getTime(), e = (v?: string, mew = "on") => ({ SITE_MEW: mew, SITE_MEW_WHATNOT: v }) as unknown as NodeJS.ProcessEnv;
+    expect([e(), e("staff"), e("off"), e("on"), e("on", "staff")].map((x) => mewWhatnotOn(at, x))).toEqual([false, false, false, true, false]);
+    expect(mewWhatnotOn(MEW_OPENS_UTC - 1, e("on"))).toBe(false);
+    const amount = `<strong>${MEW_WHATNOT.toLocaleString("en-US")} entries</strong>`;
+    for (const f of ["how-it-works", "policies", "official-rules"]) {
+      const before = withMewCopy(read(f), true, false), after = withMewCopy(read(f), true, true);
+      expect(before).not.toMatch(/optional Whatnot|mewwn/);
+      expect(withMewCopy(read(f), false, true)).not.toMatch(/optional Whatnot|mewwn/);
+      expect(after).toMatch(/optional Whatnot/);
+      expect(after).not.toMatch(/<!--mew/);
+    }
+    const rules = withMewCopy(read("official-rules"), true, true).split('id="mew"')[1];
+    expect(rules).toContain(`<strong>Whatnot (optional):</strong> ${amount} once`);
+    expect(rules).toMatch(new RegExp(`first valid Mew Giveaway postcard[^.]*also adds the same ${amount}, once per person, and you don't need a Whatnot account`));
+    expect(rules).toMatch(/Change effective [A-Z][a-z]+ \d+, 202\d:<\/strong> Sponsor added the optional Whatnot entries/);
+    expect(withMewCopy(read("how-it-works"), true, true)).toContain(`optional Whatnot sign-up adds ${amount} once`);
+    vi.stubEnv("SITE_MEW", "on");
+    vi.useFakeTimers({ toFake: ["Date"], now: DAY });
+    expect([siteFacts(true), knowledge()].join()).not.toMatch(/optional Whatnot/i);
+    vi.stubEnv("SITE_MEW_WHATNOT", "on");
+    expect(siteFacts(true)).toMatch(/Optional Whatnot step on that page[^\n]*1,000 entries once/);
+    expect(siteFacts(true).split("Optional Whatnot step")[1].split("\n")[0]).not.toMatch(/postcard|mail/i);
+    expect(knowledge()).toMatch(/Whatnot \(optional\): 1,000 entries/);
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+  it("shows the invite first and the username box only after the tap, with the plain invite link", () => {
+    const draw = (v: MewPreview, extra: Partial<Parameters<typeof mewHtml>[0]> = {}) => mewHtml({ ...previewMew(v), path: "/mew", card: "c.jpg", bits: "b.png", ...extra }).split('id="mw-whatnot"')[1]?.split("</li>")[0] ?? "";
+    const link = draw("whatnot").match(/<a class="mw-wnb"[^>]*>/)![0];
+    expect(link).toContain('href="https://whatnot.com/invite/pokecollectcards"');
+    expect(outboundTarget("https://whatnot.com/invite/pokecollectcards", "/mew", link.match(/data-place="([^"]+)"/)![1])).toEqual({ dest: "whatnot-invite", place: MEW_WHATNOT_PLACE });
+    expect(draw("whatnot")).toMatch(/^>/); // closed: no data-open
+    expect(draw("whatnot")).toContain("Join Whatnot, Get $25");
+    expect(draw("whatnot-back")).toMatch(/^ data-open>[\s\S]*Claim 1,000 Entries[\s\S]*Open Whatnot Again/);
+    expect(draw("whatnot-ready")).toMatch(/Claim 1,000 Entries[\s\S]*@yourname/);
+    expect(draw("whatnot-ready")).not.toContain("<input id");
+    expect(draw("whatnot-done")).toContain("✓ 1,000 Entries Added");
+    expect(draw("enter")).toContain("Enter Free First");
+    expect(draw("guest")).toMatch(/sign-in[\s\S]*Sign In/);
+    expect(draw("whatnot", { whatnot: { state: "ready", name: "old", typed: '"><b>', error: "Taken <x>" } })).toMatch(/^ data-open>[\s\S]*Taken &lt;x&gt;[\s\S]*value="&quot;&gt;&lt;b&gt;"/);
+    expect(draw("whatnot", { whatnot: null })).toBe("");
+    for (const v of ["closed", "won", "drawn"] as const) expect(draw(v)).toBe("");
   });
   it("draws every staff preview state with the right action and never a way to enter once closed", () => {
     const draw = (v: MewPreview) => mewHtml({ ...previewMew(v), path: "/mew", card: "c.jpg", bits: "b.png" });
@@ -249,6 +294,98 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
     await db.cardbitGiveawayEvent.createMany({ data: Array.from({ length: MEW_FRIEND_MAX }, (_, i) => ({ shop: MEW_SHOP, day: MEW_DAY, customerId: a, key: `friend:x${i}`, kind: "friend", entries: MEW_FRIEND })) });
     await friend(b, "f2");
     expect(await entries(a)).toBe(MEW_FRIEND_MAX * MEW_FRIEND);
+  });
+
+  describe("the optional Whatnot step", () => {
+    const wn = async (id: string, name?: unknown, now = DAY) => claimMewWhatnot(db, await cust(id), name, now);
+    const state = async (id: string, now = DAY) => mewWhatnot(db, await cust(id), undefined, now);
+    const tap = (id: string, createdAt = DAY) => db.siteOutboundClick.create({ data: { visitorId: "mewwnvisitor00001", customerId: id, dest: "whatnot-invite", place: MEW_WHATNOT_PLACE, createdAt } });
+    beforeEach(async () => {
+      vi.stubEnv("SITE_MEW_WHATNOT", "on");
+      await db.siteOutboundClick.deleteMany({ where: { visitorId: "mewwnvisitor00001" } });
+      await db.siteWhatnotClaim.deleteMany({ where: { username: { startsWith: "MewWn" } } });
+      await db.cardbitGiveawayPerson.deleteMany({ where: { whatnotUsernameKey: { startsWith: "mewwn" } } });
+    });
+    afterAll(async () => { await db.siteOutboundClick.deleteMany({ where: { visitorId: "mewwnvisitor00001" } }); });
+
+    it("adds 1,000 entries once per person and per Whatnot username, after the tap and the name", async () => {
+      expect(await mewWhatnot(db, null, undefined, DAY)).toEqual({ state: "join", name: null });
+      await expect(wn(a, "MewWn1")).rejects.toThrow(/free daily entries first/);
+      await claim(a), await claim(b);
+      expect(await state(a)).toEqual({ state: "join", name: null });
+      await tap(a);
+      expect(await state(a)).toEqual({ state: "name", name: null });
+      for (const bad of ["", "  ", "a", "pokecollectcards", "has spaces and !"]) await expect(wn(a, bad)).rejects.toThrow(/Type your Whatnot username/);
+      const both = await Promise.all([wn(a, "@MewWn1"), wn(a, "MewWn1")]);
+      expect(both.map((r) => r.replay).sort()).toEqual([false, true]);
+      expect(await state(a)).toEqual({ state: "claimed", name: "MewWn1" });
+      expect(await wn(a, "MewWn2")).toMatchObject({ replay: true });
+      expect(await entries(a)).toBe(MEW_DAILY + MEW_WHATNOT);
+      await expect(wn(b, "https://whatnot.com/user/mewwn1")).rejects.toThrow(/already linked to another/);
+      expect(await entries(b)).toBe(MEW_DAILY);
+      const race = await Promise.allSettled([wn(b, "MewWn3"), claim(c).then(() => wn(c, "mewwn3"))]);
+      expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect((await mewStats(db)).entries.whatnot).toEqual({ entries: 2 * MEW_WHATNOT, count: 2 });
+      await expect(wn(b, "MewWn4", new Date(MEW_CLOSES_UTC))).rejects.toThrow(/closed/);
+    });
+
+    it("doesn't multiply on a Double Entry Day", async () => {
+      const day = noon("2027-01-15");
+      await claim(a, day);
+      expect(await wn(a, "MewWn1", day)).toEqual({ entries: MEW_WHATNOT, replay: false });
+      expect(await entries(a, day)).toBe(MEW_DAILY + MEW_WHATNOT);
+    });
+
+    it("uses a username Cardbit already has: one tap, but the invite first if it was never opened", async () => {
+      const daily = (id: string, name: string, at: Date) => db.cardbitGiveawayPerson.create({ data: { shop: "cardbit-site", customerId: id, region: "TX", ageConfirmedAt: at, whatnotAt: at, whatnotUsername: name, whatnotUsernameKey: name.toLowerCase() } });
+      await daily(a, "MewWnA", new Date("2026-12-20T18:00:00Z")); // before taps were stored
+      await daily(b, "MewWnB", new Date("2026-12-24T18:00:00Z"));
+      expect(await state(a)).toEqual({ state: "ready", name: "MewWnA" });
+      expect(await state(b)).toEqual({ state: "join", name: "MewWnB" });
+      await tap(b);
+      expect(await state(b)).toEqual({ state: "ready", name: "MewWnB" });
+      await claim(c);
+      await expect(wn(c, "mewwna")).rejects.toThrow(/already linked to another/);
+      expect(await wn(a)).toEqual({ entries: MEW_WHATNOT, replay: false }); // joins the drawing with the Daily Giveaway's state and age
+      await db.siteWhatnotClaim.create({ data: { customerId: c, username: "MewWnC", usernameKey: "mewwnc", orderNumber: "1625180811", orderKey: "mewwn-order", state: "TX", bits: 2000 } });
+      await tap(c);
+      expect(await state(c)).toEqual({ state: "ready", name: "MewWnC" });
+      await db.siteWhatnotClaim.update({ where: { customerId: c }, data: { status: "DENIED" } });
+      expect(await state(c)).toEqual({ state: "name", name: null });
+    });
+
+    it("gives the same entries with the first postcard, once per person either way", async () => {
+      const now = noon("2027-01-20"), log = (who: string, day: string) => logMailIn(db, "staff", postcard(who + mail, day), now);
+      expect(await log("a", "2027-01-04")).toMatchObject({ status: "accepted", value: MEW_MAIL_IN + MEW_WHATNOT });
+      expect(await log("a", "2027-01-15")).toMatchObject({ value: MEW_MAIL_IN * 2 });
+      expect(await state(a, now)).toEqual({ state: "claimed", name: null });
+      expect(await wn(a, "MewWn1", now)).toMatchObject({ replay: true });
+      await claim(b, now), await wn(b, "MewWn2", now);
+      expect(await log("b", "2027-01-04")).toMatchObject({ value: MEW_MAIL_IN });
+      expect(await entries(b, now)).toBe(MEW_DAILY + MEW_WHATNOT + MEW_MAIL_IN);
+    });
+
+    it("tells everyone already entered once, and nobody else", async () => {
+      await claim(a), await claim(b), await wn(b, "MewWn2");
+      expect(await ensureMewNotice(db, a, DAY)).toMatchObject({ title: "New: +1,000 Mew Giveaway Entries", href: "/mew#mw-whatnot" });
+      expect(await ensureMewNotice(db, a, DAY)).toBeNull();
+      expect(await ensureMewNotice(db, b, DAY)).toBeNull();
+      expect(await ensureMewNotice(db, a, noon("2027-01-15"))).toMatchObject({ title: "Double Entry Day: Mew Giveaway" });
+    });
+
+    it("is staff only until it's on: no step, entries, notice or postcard change for customers", async () => {
+      vi.stubEnv("SITE_MEW_WHATNOT", "");
+      const staff = { ...(await cust(c)), email: "emily@poke-collect.com" };
+      await claim(a), await claim(c);
+      expect([await state(a), await mewWhatnot(db, null, undefined, DAY)]).toEqual([null, null]);
+      expect(await mewWhatnot(db, staff, undefined, DAY)).toEqual({ state: "join", name: null });
+      await expect(wn(a, "MewWn1")).rejects.toThrow(/aren't available/);
+      expect(await claimMewWhatnot(db, staff, "MewWn3", DAY)).toMatchObject({ entries: MEW_WHATNOT });
+      expect(await ensureMewNotice(db, a, DAY)).toBeNull();
+      expect(await logMailIn(db, "staff", postcard("a" + mail, "2027-01-04"), noon("2027-01-04"))).toMatchObject({ value: MEW_MAIL_IN });
+      vi.stubEnv("SITE_MEW_WHATNOT", "off");
+      expect(await mewWhatnot(db, staff, undefined, DAY)).toBeNull();
+    });
   });
 
   it("counts one postcard per person per day received, the same as a $10 purchase", async () => {

@@ -30,6 +30,10 @@ export const MEW_MAIL_IN = 100;
 /** More ways to earn entries (Trevor, Dec 23 2026: "should we have other ways to claim entries?"). */
 export const MEW_WEEK_DAYS = 7; // every 7th daily claim (they don't have to be in a row) adds MEW_WEEK_BONUS
 export const MEW_WEEK_BONUS = 100;
+/** The optional Whatnot sign-up, once (Trevor, Dec 26 2026: "Let's add a whatnot sign up to that giveaway", "Make it worth a
+ *  ton of entries, but not required"). 20 days of free claims in one go, the biggest single amount on the page. The same
+ *  entries come with a collector's first postcard, so nobody needs Whatnot for them (Official Rules G2). */
+export const MEW_WHATNOT = 1000;
 export const MEW_FRIEND = 500; // to the inviter, when a friend's first top-up earns the Invited Friend Bonus ($20 or more)
 export const MEW_FRIEND_MAX = 25; // friends per collector
 export const MEW_ONCE = 100; // text alerts and a linked Discord account, once each
@@ -52,14 +56,24 @@ export const mewPublic = (now = Date.now(), env: NodeJS.ProcessEnv = process.env
 /** Entries are being earned right now. */
 export const mewLive = (now = Date.now(), env: NodeJS.ProcessEnv = process.env) => mewMode(env) === "on" && mewPhase(now) === "open";
 
+/** SITE_MEW_WHATNOT (Railway), the Whatnot step's own switch inside the giveaway:
+ *    staff (default)  only staff accounts see it on /mew; no copy, bell notice or postcard entries change for anyone.
+ *    on               everyone, with its rules, How It Works, Policies and Ask Latch copy.
+ *    off              gone for everyone. Entries already earned stay. */
+export const mewWhatnotMode = (env: NodeJS.ProcessEnv = process.env): MewMode => mewMode({ SITE_MEW: env.SITE_MEW_WHATNOT } as unknown as NodeJS.ProcessEnv);
+export const mewWhatnotOn = (now = Date.now(), env: NodeJS.ProcessEnv = process.env) => mewPublic(now, env) && mewWhatnotMode(env) === "on";
+/** The step's taps are counted under this name (SiteOutboundClick.place), apart from the Daily Giveaway's. */
+export const MEW_WHATNOT_PLACE = "mew-whatnot-step";
+
 /** Staff preview marker on one device, set by /mew for staff only. It changes what that browser draws, nothing else. */
 export const MEW_COOKIE = "cb_mew";
 export const mewPreviewCookie = (cookie: string | null | undefined) => /(?:^|;\s*)cb_mew=1(?:;|$)/.test(cookie ?? "");
 
 /** Copy between <!--mew:start--> and <!--mew:end--> (How It Works, Policies, Official Rules) shows from the
  *  opening time on, never before, and stays after the drawing. <!--mewoff:start-->…<!--mewoff:end--> is the wording it
- *  replaces. */
+ *  replaces. <!--mewwn:start-->…<!--mewwn:end--> is the Whatnot step's copy, inside or outside a mew block. */
 const block = (name: string) => new RegExp(`<!--${name}:start-->[\\s\\S]*?<!--${name}:end-->`, "g");
 const marks = (name: string) => new RegExp(`<!--${name}:(?:start|end)-->`, "g");
-export const withMewCopy = (html: string, on = mewPublic()) =>
-  html.replace(block(on ? "mewoff" : "mew"), "").replace(marks(on ? "mew" : "mewoff"), "");
+export const withMewWhatnotCopy = (html: string, on = mewWhatnotOn()) => html.replace(on ? marks("mewwn") : block("mewwn"), "");
+export const withMewCopy = (html: string, on = mewPublic(), whatnot = mewWhatnotOn()) =>
+  withMewWhatnotCopy(html, on && whatnot).replace(block(on ? "mewoff" : "mew"), "").replace(marks(on ? "mew" : "mewoff"), "");

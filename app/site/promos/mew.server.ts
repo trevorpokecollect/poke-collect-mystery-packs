@@ -4,7 +4,7 @@
 // prize (Official Rules G). Switch, dates and rates: mew-mode.ts. The card itself is held by prize-hold.server.ts.
 //
 // Entries: purchased Cardbits (never bonus Cardbits, gift cards or sold-back credit), one free tap a day with a bonus on
-// every 7th, a friend's first top-up, text alerts, a linked Discord account, and postcards. The free tap is stored in
+// every 7th, a friend's first top-up, text alerts, a linked Discord account, the optional Whatnot step, and postcards. The free tap is stored in
 // SiteAdventClaim under its own event id (door = days since the start), which already keeps one claim per collector per day
 // and the connection key for the household limit.
 //
@@ -18,7 +18,7 @@ import { assertNotExcluded } from "../play/limits.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { cardbitDay } from "../../lib/cardbit-levels";
 import { spinIpKey } from "../../lib/cardbit-spinner.server";
-import { lockDesk, post, sha } from "../../giveaway/entries.server";
+import { lockDesk, post, sha, whatnotNameFor } from "../../giveaway/entries.server";
 import { drawWinners, newSeed, snapshotHash } from "../../giveaway/draw";
 import { giveawayRegionOk, paidEntries } from "../../giveaway/rules";
 import { SITE_GIVEAWAY_SHOP } from "../../giveaway/site-rates.server";
@@ -30,7 +30,8 @@ import { giveawayTwin, noteTwin } from "./giveaway-twins.server";
 import { MEGA_SHOP } from "./holiday.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
 import { smsJoined } from "./sms-consent";
-import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic } from "./mew-mode";
+import { openedInvite } from "./whatnot-step.server";
+import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewWhatnotMode, mewWhatnotOn } from "./mew-mode";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -48,6 +49,9 @@ export class MewError extends Error {
     this.name = "MewError";
   }
 }
+
+/** A problem with the Whatnot username, shown next to its box. */
+export class MewWhatnotNameError extends MewError {}
 
 const dayIndex = (day: string) => Math.round((Date.parse(day) - Date.parse(MEW_FIRST_DAY)) / 86_400_000);
 
@@ -199,6 +203,67 @@ export async function claimMewOnce(db: PrismaClient, customer: Entrant, what: Me
   );
 }
 
+/** Who has the Whatnot step: everyone once it's on, staff accounts before that. */
+const whatnotFor = (customer: { email: string } | null, now: Date) => mewWhatnotOn(now.getTime()) || (mewPublic(now.getTime()) && mewWhatnotMode() === "staff" && isTestEmail(customer?.email));
+/** Invite taps are stored since Dec 21 2026, 8:25 PM CT. A username given before that can't be checked for one. */
+const TAPS_SINCE = new Date("2026-12-22T02:25:00Z");
+/** The Whatnot username this collector already gave Cardbit: here, in the Daily Giveaway or for the Whatnot Welcome Bonus. */
+async function whatnotOnFile(db: Db, customerId: string) {
+  const people = await db.cardbitGiveawayPerson.findMany({ where: { customerId, shop: { in: [MEW_SHOP, SITE_GIVEAWAY_SHOP] }, whatnotUsername: { not: null } }, select: { whatnotUsername: true, whatnotAt: true } });
+  if (people[0]) return { name: people[0].whatnotUsername!, at: people[0].whatnotAt };
+  const claim = await db.siteWhatnotClaim.findUnique({ where: { customerId }, select: { username: true, status: true, createdAt: true } });
+  return claim && claim.status !== "DENIED" ? { name: claim.username, at: claim.createdAt } : null;
+}
+
+export type MewWhatnot = { state: "join" | "name" | "ready" | "claimed"; name: string | null };
+/**
+ * The Whatnot step on /mew, or null for people who don't have it. The invite comes first and the username after, like the
+ * Daily Giveaway's step (whatnot-step.server.ts). join: invite not tapped yet. name: tapped, no username yet. ready: a
+ * username is on file, one tap claims.
+ */
+export async function mewWhatnot(db: PrismaClient, customer: Pick<SiteCustomer, "id" | "email"> | null, request?: Request, now = new Date()): Promise<MewWhatnot | null> {
+  if (!whatnotFor(customer, now)) return null;
+  if (!customer) return { state: "join", name: null };
+  const [done, file, tapped] = await Promise.all([
+    db.cardbitGiveawayEvent.count({ where: { shop: MEW_SHOP, customerId: customer.id, kind: "whatnot" } }),
+    whatnotOnFile(db, customer.id),
+    openedInvite(db, customer.id, request, now.getTime()),
+  ]);
+  const name = file?.name ?? null;
+  if (done) return { state: "claimed", name };
+  if (!tapped && !(file?.at && file.at < TAPS_SINCE)) return { state: "join", name };
+  return { state: name ? "ready" : "name", name };
+}
+
+/** The one-time Whatnot entries. Optional: nothing else asks for it. One Whatnot username counts for one Cardbit account. A
+ *  username is never looked up on Whatnot, and a missing tap doesn't refuse it (a blocked script must not lock anyone out). */
+export async function claimMewWhatnot(db: PrismaClient, customer: Entrant & { email: string }, typed: unknown, now = new Date()) {
+  const customerId = customer.id;
+  if (!whatnotFor(customer, now)) throw new MewError("These entries aren't available right now.");
+  await checkEntrant(db, customer, now);
+  return db.$transaction(
+    async (tx) => {
+      await lockDesk(tx, MEW_SHOP);
+      await mewRound(tx);
+      const person = await ensurePerson(tx, customerId);
+      if (!person) throw new MewError("Claim your free daily entries first, then come back for this one.");
+      if (person.held) throw new MewError(HELD, 403);
+      if (await tx.cardbitGiveawayEvent.findFirst({ where: { shop: MEW_SHOP, customerId, kind: "whatnot" } })) return { entries: MEW_WHATNOT, replay: true };
+      const named = whatnotNameFor(String(typed ?? "").trim() || (await whatnotOnFile(tx, customerId))?.name);
+      if (!named) throw new MewWhatnotNameError("Type your Whatnot username. It's on your Whatnot profile.");
+      const other = { customerId: { not: customerId } };
+      const taken =
+        (await tx.cardbitGiveawayPerson.count({ where: { ...other, shop: { in: [MEW_SHOP, SITE_GIVEAWAY_SHOP] }, whatnotUsernameKey: named.key } })) ||
+        (await tx.siteWhatnotClaim.count({ where: { ...other, usernameKey: named.key } }));
+      const event = taken ? null : await post(tx, { day: MEW_DAY, customerId, key: `whatnot:${sha(named.key)}`, kind: "whatnot", entries: MEW_WHATNOT }, MEW_SHOP);
+      if (event?.customerId !== customerId) throw new MewWhatnotNameError("That Whatnot username is already linked to another Cardbit account.");
+      await tx.cardbitGiveawayPerson.update({ where: personKey(customerId), data: { whatnotAt: now, whatnotUsername: named.name, whatnotUsernameKey: named.key } });
+      return { entries: MEW_WHATNOT, replay: false };
+    },
+    { timeout: 20_000 },
+  );
+}
+
 /** One accepted postcard (mail-in.server.ts checks the card, the account and the one-a-day limit first). */
 export async function mewMailIn(tx: Tx, e: { customerId: string; ref: string; receivedOn: string; region: string; actor: string; now: Date }) {
   await lockDesk(tx, MEW_SHOP);
@@ -206,8 +271,13 @@ export async function mewMailIn(tx: Tx, e: { customerId: string; ref: string; re
   if (round.closedAt) return { reason: "Received after the promotion ended" as const };
   const person = (await ensurePerson(tx, e.customerId)) ?? (await tx.cardbitGiveawayPerson.create({ data: { shop: MEW_SHOP, customerId: e.customerId, region: e.region, ageConfirmedAt: e.now } }));
   if (person.held) return { reason: "Account on hold, frozen or closed" as const };
-  const entries = MEW_MAIL_IN * mewBoost(e.receivedOn);
+  let entries = MEW_MAIL_IN * mewBoost(e.receivedOn);
   await post(tx, { day: MEW_DAY, customerId: e.customerId, key: "mail:" + e.ref, kind: "mail-in", entries, actor: e.actor, note: `Postcard ${e.ref} received ${e.receivedOn}` }, MEW_SHOP);
+  // The Whatnot entries without Whatnot: once per person, by postcard or on /mew, never both (Official Rules G2).
+  if (mewWhatnotOn(e.now.getTime()) && !(await tx.cardbitGiveawayEvent.findFirst({ where: { shop: MEW_SHOP, customerId: e.customerId, kind: "whatnot" } }))) {
+    await post(tx, { day: MEW_DAY, customerId: e.customerId, key: "whatnot-mail:" + e.customerId, kind: "whatnot", entries: MEW_WHATNOT, actor: e.actor, note: `With postcard ${e.ref}, no Whatnot needed` }, MEW_SHOP);
+    entries += MEW_WHATNOT;
+  }
   return { entries };
 }
 export const mewMailInWindow = (receivedOn: string) => receivedOn >= MEW_FIRST_DAY && receivedOn <= MEW_LAST_DAY;
@@ -244,6 +314,9 @@ export async function ensureMewNotice(db: PrismaClient, customerId: string, now 
   if (!mewLive(now.getTime())) return null;
   const day = cardbitDay(now), joined = (await db.cardbitGiveawayPerson.count({ where: { shop: MEW_SHOP, customerId } })) > 0;
   if (!joined) return addNotice(db, customerId, { kind: "giveaway", title: "Win an RGB Mew", body: `Claim ${MEW_DAILY} free entries every day through Jan 28. Live drawing Jan 29.`, href: "/mew", dedupeKey: "mew-2027-open" });
+  // The Whatnot step was added after the giveaway opened, so everyone already in it hears about it once.
+  if (mewWhatnotOn(now.getTime()) && !(await db.siteNotice.count({ where: { dedupeKey: `${customerId}:mew-2027-whatnot` } })) && !(await db.cardbitGiveawayEvent.count({ where: { shop: MEW_SHOP, customerId, kind: "whatnot" } })))
+    return addNotice(db, customerId, { kind: "giveaway", title: `New: +${MEW_WHATNOT.toLocaleString("en-US")} Mew Giveaway Entries`, body: "Join Whatnot, or add the username you already have. It's free, optional and counts once.", href: "/mew#mw-whatnot", dedupeKey: "mew-2027-whatnot" });
   if (mewBoost(day) < 2) return null;
   return addNotice(db, customerId, { kind: "giveaway", title: "Double Entry Day: Mew Giveaway", body: `Every $1 of Cardbits adds ${MEW_PER_100 * 2} entries today, and your ${MEW_DAILY} free entries are ready.`, href: "/mew", dedupeKey: `mew-2027-2x-${day}` });
 }
