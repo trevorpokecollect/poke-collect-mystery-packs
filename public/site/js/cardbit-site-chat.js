@@ -193,13 +193,29 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     return '<div class="cb-chat-pop cb-chat-reactpop" role="dialog" aria-label="React">' + (EM() ? EM().pickerHtml(t, attr, ' data-cbem-target="' + esc(target) + '"') : '') +
       '<p class="cb-chat-muted cb-chat-emonote" data-chat-emonote></p></div>';
   }
+  // Dec 26 2026: the menu opens above its pull card, or below it when the top of the room is too close (it used to be
+  // cut off there). Picked once per open, so a repaint never moves the emotes under a finger.
+  let popBelow = false;
+  function placePop() {
+    const list = document.querySelector('.cb-chat-list'), pop = list && list.querySelector('.cb-chat-reactpop');
+    if (!pop) return;
+    const row = pop.closest('.cb-chat-pull');
+    if (row) {
+      const l = list.getBoundingClientRect(), r = row.getBoundingClientRect(), need = pop.offsetHeight - 8;
+      // Room above counts what can still be scrolled down to; never open past the very top of the room.
+      popBelow = r.top - l.top < need && r.top - l.top + list.scrollTop < need;
+      row.classList.toggle('is-pop-below', popBelow);
+    }
+    pop.scrollIntoView({ block: 'nearest' });
+  }
   function pullHtml(p) {
     // Dec 13 2026 (Beledge in chat, Trevor OK): bigger picture; tapping it opens the full-size card (zoomPull).
     const img = p.image ? '<button type="button" class="cb-chat-pull-pic" data-chat-zoom="' + esc(p.id) + '" aria-label="See ' + esc(p.name) + ' Full Size"><img src="' + esc(p.image) + '" alt="" width="72" height="100" loading="lazy"></button>' : '';
-    return '<li data-k="p:' + esc(p.id) + '" class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + '"><div><p class="cb-chat-pull-k">' + (String(p.tier) === 'Mythic' ? '<img class="cb-chat-gem" src="/site/img/tiers/mythic-v1.webp" alt="" width="16" height="16">' : '') + esc(p.tier) + ' Pull!</p>' +
+    const popOn = menu === 'preact:' + p.id;
+    return '<li data-k="p:' + esc(p.id) + '" class="cb-chat-pull cb-chat-pull-' + esc(String(p.tier).toLowerCase()) + (popOn ? ' is-pop' + (popBelow ? ' is-pop-below' : '') : '') + '"><div><p class="cb-chat-pull-k">' + (String(p.tier) === 'Mythic' ? '<img class="cb-chat-gem" src="/site/img/tiers/mythic-v1.webp" alt="" width="16" height="16">' : '') + esc(p.tier) + ' Pull!</p>' +
       '<p class="cb-chat-pull-n">' + esc(p.name) + '</p><p class="cb-chat-pull-s">' + esc(p.set || '') + (p.number ? ' · ' + (/^sealed$/i.test(p.number) ? 'Sealed' : '#' + esc(p.number)) : '') + '</p>' +
       '<p class="cb-chat-pull-t">A Collector Just Pulled This · ' + esc(time(p.at)) + '</p>' + pullReactHtml(p) + '</div>' + img +
-      (menu === 'preact:' + p.id ? reactPop('chat-preact', p.id) : '') + '</li>';
+      (popOn ? reactPop('chat-preact', p.id) : '') + '</li>';
   }
   // Full-size card for a big pull (Dec 13 2026). A native <dialog> so it sits above the chat, traps focus and closes
   // on Escape (the chat's own Escape handler already steps aside while a dialog is open). Never values, and never
@@ -550,7 +566,8 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     if (act && !act.isConnected) { const el = rail.querySelector('#' + CSS.escape(act.id)); if (el && document.activeElement !== el) el.focus({ preventScroll: true }); }
     const nl = rail.querySelector('.cb-chat-list');
     if (nl) {
-      if (atBottom) { nl.scrollTop = nl.scrollHeight; unseenBelow = 0; const j = rail.querySelector('.cb-chat-jump'); if (j) j.hidden = true; }
+      // A React menu that's open stays where it is; jumping to the newest message would push it out of view.
+      if (atBottom) { nl.scrollTop = nl === list && menu && /^p?react:/.test(menu) ? top : nl.scrollHeight; unseenBelow = 0; const j = rail.querySelector('.cb-chat-jump'); if (j) j.hidden = true; }
       else { const j = rail.querySelector('.cb-chat-jump'); if (j) j.hidden = false; }
       if (!atBottom && anchor && anchor.isConnected && nl.contains(anchor)) nl.scrollTop += anchor.getBoundingClientRect().top - anchorY;
       else if (!atBottom && nl !== list) nl.scrollTop = top;
@@ -598,12 +615,15 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     if (!open || room !== 'main' || Date.now() - pullsAt < 30_000) return; // also feeds the pinned Pull of the Week card
     pullsAt = Date.now();
     try {
-      const r = await fetch('/api/recent?limit=24&potw=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const r = await fetch('/api/recent?big=1&potw=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
       if (r.ok) {
         const j = await r.json(), had = new Set(pulls.map(p => p.id));
         // A pull is in this feed from the moment its pack is bought. While an opening is on the page, new ones wait: one may be this collector's own card, still face down.
         const wait = !!window.CardbitUnlocks?.ripping?.(), isNew = p => !had.has(p.id) && Date.now() - Date.parse(p.at) < 15 * 60_000;
-        pulls = (j.pulls || []).filter(p => BIG[p.tier] && !(wait && isNew(p)));
+        const next = (j.pulls || []).filter(p => BIG[p.tier] && !(wait && isNew(p)));
+        // Never take a card away while its React menu is open.
+        const held = menu && pulls.find(p => menu === 'preact:' + p.id);
+        pulls = held && !next.some(p => p.id === held.id) ? next.concat(held) : next;
         potw = j.potw || null;
       }
       await loadPullReacts();
@@ -838,7 +858,8 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       if (zm) { const p = pulls.find(x => x.id === zm.dataset.chatZoom); if (p && p.image) zoomPull(p, zm); return; }
       const m = t.closest('[data-chat-menu]');
       if (m) {
-        const v = m.dataset.chatMenu || null; menu = menu === v ? null : v; paint();
+        const v = m.dataset.chatMenu || null; menu = menu === v ? null : v; popBelow = false; paint();
+        if (menu && /^p?react:/.test(menu)) placePop();
         if (menu === 'here' && data?.here?.everyone) load(); // the whole list, only while it's open
         if (menu && menu.startsWith('who:')) {
           const pop = root.querySelector('.cb-chat-whopop'); if (pop) pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

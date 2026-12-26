@@ -1278,7 +1278,7 @@ export async function biggestHitsToday(db: PrismaClient, limit = 8, now = new Da
   const top = ranked.slice(0, take);
   const [collectors, reacts] = await Promise.all([
     pullCollectors(db, top.map((r) => r.o.customerId)).catch(() => new Map<string, PullCollector>()),
-    feedReactions(db, top.map((r) => r.c.id)),
+    feedReactions(db, top.map((r) => ({ id: r.c.id, since: r.o.revealedAt! }))),
   ]);
   return top.map(({ c, o, v, value }) => ({
     id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, kind: v.kind, tier: v.tier, value,
@@ -1349,14 +1349,70 @@ export async function recentPulls(db: PrismaClient, limit = 12, packId?: string,
     }
   }
   const shown = pulls.slice(0, take);
-  const reacts = await feedReactions(db, shown.map((p) => p.id));
+  const reacts = await feedReactions(db, shown.map((p) => ({ id: p.id, since: new Date(p.at) })));
+  return shown.map((p) => ({ ...p, reactions: reacts.get(p.id) ?? null }));
+}
+
+/** How long a big pull stays in chat, and how many of them show at once (newest first). */
+const CHAT_PULLS = { mythicMinutes: 60, mythicMax: 5, bigMinutes: 10, bigMax: 6 };
+
+/** Big pulls for the Everyone chat room (Dec 26 2026). Chat used to pick them out of the newest 24 cards of any tier, so
+ *  on a busy day a Mythic left the room about two minutes after it was pulled and nobody had time to react to it. Now:
+ *  Mythics from the last hour, Epics and Legendaries from the last 10 minutes. Same rules and row shape as Live Pulls
+ *  (revealed, paid, non-demo, non-reversed, never test accounts), without the collector badge: chat never says who. */
+export async function chatPulls(db: PrismaClient, now = new Date()) {
+  const testIds = await testCustomerIds(db);
+  const openings = await db.siteOpening.findMany({
+    where: { sealed: false, demo: false, revealedAt: { gte: new Date(now.getTime() - CHAT_PULLS.mythicMinutes * 60_000) }, reversedAt: null, ...(testIds.length ? { customerId: { notIn: testIds } } : {}) },
+    orderBy: { revealedAt: "desc" },
+    take: 5000,
+    select: { id: true, packId: true, revealedAt: true },
+  });
+  const bigSince = now.getTime() - CHAT_PULLS.bigMinutes * 60_000;
+  const byId = new Map(openings.map((o) => [o.id, o]));
+  // SitePull (one row per card per opening) is keyed by opening, so a busy hour stays a cheap read.
+  const rows: { openingId: string; copyId: string; tier: string | null }[] = [];
+  for (let i = 0; i < openings.length; i += 1000) {
+    const part = openings.slice(i, i + 1000);
+    const recent = part.filter((o) => o.revealedAt!.getTime() >= bigSince).map((o) => o.id);
+    rows.push(...(await db.sitePull.findMany({
+      where: { OR: [{ openingId: { in: part.map((o) => o.id) }, tier: "Mythic" }, ...(recent.length ? [{ openingId: { in: recent }, tier: { in: ["Epic", "Legendary"] } }] : [])] },
+      select: { openingId: true, copyId: true, tier: true },
+    })));
+  }
+  const at = (r: { openingId: string }) => byId.get(r.openingId)!.revealedAt!.getTime();
+  rows.sort((a, b) => at(b) - at(a));
+  // Read a few spares: a card sold back and pulled again belongs to its newest opening only.
+  const mythic = rows.filter((r) => r.tier === "Mythic").slice(0, CHAT_PULLS.mythicMax * 2);
+  const big = rows.filter((r) => r.tier !== "Mythic").slice(0, CHAT_PULLS.bigMax * 2);
+  const picked = [...mythic, ...big];
+  if (!picked.length) return [];
+  const [copies, packs] = await Promise.all([
+    db.siteCopy.findMany({ where: { id: { in: [...new Set(picked.map((r) => r.copyId))] }, demo: false } }),
+    db.sitePack.findMany({ where: { id: { in: [...new Set(picked.map((r) => byId.get(r.openingId)!.packId))] } }, select: { id: true, tierRules: true } }),
+  ]);
+  const prices = await pricesFor(db, copies.map(pk));
+  const rules = new Map(packs.map((p) => [p.id, tierRules(p.tierRules)]));
+  const copyById = new Map(copies.map((c) => [c.id, c]));
+  const show = (list: typeof picked, max: number) => list.flatMap((r) => {
+    const c = copyById.get(r.copyId), o = byId.get(r.openingId)!;
+    if (!c || c.openingId !== r.openingId) return [];
+    const v = cardView(c, prices.get(pk(c)), c.id, rules.get(o.packId) ?? DEFAULT_TIERS);
+    return [{ id: c.id, name: v.name, set: v.set, number: v.number, condition: v.condition, image: v.image, tier: v.tier, packId: o.packId, at: o.revealedAt!.toISOString() }];
+  }).slice(0, max);
+  const shown = [...show(mythic, CHAT_PULLS.mythicMax), ...show(big, CHAT_PULLS.bigMax)].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  const reacts = await feedReactions(db, shown.map((p) => ({ id: p.id, since: new Date(p.at) })));
   return shown.map((p) => ({ ...p, reactions: reacts.get(p.id) ?? null }));
 }
 
 /** Emote reactions for feed rows (Dec 1 2026; Biggest Hits Today too since Dec 21 2026): the collector's own reaction
- *  from their results screen, plus everyone's reactions as counts. Never who reacted. A failed read shows none. */
-async function feedReactions(db: PrismaClient, ids: string[]) {
-  const rows = ids.length ? await db.sitePullReaction.findMany({ where: { copyId: { in: ids } }, select: { copyId: true, customerId: true, emote: true, art: true, owner: true, createdAt: true } }).catch(() => []) : [];
+ *  from their results screen, plus everyone's reactions as counts. Never who reacted. A failed read shows none.
+ *  `since` = when this pull was revealed: a card sold back and pulled again keeps its copy id, and the last pull's
+ *  reactions must not show on the new one (Dec 26 2026). */
+async function feedReactions(db: PrismaClient, pulls: { id: string; since: Date }[]) {
+  const ids = pulls.map((p) => p.id), since = new Map(pulls.map((p) => [p.id, p.since]));
+  const all = ids.length ? await db.sitePullReaction.findMany({ where: { copyId: { in: ids } }, select: { copyId: true, customerId: true, emote: true, art: true, owner: true, createdAt: true } }).catch(() => []) : [];
+  const rows = all.filter((r) => r.createdAt >= since.get(r.copyId)!);
   const byCopy = new Map<string, typeof rows>();
   for (const r of rows) byCopy.set(r.copyId, [...(byCopy.get(r.copyId) ?? []), r]);
   return new Map([...byCopy].map(([id, list]) => {

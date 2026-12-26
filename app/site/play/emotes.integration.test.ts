@@ -5,7 +5,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { SITE_SHOP } from "../rewards/rewards.server";
 import { ChatError, listMessages, chatAccess, reactToMessage, sendEmote, sendMessage } from "./chat.server";
 import { EmoteError, buyEmote, emoteView, pullReactions, reactToPulls } from "./emotes.server";
-import { biggestHitsToday, recentPulls } from "../store/store.server";
+import { biggestHitsToday, chatPulls, recentPulls } from "../store/store.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -22,6 +22,7 @@ describe.skipIf(!url)("emote reactions (Dec 1 2026)", () => {
     await db.sitePullReaction.deleteMany({ where: { customerId: { in: ids } } });
     const opens = (await db.siteOpening.findMany({ where: { customerId: { in: ids } }, select: { id: true } })).map((o) => o.id);
     await db.siteCopy.deleteMany({ where: { openingId: { in: opens } } });
+    await db.sitePull.deleteMany({ where: { customerId: { in: ids } } });
     await db.siteOpening.deleteMany({ where: { id: { in: opens } } });
     await db.siteEmoteUnlock.deleteMany({ where: { customerId: { in: ids } } });
     await db.siteMissionClaim.deleteMany({ where: { customerId: { in: ids } } });
@@ -37,14 +38,16 @@ describe.skipIf(!url)("emote reactions (Dec 1 2026)", () => {
     return { id: c.id, email, frozenAt: null };
   };
   let n = 0;
-  const pull = async (owner: V, opts: { demo?: boolean; revealed?: boolean } = {}) => {
-    const o = await db.siteOpening.create({ data: { customerId: owner.id, packId: "emote-test-pack", priceBits: opts.demo ? 0 : 1000, demo: !!opts.demo, revealedAt: opts.revealed === false ? null : new Date() } });
+  const pull = async (owner: V, opts: { demo?: boolean; revealed?: boolean; tier?: string; minutesAgo?: number } = {}) => {
+    const at = new Date(Date.now() - (opts.minutesAgo ?? 0) * 60_000), tier = opts.tier ?? "Epic";
+    const o = await db.siteOpening.create({ data: { customerId: owner.id, packId: "emote-test-pack", priceBits: opts.demo ? 0 : 1000, demo: !!opts.demo, revealedAt: opts.revealed === false ? null : at } });
     const c = await db.siteCopy.create({
       data: {
         receiptKey: `emote-test:${Date.now()}:${n++}`, printingKey: "pk-emote", title: "Test Card", game: "pokemon", setName: "Test", number: "1/1", name: "Test Card", finish: "holo",
-        language: "English", condition: "Near Mint", lookKey: "lk", faceKey: "fk", status: "VAULTED", ownerId: owner.id, openingId: o.id, demo: !!opts.demo, pulledTier: "Epic",
+        language: "English", condition: "Near Mint", lookKey: "lk", faceKey: "fk", status: "VAULTED", ownerId: owner.id, openingId: o.id, demo: !!opts.demo, pulledTier: tier,
       },
     });
+    await db.sitePull.create({ data: { openingId: o.id, copyId: c.id, customerId: owner.id, tier, language: "English", era: "Modern" } });
     return c.id;
   };
   const prevSparks = process.env.CARDBIT_SPARKS, prevChat = process.env.SITE_CHAT, prevSite = process.env.CARDBIT_SITE;
@@ -132,6 +135,40 @@ describe.skipIf(!url)("emote reactions (Dec 1 2026)", () => {
     expect(JSON.stringify(hit.reactions)).not.toContain(b.id); // counts only, never who
     await reactToPulls(db, b, c1, null);
     expect((await biggestHitsToday(db, 12)).find((p) => p.id === c1)!.reactions).toBeNull();
+  });
+
+  it("starts a re-pulled card with no reactions: the last pull's never carry over", async () => {
+    const id = await pull(a, { tier: "Mythic", minutesAgo: 30 });
+    await reactToPulls(db, a, id, "hype");
+    await reactToPulls(db, b, id, "love");
+    await db.sitePullReaction.updateMany({ where: { copyId: id }, data: { createdAt: new Date(Date.now() - 20 * 60_000) } });
+    expect((await pullReactions(db, [id], b.id)).get(id)).toMatchObject({ total: 2, mine: "love" });
+    // a sells it back and b pulls the same physical card a moment ago: same copy id, new opening
+    const o = await db.siteOpening.create({ data: { customerId: b.id, packId: "emote-test-pack", priceBits: 1000, revealedAt: new Date(Date.now() - 1000) } });
+    await db.siteCopy.update({ where: { id }, data: { openingId: o.id, ownerId: b.id } });
+    await db.sitePull.create({ data: { openingId: o.id, copyId: id, customerId: b.id, tier: "Mythic", language: "English", era: "Modern" } });
+    expect((await pullReactions(db, [id], b.id)).get(id)).toBeUndefined();
+    expect((await recentPulls(db, 24, "emote-test-pack")).find((p) => p.id === id)!.reactions).toBeNull();
+    const chat = (await chatPulls(db)).filter((p) => p.id === id);
+    expect(chat).toHaveLength(1); // its newest pull only
+    expect(chat[0]).toMatchObject({ tier: "Mythic", reactions: null, at: o.revealedAt!.toISOString() });
+    await reactToPulls(db, a, id, "sad"); // a reacts again: replaces the old row and counts for the new pull
+    expect((await pullReactions(db, [id], a.id)).get(id)).toMatchObject({ owner: null, total: 1, mine: "sad" });
+  });
+
+  it("keeps Mythics in chat for an hour and Epics and Legendaries for 10 minutes, however busy Live Pulls is", async () => {
+    const mythic = await pull(a, { tier: "Mythic", minutesAgo: 50 }), old = await pull(a, { tier: "Mythic", minutesAgo: 70 });
+    const epic = await pull(a, { minutesAgo: 8 }), oldEpic = await pull(a, { minutesAgo: 15 }), legendary = await pull(a, { tier: "Legendary", minutesAgo: 2 });
+    const demo = await pull(a, { tier: "Mythic", demo: true }), sealed = await pull(a, { tier: "Mythic", revealed: false });
+    const rares: string[] = [];
+    for (let i = 0; i < 25; i++) rares.push(await pull(a, { tier: "Rare" }));
+    await reactToPulls(db, b, mythic, "love");
+    const mine = new Set([mythic, old, epic, oldEpic, legendary, demo, sealed, ...rares]);
+    const chat = (await chatPulls(db)).filter((p) => mine.has(p.id));
+    expect(chat.map((p) => p.id)).toEqual([legendary, epic, mythic]);
+    expect(chat[2].reactions).toMatchObject({ total: 1 });
+    expect(JSON.stringify(chat)).not.toContain(a.id); // never who pulled it
+    expect((await recentPulls(db, 24, "emote-test-pack")).some((p) => p.id === mythic)).toBe(false); // why chat needs its own feed
   });
 
   it("never takes reactions on demo or unrevealed pulls", async () => {

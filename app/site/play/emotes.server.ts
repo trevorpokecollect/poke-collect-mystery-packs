@@ -125,11 +125,14 @@ async function livePulls(db: Db, copyIds: string[]) {
   const openings = copies.length
     ? await db.siteOpening.findMany({
         where: { id: { in: [...new Set(copies.map((c) => c.openingId!))] }, demo: false, sealed: false, revealedAt: { not: null }, reversedAt: null },
-        select: { id: true, customerId: true },
+        select: { id: true, customerId: true, revealedAt: true },
       })
     : [];
-  const owner = new Map(openings.map((o) => [o.id, o.customerId]));
-  return copies.filter((c) => owner.has(c.openingId!)).map((c) => ({ id: c.id, ownerId: owner.get(c.openingId!)! }));
+  const byId = new Map(openings.map((o) => [o.id, o]));
+  return copies.flatMap((c) => {
+    const o = byId.get(c.openingId!);
+    return o ? [{ id: c.id, ownerId: o.customerId, revealedAt: o.revealedAt! }] : [];
+  });
 }
 
 /**
@@ -164,12 +167,18 @@ export async function reactToPulls(db: Db, v: Viewer, ids: unknown, emote: unkno
 }
 
 /** Reactions per pull: the owner's own reaction (shown on the pull) plus grouped pills from everyone. `mine` = the
- *  viewer's own pick on that pull (owner or not), for the React button on Live Pulls and Biggest Hits Today. */
+ *  viewer's own pick on that pull (owner or not), for the React button on Live Pulls and Biggest Hits Today.
+ *  Only reactions made since the card's latest pull count: a card sold back and pulled again keeps its copy id, so the
+ *  last collector's reactions used to show on the new pull (Dec 26 2026). */
 export async function pullReactions(db: Db, copyIds: string[], viewerId?: string | null) {
   const out = new Map<string, { owner: { emote: string; art: string } | null; pills: ReturnType<typeof groupReactions>; total: number; mine: string | null }>();
   if (!copyIds.length) return out;
-  const rows = await db.sitePullReaction.findMany({ where: { copyId: { in: copyIds.slice(0, 60) } }, select: { copyId: true, customerId: true, emote: true, art: true, owner: true, createdAt: true } });
-  for (const id of copyIds) {
+  const ids = copyIds.slice(0, 60);
+  const all = await db.sitePullReaction.findMany({ where: { copyId: { in: ids } }, select: { copyId: true, customerId: true, emote: true, art: true, owner: true, createdAt: true } });
+  if (!all.length) return out;
+  const since = new Map((await livePulls(db, [...new Set(all.map((r) => r.copyId))])).map((p) => [p.id, p.revealedAt]));
+  const rows = all.filter((r) => since.has(r.copyId) && r.createdAt >= since.get(r.copyId)!);
+  for (const id of ids) {
     const mine = rows.filter((r) => r.copyId === id);
     if (!mine.length) continue;
     const own = mine.find((r) => r.owner) ?? null;
