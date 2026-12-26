@@ -16,6 +16,11 @@ describe("free pack step on the Mew page", () => {
       expect(html).not.toMatch(/free-pack|Free Pack|You're <em>In/);
     expect(hero({})).toContain("✓ Claimed Today. Back at Midnight CT");
   });
+  it("tells signed-out visitors that new people also get a free pack, above the sign-in button", () => {
+    const guest = { signedIn: false, claimed: false, needsDetails: true };
+    expect(hero({ ...guest, guestPack: true })).toMatch(/^ new"[\s\S]*New Here\? Get a Free Pack Too<\/b> When You Join Our Emails and Texts<[\s\S]*Sign In to Enter Free</);
+    for (const html of [hero(guest), hero({ guestPack: true }), hero({ ...guest, guestPack: true, phase: "closed" })]) expect(html).not.toMatch(/New Here|^ new"/);
+  });
   it("shrinks the whole scene on phones instead of cropping it", () => {
     expect(MEW_CSS).toMatch(/\.mw-scene\{position:relative;[^}]*max-width:var\(--s\);[^}]*aspect-ratio:1/);
   });

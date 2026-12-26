@@ -22,6 +22,8 @@ export type MewPage = {
   whatnot: { state: "join" | "name" | "ready" | "claimed"; name: string | null; typed?: string; error?: string } | null;
   /** The free Welcome Pack this collector hasn't opened yet: ready to spin, or after the email and text sign-up. */
   freePack?: "signup" | "ready" | null;
+  /** The free Welcome Pack is running: signed-out visitors read that new people get one too. */
+  guestPack?: boolean;
   drawn: boolean; won: "pending" | "awarded" | null; participants: number; totalEntries: number;
   commitment: string | null; seed: string | null; snapshotHash: string | null;
   added?: number; // entries just added (the stored claim was found)
@@ -66,6 +68,7 @@ body:has(.mw){overflow-x:clip}
 .mw-pack{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 18px;align-items:center;width:100%;box-sizing:border-box;padding:16px 18px;border-radius:20px;background:rgba(6,20,18,.82);border:1.5px solid rgba(62,240,155,.6);box-shadow:0 0 34px rgba(62,240,155,.22)}
 .mw .mw-pack h2{margin:0 0 4px;font-size:1.5rem;line-height:1.12;text-wrap:balance}.mw-pack p{margin:0;color:#d3e3df;font-size:1.02rem;line-height:1.4;text-wrap:pretty}.mw-pack .mw-btn{grid-column:1/-1}
 .mw-fan{display:flex;padding:0 6px}.mw-fan img{width:46px;height:83px;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.6))}.mw-fan img:nth-child(1){transform:rotate(-9deg) translate(9px,3px)}.mw-fan img:nth-child(2){position:relative;z-index:1;transform:scale(1.12)}.mw-fan img:nth-child(3){transform:rotate(9deg) translate(-9px,3px)}
+.mw-new{flex:1 0 100%;display:flex;gap:12px;align-items:center;margin:0;color:#d3e3df;font-size:1rem;line-height:1.3}.mw-new b{display:block;color:#a8ffd3;font:800 1.16rem/1.2 'Cardbit Outfit',sans-serif}.mw-new .mw-fan img{width:32px;height:58px}
 .mw-join{display:grid;grid-template-columns:minmax(0,150px) auto;gap:10px;align-items:end;max-width:430px}
 .mw-join label{margin:0 0 5px}.mw-join select{min-height:56px;border-radius:15px}
 .mw-join .age{grid-column:1/-1;grid-row:1;display:flex;gap:10px;align-items:center;margin:0;min-height:44px;font-weight:600;font-size:1rem;color:#dff0ec}
@@ -125,6 +128,7 @@ body:has(.mw){overflow-x:clip}
 @media(max-width:760px){
   /* The whole scene shrinks with the screen (never cropped), so the title and the button show above the cookie box (Dec 26 2026). */
   .mw-hero{--s:min(100vw,520px,max(215px,(100svh - 456px)*1.2))}
+  .mw-hero.new{--s:min(100vw,520px,max(150px,(100svh - 504px)*1.2))} /* one line about the free pack above the button */
   .mw-hero.more{--s:min(100vw,520px,max(150px,(100svh - 540px)*1.2))} /* the entry form or the free pack stands under the title */
   .mw-scene{position:relative;bottom:auto;left:auto;width:100vw;max-width:var(--s);margin:calc(var(--s)*-.035) auto 0;aspect-ratio:1;transform:none}
   .mw-scene>picture img{-webkit-mask:linear-gradient(transparent,#000 7%,#000 80%,transparent 99%),linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);-webkit-mask-composite:source-in;mask:linear-gradient(transparent,#000 7%,#000 80%,transparent 99%),linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);mask-composite:intersect}
@@ -134,6 +138,7 @@ body:has(.mw){overflow-x:clip}
   .mw-hero h1{text-align:center;font-size:clamp(2.1rem,10.4vw,3.1rem);margin-bottom:6px}.mw-hero h1 em{display:inline}
   .mw-sub{font-size:1.06rem;line-height:1.38;margin-bottom:12px}
   .mw-pack{gap:12px 14px;padding:14px;text-align:left}.mw .mw-pack h2{margin:0 0 3px;font-size:1.32rem}.mw-pack p{font-size:.98rem}.mw-fan{padding:0 2px}.mw-fan img{width:38px;height:69px}
+  .mw-new{justify-content:center;gap:8px;text-align:left;font-size:.94rem}.mw-new b{font-size:1.08rem}.mw-new .mw-fan{padding:0}.mw-new .mw-fan img{width:24px;height:43px}
   .mw-cta,.mw-cta form,.mw-btn{width:100%}.mw-btn{min-height:52px}.mw-done{width:100%;justify-content:center;text-align:center;box-sizing:border-box}
   .mw-join{grid-template-columns:minmax(0,112px) minmax(0,1fr);max-width:none;width:100%;gap:4px 8px;text-align:left}.mw-join .mw-btn{padding:0 8px;font-size:1.08rem}.mw-join select{min-height:52px;padding-left:12px;padding-right:8px}
   .mw-bar{margin-top:0!important;grid-template-columns:1fr 1fr;border-radius:18px}.mw-bar.two{grid-template-columns:1fr}.mw-bar li{padding:13px 16px}.mw-bar>li.w{order:1;grid-column:1/-1;border-left:0;border-top:1px solid rgba(62,240,155,.2)}
@@ -147,22 +152,26 @@ body:has(.mw){overflow-x:clip}
   .mw-road li::before{top:4px;bottom:-4px;left:8px;right:auto;width:3px;height:auto}.mw-road li.now::before{background:linear-gradient(var(--g),#234039)}.mw-road li::after{top:2px}
   .mw-pop{top:92px;font-size:1.12rem}
 }
+@media(max-width:374px){.mw-hero.new{--s:min(100vw,max(140px,(100svh - 510px)*1.2))}.mw-new{gap:6px;font-size:.9rem}.mw-new b{font-size:1rem}.mw-new .mw-fan img{width:20px;height:36px}}
 @media(prefers-reduced-motion:reduce){.mw-card::before,.mw-tilt,.mw-face::after{animation:none}.mw-face::after{display:none}.mw-pop{animation:none}}
 `;
 
 const signIn = (p: MewPage, cls: string, label: string) => `<a class="${cls}" href="/sign-in?return_to=${encodeURIComponent(p.path)}">${label}</a>`;
 const claimForm = (cls: string, label: string, what = "") => `<form method="post">${what ? `<input type="hidden" name="what" value="${what}">` : ""}<button class="${cls}">${label}</button></form>`;
 
+const fan = `<span class="mw-fan" aria-hidden="true">${["gold", "booster", "crown"].map((n) => `<img src="${fastUrl(`pack-${n}-side.webp`)}" alt="" width="96" height="173" decoding="async">`).join("")}</span>`;
+
 /** The banner's action for where this collector is right now. */
 function heroAction(p: MewPage) {
   if (p.won === "awarded") return `<a class="mw-btn" href="/vault">See It in Your Vault</a>`;
   if (p.won === "pending") return `<a class="mw-btn" href="mailto:Support@cardbit.com?subject=Green%20RGB%20Mew%20Giveaway">Email Support@cardbit.com</a>`;
   if (p.phase === "draw" || p.phase === "closed") return `<a class="mw-btn s" href="https://discord.gg/F9Z6jbgj4Y" target="_blank" rel="noopener">${p.drawn ? "Join Our Discord" : "Watch in Our Discord"}</a>`;
-  if (!p.signedIn) return signIn(p, "mw-btn", "Sign In to Enter Free");
+  // Half of the Mew ad's visitors left without tapping Sign In (Dec 26 2026), and nothing here said that new people get a free pack too.
+  if (!p.signedIn) return `${p.guestPack ? `<p class="mw-new">${fan}<span><b>New Here? Get a Free Pack Too</b> When You Join Our Emails and Texts</span></p>` : ""}${signIn(p, "mw-btn", "Sign In to Enter Free")}`;
   if (p.held) return `<p class="mw-done">Your Entries Are Under Review. Email Support@cardbit.com.</p>`;
   // The Mew ad's visitors never saw their free pack: this page is not the shop, where its window opens by itself (Dec 26 2026).
   if (p.claimed && p.freePack)
-    return `<div class="mw-pack"><span class="mw-fan" aria-hidden="true">${["gold", "booster", "crown"].map((n) => `<img src="${fastUrl(`pack-${n}-side.webp`)}" alt="" width="96" height="173" decoding="async">`).join("")}</span>
+    return `<div class="mw-pack">${fan}
       <div><h2>Your Free Pack Is Waiting</h2><p>${p.freePack === "signup" ? "Join Our Emails and Text Alerts, Then Spin. No Purchase Needed." : "Spin for One Random Pack on Us. No Purchase Needed."}</p></div>
       <a class="mw-btn" href="/packs?free-pack=1">Spin For My Free Pack</a></div><a class="mw-btn s" href="#mw-ways">Get More Mew Entries</a>`;
   if (p.claimed) return `<p class="mw-done" role="status">✓ Claimed Today. Back at Midnight CT</p><a class="mw-btn s" href="#mw-ways">Get More Entries</a>`;
@@ -236,7 +245,7 @@ export function mewHtml(p: MewPage) {
   const road = ([["Sat, Dec 26", "Entries Open", `Claim ${MEW_DAILY} free entries every day through Jan 28.`], ["Thu, Jan 28", "Entries Close", "At 11:59 PM CT. Every entry is one chance."], ["Fri, Jan 29", "Live Drawing", "8 PM CT on Discord and Instagram. One winner, picked at random."], ["After the Drawing", "It's in Your Vault", "Keep it, sell it back, or we ship it free with insurance and a signature."]] as const)
     .map(([when, what, text], i) => `<li class="${i < at ? "past" : i === at ? "now" : ""}"><b>${when}</b><h3>${what}</h3><p>${text}</p></li>`).join("");
   return `<style>${MEW_CSS}</style><div class="mw" id="mw-top">${p.added ? `<p class="mw-pop" role="status">+${num(p.added)} Entries!</p>` : ""}
-  <section class="mw-hero${open && p.signedIn && !p.held && (p.claimed ? p.freePack : p.needsDetails) ? " more" : ""}"><div class="mw-scene"><picture><source media="(max-width:760px)" srcset="${ART("hero-tall")}"><img src="${ART("hero-wide")}" alt="" width="2000" height="1000" fetchpriority="high"></picture>
+  <section class="mw-hero${open && p.signedIn && !p.held && (p.claimed ? p.freePack : p.needsDetails) ? " more" : open && !p.signedIn && p.guestPack ? " new" : ""}"><div class="mw-scene"><picture><source media="(max-width:760px)" srcset="${ART("hero-tall")}"><img src="${ART("hero-wide")}" alt="" width="2000" height="1000" fetchpriority="high"></picture>
       <div class="mw-card"><span class="mw-tilt"><span class="mw-face"><img src="${esc(p.card)}" alt="RGB Mew card, Mew G/RGB from the Pokémon 30th Celebration set" width="660" height="920" decoding="async" fetchpriority="high"></span></span></div></div>
     <div class="mw-copy">${open ? `<p class="mw-kick"><span class="mw-chip">Free to Enter</span>${p.boost > 1 ? `<span class="mw-chip x2">Double Entries Today</span>` : ""}</p>` : ""}
       <h1>${title}</h1><p class="mw-sub">${sub}</p><div class="mw-cta">${heroAction(p)}</div></div></section>
@@ -286,7 +295,7 @@ export function previewMew(view: MewPreview): Omit<MewPage, "path" | "card" | "b
   const fresh = view === "enter" || view === "guest", claims = fresh ? 0 : view === "claimed" ? 6 : 5, wnDone = view === "whatnot-done";
   return {
     phase: drawn ? "draw" : view === "closed" ? "closed" : "open", boost: mewBoost(day), now, skew: now - real, signedIn: view !== "guest",
-    entries: fresh ? 0 : claims * MEW_DAILY + 1200 + MEW_FRIEND + MEW_ONCE + (wnDone ? MEW_WHATNOT : 0), claimed: view === "claimed" || view === "pack" || view.startsWith("whatnot"), freePack: view === "pack" ? "signup" : null,
+    entries: fresh ? 0 : claims * MEW_DAILY + 1200 + MEW_FRIEND + MEW_ONCE + (wnDone ? MEW_WHATNOT : 0), claimed: view === "claimed" || view === "pack" || view.startsWith("whatnot"), freePack: view === "pack" ? "signup" : null, guestPack: view === "guest",
     whatnot: view === "whatnot-back" ? { state: "name", name: null } : view === "whatnot-ready" ? { state: "ready", name: "yourname" } : { state: wnDone ? "claimed" : "join", name: null }, needsDetails: fresh, held: false,
     claims, friends: fresh ? 0 : 1, texts: fresh ? "join" : "claimed", discord: fresh ? "join" : "ready", invite: view === "guest" ? null : "SAMPLE1",
     drawn, won: view === "won" ? "pending" : null, participants: drawn ? 2140 : 0, totalEntries: drawn ? 1_284_500 : 0, commitment: null, seed: null, snapshotHash: null,

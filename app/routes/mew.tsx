@@ -14,7 +14,7 @@ import { PlayPaused } from "../site/play/limits.server";
 import { MewError, MewWhatnotNameError, claimMew, claimMewOnce, claimMewWhatnot, isMewOnce, mewView, mewWhatnot, settleMew } from "../site/promos/mew.server";
 import { MEW_COOKIE, MEW_DAILY, MEW_ONCE, MEW_WEEK_BONUS, MEW_WHATNOT, mewMode, mewPreviewCookie, mewPublic, mewWhatnotMode, withMewWhatnotCopy } from "../site/promos/mew-mode";
 import { MEW_CSS, MEW_SCRIPT, isMewPreview, mewHtml, mewPreviewBar, previewMew, type MewPage } from "../site/promos/mew-page";
-import { welcomeBlock } from "../site/promos/welcome-pack.server";
+import { welcomeBlock, welcomePackOn } from "../site/promos/welcome-pack.server";
 import { appNavTags, assetUrl, passTag } from "../site/shell.server";
 import { sameOrigin } from "../site/shipping/staff.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
@@ -62,7 +62,7 @@ async function live(request: Request, customer: Customer, err?: string, status =
     mewWhatnot(db, customer, request, now).catch((e) => (console.error("[mew] whatnot", e), null)), // the rest of the page still works
   ]);
   const pack = customer && v.claimed && v.phase === "open" ? await freePack(customer).catch((e) => (console.error("[mew] free pack", e), null)) : null;
-  return page({ ...v, freePack: pack, whatnot: whatnot && { ...whatnot, ...badName }, now: now.getTime(), signedIn: !!customer, added: justAdded(request), path: PATH }, "", err, status);
+  return page({ ...v, freePack: pack, guestPack: !customer && welcomePackOn(), whatnot: whatnot && { ...whatnot, ...badName }, now: now.getTime(), signedIn: !!customer, added: justAdded(request), path: PATH }, "", err, status);
 }
 
 /** A staff account can open every state on the live page too (?view=…): sample numbers, nothing saved. */
