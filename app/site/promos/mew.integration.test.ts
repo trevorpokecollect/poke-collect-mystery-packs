@@ -10,8 +10,8 @@ import { outboundTarget } from "../analytics/track.server";
 import { siteFacts } from "../help/facts.server";
 import { knowledge } from "../help/knowledge.server";
 import { MEW_PREVIEWS, mewHtml, previewMew, type MewPreview } from "./mew-page";
-import { MEW_ARV_BITS, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FRIEND, MEW_FRIEND_MAX, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WHATNOT, MEW_WHATNOT_PLACE, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewWhatnotOn, withMewCopy } from "./mew-mode";
-import { MEW_EVENT, MEW_SHOP, awardMew, claimMew, claimMewOnce, claimMewWhatnot, ensureMewNotice, holdMewEntrant, mewFriendEntries, mewFundEntries, mewMine, mewStats, mewTopupEntries, mewView, mewWhatnot, nextMewWinner, settleMew, voidMewFundEntries } from "./mew.server";
+import { MEW_ARV_BITS, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FRIEND, MEW_FRIEND_MAX, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WHATNOT, MEW_WHATNOT_PLACE, mewBoost, mewBoostEnds, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewPushMode, mewWhatnotOn, withMewCopy } from "./mew-mode";
+import { MEW_EVENT, MEW_SHOP, awardMew, claimMew, claimMewOnce, claimMewWhatnot, ensureMewNotice, holdMewEntrant, mewBar, mewFriendEntries, mewFundEntries, mewMine, mewStats, mewTopupEntries, mewView, mewWhatnot, nextMewWinner, settleMew, voidMewFundEntries } from "./mew.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -32,6 +32,10 @@ describe("Mew Giveaway switch, dates and copy", () => {
     expect([mewPublic(MEW_OPENS_UTC - 1, ON), mewPublic(MEW_DRAW_UTC, ON), mewPublic(MEW_DRAW_UTC, {} as NodeJS.ProcessEnv)]).toEqual([false, true, false]);
     expect(["2026-12-26", "2026-12-27", "2027-01-15", "2027-01-28"].map(mewBoost)).toEqual([2, 1, 2, 2]);
     expect(["cb_mew=1", "a=1; cb_mew=1; b", "cb_mew=11", "xcb_mew=1", "", null].map(mewPreviewCookie)).toEqual([true, true, false, false, false, false]);
+  });
+  it("says when a Double Entry Day ends, and keeps the bigger buying message to staff until SITE_MEW_PUSH=on", () => {
+    expect(["2026-12-26", "2026-12-27", "2027-01-28"].map(mewBoostEnds)).toEqual(["2026-12-27T06:00:00.000Z", null, new Date(MEW_CLOSES_UTC).toISOString()]);
+    expect([{}, { SITE_MEW_PUSH: "on" }, { SITE_MEW_PUSH: "off" }, ON].map((e) => mewPushMode(e as NodeJS.ProcessEnv))).toEqual(["staff", "on", "off", "staff"]);
   });
   it("swaps the gated copy blocks", () => {
     const html = "a<!--mew:start-->NEW<!--mew:end-->b<!--mewoff:start-->OLD<!--mewoff:end-->c";
@@ -244,6 +248,19 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
     expect(await entries(a)).toBe(100);
   });
 
+  it("tells the bar and the Buy window what $1 adds today, with the bigger message for staff accounts only until it's on", async () => {
+    const [shopper, staff] = [{ id: a, email: "a@example.test" }, { id: a, email: "test@poke-collect.com" }];
+    const bar = async (who: typeof shopper | null, at = noon("2026-12-26")) => { const m = await mewBar(db, who, null, at); return m && [m.push, m.boost, "boostEndsAt" in m ? m.boostEndsAt : undefined]; };
+    vi.stubEnv("SITE_MEW", "on");
+    expect(await bar(null)).toEqual([false, 2, "2026-12-27T06:00:00.000Z"]);
+    expect(await bar(shopper)).toEqual([false, 2, "2026-12-27T06:00:00.000Z"]);
+    expect(await bar(shopper, DAY)).toEqual([false, 1, null]);
+    expect((await bar(staff))?.[0]).toBe(true);
+    vi.stubEnv("SITE_MEW_PUSH", "on");
+    expect([(await bar(null))?.[0], (await bar(shopper))?.[0]]).toEqual([true, true]);
+    vi.stubEnv("SITE_MEW_PUSH", "off");
+    expect((await bar(staff))?.[0]).toBe(false);
+  });
   it("adds 100 on every 7th claim, in a row or not", async () => {
     for (const d of ["2026-12-26", "2026-12-27", "2026-12-30", "2027-01-02", "2027-01-03", "2027-01-15"]) expect((await claim(a, noon(d))).entries).toBe(MEW_DAILY);
     const seventh = await Promise.all([claim(a, noon("2027-01-20")), claim(a, noon("2027-01-20"))]);

@@ -577,7 +577,13 @@
   }
   // Green RGB Mew Giveaway (Dec 26 - Jan 28): entries this purchase adds, counted on the purchased Cardbits only, like the
   // server does when the payment is credited (mew.server.ts). state.mew is absent until the giveaway is public.
-  const mewLine = bits => { try { const m = window.CardbitStoreContext?.state?.()?.mew; return m && m.phase === 'open' && Date.parse(m.closesAt) > Date.now() && bits >= 100 ? '+' + num(Math.floor(bits / 100) * m.per100 * m.boost) + ' Mew Giveaway Entries' + (m.boost > 1 ? ' (' + m.boost + '× Today)' : '') : ''; } catch { return ''; } };
+  // A Double Entry Day stops at midnight Central even on a page left open (boostEndsAt).
+  const mewOpen = () => { try { const m = window.CardbitStoreContext?.state?.()?.mew; if (!m || m.phase !== 'open' || !(Date.parse(m.closesAt) > Date.now())) return null; const boost = m.boost > 1 && (!m.boostEndsAt || Date.parse(m.boostEndsAt) > Date.now()) ? m.boost : 1; return { boost, rate: m.per100 * boost, push: !!m.push }; } catch { return null; } };
+  const mewLine = bits => { const m = mewOpen(); return m && bits >= 100 ? '+' + num(Math.floor(bits / 100) * m.rate) + ' Mew Giveaway Entries' + (m.boost > 1 ? ' (' + m.boost + '× Today)' : '') : ''; };
+  // The clearer version (SITE_MEW_PUSH; Trevor, Dec 26 2026: "make it more clear that today you get bonus entries when buying
+  // cardbits"): the card beside this amount's entries, and every amount button says what it adds.
+  const mewBox = bits => { const m = mewOpen(); return m && m.push && bits >= 100 ? '<img alt="" width="36" height="50" src="https://product-images.tcgplayer.com/fit-in/200x200/717608.jpg"><span class="cbs-mew-copy"><b>+' + num(Math.floor(bits / 100) * m.rate) + ' Mew Entries</b><small>$1 = ' + num(m.rate) + ' Entries to Win an RGB Mew</small></span>' + (m.boost > 1 ? '<span class="cbs-mew-2x">' + m.boost + '× Today</span>' : '') : ''; };
+  const mewChip = bits => { const m = mewOpen(); if (!m || !m.push) return ''; const n = Math.floor(bits / 100) * m.rate; return '<span class="cbs-mew-n">+' + (n >= 10000 ? num(n / 1000) + 'K' : num(n)) + ' <span>Entries</span></span>'; };
   async function buy(amount, opts = {}) {
     afterPaid = typeof opts.then === 'function' ? opts.then : null;
     lastBuyOpts = opts;
@@ -624,9 +630,9 @@
       (quick ? '<button type="button" class="cbs-why" data-cbx="why" aria-expanded="false" aria-controls="cbs-more"><span data-cbs-why></span>' + ICON.chevron + '</button><div id="cbs-more" class="cbs-more" data-cbs-more>' : '') +
       '<p class="cbs-opens" data-cbs-opens></p>' + (quick ? offerLines(pack) + '</div>' : '') + '<p class="cbx-mewline" data-cbs-mew hidden></p>' +
       '<div class="cbs-tax" data-cbs-tax hidden></div>' +
-      (quick ? '' : offerLines(pack) + PROMO_ROW) + (pack ? '' : passLine()) +
+      (quick ? '' : offerLines(pack) + PROMO_ROW) + (pack ? '' : passLine()) + '<div class="cbs-mew" data-cbs-mewbox aria-live="polite" hidden></div>' +
       (pack ? '<button type="button" class="cbx-link cbs-other" data-cbx="pack-edit">Choose a Different Amount</button>' : '') +
-      '<div class="cbs-presets' + (chips.length % 4 === 3 ? ' is-full' : '') + '" role="radiogroup" aria-label="Amount">' + chips.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + '</button>').join('') +
+      '<div class="cbs-presets' + (chips.length % 4 === 3 ? ' is-full' : '') + '" role="radiogroup" aria-label="Amount">' + chips.map(b => '<button type="button" role="radio" aria-checked="false" data-cbx="preset" data-bits="' + b + '">' + usd(b) + (bonusFor(b) ? '<small>+5%</small>' : '') + mewChip(b) + '</button>').join('') +
       '<button type="button" class="cbs-other-chip" data-cbx="keypad" aria-expanded="false">Other</button></div>' +
       '<div class="cbs-keypad" data-cbs-keypad hidden>' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'done', '0', 'del'].map(k =>
         k === 'del' ? '<button type="button" data-cbx="key" data-key="del" aria-label="Delete">' + ICON.del + '</button>'
@@ -634,7 +640,7 @@
             : '<button type="button" data-cbx="key" data-key="' + k + '">' + k + '</button>').join('') + '</div>' +
       '<div class="cbs-bill" data-cbs-bill></div>' +
       errorLine +
-      '<p class="cbs-fine">By Purchasing, You Agree to Our <a href="/policies#terms" target="_blank" rel="noopener">Terms</a> and <a href="/policies#refund-policy" target="_blank" rel="noopener">Refund Policy</a>. Cardbits Are Final Sale. Not Available in HI, ID, NV, UT or WA.</p>' +
+      '<p class="cbs-fine">By Purchasing, You Agree to Our <a href="/policies#terms" target="_blank" rel="noopener">Terms</a> and <a href="/policies#refund-policy" target="_blank" rel="noopener">Refund Policy</a>. Cardbits Are Final Sale. Not Available in HI, ID, NV, UT or WA.' + (mewOpen()?.push ? ' No Purchase Necessary to Win the Mew: <a href="/mew" target="_blank" rel="noopener">Enter Free</a> · <a href="/official-rules#mew" target="_blank" rel="noopener">Rules</a>.' : '') + '</p>' +
       '<div class="cbs-pay" data-cbs-pay-area>' +
       '<p class="cbs-express-wait" data-cbs-express-wait role="status" hidden><span class="cbx-spin" aria-hidden="true"></span>' + (quick ? 'Loading Faster Ways to Pay…' : 'Loading Payment Options…') + '</p>' +
       '<div class="cbs-express" data-cbs-express hidden></div>' +
@@ -711,8 +717,10 @@
       : (parts.length ? '<em>Includes ' + parts.join(' + ') + '</em>' : S.amount < BONUS_FROM && S.amount >= 25000 ? '<em class="cbs-hint">5% Bonus From ' + usd(BONUS_FROM) + '</em>' : '');
     const r2Btn = q('[data-cbx=round-two]');
     if (r2Btn) r2Btn.hidden = !roundTwo() || S.amount >= Number(roundTwo().minDollars) * 100;
-    const mewEl = q('[data-cbs-mew]');
-    mewEl.textContent = ok ? mewLine(S.amount) : '';
+    const mewEl = q('[data-cbs-mew]'), mewBoxEl = q('[data-cbs-mewbox]'), mewHtml = ok ? mewBox(S.amount) : '';
+    if (mewBoxEl.dataset.html !== mewHtml) { mewBoxEl.innerHTML = mewHtml; mewBoxEl.dataset.html = mewHtml; }
+    mewBoxEl.hidden = !mewHtml;
+    mewEl.textContent = ok && !mewHtml ? mewLine(S.amount) : '';
     mewEl.hidden = !mewEl.textContent;
     const taxEl = q('[data-cbs-tax]');
     taxEl.hidden = !tax;

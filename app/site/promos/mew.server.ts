@@ -31,7 +31,7 @@ import { MEGA_SHOP } from "./holiday.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
 import { smsJoined } from "./sms-consent";
 import { openedInvite } from "./whatnot-step.server";
-import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, mewBoost, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewWhatnotMode, mewWhatnotOn } from "./mew-mode";
+import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, mewBoost, mewBoostEnds, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewPushMode, mewWhatnotMode, mewWhatnotOn } from "./mew-mode";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -299,11 +299,12 @@ export async function mewMine(db: Db, customerId: string, now = new Date()) {
 /** state.mew for the home bar and the Buy window's entries line: null until the giveaway is public, or for a staff device
  *  that opened the /mew preview (sample numbers). The bar goes away two days after the drawing. */
 export async function mewBar(db: Db, customer: Pick<SiteCustomer, "id" | "email"> | null, cookie: string | null, now = new Date()) {
-  const base = { closesAt: new Date(MEW_CLOSES_UTC).toISOString(), drawAt: new Date(MEW_DRAW_UTC).toISOString(), per100: MEW_PER_100, daily: MEW_DAILY };
+  const push = mewPushMode() === "on" || (mewPushMode() === "staff" && isTestEmail(customer?.email));
+  const base = { closesAt: new Date(MEW_CLOSES_UTC).toISOString(), drawAt: new Date(MEW_DRAW_UTC).toISOString(), per100: MEW_PER_100, daily: MEW_DAILY, push };
   if (mewPublic(now.getTime())) {
     if (now.getTime() >= MEW_BAR_ENDS_UTC) return null;
     const mine = customer ? await mewMine(db, customer.id, now) : null;
-    return { ...base, phase: mewPhase(now.getTime()), boost: mewBoost(cardbitDay(now)), entries: mine?.entries ?? 0, claimed: mine?.claimed ?? false };
+    return { ...base, phase: mewPhase(now.getTime()), boost: mewBoost(cardbitDay(now)), boostEndsAt: mewBoostEnds(cardbitDay(now)), entries: mine?.entries ?? 0, claimed: mine?.claimed ?? false };
   }
   if (mewMode() === "off" || !mewPreviewCookie(cookie) || !isTestEmail(customer?.email)) return null;
   return { ...base, phase: "open" as const, boost: 1, entries: 1550, claimed: false, preview: true };

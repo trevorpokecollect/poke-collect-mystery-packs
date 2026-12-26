@@ -43,6 +43,8 @@ export const MEW_ONCE = 100; // text alerts and a linked Discord account, once e
 export const MEW_DOUBLE_DAYS: readonly string[] = ["2026-12-26", "2027-01-15", "2027-01-28"];
 /** Entry multiplier for purchases made and postcards received on one Central day. */
 export const mewBoost = (day: string) => (MEW_DOUBLE_DAYS.includes(day) ? 2 : 1);
+/** When a Double Entry Day ends (midnight Central; all of them fall in standard time), so a page left open stops saying 2×. */
+export const mewBoostEnds = (day: string) => (mewBoost(day) > 1 ? new Date(Date.parse(`${day}T06:00:00Z`) + 86_400_000).toISOString() : null);
 export const MEW_BACKUPS = 5;
 /** Approximate retail value in Cardbits (Official Rules G), the Card Shop price on Dec 23 2026. */
 export const MEW_ARV_BITS = 264_600;
@@ -64,6 +66,12 @@ export const mewWhatnotMode = (env: NodeJS.ProcessEnv = process.env): MewMode =>
 export const mewWhatnotOn = (now = Date.now(), env: NodeJS.ProcessEnv = process.env) => mewPublic(now, env) && mewWhatnotMode(env) === "on";
 /** The step's taps are counted under this name (SiteOutboundClick.place), apart from the Daily Giveaway's. */
 export const MEW_WHATNOT_PLACE = "mew-whatnot-step";
+
+/** SITE_MEW_PUSH (Railway), the clearer "buying Cardbits earns entries" look (Trevor, Dec 26 2026: "Is there any way to make it more
+ *  clear that today you get bonus entries when buying cardbits for the mew giveaway?"): a card and the entries of every amount
+ *  in the Buy window, and on a Double Entry Day a bar on Home and Shop Packs with its own Buy button.
+ *    staff (default)  only staff accounts get it.    on  everyone.    off  gone; the plain line stays. */
+export const mewPushMode = (env: NodeJS.ProcessEnv = process.env): MewMode => mewMode({ SITE_MEW: env.SITE_MEW_PUSH } as unknown as NodeJS.ProcessEnv);
 
 /** Staff preview marker on one device, set by /mew for staff only. It changes what that browser draws, nothing else. */
 export const MEW_COOKIE = "cb_mew";
