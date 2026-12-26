@@ -56,8 +56,10 @@ export const LIST_RULES: Record<string, ListRule> = {
   // Chase (Dec 24 2026): 6,000 Cardbits, worst card 40% of the price as at its launch. Its Dec 11 ladder (Common 40%,
   // Uncommon 31% from 3,825, Rare 20% from the pack price) with one Mythic on top. 150 cards, so most can change every
   // morning: the pools hold about 315 different cards in its range that sit in at most one other pack on sale.
+  // Dec 26 2026 (Trevor, "Chase list longer"): 200, the most that still leaves about 60% new each morning with about 370
+  // different cards in its range (Grail's cards now in Chase's own pool, plus Gold).
   chase: {
-    size: 150, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 60_000,
+    size: 200, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 60_000,
     tiers: [
       { name: "Common", pct: 40, min: 0 },
       { name: "Uncommon", pct: 30.67, min: 3825 },
