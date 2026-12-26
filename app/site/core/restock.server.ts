@@ -7,6 +7,7 @@
 //   left in the pool (ascending) and its SHA-256 hash. Each opening records the version it drew from.
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
+import { LINEUP, leftLineup, returningPacks } from "./lineup";
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
 import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, MYTHIC_FLOOR_ROOM, mythicCapFor, mythicRuleFor, type GuardViolation } from "./pool-guard";
 import { createHash } from "node:crypto";
@@ -2970,6 +2971,16 @@ async function borrowPools(db: PrismaClient, states: Map<string, PoolState>) {
     (st) => !isPrizePool(st.pack) && st.pack.autoDrafts && st.pack.targetEvPct != null && !restockEnded(st.pack) && !isBlend(st.pack.id) && !busy.has(st.pack.id) && st.pack.id !== "booster-box" && st.cards > 0,
   );
 }
+/**
+ * Packs that may lend but not borrow (Trevor, Dec 26 2026: Grail sat off sale and kept taking 1-5 Gold hits an hour).
+ * A pack switched off sale doesn't borrow, until RETURN_BORROW_HOURS before a lineup step puts it back on sale, so it
+ * can still even out its tiers before it returns. It keeps lending (Wildcard to Pixel and Sapphire, Grail to the lists).
+ */
+export const RETURN_BORROW_HOURS = 24;
+export function offSaleNoBorrow(pools: Pick<PoolState, "pack">[], now = new Date(), env: NodeJS.ProcessEnv = process.env) {
+  const back = returningPacks(now, env, LINEUP, RETURN_BORROW_HOURS * 3_600_000);
+  return new Set(pools.filter((st) => (st.pack.active === false || leftLineup(st.pack.id, now, env)) && !back.has(st.pack.id)).map((st) => st.pack.id));
+}
 /** Borrowing runs at most once per this many minutes (the restock clock runs every 10). */
 export const POOL_BORROW_EVERY_MIN = 60;
 /** A pack that lent in the last N hours doesn't borrow, and one that borrowed doesn't lend. */
@@ -3016,6 +3027,7 @@ async function borrowAcrossPools(db: PrismaClient, now = new Date(), force = fal
     m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
     have.set(c.packId!, m);
   }
+  for (const id of offSaleNoBorrow(pools, now)) recent.lent.add(id); // a recent lender never borrows
   const moves = planPoolBorrow(pools, cands, have, POOL_BORROW_MAX_PER_RUN, recent);
   const groups = new Map<string, typeof moves>();
   for (const m of moves) groups.set(`${m.from}>${m.to}`, [...(groups.get(`${m.from}>${m.to}`) ?? []), m]);
