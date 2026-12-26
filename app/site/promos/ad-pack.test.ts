@@ -41,9 +41,11 @@ describe("how Analytics tells the halves apart", () => {
     expect([landingLabel("/packs", pageClick, null, half), landingLabel("/", "", null, half), landingLabel("/", pageClick, null, {})]).toEqual(["/packs", "/", "/"]);
   });
   it("shows results once there are clicks", () => {
-    const none = { clicks: 0, signedIn: 0, texts: 0, opened: 0 };
+    const none = { clicks: 0, signedIn: 0, texts: 0, opened: 0, bought: 0, cents: 0 };
     expect(adPackStatsHtml({ page: none, home: none })).toBe("");
-    expect(adPackStatsHtml({ page: { clicks: 200, signedIn: 80, texts: 70, opened: 66 }, home: none })).toContain("200 ad clicks, 80 (40%) signed in, 70 (35%) joined texts, 66 (33%) opened");
+    const html = adPackStatsHtml({ page: { clicks: 200, signedIn: 80, texts: 70, opened: 66, bought: 4, cents: 123450 }, home: { ...none, clicks: 10 } });
+    expect(html).toContain("200 ad clicks, 80 (40%) signed in, 70 (35%) joined texts, 66 (33%) opened the free pack, 4 (2%) bought for the first time ($1,235 so far).");
+    expect(html).toContain("10 ad clicks, 0 (0%) signed in, 0 (0%) joined texts, 0 (0%) opened the free pack, 0 (0%) bought for the first time.");
   });
 });
 
