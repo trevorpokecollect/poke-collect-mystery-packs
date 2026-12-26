@@ -77,7 +77,7 @@ export function withDoubleCopy(html: string, o = doubleLive()) {
 
 export const doubleFact = (o = doubleLive()) =>
   o
-    ? [`- Double Cardbits (limited time, ends ${endsText(o.endsAt)}): accounts that opened a pack before the offer started, have never bought Cardbits and weren't offered it at an earlier time get +${o.pct}% bonus Cardbits on their first Cardbits purchase, up to ${o.capBits.toLocaleString("en-US")} ($10 = 2,000, $50 = 10,000), instead of the +20% First Top-Up Bonus. A Top-Up Bonus event at the same time counts toward it, it doesn't add to it. Applied automatically, no code. Once per person. Accounts that see it have a countdown at the top of the site and in the Buy Cardbits window.`]
+    ? [`- Double Cardbits (limited time, ends ${endsText(o.endsAt)}): accounts that opened a pack before the offer started, have never bought Cardbits and weren't offered it at an earlier time get +${o.pct}% bonus Cardbits on their first Cardbits purchase, up to ${o.capBits.toLocaleString("en-US")} ($10 = 2,000, $50 = 10,000), instead of the +20% First Top-Up Bonus. A Top-Up Bonus event at the same time counts toward it, it doesn't add to it; if the +20% plus the event would give more (large top-ups), the member gets that instead. Applied automatically, no code. Once per person. Accounts that see it have a countdown at the top of the site and in the Buy Cardbits window.`]
     : [];
 
 /** For tests only. */

@@ -61,12 +61,13 @@ export type FirstTopupOffer = { pct: number; capBits: number | null; endsAt: str
  *  Normal: added to an event under 20%; with a bigger one the buyer gets the larger of the two (Trevor, Dec 22 2026, for
  *  Christmas Day's 20%), so this pays only what it adds above the event (nothing at 20% vs 20%).
  *  One-Hour Bonus and an email's code: always added to the event (Trevor, Dec 24 2026: "It should add to the bonus not replace it").
- *  Double Cardbits: the event counts toward it. */
+ *  Double Cardbits: the event counts toward it, and the usual bonus plus the event is paid when that is more (from about $167 with a
+ *  10% event, Dec 26 2026). */
 export function firstTopupPart(baseBits: number, eventBits: number, offer: Pick<FirstTopupOffer, "pct" | "capBits" | "boost" | "stacks">, cfg = firstTopupConfig()) {
   const normal = firstTopupAmount(baseBits, cfg), boost = { pct: offer.pct, capBits: offer.capBits ?? 0 };
   const beside = eventBits > 0 && eventBits * 100 >= NO_STACK_EVENT_PCT * baseBits - 100 ? Math.max(0, normal - eventBits) : normal;
   if (!offer.boost) return beside;
-  return offer.stacks ? doubleBits(baseBits, boost, beside) : Math.max(0, doubleBits(baseBits, boost, normal) - eventBits);
+  return offer.stacks ? doubleBits(baseBits, boost, beside) : Math.max(0, doubleBits(baseBits, boost, beside + eventBits) - eventBits);
 }
 
 /**
