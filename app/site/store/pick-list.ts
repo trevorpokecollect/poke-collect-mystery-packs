@@ -60,7 +60,8 @@ export const LIST_RULES: Record<string, ListRule> = {
   // Dec 26 2026 (Trevor, "Chase list longer"): 200, the most that still leaves about 60% new each morning with about 370
   // different cards in its range (Grail's cards now in Chase's own pool, plus Gold).
   chase: {
-    size: 200, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 60_000,
+    // Dec 26 2026: cap 60,000 -> 75,000 so the Unlimited Shining Celebi (69,825) can be Chase's Mythic; not higher, so a far bigger card can't slip in.
+    size: 200, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 75_000,
     tiers: [
       { name: "Common", pct: 40, min: 0 },
       { name: "Uncommon", pct: 30.67, min: 3825 },
