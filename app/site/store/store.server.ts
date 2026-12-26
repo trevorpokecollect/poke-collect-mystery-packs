@@ -406,7 +406,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     }
   }
   // Pack Chase / Box Hunt staff preview (Trevor, Dec 18 2026: Base Set chase 6-8 PM CT; previews are staff-only on live):
-  // up to 12 h (8 h before Dec 26 2026) before a SITE_BOX_HUNT window opens, staff see its bar above the packs with the item still in Drafts. Nothing
+  // up to 15 h (8 h before Dec 26 2026) before a SITE_BOX_HUNT window opens, staff see its bar above the packs with the item still in Drafts. Nothing
   // joins any pool before the start; customers see nothing until then.
   // Staff previews follow SITE_STAFF_PREVIEW (Trevor, Dec 18 2026 5:02 PM CT: "bring the staff account back to the live
   // website"): with it off, staff see exactly what customers see, including the Pack Chase and Rush bars.
