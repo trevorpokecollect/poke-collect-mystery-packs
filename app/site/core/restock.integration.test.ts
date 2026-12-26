@@ -620,7 +620,7 @@ describe.skipIf(!url)("verified restocks", () => {
 
     await savePackEv(db, "cobalt", { autoDrafts: true });
     expect((await stagedRestocks(db)).find((r) => r.packId === "cobalt")!.ev.autoDrafts).toBe(true);
-    const run = await runAutoRestock(db, { now: new Date(Date.now() + 61 * 60_000) });
+    const run = await runAutoRestock(db, { now: new Date(Date.now() + 11 * 60_000) });
     // Pools pull from Active market listings as well as Drafts (Trevor, Nov 30 2026): the Draft and the Active card both go.
     expect(run).toMatchObject({ ran: true, routed: 3, drafts: 3, held: 0, versions: [{ packId: "cobalt", version: 3 }] });
     const v3 = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", version: 3 } });
@@ -630,8 +630,8 @@ describe.skipIf(!url)("verified restocks", () => {
     for (const c of [...fresh, ...demo, ...jp]) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("FOR_SALE");
     // Both switched on: the Japanese card can only go to Gold (Mystery is English only).
     await savePackEv(db, "gold", { autoDrafts: true });
-    // Two hours on, the fresh card is past its hold too. Each card lands in the one pool whose EV it fits.
-    const run2 = await runAutoRestock(db, { now: new Date(Date.now() + 122 * 60_000) });
+    // Twenty-two minutes on, the fresh card is past its hold too. Each card lands in the one pool whose EV it fits.
+    const run2 = await runAutoRestock(db, { now: new Date(Date.now() + 22 * 60_000) });
     expect(run2).toMatchObject({ routed: 2, drafts: 2 });
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: jp[0].id } })).packId).toBe("gold");
     expect((await db.siteCopy.findUniqueOrThrow({ where: { id: fresh[0].id } })).packId).toBe("cobalt");
@@ -999,7 +999,7 @@ describe.skipIf(!url)("verified restocks", () => {
     const [ready] = await stock("NlNew", 1, 682);
     const [held] = await stock("NlHeld", 1, 681);
     await db.siteCopy.update({ where: { id: ready.id }, data: { createdAt: new Date(Date.now() - 3 * 3_600_000) } });
-    await db.siteCopy.update({ where: { id: held.id }, data: { createdAt: new Date(Date.now() - 3_600_000) } });
+    await db.siteCopy.update({ where: { id: held.id }, data: { createdAt: new Date(Date.now() - 5 * 60_000) } });
     const run = await runAutoRestock(db, { force: true });
     const rows = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" }, select: { id: true } });
     const ids = new Set(rows.map((r) => r.id));
