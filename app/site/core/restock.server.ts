@@ -1837,7 +1837,7 @@ const tierFillOn = (build: boolean) => build || process.env.SITE_TIER_FILL !== "
 const autoRebalanceOn = () => process.env.SITE_AUTO_REBALANCE !== "off";
 
 /** A newly listed card (Active or Draft) waits this long before the hourly auto-restock may pool it, so it has time on the market first. */
-export const DRAFT_HOLD_MIN = 120;
+export const DRAFT_HOLD_MIN = 15; // Trevor Dec 26 2026: 120 -> 15 ("all pools as big as possible", "we are going to list a lot today")
 
 /**
  * Hourly automatic restock (Trevor, Nov 25).
