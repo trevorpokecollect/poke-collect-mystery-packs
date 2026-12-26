@@ -1465,7 +1465,9 @@
     note.innerHTML = '<span><b>' + (lockAcct.spins ? 'Daily Spins and Check-In Rewards Unlock With Your First Top-Up.' : 'Mission and Badge Rewards Unlock With Your First Top-Up.') + '</b> Missions, Badges and Your Pokédex Keep Counting Now, and Those Rewards Are Ready to Claim After You Top Up. Daily and Weekly Missions Can Be Claimed Any Time.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button>';
     (grid.closest('section') || grid.parentElement).prepend(note);
   }
-  window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); walletAmounts(); }));
+  const drawn = () => requestAnimationFrame(() => { topupBar(); rewardsLockNote(); walletAmounts(); });
+  window.addEventListener('cardbit:storefront-rendered', drawn);
+  drawn(); // the page can be drawn before this file runs (a quick answer from the server), and then the event is already gone
   // "Not Now" on the tour just started the One-Hour Bonus: its countdown shows even if the +20% bar was closed earlier.
   window.addEventListener('cardbit:hour-offer', () => { session.set(TOPBAR_HIDE, ''); topupBar(); walletAmounts(); });
   document.addEventListener('DOMContentLoaded', () => setTimeout(rewardsLockNote, 1500));
