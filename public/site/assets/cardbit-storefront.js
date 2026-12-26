@@ -1936,9 +1936,12 @@
       '<span class="cbx-gw-stat cbx-gw-clock"><small>'+m.boost+'\u00d7 Ends In</small><b>'+ends+'</b></span></span>'+
       '<span class="cbx-gw-acts"><button type="button" class="cbx-gw-go cbx-gw-buy" data-cb-buy-cardbits>Buy Cardbits</button><a class="cbx-gw-go cbx-gw-free" href="/mew">'+(m.claimed?'\u2713 Free Entry Claimed':'Enter Free')+'</a></span></div></div>';
   }
-  /* Shop Packs has no promotions strip, so on a Double Entry Day the same bar sits right above the packs there. */
+  /* Shop Packs has no promotions strip, so on a Double Entry Day the same bar sits right above the packs there. It steps
+     aside while Free Pack for Every $N Topped Up runs: that bar has the Buy Cardbits button too, and two bars is the most
+     above the packs. Home and the Buy window keep the entries. */
   function mewPacksBar() {
-    const m=state?.mew;
+    const m=state?.mew, n=state?.nightDeals;
+    if (n?.freePackEvery&&Date.parse(n.endsAt)>Date.now()) return '';
     return m?.push&&m.phase==='open'&&m.boost>1&&Date.parse(m.boostEndsAt)>Date.now()&&!window.CardbitBarsPaused?'<div class="cbx-gw-packs">'+mewBar()+'</div>':'';
   }
   function giveawayBar() {
