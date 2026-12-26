@@ -73,4 +73,12 @@ describe("slab photo sizes on tiles", () => {
     fail();
     expect(removed).toBe(true);
   });
+
+  // The timed chases' bar (Dec 26 2026): seven slabs loaded in full on Home and Shop Packs.
+  it("does the same for both kinds of picture in the chase bar", () => {
+    const bar = src.slice(src.indexOf("const cycle=pics.length===2"), src.indexOf('<section class="cbi-bar cbi-topup cbi-frenzy"'));
+    expect(bar).toContain("slabSizes(u,BAR_ART)");
+    expect(bar).toContain("slabSizes(safeImage(c.image),BAR_TILE)");
+    expect(src).toContain(".cbi-frenzy img[srcset]'");
+  });
 });
