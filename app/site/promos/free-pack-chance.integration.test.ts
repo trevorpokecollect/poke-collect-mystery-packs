@@ -226,4 +226,24 @@ describe.skipIf(!url)("free pack chance", () => {
     await claim(c);
     expect(await stockingFreeReady(db, c.id)).toBeNull();
   }, 60_000);
+
+  // Saturday, Dec 26 2026: both offers on the same night.
+  it("runs next to a Free Pack for Every $50: top-up packs open first, then the won ones, and none is lost", async () => {
+    await event();
+    const every = await db.siteEvent.create({ data: { kind: "topup_spin", title: "Free Pack for Every $50 Topped Up", multiplier: 50, capBits: 500, startsAt: new Date(Date.now() - H), endsAt: new Date(Date.now() + H) } });
+    clearEventCache();
+    const c = await buyer(), won = await winAtLeast(c, 2);
+    // Each top-up counts on its own: $75 = 1, $100 = 2, and two of $40 = 0.
+    for (const cents of [7500, 10_000, 4000, 4000]) await db.siteTopup.create({ data: { customerId: c.id, baseBits: cents, bonusBits: 0, cents, provider: "stripe", status: "CREDITED", billingState: "TX", billingZip: "99998" } });
+    for (const left of [3, 2, 1]) {
+      expect(await ready(c)).toMatchObject({ eventId: `${every.id}#${4 - left}`, left });
+      await claim(c);
+    }
+    expect(await ready(c)).toMatchObject({ eventId: `fpk_${won[0]}`, left: won.length });
+    for (let i = 0; i < won.length; i++) await claim(c);
+    expect(await ready(c)).toBeNull();
+    const free = await db.siteOpening.findMany({ where: { customerId: c.id, priceBits: 0 } });
+    expect(free).toHaveLength(3 + won.length);
+    expect(free.some((o) => winOf(o as unknown as { rewards: object | null }))).toBe(false); // a free pack never wins another one
+  }, 60_000);
 });
