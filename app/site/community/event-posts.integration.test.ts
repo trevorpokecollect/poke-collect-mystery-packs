@@ -40,7 +40,15 @@ describe("event post copy", () => {
   });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
-    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM"]);
+    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM"]);
+  });
+  it("holds the Saturday post until one of its chases is on", () => {
+    const sat = EVENT_POSTS.find((p) => p.id === "2026-12-26-two-events")!, now = new Date(sat.at);
+    const chase = (id: string, startsAt: string, endsAt: string) => ({ SITE_BOX_HUNT: JSON.stringify([{ id, packId: "collector", copyIds: ["c1"], startsAt, endsAt, label: "Umbreon V TAG 10", rounds: 1, bar: false }]) }) as unknown as NodeJS.ProcessEnv;
+    expect(sat.live!({} as NodeJS.ProcessEnv, now)).toBe(false);
+    expect(sat.live!(chase("chase-2026-12-26-umbreon", "2026-12-26T18:00:00.000Z", "2026-12-26T20:00:00.000Z"), now)).toBe(false);
+    expect(sat.live!(chase("chase-2026-12-24-latios", "2026-12-26T16:00:00.000Z", "2026-12-26T18:00:00.000Z"), now)).toBe(false);
+    expect(sat.live!(chase("chase-2026-12-26-umbreon", "2026-12-26T16:00:00.000Z", "2026-12-26T18:00:00.000Z"), now)).toBe(true);
   });
 });
 

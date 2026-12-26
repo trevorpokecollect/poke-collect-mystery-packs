@@ -69,6 +69,15 @@ export const EVENT_POSTS: readonly EventPost[] = [
     pin: { until: "2026-12-26T04:00:00Z", link: "/packs", label: "Open a Pack" },
     live: (env, now) => during(spotlightEvents(env).find((e) => e.id.startsWith("box-hunt-2026-12-25")), now),
   },
+  {
+    id: "2026-12-26-two-events",
+    at: "2026-12-26T16:05:00Z",
+    until: "2026-12-26T18:00:00Z",
+    body: "Two events until midnight CT! A new chase goes into Collector or Chase Packs every 2 hours: Umbreon V, Rayquaza V, Gengar & Mimikyu GX, Latios, Mega Charizard X ex, Pikachu ex and Rocket's Mewtwo. And every paid pack has a chance to come with a free random pack. cardbit.com",
+    art: ["sat-chases.jpg", "sat-free-pack.jpg"],
+    pin: { until: "2026-12-27T06:00:00Z", link: "/packs", label: "Open a Pack" },
+    live: (env, now) => spotlightEvents(env).some((e) => e.id.startsWith("chase-2026-12-26-") && during(e, now)),
+  },
 ];
 
 /** Posts already in Discord whose words or pictures changed later: the same message is edited once, in place, with the
