@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SiteCopy } from "@prisma/client";
-import { borrowNeeds, planPoolBorrow, type PoolState } from "./restock.server";
+import { borrowNeeds, offSaleNoBorrow, planPoolBorrow, type PoolState } from "./restock.server";
 import { DEFAULT_MIX, floorLadder, floorTier } from "../store/tiers";
 
 // Pools borrow from pools (Trevor, Dec 17 2026: "any pool can pull from other pools to fill gaps any time necessary").
@@ -103,5 +103,27 @@ describe("pool borrowing never churns (Dec 17 2026)", () => {
     const bc = [...Array(60)].map(() => card(400, "b")).concat([...Array(25)].map(() => card(800, "b")), [...Array(15)].map(() => card(1300, "b")));
     const B = state(pack("b", 1000, [700, 1000, 1700], 3600), bc);
     expect(planPoolBorrow([B, L], [...l, ...bc], copies([...l, ...bc])).filter((m) => m.from === "l")).toEqual([]);
+  });
+});
+
+describe("off-sale packs don't borrow (Dec 26 2026)", () => {
+  const on = { SITE_LINEUP: "on" } as NodeJS.ProcessEnv;
+  const pools = [{ pack: pack("grail", 6500, [700, 1000, 1700], 3600, { active: false }) }, { pack: pack("gold", 3500, [700, 1000, 1700], 3600) }, { pack: pack("amethyst", 500, [700, 1000, 1700], 3600, { active: false }) }];
+  it("Grail and Wildcard, switched off, are left out as borrowers; Gold still borrows", () => {
+    expect([...offSaleNoBorrow(pools, new Date("2026-12-26T14:00:00Z"), on)].sort()).toEqual(["amethyst", "grail"]);
+  });
+  it("Grail may borrow again in the 24 hours before the Jan 2 step puts it back on sale", () => {
+    expect([...offSaleNoBorrow(pools, new Date("2027-01-01T07:00:00Z"), on)]).toEqual(["amethyst"]);
+  });
+  it("a switched-off pack still lends: it is only kept from borrowing", () => {
+    const short = [...Array(55)].map(() => card(400, "m")).concat([...Array(25)].map(() => card(800, "m")), [...Array(16)].map(() => card(1300, "m")), [...Array(2)].map(() => card(2200, "m")), [...Array(2)].map(() => card(5000, "m")));
+    const m = state(pack("m", 1000, [700, 1000, 1700], 3600), short);
+    const offCards = [...Array(40)].map(() => card(2500, "g")).concat([...Array(25)].map(() => card(3000, "g")), [...Array(30)].map(() => card(3600, "g")), [...Array(8)].map(() => card(6000, "g")), [...Array(2)].map(() => card(13000, "g")));
+    const g = state(pack("g", 3500, [2100, 3500, 5950], 12600, { targetEvPct: 95, active: false }), offCards);
+    const no = offSaleNoBorrow([m, g], new Date("2026-12-26T14:00:00Z"), on);
+    expect(no.has("g")).toBe(true);
+    const moves = planPoolBorrow([m, g], [...offCards, ...short], copies([...offCards, ...short]), 40, { lent: new Set(no), borrowed: new Set() });
+    expect(moves.length).toBeGreaterThan(0);
+    expect(moves.every((x) => x.from === "g" && x.to === "m")).toBe(true);
   });
 });
