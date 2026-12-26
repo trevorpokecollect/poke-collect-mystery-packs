@@ -10,6 +10,7 @@
 // Available = units we can still sell (Drafts, Card Shop, in a box pool). On Hand = units physically with us (everything
 // except shipped and removed: a customer's unshipped sealed pack and a held giveaway prize still sit on our shelf).
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { packNamer } from "./pack-names";
 import { priceKey } from "./stock.server";
 
 const AVAILABLE = ["DRAFT", "FOR_SALE", "POOLED"];
@@ -202,7 +203,7 @@ export async function sealedHistory(
     }
   }
 
-  const packTitles = new Map((await db.sitePack.findMany({ select: { id: true, title: true } })).map((p) => [p.id, p.title]));
+  const pack = await packNamer(db);
   const openingIds = [...new Set(groups.map((g) => g.reason.match(/^pack opening (\S+)/)?.[1]).filter((x): x is string => !!x))];
   const openings = new Map(
     (openingIds.length ? await db.siteOpening.findMany({ where: { id: { in: openingIds } }, select: { id: true, packId: true } }) : []).map((o) => [o.id, o.packId]),
@@ -214,7 +215,6 @@ export async function sealedHistory(
       c.username || c.email,
     ]),
   );
-  const pack = (id: string) => packTitles.get(id) ?? id;
   const opening = (id: string) => {
     const p = openings.get(id);
     return p ? pack(p) : null;

@@ -285,7 +285,7 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
     if (!c) return skip(e.fromDraft ? "card is not a free Draft copy" : "card is not a free Card Shop single");
     if (list) {
       const pts = (100 * ((await retailOf(tx as unknown as Db, [c]))[0] ?? 0)) / (list.size * pack.priceBits);
-      if (!(pts <= LIST_CHASE_MAX_PTS)) return skip(`worth ${Math.round(pts * 10) / 10} EV points of the ${pack.id} list (limit ${LIST_CHASE_MAX_PTS})`);
+      if (!(pts <= LIST_CHASE_MAX_PTS)) return skip(`worth ${Math.round(pts * 10) / 10} EV points of the ${pack.title} list (limit ${LIST_CHASE_MAX_PTS})`);
     }
     const prev = await ensureBaseline(tx, pack.id, ACTOR);
     const version = prev.version! + 1;

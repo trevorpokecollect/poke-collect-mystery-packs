@@ -15,6 +15,7 @@ import { liveEvent } from "../engage/events.server";
 import { isBlend, blendBand } from "../store/blend";
 import { listedCopies } from "../store/list-read.server";
 import { LIST_RULES, listEvPct, listMode } from "../store/pick-list";
+import { packNamer } from "./pack-names";
 import {
   GUARD_LOOP_SHARE,
   blendRebalanceEv,
@@ -72,6 +73,7 @@ export function payoutLine(p: { id: string; title: string }, openings: number, s
 export async function moneyLines(db: PrismaClient, now = new Date()): Promise<MoneyLine[]> {
   const lines: MoneyLine[] = [];
   await refreshEvBoost(db);
+  const name = await packNamer(db);
   // 1) Pool safety check refusals / overrides since the last run.
   const last = await db.appValue.findUnique({ where: { key: LAST_KEY } });
   const since = last ? new Date(last.value) : new Date(now.getTime() - 15 * 60_000);
@@ -82,7 +84,10 @@ export async function moneyLines(db: PrismaClient, now = new Date()): Promise<Mo
     const d = (b.detail ?? {}) as { refused?: boolean; override?: string | null };
     const head = d.refused ? "Refused" : d.override ? `Staff OVERRODE (${d.override})` : "Allowed in alert mode";
     const k = `${head}|${b.orderRef}|${b.actor}`;
-    const line: MoneyLine = { level: d.refused ? "warning" : "critical", key: `guard:${b.orderRef}:${d.refused ? "refused" : "allowed"}`, text: `${head}: ${b.orderRef} change by ${b.actor}: ${b.reason ?? ""}` };
+    const id = b.orderRef ?? "", pack = name(id);
+    // Reasons logged before Dec 26 2026 name the pack by its id.
+    const why = (b.reason ?? "").replace(new RegExp(`(?<![\\w-])${id}(?![\\w-])`, "g"), () => pack);
+    const line: MoneyLine = { level: d.refused ? "warning" : "critical", key: `guard:${b.orderRef}:${d.refused ? "refused" : "allowed"}`, text: `${head}: ${pack} change by ${b.actor}: ${why}` };
     const g = grouped.get(k);
     grouped.set(k, { line, n: (g?.n ?? 0) + 1 });
   }
@@ -127,7 +132,7 @@ export async function moneyLines(db: PrismaClient, now = new Date()): Promise<Mo
       by.set(o.packId, r);
     }
     for (const [packId, r] of by) {
-      const p = packs.find((x) => x.id === packId) ?? { id: packId, title: packId };
+      const p = packs.find((x) => x.id === packId) ?? { id: packId, title: name(packId) };
       const l = payoutLine(p, r.n, r.spent, r.pulled);
       if (l) lines.push(l);
     }

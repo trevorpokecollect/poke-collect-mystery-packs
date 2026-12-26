@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluatePoolWrite, guardEventSlack, guardMode, guardSlack, mythicCapFor, mythicRuleFor } from "./pool-guard";
 import { packLines, payoutLine } from "./money-watch.server";
 
-const base = { packId: "booster-box", band: { lo: 101, hi: 103 }, loopShare: 0.93, mythicRule: { perPacks: null, cap: 1, sharePct: null }, slack: 0.5 };
+const base = { packName: "Booster Mystery Box", band: { lo: 101, hi: 103 }, loopShare: 0.93, mythicRule: { perPacks: null, cap: 1, sharePct: null }, slack: 0.5 };
 
 describe("pool safety check (Dec 16 2026)", () => {
   it("refuses the 9:38 AM Legendary Treasures add: 102.5% -> 105.1% over a 103% top", () => {
@@ -32,12 +32,12 @@ describe("pool safety check (Dec 16 2026)", () => {
     expect(evaluatePoolWrite({ ...base, before: { ev: 102, mythics: 0 }, after: { ev: 102, mythics: 1 } })).toEqual([]);
     expect(evaluatePoolWrite({ ...base, mythicRule: null, before: { ev: 102, mythics: 1 }, after: { ev: 102, mythics: 3 } })).toEqual([]);
     // Value share: Gold rule, 588 packs left -> 2 allowed, but not over 5% of the value.
-    const g = { ...base, packId: "gold", mythicRule: { perPacks: 200, cap: 1, sharePct: 5 } };
+    const g = { ...base, packName: "Gold Pack", mythicRule: { perPacks: 200, cap: 1, sharePct: 5 } };
     expect(evaluatePoolWrite({ ...g, before: { ev: 102, mythics: 1, mythicPct: 1.7, packsLeft: 588 }, after: { ev: 102, mythics: 2, mythicPct: 4.9, packsLeft: 588 } })).toEqual([]);
     expect(evaluatePoolWrite({ ...g, before: { ev: 102, mythics: 1, mythicPct: 1.7, packsLeft: 588 }, after: { ev: 102, mythics: 2, mythicPct: 5.2, packsLeft: 588 } }).map((x) => x.rule)).toEqual(["mythic"]);
     expect(evaluatePoolWrite({ ...g, before: { ev: 102, mythics: 2, mythicPct: 4, packsLeft: 588 }, after: { ev: 102, mythics: 3, mythicPct: 4.5, packsLeft: 588 } }).map((x) => x.rule)).toEqual(["mythic"]);
     // Bit today: 2 Mythics at 5.9% stay; a non-Mythic restock is fine, a third Mythic is not.
-    const bit = { ...base, packId: "bit", mythicRule: { perPacks: null, cap: 1, sharePct: 3 } };
+    const bit = { ...base, packName: "Bit Pack", mythicRule: { perPacks: null, cap: 1, sharePct: 3 } };
     expect(evaluatePoolWrite({ ...bit, before: { ev: 96, mythics: 2, mythicPct: 5.9, packsLeft: 429 }, after: { ev: 96, mythics: 2, mythicPct: 5.5, packsLeft: 460 } })).toEqual([]);
     expect(evaluatePoolWrite({ ...bit, before: { ev: 96, mythics: 2, mythicPct: 5.9, packsLeft: 429 }, after: { ev: 96, mythics: 3, mythicPct: 7, packsLeft: 430 } }).map((x) => x.rule)).toEqual(["mythic"]);
     // Already over the cap (e.g. set before the guard): taking one out is fine.
@@ -80,7 +80,7 @@ describe("money watch lines", () => {
 
 describe("one Mythic up to 1.5x the Mythic floor (Dec 17 2026)", () => {
   const rule = { perPacks: null, cap: 1, sharePct: 3 };
-  const base = { packId: "amethyst", band: { lo: 95, hi: 98.89 }, loopShare: 0.93, slack: 0.5, mythicRule: rule };
+  const base = { packName: "Wildcard Pack", band: { lo: 95, hi: 98.89 }, loopShare: 0.93, slack: 0.5, mythicRule: rule };
   it("allows a single Mythic over 3% when it is within 1.5x the floor, refuses one past that", () => {
     const before = { ev: 97, mythics: 0, mythicPct: 0, packsLeft: 213, mythicFloorPct: 7 };
     expect(evaluatePoolWrite({ ...base, before, after: { ev: 97.5, mythics: 1, mythicPct: 4.8, packsLeft: 213, mythicFloorPct: 7 } })).toEqual([]);

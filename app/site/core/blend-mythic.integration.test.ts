@@ -72,7 +72,7 @@ describe.skipIf(!url)("Mythic refill for shared-pool packs (Dec 19 2026)", () =>
     expect(ev).toBeLessThanOrEqual(98.89);
     expect(ev).toBeGreaterThanOrEqual(95);
     const notes = (await db.siteRestock.findMany({ where: { status: "LIVE" } })).map((r) => `${r.packId}:${r.note}`);
-    expect(notes).toContain("bm-lend:Mythic lent to bm-blend");
+    expect(notes).toContain("bm-lend:Mythic lent to Blend");
     expect(notes).toContain("bm-blend:Mythic Refill");
     // A second run leaves it alone: the pack has its Mythic.
     await db.appValue.deleteMany({ where: { key: { startsWith: "cardbit-site:" } } });
