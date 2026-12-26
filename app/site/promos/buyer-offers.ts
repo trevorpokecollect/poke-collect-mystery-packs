@@ -42,11 +42,13 @@
 //                    half of the people who tapped Top Up on the tour closed the window before it showed a way to pay.
 //   SITE_PAY_SHIP    ship by paying the carrier's live postage with a card, Apple Pay or Google Pay instead of 600 Cardbits
 //                    (shipping/pay-ship.server.ts; state account.payShip).
+//   SITE_WHATNOT_STEP  the Daily Giveaway's Whatnot step as one big "Join Whatnot, Get $25" button, with the username box after
+//                    the tap, and the /whatnot-bonus claim form after the tap too (whatnot-step.server.ts). Dec 26 2026.
 import { createHash } from "node:crypto";
 import { isTestEmail } from "../core/test-accounts.server";
 
 type Env = Record<string, string | undefined>;
-export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop" | "tour-ten" | "quick-buy" | "pay-ship" | "round-two-back";
+export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop" | "tour-ten" | "quick-buy" | "pay-ship" | "round-two-back" | "whatnot-step";
 export type OfferMode = "off" | "staff" | "half" | "on";
 
 export const TWO_PACK_DEFAULT = 300;
@@ -63,7 +65,7 @@ export function roundTwoBackWindow(env: Env = process.env) {
   return Number.isFinite(at) ? { startsAt: new Date(at), endsAt: new Date(at + ROUND_TWO_BACK_DAYS * 86_400_000) } : null;
 }
 
-const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP", "tour-ten": "SITE_TOUR_TEN", "quick-buy": "SITE_QUICK_BUY", "pay-ship": "SITE_PAY_SHIP", "round-two-back": "SITE_ROUND_TWO_BACK" };
+const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP", "tour-ten": "SITE_TOUR_TEN", "quick-buy": "SITE_QUICK_BUY", "pay-ship": "SITE_PAY_SHIP", "round-two-back": "SITE_ROUND_TWO_BACK", "whatnot-step": "SITE_WHATNOT_STEP" };
 
 export function offerMode(offer: OfferId, env: Env = process.env): OfferMode {
   const v = String(env[SWITCH[offer]] ?? "").trim().toLowerCase();

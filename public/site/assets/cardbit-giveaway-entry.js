@@ -10,6 +10,7 @@
   const shortcut = document.querySelector('[data-cbg-shortcut]');
   const join = dialog.querySelector('[data-cbg-act="join"]');
   const visit = dialog.querySelector('[data-cbg-act="visit"]');
+  const wnJoin = dialog.querySelector('[data-cbg-act="wn-join"]'), wnUnlock = dialog.querySelector('[data-cbg-act="wn-unlock"]');
   const extraButton = dialog.querySelector('[data-cbg-act="extra"]');
   const extraLink = el('extra-link');
   const region = dialog.querySelector('#cbg-region');
@@ -34,6 +35,8 @@
   let activeExtra = '', eligibleForm = false, opener = null, timer = 0;
   let nextDrawCheck = 0, welcome = null;
   const siteMode = endpoint === '/api/giveaway';
+  // The big Whatnot button (Dec 26 2026): the server says who has it. Staff can see it as a new account would, on this page only.
+  let inviteOpened = false, stepPreview = siteMode && new URLSearchParams(location.search).get('whatnot') === 'preview';
   let sampleRecord, dismissedDay = '', wasHome = false;
   const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
@@ -125,7 +128,7 @@
     if (changed) { clearExtras(); notice(t.change_day); }
   }
   async function request(body) {
-    const response = await fetch(endpoint, {
+    const response = await fetch(endpoint + (stepPreview && !body ? '?whatnot=preview' : ''), {
       method: body ? 'POST' : 'GET', credentials: 'same-origin', cache: 'no-store',
       headers: body ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
@@ -431,6 +434,8 @@
       dialog.querySelectorAll('[data-cbg-act="email"],[data-cbg-act="sms"]').forEach(b => b.setAttribute('aria-disabled', String(writing)));
     }
     if (lock || view?.whatnotDone) { eligibleForm = false; el('eligibility').hidden = true; }
+    if (eligibleForm && mode === 'live') paintStep();
+    join.toggleAttribute('data-waiting', Boolean(eligibleForm && bigStep())); // one bright button at a time
     /* Dec 18 2026 (Trevor): the Whatnot step stays done after the first tap, so keep the invite reachable for people who didn't finish signing up. No entries, no server call. */
     el('whatnot-again').hidden = !(mode === 'live' && !lock && view?.whatnotDone);
     if (lock || (!view?.entered && activeExtra !== 'purchase')) { activeExtra = ''; el('extra').hidden = true; }
@@ -528,7 +533,30 @@
     el('real-eligibility').hidden = sample; el('sample-eligibility').hidden = !sample;
     visit.textContent = sample ? t.try_visit : t.visit;
     el('wn-name').hidden = !nameNeeded();
-    notice(''); render(); focusArea(sample ? visit : region);
+    notice(''); render();
+    if (bigStep()) focusStep(); else focusArea(sample ? visit : region);
+  }
+  // Phones: bring the whole step into view, down to its last line, then land on the first thing to do.
+  function focusStep() {
+    const opened = stepOpened();
+    el('eligibility').scrollIntoView({block:'end',inline:'nearest'});
+    focusArea(!opened ? wnJoin : region.value ? el('wn-user') : region);
+  }
+  function bigStep() { return nameNeeded() && view.whatnotStep ? view.whatnotStep : null; }
+  function stepOpened() { return inviteOpened || bigStep()?.opened === true; }
+  /* Dec 26 2026: one button first; the state, the age box and the username wait for the tap. */
+  function paintStep() {
+    const big = bigStep(), opened = Boolean(big) && stepOpened();
+    el('wn-step').hidden = !big; visit.hidden = Boolean(big);
+    el('eligibility').toggleAttribute('data-opened', opened);
+    el('real-eligibility').hidden = Boolean(big) && !opened; el('wn-name').hidden = big ? !opened : !nameNeeded();
+    wnUnlock.classList.toggle('cbg-primary', opened); wnUnlock.classList.toggle('cbg-link', !opened);
+    if (!big) return;
+    const lead = opened ? t.wn_step_back : t.wn_step_lead;
+    if (el('wn-lead').textContent !== lead) el('wn-lead').textContent = lead;
+    el('wn-join-label').textContent = opened ? t.wn_step_again : t.wn_step_join;
+    el('wn-after').hidden = opened;
+    wnJoin.classList.toggle('cbg-primary', !opened); wnJoin.classList.toggle('cbg-link', opened);
   }
   /* Dec 18 2026 (Trevor): on cardbit.com a tap on the invite no longer counts; the collector types their Whatnot username. */
   function nameNeeded() { return mode === 'live' && view?.whatnotNameNeeded === true; }
@@ -537,6 +565,7 @@
     if (!region.value || !el('adult').checked) { notice(t.state_needed); focusArea(region.value ? el('adult') : region); return; }
     const input = el('wn-user'), name = input.value.trim().replace(/^@+/, '');
     if (!/^[A-Za-z0-9._-]{3,40}$/.test(name) && !/whatnot\.com\//i.test(name)) { notice(t.wn_name_needed); focusArea(input); return; }
+    if (bigStep()?.preview) { notice(t.wn_step_preview); return; }
     void mutate({intent:'whatnot',adult:true,region:region.value,ref:referredBy(),username:input.value.trim()},t.saved_whatnot);
   }
   function referralLink() {
@@ -637,7 +666,12 @@
       void mutate({intent:'whatnot',adult:el('adult').checked,region:region.value,ref:referredBy()},t.saved_whatnot);
       return;
     }
-    if (target.dataset.cbgAct === 'wn-unlock') { unlockWithName(); return; }
+    if (target === wnJoin) { // the link itself opens Whatnot; the tap is counted by cardbit-site-pulse.js
+      if (stepOpened() || !eligibleForm) return;
+      inviteOpened = true; paintStep(); notice(''); focusStep();
+      return;
+    }
+    if (target === wnUnlock) { unlockWithName(); return; }
     if (target === extraLink && activeExtra === 'share' && mode === 'live') {
       extraButton.hidden = false; extraButton.dataset.action = 'shared'; extraButton.textContent = t.share_confirm; return;
     }
@@ -701,7 +735,7 @@
     const home = onHome();
     if (!home && dialog.open) dialog.close();
     const requested = onlySample || new URLSearchParams(location.search).get('giveaway') === 'open';
-    if (home && !wasHome && requested) { openPanel(null); /* SITE */ if (!onlySample) try { const u = new URL(location.href); u.searchParams.delete('giveaway'); history.replaceState(history.state,'',u.pathname + u.search + u.hash); } catch {} } // open once: a refresh must not reopen it
+    if (home && !wasHome && requested) { openPanel(null); /* SITE */ if (!onlySample) try { const u = new URL(location.href); u.searchParams.delete('giveaway'); u.searchParams.delete('whatnot'); history.replaceState(history.state,'',u.pathname + u.search + u.hash); } catch {} } // open once: a refresh must not reopen it
     wasHome = home; render();
   }
   window.addEventListener('cardbit:storefront-rendered',routeChanged);

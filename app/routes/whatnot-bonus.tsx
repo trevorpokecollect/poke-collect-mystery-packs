@@ -16,6 +16,7 @@ import { EXCLUDED_STATES, geoLookupFor } from "../site/region.server";
 import {
   ALLOWED_STATES, MAX_ATTEMPTS, WHATNOT_BONUS_BITS, WhatnotClaimError, myClaim, submitClaim, whatnotBonusOn, type ClaimView,
 } from "../site/promos/whatnot-bonus.server";
+import { claimPreview, claimWaits } from "../site/promos/whatnot-step.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
 
 const on = () => process.env.CARDBIT_SITE === "on";
@@ -83,11 +84,17 @@ const rules = `<ul class="wb-rules">
 type Form = { username: string; orderNumber: string; state: string };
 const blank: Form = { username: "", orderNumber: "", state: "" };
 
-function formHtml(f: Form, needAge: boolean, err?: { message: string; field?: string }) {
+// The form waits until an invite link on this page is tapped (whatnot-step.server.ts). The tap itself is counted by the pulse script.
+const waitScript = (preview: boolean) => `<script>(function(){var f=document.querySelector("[data-wb-fields]"),n=document.querySelector("[data-wb-note]");if(!f)return;
+function open(e){var a=e.target.closest&&e.target.closest('a[href^="https://whatnot.com/invite/"]');if(!a||!f.hidden||(e.type==="auxclick"&&e.button!==1))return;f.hidden=false;n.textContent="Joined and bought from Poke-Collect's Whatnot Shop? Fill in your claim here."}
+document.addEventListener("click",open);document.addEventListener("auxclick",open);${preview ? `f.closest("form").addEventListener("submit",function(e){e.preventDefault();n.textContent="Staff Preview: this is where the claim is sent. Nothing was saved.";n.scrollIntoView({block:"center"})});` : ""}})()</script><noscript><style>[data-wb-fields][hidden]{display:block!important}</style></noscript>`;
+
+function formHtml(f: Form, needAge: boolean, err?: { message: string; field?: string }, wait: "" | "tap" | "preview" = "") {
   const bad = (k: string) => (err?.field === k ? ' aria-invalid="true" aria-describedby="wb-err"' : "");
   return `<form method="post" class="wb-card" novalidate>
     <h2>Claim Your Bonus</h2>
     ${err ? `<p class="err" id="wb-err" role="alert">${esc(err.message)}</p>` : ""}
+    ${wait ? `<p class="wb-hint" role="status" data-wb-note>Your claim form opens here after you tap Get $25 on Whatnot. Already joined and bought? Tap it once, then come back.</p><div data-wb-fields hidden>` : ""}
     <label for="wb-user">Whatnot Username</label>
     <input id="wb-user" name="username" value="${esc(f.username)}" placeholder="@yourname" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="41" required${bad("username")}>
     <p class="wb-hint">Shown on your Whatnot profile.</p>
@@ -97,8 +104,8 @@ function formHtml(f: Form, needAge: boolean, err?: { message: string; field?: st
     <label for="wb-state">Your State</label>
     <select id="wb-state" name="state" required${bad("state")}><option value="">Choose…</option>${ALLOWED_STATES.map((s) => `<option${s === f.state ? " selected" : ""}>${s}</option>`).join("")}</select>
     ${needAge ? `<label class="wb-age"><input type="checkbox" name="age" value="on" required${bad("age")}> I'm 18 or older.</label>` : ""}
-    <button class="btn">Send My Claim</button>
-  </form>`;
+    <button class="btn">Send My Claim</button>${wait ? "</div>" : ""}
+  </form>${wait ? waitScript(wait === "preview") : ""}`;
 }
 
 function statusHtml(c: ClaimView) {
@@ -142,11 +149,12 @@ async function render(request: Request, f: Form = blank, err?: { message: string
   const customer = await currentCustomer(db, request);
   if (!customer)
     return page(`<div class="wb-card"><h2>Sign In to Claim</h2><p class="wb-hint">Already bought from Poke-Collect on Whatnot? Sign in or create your free Cardbit account to send your claim.</p><a class="btn" href="/sign-in?return_to=${encodeURIComponent(PATH)}">Sign In to Claim</a></div>`, status);
+  if (claimPreview(customer, request)) return page(formHtml(blank, true, undefined, "preview"), status);
   const claim = await myClaim(db, customer.id);
   const needAge = !(await siteAgeConfirmed(db, customer.id));
   if (claim && !claim.canResubmit) return page(statusHtml(claim), status);
   const prefill = claim && !f.username ? { username: claim.username, orderNumber: claim.orderNumber, state: claim.state } : f;
-  return page((claim ? statusHtml(claim) : "") + formHtml(prefill, needAge, err), status);
+  return page((claim ? statusHtml(claim) : "") + formHtml(prefill, needAge, err, !claim && !err && (await claimWaits(db, customer, request)) ? "tap" : ""), status);
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
