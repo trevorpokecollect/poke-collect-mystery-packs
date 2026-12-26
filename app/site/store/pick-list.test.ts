@@ -40,7 +40,7 @@ describe("list pack rules", () => {
     vi.stubEnv("SITE_LIST_PACKS", "collector:staff");
     expect(siteFacts(false)).not.toMatch(/published list of up to/);
     vi.stubEnv("SITE_LIST_PACKS", "collector:on");
-    expect(siteFacts(false)).toMatch(/published list of up to 300 cards/);
+    expect(siteFacts(false)).toMatch(/published list of up to 400 cards/);
     vi.unstubAllEnvs();
   });
 
