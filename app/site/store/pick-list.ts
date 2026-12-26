@@ -40,7 +40,8 @@ export type ListRule = {
 
 export const LIST_RULES: Record<string, ListRule> = {
   collector: {
-    size: 300, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 600, maxBits: 40_000,
+    // Trevor Dec 26 2026: 300 -> 400 cards ("I want all pools to be as big as possible"; tapped "400 cards").
+    size: 400, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 600, maxBits: 40_000,
     // Trevor's tier ladder (Dec 10 2026: Common about 40%, Uncommon 25-30%, Rare = the pack price or better, Mythic from
     // 10x) with his Collector cutoffs (Dec 11: Epic 2,325, Legendary 4,000). One Mythic at a time.
     tiers: [
