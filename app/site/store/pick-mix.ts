@@ -64,15 +64,15 @@ export type MixRule = {
   hits: { lo: number; hi: number; share: number; singles?: boolean; /** Slabs of this range kept in the box's own pool to choose from. */ stock: number }[];
   /**
    * Cheap singles are what Booster, Pixel and Sapphire are made of: of the singles below `below` a home pack lends at most
-   * this share, so at most that many are on the list at once.
+   * this share, so at most that many are on the list at once. A small pack (MixCard.small) lends that share of all its singles.
    */
   spare: { below: number; share: number };
   /** Openings pause when the box's value is this many points over the top of its range. */
   stopOver: number;
 };
 
-/** `home` = the pack whose pool lends it. */
-export type MixCard = { id: string; key: string; v: number; jp: boolean; kind: MixKind; home?: string };
+/** `home` = the pack whose pool lends it; `small` = that pool is small and needs its better singles too (Pixel, Sapphire, Crown). */
+export type MixCard = { id: string; key: string; v: number; jp: boolean; kind: MixKind; home?: string; small?: boolean };
 export type MixInput = {
   rule: ListRule & { mix: MixRule };
   priceBits: number;
@@ -154,8 +154,8 @@ export function pickMix(input: MixInput): MixResult {
   const cards = input.cards.filter((c) => c.v >= rule.minBits && c.v <= (c.kind === "slab" ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)));
   // Copies already on the list keep their place; the others come in random order.
   const shuffled = cards.map((c) => ({ c, o: (on.has(c.id) ? 0 : 1) + rand() * 0.999 })).sort((a, b) => a.o - b.o).map((x) => x.c);
-  // Each home pack lends only its share of cheap singles.
-  const cheap = (c: MixCard) => c.kind === "card" && c.v < mix.spare.below, lends = new Map<string, number>();
+  // Each home pack lends only its share of cheap singles, a small one of all its singles.
+  const cheap = (c: MixCard) => c.kind === "card" && (c.v < mix.spare.below || !!c.small), lends = new Map<string, number>();
   for (const c of cards) if (cheap(c)) lends.set(c.home ?? "", (lends.get(c.home ?? "") ?? 0) + mix.spare.share);
   const order = shuffled.filter((c) => {
     if (!cheap(c)) return true;

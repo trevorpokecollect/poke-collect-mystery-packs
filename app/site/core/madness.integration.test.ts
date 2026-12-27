@@ -261,6 +261,26 @@ describe.skipIf(!url)("Madness Box", () => {
     } finally { await db.appValue.deleteMany({ where: { key } }); }
   }, 60_000);
 
+  // Trevor, Dec 27 2026, taking the Booster Pack off sale: "make madness box draw from the other packs".
+  it("borrows a small part of a shared-pool pack's own singles, never its Mythic, and nothing from a pack that is off sale", async () => {
+    vi.stubEnv("SITE_BLEND_PACKS", "pixel=cobalt|lendmax450");
+    for (const [id, title, active, priceBits, topTierMin] of [["pixel", "Pixel Pack", true, 400, 4000], ["prism", "Booster Pack", false, 1200, 3000]] as const)
+      await db.sitePack.upsert({ where: { id }, create: { id, title, cardsPerPack: 1, priceBits, topTierMin, active }, update: { priceBits, topTierMin, active, staffTest: false } });
+    await db.siteCopy.createMany({ data: [...many(100, 90, 100, 299, "px", { packId: "pixel" }), ...many(20, 20, 400, 2200, "px-hit", { packId: "pixel" }), row(5000, { packId: "pixel" }), ...many(100, 90, 100, 299, "bo", { packId: "prism" })] });
+    const run = await refreshList(db, MADNESS_ID, { now: PREP }), list = await listedCopies(db, MADNESS_ID), lent = list.filter((c) => c.packId === "pixel");
+    expect(Math.abs(run!.evPct! - 102)).toBeLessThan(1);
+    expect(lent.length).toBeGreaterThan(5); expect(lent.length).toBeLessThanOrEqual(18); // 15% of 120
+    expect(lent.some((c) => c.retailBits === 5000)).toBe(false);
+    expect(list.some((c) => c.packId === "prism")).toBe(false);
+    // A card pulled from the box is gone from the pack that lent it, and the others are still there.
+    vi.setSystemTime(MONDAY); await runMadness(db, MONDAY); forget(CATALOG_KEY);
+    const c = await buyer("g@madness.test");
+    const { openingIds } = (await storeAction(db, c, { action: "open-many", requestId: randomUUID(), id: MADNESS_ID, quantity: 10, amount: 35_000 })) as { openingIds: string[] };
+    const got = await db.siteCopy.findMany({ where: { openingId: { in: openingIds } } });
+    expect(got).toHaveLength(50);
+    expect(await db.siteCopy.count({ where: { packId: "pixel", status: "POOLED" } })).toBe(121 - got.filter((x) => lent.some((l) => l.id === x.id)).length);
+  }, 60_000);
+
   it("never takes sold-back singles into its own pool", async () => {
     vi.setSystemTime(MONDAY);
     await db.sitePack.update({ where: { id: MADNESS_ID }, data: { active: true } });

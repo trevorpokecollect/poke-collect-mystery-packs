@@ -68,6 +68,15 @@ describe("Madness Box picker", () => {
     expect(list.filter(cheap).length).toBeLessThanOrEqual(there * rule.mix.spare.share);
   });
 
+  it("borrows at most the same share of all singles from a small pack that shares its pool", () => {
+    const small = [...make(200, 180, 100, 299, "card"), ...make(60, 60, 300, 2300, "card")].map((c) => ({ ...c, home: "pixel", small: true }));
+    const cards = [...stock(), ...small], r = pick(cards), lent = rows(cards, r.ids).filter((c) => c.home === "pixel");
+    expect(lent.length).toBeGreaterThan(small.length * 0.1);
+    expect(lent.length).toBeLessThanOrEqual(small.length * rule.mix.spare.share);
+    expect(lent.some((c) => c.v < 300)).toBe(true);
+    expect(Math.abs(r.evPct! - 102)).toBeLessThan(0.5);
+  });
+
   it("the minimum counts in the value: the same as every possible box, one by one", () => {
     const list: MixCard[] = [["a", 100], ["a", 120], ["b", 200], ["c", 150], ["d", 700], ["e", 340, true], ["e", 340, true], ["f", 312, true], ["g", 5000]].map(([key, v, jp], i) => ({ id: String(i), key: key as string, v: v as number, jp: !!jp, kind: "card" }));
     const boxes: number[] = [], every: number[] = [];

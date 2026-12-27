@@ -142,14 +142,16 @@ const MIX_REFILL_AT = 25;
 
 /**
  * Everything the Madness Box may list right now: singles in the packs on sale, booster packs in the sealed boxes on sale,
- * and whatever is in its own pool (slabs from Drafts, core/madness.server.ts). Copies stay in their home pools. Left out:
- * staged and event copies, and every pack's own Mythics, also the ones on another pack's list.
+ * and whatever is in its own pool (slabs from Drafts, core/madness.server.ts). Copies stay in their home pools. The packs
+ * that share a pool (Pixel, Sapphire, Crown) lend a small part of their own singles (Trevor, Dec 27 2026, with the Booster
+ * Pack going off sale: "make madness box draw from the other packs"). Left out: staged and event copies, and every pack's
+ * own Mythics, also the ones on another pack's list.
  */
 async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
   const packs = await db.sitePack.findMany();
   const pack = packs.find((p) => p.id === packId);
   if (!pack) return null;
-  const homes = packs.filter((p) => p.id !== packId && p.active && p.priceBits > 0 && !isPrizePool(p) && !packEnded(p, now) && !isBlend(p.id));
+  const homes = packs.filter((p) => p.id !== packId && p.active && p.priceBits > 0 && !isPrizePool(p) && !packEnded(p, now));
   const cardHomes = homes.filter((p) => p.style !== "box").map((p) => p.id);
   // A Mystery Box that only holds booster packs lends them.
   const sealedHomes = homes.filter((p) => p.style === "box" && allowedKinds(p).join() === "sealed").map((p) => p.id);
@@ -167,7 +169,7 @@ async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
     if (!(v > 0) || ruleBreak({ ...pack, minValueBits: null, maxValueBits: null }, c, v)) return [];
     if (v >= mythic && c.kind !== "sealed" && !canBeMythic(c)) return [];
     if (c.packId !== packId && v >= Math.min(topOf.get(c.packId!) ?? Infinity, listed.get(c.id) ?? Infinity)) return [];
-    return [{ id: c.id, key: c.printingKey, v, jp: c.language === "Japanese", kind: c.kind === "slab" || c.kind === "sealed" ? c.kind : "card", home: c.packId! }];
+    return [{ id: c.id, key: c.printingKey, v, jp: c.language === "Japanese", kind: c.kind === "slab" || c.kind === "sealed" ? c.kind : "card", home: c.packId!, ...(isBlend(c.packId) ? { small: true } : {}) }];
   });
   return { pack, cards };
 }
