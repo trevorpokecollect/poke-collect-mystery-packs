@@ -1200,11 +1200,9 @@
     const ms=Math.max(0,Date.parse(until)-Date.now()), two=x=>String(x).padStart(2,'0');
     if (!ms) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
-    // Double XP / Double Sparks on the same day ride in this bar (Trevor, Dec 26 2026), never a third one.
-    const also=t.also?.length?' <span class="cbt-also">Plus <b>'+esc(t.also.join(' + '))+'</b> on Every Paid Pack.</span>':'';
     if (mine) return '<section class="cbi-bar cbi-topup" aria-label="First Top-Up Bonus"><div class="cbi-art" aria-hidden="true"><span class="cbi-stack"><img alt="" src="/site/img/events/topup-stack.webp" width="400" height="329" decoding="async"></span><span class="cbt-pct">+'+mine+'%</span></div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">'+(dbl?'Limited Time':'Today Only')+' · One Time</p><h2>'+(dbl&&mine===100?'Double Cardbits':'+'+mine+'% First Top-Up')+'</h2>'+
-      '<p class="cbi-text">'+(dbl?'<b>+'+mine+'%</b> on Your First Top-Up, Up to '+Number(f.capBits).toLocaleString('en-US')+' Extra. ':'Your <b>+'+Number(f.pct)+'%</b> First Top-Up Bonus and <b>+'+pct+'%</b> Today. ')+'$10 = <b>'+(1000+10*mine).toLocaleString('en-US')+' Cardbits</b>'+(also&&'.'+also)+'</p></div>'+
+      '<p class="cbi-text">'+(dbl?'<b>+'+mine+'%</b> on Your First Top-Up, Up to '+Number(f.capBits).toLocaleString('en-US')+' Extra. ':'Your <b>+'+Number(f.pct)+'%</b> First Top-Up Bonus and <b>+'+pct+'%</b> Today. ')+'$10 = <b>'+(1000+10*mine).toLocaleString('en-US')+' Cardbits</b></p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(until)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
     const cap=Number(t.capBits)>0?'Up to '+Number(t.capBits).toLocaleString('en-US')+' Bonus Cardbits Per Top-Up.':'No Cap.';
@@ -1216,9 +1214,24 @@
     const ex=big&&!(Number(t.capBits)>0)?' <span class="cbt-ex">Top Up $100 = <b>'+(10000+Math.floor(10000*pct/100)).toLocaleString('en-US')+' Cardbits</b></span>':'';
     return '<section class="cbi-bar cbi-topup'+(big?' cbi-gold':'')+'" aria-label="Top-Up Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Limited Event</p><h2>+'+pct+'% Top-Up Bonus</h2>'+
-      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+ex+also+'</p></div>'+
+      '<p class="cbi-text">Get <b>'+pct+'% Bonus Cardbits</b> on Every Top-Up. '+cap+ex+'</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(t.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
+  }
+  /* SITE: Double XP + Double Sparks bar under the Top-Up Bonus (Trevor, Dec 27 2026: "Make a separate banner for the double
+     sparks and XP"). state.topupBonus.also names the ones that run on every paid pack until the bonus ends. Phones get one
+     slim row without the timer and button (the packs sit right below); the kicker says when it ends. */
+  function doubleBar() {
+    if (window.CardbitBarsPaused) return '';
+    const t=state.topupBonus, also=t?.also||[], ms=Math.max(0,Date.parse(t?.endsAt)-Date.now())||0, two=x=>String(x).padStart(2,'0');
+    if (!also.length||!ms) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const art='<span class="cbt-double">'+also.map(n=>'<img alt="" src="/site/img/events/'+(n==='Double XP'?'double-xp':'double-sparks')+'.webp" width="200" height="200" decoding="async">').join('')+'<span class="cbt-pct">2×</span></span>';
+    return '<section class="cbi-bar cbi-topup cbi-double" aria-label="'+esc(also.join(' and '))+'"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Ends at Midnight CT</p><h2>'+esc(also.join(' + '))+'</h2>'+
+      '<p class="cbi-text">Every Paid Pack Earns '+also.map(n=>'<b>2× '+esc(n.replace('Double ',''))+'</b>').join(' and ')+'.</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(t.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      link('packs','Open Packs'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
   /* SITE: Free Pack + Bonus Cardbits Back bar above the packs (Trevor, Dec 19 2026: "We should make sure there's one for
      the top up bonuses"). Same look as the Top-Up Bonus bar. state.nightDeals comes from the live topup_spin and
@@ -1495,6 +1508,8 @@
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
     if (show.length>2) { const rank=['xmas','frenzy','rush','hunt','freepack','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    // Double XP + Double Sparks (Dec 27 2026): Trevor asked for its own bar, so it doesn't count toward the two either.
+    const db=doubleBar(); if (db) { const i=show.findIndex(b=>b[0]==='topup'); show=[...show.slice(0,i+1),['double',db],...show.slice(i+1)]; }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.

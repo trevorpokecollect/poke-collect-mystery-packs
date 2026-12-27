@@ -7,11 +7,11 @@ const src = readFileSync(new URL("../../../public/site/assets/cardbit-storefront
 const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
 const ten = { pct: 10, capBits: null, endsAt: at(10) }, twenty = { pct: 20, capBits: null, endsAt: null };
 
-function bar(topupBonus: Record<string, unknown> | null, firstTopup?: Record<string, unknown>, signedIn = true) {
+function bar(topupBonus: Record<string, unknown> | null, firstTopup?: Record<string, unknown>, signedIn = true, fn = "topupBonusBar") {
   const ctx = createContext({ window: {}, state: { topupBonus, account: signedIn ? { firstTopup: firstTopup ?? null } : null } }) as Record<string, unknown>;
-  runInContext(`const esc=s=>String(s), icon=()=>'';
+  runInContext(`const esc=s=>String(s), icon=()=>'', link=(p,h)=>h;
     ${src.slice(src.indexOf("  function topupBonusBar("), src.indexOf("  /* SITE: Free Pack + Bonus Cardbits Back bar"))}
-    this.out=topupBonusBar();`, ctx);
+    this.out=${fn}();`, ctx);
   return ctx.out as string;
 }
 
@@ -44,11 +44,17 @@ describe("Top-Up Bonus bar", () => {
     expect(bar(ten, { ...hour, endsAt: at(-1) })).toContain("<h2>+30% First Top-Up</h2>"); // back to the +20%
   });
 
-  it("says Double XP and Double Sparks when they run the same day", () => {
-    const both = { ...ten, also: ["Double XP", "Double Sparks"] }, line = "Plus <b>Double XP + Double Sparks</b> on Every Paid Pack.";
-    expect(bar(both)).toContain(`on Every Top-Up. No Cap. <span class="cbt-also">${line}</span></p>`);
-    expect(bar(both, twenty)).toContain(`$10 = <b>1,300 Cardbits</b>. <span class="cbt-also">${line}</span></p>`);
-    expect(bar({ ...ten, also: [] })).not.toContain("cbt-also");
+  it("leaves Double XP and Double Sparks to their own bar, which only shows when they run", () => {
+    const both = { ...ten, also: ["Double XP", "Double Sparks"] };
+    for (const f of [undefined, twenty]) expect(bar(both, f)).not.toContain("Double");
+    const html = bar(both, twenty, true, "doubleBar");
+    expect(html).toContain("<h2>Double XP + Double Sparks</h2>");
+    expect(html).toContain("Every Paid Pack Earns <b>2× XP</b> and <b>2× Sparks</b>.");
+    expect(html).toContain(`data-cb-countdown="${ten.endsAt}"`);
+    const one = bar({ ...ten, also: ["Double Sparks"] }, undefined, false, "doubleBar");
+    expect(one).toContain("<h2>Double Sparks</h2>");
+    expect(one).not.toContain("double-xp");
+    for (const t of [null, ten, { ...ten, also: [] }, { ...both, endsAt: at(-1) }]) expect(bar(t, undefined, true, "doubleBar")).toBe("");
   });
 
   it("doesn't add anything up with a 20% event", () => expect(bar({ ...ten, pct: 20 }, twenty)).toContain("+20% Top-Up Bonus"));
