@@ -12,8 +12,10 @@
    kinds are restored; a pack's permanent slabs (permanent-slabs.server.ts) stay in. Auto-Fill refills the packs with singles as usual.
    State lives in AppValue "site:slab-invasion". SITE_SLAB_INVASION=off stops the clock. */
 import type { PrismaClient } from "@prisma/client";
-import { ceilingFor, evBand, evBoostPts, exactEvPct, mythicOnlyByRefill, publishRestock, refreshEvBoost, retailOf, ruleBreak, stageRestock, unstageRestock } from "../core/restock.server";
+import { ceilingFor, evBand, evBoostPts, exactEvPct, listOnlyPool, mythicOnlyByRefill, publishRestock, refreshEvBoost, retailOf, ruleBreak, stageRestock, unstageRestock } from "../core/restock.server";
 import { isBlend } from "../store/blend";
+import { LIST_RULES } from "../store/pick-list";
+import { MYTHIC } from "../store/tiers";
 import { slabInvasion } from "./events.server";
 import { invasionKeeps, withPermanentMarker } from "./permanent-slabs.server";
 import { staffPicked } from "./picked-cards.server";
@@ -44,11 +46,18 @@ const kindsOf = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String) : 
    `extraPts` = EV Boost points the dry run adds for a boost that starts with the event (0 when it is already live). */
 type Fit = { id: string; minValueBits: number | null; maxValueBits: number | null; itemKinds: unknown; targetEvPct: number | null; evBandPct: number; tierMix?: unknown; topTierMin?: number | null };
 export function capOf(pack: Fit, extraPts = 0) {
+  // A pool that only stocks its pack's list (Chase, over 100% on purpose since Grail's cards moved in): customers draw the
+  // list, which keeps its own EV range with the slabs on it, so the pool itself has no limit (Dec 27 2026).
+  if (listOnlyPool(pack.id)) return Infinity;
   const band = evBand(pack);
   return (band ? Math.min(band.hi, ceilingFor(pack)) : ceilingFor(pack)) + extraPts;
 }
+/** Mythic value in this pack: by its Pool Rules, or by its list's own Mythic tier when the pool only stocks the list. */
+const mythicValue = (pack: Fit, v: number) =>
+  listOnlyPool(pack.id) ? v >= (LIST_RULES[pack.id].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity) : mythicOnlyByRefill(pack, v);
 function slabFits(pack: Fit, c: unknown, v: number, asMythic = false) {
-  if (!asMythic && mythicOnlyByRefill(pack, v)) return false;
+  if (!asMythic && mythicValue(pack, v)) return false;
+  if (listOnlyPool(pack.id) && (v < LIST_RULES[pack.id].minBits || v > LIST_RULES[pack.id].maxBits)) return false;
   const kinds = kindsOf(pack.itemKinds);
   const asSlabPack = { ...pack, itemKinds: kinds.includes("slab") ? kinds : [...kinds, "slab"] };
   return !ruleBreak(asSlabPack as never, c as never, v);
@@ -140,7 +149,8 @@ type Share = { slabs: number; packs: number };
 export const SWAP_PRICE_MAX = 1200;
 async function swapPack(db: PrismaClient, packId: string, left: { c: { id: string; language?: string | null }; v: number }[], dry: { add: string[]; remove: string[] } | undefined, extraPts: number, share: Share | null) {
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
-  if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return 0;
+  // A list-only pool takes every slab that fits it on top (fillPack), so no single ever has to make room there.
+  if (!pack || !pack.active || !pack.priceBits || isBlend(packId) || listOnlyPool(packId)) return 0;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true, restockId: true } });
   const have = pool.filter((c) => c.kind === "slab").length;
   // Without a share (the last step), up to twice SLAB_POOL_PCT.
@@ -216,7 +226,7 @@ export async function mythicSwap(db: PrismaClient, packId: string, left: { c: { 
   if (!pack || !pack.active || !pack.priceBits || isBlend(packId)) return null;
   const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, kind: true, restockId: true } });
   const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
-  const isMythic = (v: number) => mythicOnlyByRefill(pack, v);
+  const isMythic = (v: number) => mythicValue(pack, v);
   if (pool.some((c, i) => c.kind === "slab" && isMythic(vals[i]))) return null;
   let mythics = pool.map((c, i) => ({ c, i, v: vals[i] })).filter((o) => o.c.kind === "card" && !o.c.restockId && isMythic(o.v));
   if (keepPicked) {
@@ -343,6 +353,7 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
   // pack, biggest first. 4. Swaps for the premium packs (Trevor, Dec 20 2026: "otherwise swap slabs for singles").
   // Steps 2 to 4 stop at each pack's share, so no pack takes them all (Dec 27 2026). 5. The plain fill, then swaps, with
   // what's left, so a later wave's bigger slabs get in when the pools are already at the top of their EV range.
+  // 6. A list-only pool (Chase) takes the rest that fits its list, so no slab that fits it is left out.
   for (const packId of order) {
     if (!left.length) break;
     const m = await mythicSwap(db, packId, left).catch((e) => { console.error("[slab-invasion] mythic swap failed", packId, (e as Error).message); return null; });
@@ -364,13 +375,17 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
     if (!left.length) break;
     added += await swapPack(db, packId, left, undefined, 0, share).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
   }
-  for (const packId of order) {
+  for (const packId of order.filter((id) => !listOnlyPool(id))) {
     if (!left.length) break;
     added += await fillPack(db, packId, left).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
   }
   for (const packId of order) {
     if (!left.length) break;
     added += await swapPack(db, packId, left, undefined, 0, null).catch((e) => { console.error("[slab-invasion] swap failed", packId, (e as Error).message); return 0; });
+  }
+  for (const packId of order.filter((id) => listOnlyPool(id))) {
+    if (!left.length) break;
+    added += await fillPack(db, packId, left).catch((e) => { console.error("[slab-invasion] fill failed", packId, (e as Error).message); return 0; });
   }
   if (added) {
     state.added = (state.added ?? 0) + added;
@@ -407,7 +422,7 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   const added = new Map<string, string[]>();
   const swapped = new Map<string, { add: string[]; remove: string[] }>();
   const mythic = new Map<string, { add: string[]; remove: string[] }>();
-  // Same order as syncSlabInvasion, without its last fill and swaps. Each step reads the pool as it is now (a dry run doesn't see its
+  // Same order as syncSlabInvasion, without step 5 (its last fill and swaps). Each step reads the pool as it is now (a dry run doesn't see its
   // own earlier steps), so slabs only those would place count as unplaced.
   for (const p of order) {
     const sw = { add: [] as string[], remove: [] as string[] };
@@ -429,6 +444,7 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
     if (left.length) await swapPack(db, p.id, left, sw, extra(p.id), share);
     swapped.set(p.id, sw);
   }
+  for (const p of order.filter((x) => listOnlyPool(x.id))) if (left.length) await fillPack(db, p.id, left, added.get(p.id)!, extra(p.id));
   const removedRows = await db.siteCopy.findMany({ where: { id: { in: [...swapped.values(), ...mythic.values()].flatMap((x) => x.remove) } }, select: { id: true, name: true, setName: true, number: true, condition: true, retailBits: true, image: true } });
   const removedById = new Map(removedRows.map((r) => [r.id, r]));
   const out = [];

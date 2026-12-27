@@ -12,5 +12,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!siteOn()) return new Response("Not found", { status: 404 });
   const c = await currentCustomer(db, request).catch(() => null);
   if (!c?.email || !isTestEmail(c.email)) return new Response("Not found", { status: 404 });
-  return json(await previewSlabInvasion(db));
+  // ?at=2026-12-28T02:01:00Z looks at a later moment of the event, such as a wave (Dec 27 2026).
+  const at = new Date(new URL(request.url).searchParams.get("at") ?? NaN);
+  return json(await previewSlabInvasion(db, Number.isNaN(at.getTime()) ? new Date() : at));
 }

@@ -11,7 +11,7 @@ import { listedCopies, readList } from "../store/list-read.server";
 import { LIST_RULES } from "../store/pick-list";
 import { CATALOG_KEY, storeAction, storeState } from "../store/store.server";
 import { clearEventCache } from "./events.server";
-import { capOf, slabShare, slabWaves, syncSlabInvasion, waitsForWave } from "./slab-invasion.server";
+import { capOf, previewSlabInvasion, slabShare, slabWaves, syncSlabInvasion, waitsForWave } from "./slab-invasion.server";
 
 describe("slab waves and shares", () => {
   it("holds the bigger slabs until their time", () => {
@@ -53,7 +53,7 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
     await db.appValue.deleteMany({ where: { OR: [{ key: { startsWith: "cardbit-site:li" } }, { key: { startsWith: "site:" } }] } });
     await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
     await db.siteCustomer.deleteMany({ where: { email: { endsWith: "@inv.test" } } });
-    await db.sitePack.deleteMany({ where: { id: { in: PACKS } } });
+    await db.sitePack.deleteMany({ where: { id: { in: [...PACKS, "chase"] } } });
   };
   const spread = (k: number, lo: number, hi: number) => Array.from({ length: k }, (_, i) => Math.round(lo + ((hi - lo) * i) / k));
   const listSlabs = async () => (await listedCopies(db, "collector")).filter((c) => c.kind === "slab");
@@ -62,7 +62,7 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
   beforeAll(async () => {
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
     LIST_RULES.collector.size = 100;
-    seeded = await db.sitePack.findMany({ where: { id: { in: PACKS } } });
+    seeded = await db.sitePack.findMany({ where: { id: { in: [...PACKS, "chase"] } } });
   });
   beforeEach(async () => {
     await wipe();
@@ -173,5 +173,37 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
     const after = await ev();
     expect(after.n).toBe(before.n);
     expect(after.ev).toBeLessThanOrEqual(before.ev + 0.01);
+  }, 60_000);
+
+  it("Chase's own pool, over 100% because customers draw its list, still takes slabs up to the biggest wave", async () => {
+    const chaseSize = LIST_RULES.chase.size;
+    LIST_RULES.chase.size = 100;
+    vi.stubEnv("SITE_LIST_PACKS", "collector:on,chase:on");
+    vi.stubEnv("SITE_SLAB_WAVES", `${new Date(T0 + 3600_000).toISOString().slice(0, 19)}Z=20000`);
+    try {
+      await db.sitePack.create({ data: { id: "chase", title: "Chase Pack", priceBits: 6000, cardsPerPack: 1, active: true, kind: "pack", targetEvPct: null, evBandPct: 2 } });
+      for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 45_000), 69_000]) await copy("POOLED", v, { packId: "chase" });
+      for (const v of [...spread(20, 1010, 2300), ...spread(20, 2500, 4900), 6000, 7000, 9900]) await slab(v);
+      const big = [await slab(22_550), await slab(31_798), await slab(36_400)].map((x) => x.id);
+      const singles = () => db.siteCopy.count({ where: { packId: "chase", status: "POOLED", kind: "card" } });
+      const had = await singles();
+      await invade("chase,collector,gold,cobalt");
+      await syncSlabInvasion(db, during());
+      expect(await slabsIn("chase")).toBeGreaterThan(5);
+      expect(await singles()).toBe(had); // no single leaves to make room
+      expect(await db.siteCopy.count({ where: { id: { in: big }, status: "DRAFT" } })).toBe(3);
+      expect((await previewSlabInvasion(db, during(61))).packs.flatMap((p) => p.slabs.map((x) => x.id)).filter((id) => big.includes(id))).toHaveLength(3);
+      await syncSlabInvasion(db, during(61));
+      expect(await db.siteCopy.count({ where: { id: { in: big }, status: "POOLED" } })).toBe(3);
+      const run = (await refreshList(db, "chase", { now: during(61) }))!;
+      expect(run.size).toBe(100);
+      expect(run.evPct!).toBeGreaterThan(94.9);
+      expect(run.evPct!).toBeLessThan(98.9);
+      await syncSlabInvasion(db, AFTER);
+      expect(await db.siteCopy.count({ where: { kind: "slab", status: "POOLED" } })).toBe(0);
+      expect(await singles()).toBe(had);
+    } finally {
+      LIST_RULES.chase.size = chaseSize;
+    }
   }, 60_000);
 });
