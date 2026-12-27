@@ -217,4 +217,55 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
       LIST_RULES.chase.autoSize = autoSize;
     }
   }, 60_000);
+
+  it("a slab takes Chase's empty Mythic spot, right away or at its wave, and the next one steps in when it's pulled", async () => {
+    const { size: chaseSize, autoSize } = LIST_RULES.chase;
+    LIST_RULES.chase.size = 130; // big enough for the one Mythic spot (0.4%)
+    LIST_RULES.chase.autoSize = undefined;
+    vi.stubEnv("SITE_LIST_PACKS", "collector:on,chase:on");
+    vi.stubEnv("SITE_SLAB_WAVES", `${new Date(T0 + 3600_000).toISOString().slice(0, 19)}Z=20000`);
+    vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "");
+    try {
+      await db.sitePack.create({ data: { id: "chase", title: "Chase Pack", priceBits: 6000, cardsPerPack: 1, active: true, kind: "pack", targetEvPct: null, evBandPct: 2 } });
+      for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 45_000)]) await copy("POOLED", v, { packId: "chase" });
+      const tooBig = await slab(96_100); // over Chase's top value
+      const [first, second] = [await slab(60_100), await slab(50_000)];
+      const later = await slab(31_798);
+      const mythics = () => db.siteCopy.findMany({ where: { packId: "chase", status: "POOLED", retailBits: { gte: 50_000 } }, select: { id: true } }).then((r) => r.map((x) => x.id));
+      const listed = async (min: number) => { await refreshList(db, "chase", { now: during(min), force: true }); return (await readList(db, "chase"))!.ids; };
+      await invade("chase,collector,gold,cobalt");
+
+      // Without the setting it waits for its wave, in the dry run and for real.
+      expect((await previewSlabInvasion(db, during())).packs.find((p) => p.packId === "chase")!.mythicSlab).toBeNull();
+      expect((await previewSlabInvasion(db, during(61))).packs.find((p) => p.packId === "chase")!.mythicSlab).toBe(first.id);
+      await syncSlabInvasion(db, during());
+      expect(await mythics()).toEqual([]);
+
+      vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "chase");
+      const ahead = (await previewSlabInvasion(db, during())).packs.find((p) => p.packId === "chase")!;
+      expect(ahead.mythicSlab).toBe(first.id);
+      expect(ahead.slabs.map((x) => x.id)).toContain(first.id);
+      await syncSlabInvasion(db, during());
+      expect(await mythics()).toEqual([first.id]);
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: later.id } })).status).toBe("DRAFT"); // the other big ones still wait
+      expect(await listed(2)).toContain(first.id);
+      const run = await db.siteRestock.findFirstOrThrow({ where: { packId: "list:chase" }, orderBy: { version: "desc" } });
+      expect(run.evPct!).toBeGreaterThan(94.9);
+      expect(run.evPct!).toBeLessThan(98.9);
+      await syncSlabInvasion(db, during(4));
+      expect(await mythics()).toEqual([first.id]); // one at a time
+
+      await db.siteCopy.update({ where: { id: first.id }, data: { status: "VAULTED" } });
+      await syncSlabInvasion(db, during(6));
+      expect(await mythics()).toEqual([second.id]);
+      expect(await listed(8)).toContain(second.id);
+
+      await syncSlabInvasion(db, AFTER);
+      expect(await db.siteCopy.count({ where: { kind: "slab", status: "POOLED" } })).toBe(0);
+      for (const x of [tooBig, second, later]) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: x.id } })).status).toBe("DRAFT");
+    } finally {
+      LIST_RULES.chase.size = chaseSize;
+      LIST_RULES.chase.autoSize = autoSize;
+    }
+  }, 60_000);
 });

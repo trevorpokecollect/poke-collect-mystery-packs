@@ -269,6 +269,35 @@ export async function mythicSwap(db: PrismaClient, packId: string, left: { c: { 
   return null;
 }
 
+/** SITE_SLAB_EMPTY_MYTHIC="chase": in these packs a slab for an empty Mythic spot doesn't wait for its wave. Unset = it does. */
+export const emptyMythicNow = (packId: string, env: Record<string, string | undefined> = process.env) =>
+  (env.SITE_SLAB_EMPTY_MYTHIC ?? "").split(",").some((x) => x.trim().toLowerCase() === packId);
+
+/* An empty Mythic spot (Dec 27 2026: a customer pulled Chase's Shining Celebi and no free single was worth 50,000): a pool
+   that only stocks its list has nothing for mythicSwap to trade, so the biggest free Mythic-value slab goes in on top.
+   The list has one Mythic spot and its own EV range, so the slab only ever fills that spot. When somebody pulls it, the
+   next run puts the next one in. */
+export async function emptyMythicIn(db: PrismaClient, packId: string, free: { c: { id: string }; v: number }[], dry?: { add: string[] }) {
+  if (!listOnlyPool(packId)) return null;
+  const pack = await db.sitePack.findUnique({ where: { id: packId } });
+  if (!pack || !pack.active || !pack.priceBits) return null;
+  const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, select: { printingKey: true, condition: true, retailBits: true } });
+  if ((await retailOf(db, pool)).some((v) => mythicValue(pack, v ?? 0))) return null;
+  const x = free.find((s) => mythicValue(pack, s.v) && slabFits(pack, s.c, s.v, true));
+  if (!x) return null;
+  if (dry) { dry.add.push(x.c.id); return x.c.id; }
+  const st = await stageRestock(db, ACTOR, packId, [x.c.id], "add");
+  if (!st.staged) return null;
+  return publishRestock(db, ACTOR, packId, "Slab Invasion: a Mythic slab takes the empty Mythic spot").then(
+    () => x.c.id,
+    async (e) => {
+      console.error("[slab-invasion] empty Mythic spot publish failed", packId, (e as Error).message);
+      await unstageRestock(db, ACTOR, [x.c.id]).catch(() => null);
+      return null;
+    },
+  );
+}
+
 /** End of the event: the Mythic singles a slab replaced go back into their pack (if they're still free). */
 async function returnMythics(db: PrismaClient, packId: string, ids: string[]) {
   const free = await db.siteCopy.findMany({ where: { id: { in: ids }, status: { in: ["DRAFT", "FOR_SALE"] }, ownerId: null, orderId: null, restockId: null }, select: { id: true } });
@@ -343,19 +372,27 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
     await writeState(db, state);
   }
   // Fill: biggest slabs first, most expensive pack first (Grail takes the biggest ones, cheaper packs the smaller ones).
-  const left = (await waitingSlabs(db)).filter((x) => !waitsForWave(x.v, now));
+  const free = await waitingSlabs(db);
+  const left = free.filter((x) => !waitsForWave(x.v, now));
   const prices = new Map((await db.sitePack.findMany({ where: { id: { in: ev.packIds } }, select: { id: true, priceBits: true } })).map((p) => [p.id, p.priceBits ?? 0]));
   const order = [...ev.packIds].sort((a, b) => (prices.get(b) ?? 0) - (prices.get(a) ?? 0));
   const share = await shareOf(db, ev.packIds, left.length);
   let added = 0;
-  // 1. Mythic slabs take the Mythic spot, biggest pack first (Dec 20 2026). 2. Swaps for the cheaper packs (cheapest
-  // first), so the slabs that fit them aren't all taken by the premium packs' plain fill. 3. The plain fill for every
+  // 1. Mythic slabs take the Mythic spot, biggest pack first (Dec 20 2026), and a list
+  // pack's empty one (emptyMythicIn). 2. Swaps for the cheaper packs (cheapest first), so the slabs that fit them aren't all taken by the premium packs' plain fill. 3. The plain fill for every
   // pack, biggest first. 4. Swaps for the premium packs (Trevor, Dec 20 2026: "otherwise swap slabs for singles").
   // Steps 2 to 4 stop at each pack's share, so no pack takes them all (Dec 27 2026). 5. The plain fill, then swaps, with
   // what's left, so a later wave's bigger slabs get in when the pools are already at the top of their EV range.
   // 6. A list-only pool (Chase) takes the rest that fits its list, so no slab that fits it is left out.
   for (const packId of order) {
-    if (!left.length) break;
+    const spot = await emptyMythicIn(db, packId, emptyMythicNow(packId) ? free : left).catch((e) => { console.error("[slab-invasion] empty Mythic spot failed", packId, (e as Error).message); return null; });
+    if (spot) {
+      added += 1;
+      const i = left.findIndex((x) => x.c.id === spot);
+      if (i >= 0) left.splice(i, 1);
+      continue;
+    }
+    if (!left.length) continue;
     const m = await mythicSwap(db, packId, left).catch((e) => { console.error("[slab-invasion] mythic swap failed", packId, (e as Error).message); return null; });
     if (m) {
       added += 1;
@@ -409,7 +446,7 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   const everything = [...waiting, ...fromSlabPack.map((c, i) => ({ c, v: spVals[i] ?? 0 })).filter((x) => x.v > 0)].sort((a, b) => b.v - a.v);
   const left = everything.filter((x) => !waitsForWave(x.v, at));
   const laterWaves = everything.length - left.length;
-  const all = new Map(left.map((x) => [x.c.id, x]));
+  const all = new Map(everything.map((x) => [x.c.id, x]));
   const total = left.length;
   const packs = await db.sitePack.findMany({ where: { id: { in: packIds } }, select: { id: true, title: true, priceBits: true } });
   const order = [...packs].sort((a, b) => (b.priceBits ?? 0) - (a.priceBits ?? 0));
@@ -426,7 +463,9 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   // own earlier steps), so slabs only those would place count as unplaced.
   for (const p of order) {
     const sw = { add: [] as string[], remove: [] as string[] };
-    if (left.length) await mythicSwap(db, p.id, left, sw, extra(p.id));
+    const spot = await emptyMythicIn(db, p.id, emptyMythicNow(p.id) ? everything : left, sw);
+    if (spot) { const i = left.findIndex((x) => x.c.id === spot); if (i >= 0) left.splice(i, 1); }
+    else if (left.length) await mythicSwap(db, p.id, left, sw, extra(p.id));
     mythic.set(p.id, sw);
   }
   for (const p of [...order].reverse().filter((x) => (x.priceBits ?? 0) <= SWAP_PRICE_MAX)) {
