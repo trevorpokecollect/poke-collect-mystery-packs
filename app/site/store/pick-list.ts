@@ -28,6 +28,8 @@ export type ListRule = {
   /** Card values (Cardbits) the list takes. */
   minBits: number;
   maxBits: number;
+  /** Singles above this stay off the list (slabs in a Slab Invasion still go up to maxBits). */
+  singleMaxBits?: number;
   /** Tiers, lowest first: each one's share (%) of the list and its lowest card value. */
   tiers: ListTier[];
   /** At most this share (%) of the list is Japanese. */
@@ -44,14 +46,18 @@ export const LIST_RULES: Record<string, ListRule> = {
     size: 400, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 600, maxBits: 40_000,
     // Trevor's tier ladder (Dec 10 2026: Common about 40%, Uncommon 25-30%, Rare = the pack price or better, Mythic from
     // 10x) with his Collector cutoffs (Dec 11: Epic 2,325, Legendary 4,000). One Mythic at a time.
+    // Trevor Dec 26 2026 ("collector has way too big of a gap between its mythic and the legendaries. It needs more
+    // legendaries and a less expensive mythic"): Legendary 2% -> 3% (about 12), Mythic from 10,000 (was 15,000) and a
+    // single Mythic at most 15,000 (was up to 40,000, a 31,975 Charizard); Common 40 -> 38.92, Epic 8.67 -> 8.75.
     tiers: [
-      { name: "Common", pct: 40, min: 0 },
+      { name: "Common", pct: 38.92, min: 0 },
       { name: "Uncommon", pct: 30, min: 1075 },
       { name: "Rare", pct: 19, min: 1500 },
-      { name: "Epic", pct: 8.67, min: 2325 },
-      { name: "Legendary", pct: 2, min: 4000 },
-      { name: MYTHIC, pct: 0.33, min: 15_000 },
+      { name: "Epic", pct: 8.75, min: 2325 },
+      { name: "Legendary", pct: 3, min: 4000 },
+      { name: MYTHIC, pct: 0.33, min: 10_000 },
     ],
+    singleMaxBits: 15_000,
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
   },
   // Chase (Dec 24 2026): 6,000 Cardbits, worst card 40% of the price as at its launch. Its Dec 11 ladder (Common 40%,
@@ -148,7 +154,7 @@ export function pickList(input: PickInput): PickResult {
   const { tiers } = rule;
   const rand = input.rand ?? Math.random;
   const tierOf = (v: number) => { let t = 0; for (let i = 1; i < tiers.length; i++) if (v >= tiers[i].min) t = i; return t; };
-  const fits = input.cards.filter((c) => c.v >= rule.minBits && c.v <= rule.maxBits && c.others < rule.maxPacks);
+  const fits = input.cards.filter((c) => c.v >= rule.minBits && c.v <= (c.slab ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)) && c.others < rule.maxPacks);
   const byId = new Map(fits.map((c) => [c.id, c]));
   const jitter = new Map(fits.map((c) => [c.id, rand()]));
   const maxJp = Math.floor((rule.size * rule.maxJapanesePct) / 100);

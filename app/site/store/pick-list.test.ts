@@ -61,9 +61,23 @@ describe("list pack rules", () => {
   it("follows the tier ladder: Common about 40%, Rare starts at the pack price, Mythic at 10x", () => {
     const t = Object.fromEntries(rule.tiers.map((x) => [x.name, x]));
     expect(rule.tiers.reduce((a, x) => a + x.pct, 0)).toBeCloseTo(100, 6);
-    expect(t.Common.pct).toBe(40);
-    expect([t.Rare.min, t.Mythic.min]).toEqual([1500, 15_000]);
+    expect(t.Common.pct).toBe(38.92);
+    expect([t.Rare.min, t.Mythic.min]).toEqual([1500, 10_000]); // Mythic from 10,000 (Trevor, Dec 26 2026)
     expect([t.Epic.min, t.Legendary.min]).toEqual([2325, 4000]); // Trevor, Dec 11 2026
+    expect(t.Legendary.pct).toBe(3);
+    expect(rule.singleMaxBits).toBe(15_000);
+  });
+
+  it("Collector: a single Mythic is 10,000-15,000, about 12 Legendaries; a Slab Invasion slab may still go higher", () => {
+    const cards = [...stock(120), { id: "big", key: "big", v: 31_975, jp: false, others: 1 }];
+    const r = pickList(input(cards));
+    expect(r.ids).not.toContain("big");
+    const on = r.ids.map((id) => cards.find((c) => c.id === id)!);
+    expect(Math.max(...on.map((c) => c.v))).toBeLessThanOrEqual(15_000);
+    expect(r.tiers.Mythic).toBe(1);
+    expect(r.tiers.Legendary).toBe(12);
+    const slab = pickList(input([...stock(120), { id: "slab", key: "slab", v: 31_975, jp: false, others: 1, slab: true }]));
+    expect(slab.ids).toContain("slab");
   });
 
   it("Chase: 250 different cards from 2,400 Cardbits, Rare from its 6,000 price, one Mythic", () => {
@@ -83,7 +97,7 @@ describe("list pack rules", () => {
   });
 
   it("never lists a second Mythic, even when every other tier runs short", () => {
-    const cards = stock(120).filter((c) => c.v >= 15_000 || c.v < 900);
+    const cards = stock(120).filter((c) => c.v >= 10_000 || c.v < 900);
     expect(pickList(input(cards)).tiers.Mythic).toBe(1);
   });
 
