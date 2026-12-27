@@ -80,6 +80,17 @@ describe("list pack rules", () => {
     expect(slab.ids).toContain("slab");
   });
 
+  it("Slab Invasion: a slab we named in a post gets its place before bigger ones", () => {
+    const slab = (i: number, v: number, first?: boolean): ListCard => ({ id: `s${i}`, key: `s${i}`, v, jp: false, others: 1, slab: true, ...(first ? { first } : {}) });
+    const bigger = Array.from({ length: 20 }, (_, i) => slab(i + 1, 9000 + i * 40)); // more than the 12 Legendary places
+    const pick = (first: boolean) => pickList(input([...stock(60), ...bigger, slab(0, 5000, first)]));
+    expect(pick(false).ids).not.toContain("s0");
+    const r = pick(true);
+    expect(r.ids).toContain("s0");
+    expect(r.tiers.Legendary).toBeLessThanOrEqual(12);
+    expect(r.evPct!).toBeCloseTo(rule.aimPct, 0);
+  });
+
   it("Slab Invasion: the next check leaves the list alone, even when a big slab Mythic moved cards between tiers", () => {
     const slab = (i: number, v: number): ListCard => ({ id: `s${i}`, key: `s${i}`, v, jp: false, others: 1, slab: true });
     const slabs = [slab(0, 36_200), ...Array.from({ length: 60 }, (_, i) => slab(i + 1, 1000 + i * 60))];

@@ -33,6 +33,10 @@ const EV_DRIFT = 1;
 const REMEMBER_MS = 14 * 24 * 3600_000;
 const SOON_MS = 48 * 3600_000;
 
+/** SITE_SLAB_FIRST="<copy id>,<copy id>": slabs we named in a post or text (Dec 27 2026: the 8 PM ones). A tier has room for
+ *  only so many slabs, biggest first, so without this a named one could sit in the pool with no place on any list. */
+export const slabsFirst = (env: Record<string, string | undefined> = process.env) => new Set((env.SITE_SLAB_FIRST ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+
 /** Every pooled single a list could take, with how many other packs on sale can draw it now. `slabPacks` = the packs of
  *  a live Slab Invasion that covers this one: graded slabs pooled in them can go on the list too (none otherwise). */
 async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks: readonly string[] = []) {
@@ -70,10 +74,11 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   const mythic = LIST_RULES[packId].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
   // The list's own rules set the value range (Chase's old pool minimum was 40% of its first, higher price).
   const takes = { ...pack, minValueBits: null, maxValueBits: null };
+  const named = slabsFirst();
   // A staged copy (restockId) is on its way out of its pool, or belongs to a timed event.
   const cards = rows
     .filter((c) => c.restockId == null && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
-    .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true } : {}) }));
+    .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true, ...(named.has(c.id) ? { first: true } : {}) } : {}) }));
   return { pack, cards };
 }
 

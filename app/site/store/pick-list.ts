@@ -139,6 +139,8 @@ export type ListCard = {
   others: number;
   /** A graded slab, only while a Slab Invasion covers this pack (Dec 27 2026): it takes a single's place in its tier. */
   slab?: boolean;
+  /** A slab named in a post or text for this wave: it gets its place before the bigger ones (SITE_SLAB_FIRST). */
+  first?: boolean;
 };
 
 export type PickInput = {
@@ -192,7 +194,7 @@ export function pickList(input: PickInput): PickResult {
   // Slab Invasion: slabs go on first, biggest first, each in a single's place in its own tier, so every tier keeps its
   // share of the list and the single Mythic spot can be a slab (Trevor, Dec 20 2026: "slabs replace the mythics").
   const slabTiers = new Set<number>();
-  for (const c of fits.filter((x) => x.slab).sort((a, b) => b.v - a.v || (a.id < b.id ? -1 : 1))) {
+  for (const c of fits.filter((x) => x.slab).sort((a, b) => Number(!!b.first) - Number(!!a.first) || b.v - a.v || (a.id < b.id ? -1 : 1))) {
     const i = tierOf(c.v);
     if (count(i) >= want[i] || !free(c)) continue;
     put(c);
@@ -263,7 +265,7 @@ export function pickList(input: PickInput): PickResult {
     // Singles make room for the slabs; a slab only gives its place back when no single can bring the EV in.
     for (const [sameTier, slab] of [[true, false], [false, false], [true, true], [false, true]]) {
       for (const x of on) {
-        if (!!x.slab !== slab) continue;
+        if (!!x.slab !== slab || x.first) continue;
         const tx = tierOf(x.v);
         const cost = before.has(x.id) ? 0.35 : 0;
         for (const y of pool) {

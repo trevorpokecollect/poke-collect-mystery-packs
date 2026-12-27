@@ -191,6 +191,8 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
       for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 45_000), 69_000]) await copy("POOLED", v, { packId: "chase" });
       for (const v of [...spread(20, 1010, 2300), ...spread(20, 2500, 4900), 6000, 7000, 9900]) await slab(v);
       const big = [await slab(22_550), await slab(31_798), await slab(36_400)].map((x) => x.id);
+      for (const v of [23_700, 27_100, 27_800, 35_000, 40_500]) await slab(v); // more Legendary slabs than the list has places
+      vi.stubEnv("SITE_SLAB_FIRST", big.join(","));
       const singles = () => db.siteCopy.count({ where: { packId: "chase", status: "POOLED", kind: "card" } });
       const had = await singles();
       await invade("chase,collector,gold,cobalt");
@@ -203,6 +205,8 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
       expect(await db.siteCopy.count({ where: { id: { in: big }, status: "POOLED" } })).toBe(3);
       const run = (await refreshList(db, "chase", { now: during(61) }))!;
       expect(run.size).toBe(100);
+      const list = (await readList(db, "chase"))!.ids;
+      expect(big.filter((id) => list.includes(id))).toHaveLength(3); // the ones named in our posts can be pulled
       expect(run.evPct!).toBeGreaterThan(94.9);
       expect(run.evPct!).toBeLessThan(98.9);
       await syncSlabInvasion(db, AFTER);
