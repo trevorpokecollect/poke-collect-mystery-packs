@@ -160,7 +160,7 @@ export const EVENT_POSTS: readonly EventPost[] = [
     id: "2026-12-28-free-packs",
     at: "2026-12-29T02:05:00Z",
     until: "2026-12-29T03:45:00Z",
-    body: "A free pack for every $35 you top up, until midnight CT! $70 gets you 2, $350 gets you 10, and there's no limit. Each one is a random pack from the packs on sale. Monday Madness is open until midnight too, with slabs, singles and booster packs in the mix.",
+    body: "A free pack for every $35 you top up, until midnight CT! $70 gets you 2, $350 gets you 10, and there's no limit. Each one is a random pack from the packs on sale, not a Monday Madness box. The box is open until midnight too, with slabs, singles and booster packs in the mix.",
     art: [],
     ping: false,
     chatOnly: true,
