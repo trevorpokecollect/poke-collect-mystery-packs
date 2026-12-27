@@ -24,7 +24,7 @@ export type MixBand = {
   hi: number;
   /** Copies of one product or printing at most. */
   each: number;
-  /** Items in this band at most at dial 1; missing = every product, up to `each` copies, both times the dial. */
+  /** Items in this band at dial 1; missing = every product, up to `each` copies. */
   count?: number;
 };
 export type MixRule = {
@@ -237,21 +237,16 @@ export function pickMix(input: MixInput): MixResult {
   // A box with a hit in it is a win too.
   if (top.length) wins = wins.slice(0, fewestWins(top, wins.length));
 
+  // Each band in the order it joins: one copy of every printing first, then second copies. The dial counts items, not whole
+  // rounds of them, so the value moves in small steps and lands on the aim even when a band is most of what is left.
+  const turns = bands.map(({ b, lists }) => {
+    const most = b.count == null ? Math.ceil(b.each * DIAL_MAX) : b.each, inOrder: MixCard[] = [];
+    for (let i = 0; i < most; i++) for (const l of lists) if (l[i]) inOrder.push(l[i]);
+    return { inOrder, full: b.count ?? lists.reduce((t, l) => t + Math.min(l.length, b.each), 0) };
+  });
   const build = (dial: number) => {
     const out: MixCard[] = [...bulk, ...wins, ...top], has = new Set(out.map((c) => c.id));
-    for (const { b, lists } of bands) {
-      const each = b.count == null ? Math.round(b.each * dial) : b.each;
-      let left = b.count == null ? Infinity : Math.round(b.count * dial);
-      // One copy of every printing first, then second copies.
-      for (let i = 0; i < each && left > 0; i++) {
-        let any = false;
-        for (const l of lists) {
-          if (left <= 0) break;
-          if (l[i]) { if (!has.has(l[i].id)) { out.push(l[i]); left--; } any = true; }
-        }
-        if (!any) break;
-      }
-    }
+    for (const { inOrder, full } of turns) out.push(...inOrder.slice(0, Math.round(full * dial)).filter((c) => !has.has(c.id)));
     return out;
   };
 

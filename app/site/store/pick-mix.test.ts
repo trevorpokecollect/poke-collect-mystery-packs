@@ -114,6 +114,17 @@ describe("Madness Box picker", () => {
     expect(top(pick(cards, next.ids, next.dial)).map((c) => c.id)).toEqual(top(next).map((c) => c.id));
   });
 
+  it("lands on the aim on thin stock with no big hits, where one whole round of fillers would step over it", () => {
+    for (let i = 0; i < 12; i++) {
+      const cards = [
+        ...make(500, 8, 312, 390, "sealed", true), ...make(300, 5, 695, 1200, "sealed"), ...make(180, 150, 300, 499, "card"), ...make(200, 190, 500, 1249, "card"),
+        ...make(40, 40, 1300, 7900, "card"), ...make(100, 90, 40, 290, "card"), ...make(60, 60, 105, 106, "card"),
+      ];
+      const r = pick(cards, cards.slice(-60 + i * 5).map((c) => c.id));
+      expect(Math.abs(r.evPct! - 102)).toBeLessThan(0.5);
+    }
+  });
+
   it("without slabs it still works", () => {
     const r = pick(stock().filter((c) => c.kind !== "slab"));
     expect(r.kinds.slab).toBe(0);
