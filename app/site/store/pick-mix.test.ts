@@ -106,6 +106,14 @@ describe("Madness Box picker", () => {
     for (const e of evs) { expect(e).toBeGreaterThan(100); expect(e).toBeLessThan(104); }
   });
 
+  it("slabs that come in after the first list take the top places; hits already on it stay after that", () => {
+    const cards = stock(), first = pick(cards.filter((c) => c.kind !== "slab")), next = pick(cards, first.ids, first.dial);
+    const top = (r: typeof next) => rows(cards, r.ids).filter((c) => c.v >= 20_000);
+    expect(top(next).length).toBeGreaterThan(0);
+    expect(top(next).every((c) => c.kind === "slab")).toBe(true);
+    expect(top(pick(cards, next.ids, next.dial)).map((c) => c.id)).toEqual(top(next).map((c) => c.id));
+  });
+
   it("without slabs it still works", () => {
     const r = pick(stock().filter((c) => c.kind !== "slab"));
     expect(r.kinds.slab).toBe(0);

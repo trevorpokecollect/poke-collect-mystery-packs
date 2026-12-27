@@ -218,14 +218,16 @@ export function pickMix(input: MixInput): MixResult {
     const cost = (c: MixCard) => (c.v - (c.jp ? stands.jp : stands.en)) * (c.jp ? base.oneJp : base.one);
     const room = Math.max(0, ((rule.aimPct - base.evPct) / 100) * priceBits), used = new Set<string>(slabKeys);
     let left = 0;
+    // Hits on the list stay (below), except the first time there are slabs: those get their pick first.
+    const stays = cards.some((c) => c.kind === "slab" && on.has(c.id)) || !cards.some((c) => c.kind === "slab") ? on : new Set<string>();
     for (const h of mix.hits) {
       left += h.share * room;
       const fits = order.filter((c) => c.v >= h.lo && c.v < h.hi && (c.kind === "slab" || (h.singles && c.kind === "card")));
       // The ones on the list stay while they (nearly) fit; then the biggest that do, slabs before singles.
-      fits.sort((x, y) => Number(on.has(y.id)) - Number(on.has(x.id)) || Number(y.kind === "slab") - Number(x.kind === "slab") || y.v - x.v);
+      fits.sort((x, y) => Number(stays.has(y.id)) - Number(stays.has(x.id)) || Number(y.kind === "slab") - Number(x.kind === "slab") || y.v - x.v);
       for (const c of fits) {
         const price = cost(c);
-        if (used.has(c.key) || price > left * (on.has(c.id) ? KEEP_OVER : 1)) continue;
+        if (used.has(c.key) || price > left * (stays.has(c.id) ? KEEP_OVER : 1)) continue;
         used.add(c.key);
         top.push(c);
         left -= price;
