@@ -12,9 +12,13 @@ import type { PrismaClient } from "@prisma/client";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { siteOrigin } from "../core/auth.server";
+import { MADNESS_ID, madnessMode } from "../core/madness";
+import type { EventKind } from "../engage/events.server";
 import { spotlightEvents } from "../engage/spotlight.server";
 import { postAnnouncement } from "../play/chat-announce.server";
 import { xmasEveConfig } from "../promos/christmas-eve.server";
+import { mewLive } from "../promos/mew-mode";
+import { newYearLive } from "../promos/new-year-mode";
 
 type Env = NodeJS.ProcessEnv;
 export type EventPost = {
@@ -31,6 +35,10 @@ export type EventPost = {
   names?: string[];
   /** A Slab Invasion post: waits until one is live and these slabs (copy ids) are out of Drafts. */
   slabs?: string[];
+  /** Waits until this pack is on sale to customers, so switching it off by hand holds the post too. */
+  pack?: string;
+  /** Waits until a site event of this kind is live. */
+  event?: EventKind;
   /** false = no @everyone. At most two posts a day may ping (Trevor, Dec 26 2026: "We need to limit discord to at most 2 pings per day"). */
   ping?: false;
   /** Pinned in chat only, never sent to Discord (so it needs no picture). */
@@ -125,6 +133,55 @@ export const EVENT_POSTS: readonly EventPost[] = [
     pin: { until: "2026-12-28T06:00:00Z", link: "/packs", label: "Open a Pack" },
     slabs: [],
   },
+  // Monday Madness and the $35 free pack promo (Trevor, Dec 27 2026: "Set up the marketing for tomorrow too", "And website announcements").
+  {
+    id: "2026-12-28-morning",
+    at: "2026-12-28T15:05:00Z",
+    until: "2026-12-28T21:00:00Z",
+    body: "Two things to do today: launch your New Year rocket for 150 Bonus Cardbits (for anyone who has bought Cardbits), and claim your 50 free entries to win an RGB Mew at cardbit.com/mew. Both are ready until midnight CT. No purchase necessary to enter to win the Mew.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-28T22:05:00Z", link: "/new-year", label: "Launch My Rocket" },
+    live: (env, now) => newYearLive(now.getTime(), env) && mewLive(now.getTime(), env),
+  },
+  {
+    id: "2026-12-28-monday-madness",
+    at: "2026-12-28T22:05:00Z",
+    until: "2026-12-29T01:00:00Z",
+    body: "Monday Madness is open until midnight CT! It's a mystery box with 5 items in every box, a random mix of slabs, singles and booster packs, for 3,500 Cardbits. Also on tonight: a free pack for every $35 you top up. $70 gets you 2, and there's no limit. cardbit.com",
+    art: ["monday-madness.jpg", "monday-free-pack.jpg"],
+    pin: { until: "2026-12-29T02:05:00Z", link: "/packs/madness-box", label: "See Monday Madness" },
+    live: (env, now) => madnessMode(now, env) === "on",
+    pack: MADNESS_ID,
+    event: "topup_spin",
+  },
+  {
+    id: "2026-12-28-free-packs",
+    at: "2026-12-29T02:05:00Z",
+    until: "2026-12-29T03:45:00Z",
+    body: "A free pack for every $35 you top up, until midnight CT! $70 gets you 2, $350 gets you 10, and there's no limit. Each one is a random pack from the packs on sale. Monday Madness is open until midnight too, with slabs, singles and booster packs in the mix.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-29T04:00:00Z", link: "/packs", label: "Shop Packs" },
+    live: (env, now) => madnessMode(now, env) === "on",
+    pack: MADNESS_ID,
+    event: "topup_spin",
+  },
+  {
+    id: "2026-12-28-last-call",
+    at: "2026-12-29T04:00:00Z",
+    until: "2026-12-29T05:45:00Z",
+    body: "Last call! Monday Madness closes at midnight CT and won't be back until next Monday. The free pack for every $35 you top up ends at midnight too.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-29T06:00:00Z", link: "/packs/madness-box", label: "See Monday Madness" },
+    live: (env, now) => madnessMode(now, env) === "on",
+    pack: MADNESS_ID,
+    event: "topup_spin",
+  },
 ];
 
 /** Posts already in Discord whose words or pictures changed later: the same message is edited once, in place, with the
@@ -159,6 +216,15 @@ async function slabsIn(db: PrismaClient, ids: string[], now: Date) {
     ids.length ? db.siteCopy.count({ where: { id: { in: ids }, status: "DRAFT" } }) : 0,
   ]);
   return live > 0 && !waiting;
+}
+
+/** The post's pack is on sale and its event is live. A post that names neither is always ready. */
+async function onSale(db: PrismaClient, p: Pick<EventPost, "pack" | "event">, now: Date) {
+  const [pack, event] = await Promise.all([
+    p.pack ? db.sitePack.count({ where: { id: p.pack, active: true } }) : 1,
+    p.event ? db.siteEvent.count({ where: { kind: p.event, startsAt: { lte: now }, endsAt: { gt: now } } }) : 1,
+  ]);
+  return pack > 0 && event > 0;
 }
 
 export function eventDiscordMessage(body: string, origin = siteOrigin(), ping = true) {
@@ -213,7 +279,7 @@ export async function runEventPosts(db: PrismaClient, fetcher: typeof fetch = fe
     if (now.getTime() < Date.parse(p.at) || now.getTime() >= Date.parse(p.until)) continue;
     const done = new Set((await db.appValue.findMany({ where: { key: { in: [KEY(p.id, "discord"), KEY(p.id, "pin")] } }, select: { key: true } })).map((r) => r.key));
     if (done.size === 2 || (p.chatOnly && done.has(KEY(p.id, "pin")))) continue;
-    if ((p.live && !p.live(env, now)) || (p.slabs && !(await slabsIn(db, p.slabs, now)))) { out.push(`${p.id}: waiting, the event is not live`); console.error(`[event-posts] ${p.id} is waiting: its event is not live`); continue; }
+    if ((p.live && !p.live(env, now)) || (p.slabs && !(await slabsIn(db, p.slabs, now))) || !(await onSale(db, p, now))) { out.push(`${p.id}: waiting, the event is not live`); console.error(`[event-posts] ${p.id} is waiting: its event is not live`); continue; }
     const body = p.names && p.plain && !(await namesLoaded(db, p.names, env)) ? p.plain : p.body;
     if (!p.chatOnly && !done.has(KEY(p.id, "discord")) && (await claim(db, KEY(p.id, "discord"), now))) {
       const res = await fetcher(`${env.DISCORD_ADVENT_WEBHOOK_URL}?wait=true`, await discordRequest(p, body)).catch(() => null);

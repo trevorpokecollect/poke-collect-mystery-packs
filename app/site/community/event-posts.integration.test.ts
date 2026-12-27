@@ -40,7 +40,7 @@ describe("event post copy", () => {
   });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
-    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM"]);
+    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM"]);
   });
   it("pings @everyone at most twice a day (Trevor, Dec 26 2026)", () => {
     const days = new Map<string, number>();
@@ -134,6 +134,41 @@ describe.skipIf(!url)("event posts", () => {
     expect(await run(last.at)).toEqual([]);
     expect(sent(f)).toHaveLength(before);
     await wipe();
+  });
+
+  it("holds the Monday Madness posts until the box is on sale and its free pack promo is live", async () => {
+    const [box, packs, last] = ["monday-madness", "free-packs", "last-call"].map((n) => EVENT_POSTS.find((p) => p.id === `2026-12-28-${n}`)!), f = ok();
+    const on = { ...env, SITE_MADNESS: "on", SITE_MADNESS_FROM: "2026-12-28T16:00:00-06:00" } as NodeJS.ProcessEnv;
+    const run = (iso: string, e = on) => runEventPosts(db, f, e, at(iso, 1));
+    const wasActive = (await db.sitePack.findUniqueOrThrow({ where: { id: "madness-box" } })).active;
+    const sale = (active: boolean) => db.sitePack.update({ where: { id: "madness-box" }, data: { active } });
+    const event = { id: "evt_topup_spin_20261228" };
+    const promo = await db.siteEvent.findUniqueOrThrow({ where: event });
+    expect([box.at > promo.startsAt.toISOString(), last.pin.until]).toEqual([true, promo.endsAt.toISOString().replace(".000", "")]);
+    await sale(true);
+    expect((await run(box.at, { ...on, SITE_MADNESS: "off" }))[0]).toContain("waiting");
+    expect((await run(box.at, { ...on, SITE_MADNESS: "staff" }))[0]).toContain("waiting");
+    await sale(false);
+    expect((await run(box.at))[0]).toContain("waiting");
+    await sale(true);
+    await db.siteEvent.update({ where: event, data: { endsAt: at("2026-12-28T22:01:00Z") } });
+    expect((await run(box.at))[0]).toContain("waiting");
+    await db.siteEvent.update({ where: event, data: { endsAt: promo.endsAt } });
+    expect(sent(f)).toHaveLength(0);
+    expect(await run(box.at)).toEqual([`${box.id}: discord posted`, `${box.id}: pinned`]);
+    expect(await run(packs.at)).toEqual([`${packs.id}: pinned`]);
+    expect(await run(last.at)).toEqual([`${last.id}: pinned`]);
+    expect(await run(last.at)).toEqual([]);
+    expect(sent(f).map((m) => m.allowed_mentions.parse)).toEqual([["everyone"]]);
+    expect((await pins()).map((p) => [p.link, p.endsAt?.toISOString()])).toEqual([["/packs/madness-box", "2026-12-29T02:05:00.000Z"], ["/packs", "2026-12-29T04:00:00.000Z"], ["/packs/madness-box", "2026-12-29T06:00:00.000Z"]]);
+    await sale(wasActive);
+  });
+
+  it("pins Monday morning's note only while the countdown and the Mew giveaway are open", async () => {
+    const p = EVENT_POSTS.find((x) => x.id === "2026-12-28-morning")!, f = ok();
+    expect((await runEventPosts(db, f, { ...env, SITE_NEW_YEAR: "on", SITE_MEW: "off" }, at(p.at)))[0]).toContain("waiting");
+    expect(await runEventPosts(db, f, { ...env, SITE_NEW_YEAR: "on", SITE_MEW: "on" }, at(p.at))).toEqual([`${p.id}: pinned`]);
+    expect(sent(f)).toHaveLength(0);
   });
 
   it("tries again after Discord refuses, without pinning twice", async () => {
