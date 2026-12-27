@@ -7,7 +7,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
-import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, pickList, type ListCard } from "../store/pick-list";
+import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, pickList, slabFillsMythic, type ListCard } from "../store/pick-list";
 import { MYTHIC, tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
 import { slabInvasion } from "../engage/events.server";
@@ -119,7 +119,8 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   // Slab Invasion (Trevor, Dec 26 2026: "Let's do a big slab invasion"): while one covers this pack, slabs join its list;
   // the first run after it ends takes them off again.
   const invasion = await slabInvasion(db, now);
-  const slabPacks = invasion?.packIds.includes(packId) ? invasion.packIds : [];
+  // Outside one, only a slab in the pack's own Mythic spot does (slabFillsMythic).
+  const slabPacks = invasion?.packIds.includes(packId) ? invasion.packIds : slabFillsMythic(packId) ? [packId] : [];
   const slabs = slabPacks.length > 0;
   const ruleKey = JSON.stringify(base);
   const why = !list ? "first" : memory && memory.rules !== ruleKey ? "rules" : morning ? "morning" : opts.force ? "asked" : slabs !== !!memory.slabs ? "slabs"

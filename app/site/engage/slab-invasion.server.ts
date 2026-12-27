@@ -12,9 +12,9 @@
    kinds are restored; a pack's permanent slabs (permanent-slabs.server.ts) stay in. Auto-Fill refills the packs with singles as usual.
    State lives in AppValue "site:slab-invasion". SITE_SLAB_INVASION=off stops the clock. */
 import type { PrismaClient } from "@prisma/client";
-import { ceilingFor, evBand, evBoostPts, exactEvPct, listOnlyPool, mythicOnlyByRefill, publishRestock, refreshEvBoost, retailOf, ruleBreak, stageRestock, unstageRestock } from "../core/restock.server";
+import { allowedKinds, ceilingFor, evBand, evBoostPts, exactEvPct, listOnlyPool, mythicOnlyByRefill, publishRestock, refreshEvBoost, retailOf, ruleBreak, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
 import { isBlend } from "../store/blend";
-import { LIST_RULES } from "../store/pick-list";
+import { LIST_RULES, slabFillsMythic } from "../store/pick-list";
 import { MYTHIC } from "../store/tiers";
 import { slabInvasion } from "./events.server";
 import { invasionKeeps, withPermanentMarker } from "./permanent-slabs.server";
@@ -269,15 +269,11 @@ export async function mythicSwap(db: PrismaClient, packId: string, left: { c: { 
   return null;
 }
 
-/** SITE_SLAB_EMPTY_MYTHIC="chase": in these packs a slab for an empty Mythic spot doesn't wait for its wave. Unset = it does. */
-export const emptyMythicNow = (packId: string, env: Record<string, string | undefined> = process.env) =>
-  (env.SITE_SLAB_EMPTY_MYTHIC ?? "").split(",").some((x) => x.trim().toLowerCase() === packId);
-
 /* An empty Mythic spot (Dec 27 2026: a customer pulled Chase's Shining Celebi and no free single was worth 50,000): a pool
    that only stocks its list has nothing for mythicSwap to trade, so the biggest free Mythic-value slab goes in on top.
    The list has one Mythic spot and its own EV range, so the slab only ever fills that spot. When somebody pulls it, the
    next run puts the next one in. */
-export async function emptyMythicIn(db: PrismaClient, packId: string, free: { c: { id: string }; v: number }[], dry?: { add: string[] }) {
+export async function emptyMythicIn(db: PrismaClient, packId: string, free: { c: { id: string }; v: number }[], dry?: { add: string[] }, note = "Slab Invasion: a Mythic slab takes the empty Mythic spot") {
   if (!listOnlyPool(packId)) return null;
   const pack = await db.sitePack.findUnique({ where: { id: packId } });
   if (!pack || !pack.active || !pack.priceBits) return null;
@@ -288,7 +284,7 @@ export async function emptyMythicIn(db: PrismaClient, packId: string, free: { c:
   if (dry) { dry.add.push(x.c.id); return x.c.id; }
   const st = await stageRestock(db, ACTOR, packId, [x.c.id], "add");
   if (!st.staged) return null;
-  return publishRestock(db, ACTOR, packId, "Slab Invasion: a Mythic slab takes the empty Mythic spot").then(
+  return publishRestock(db, ACTOR, packId, note).then(
     () => x.c.id,
     async (e) => {
       console.error("[slab-invasion] empty Mythic spot publish failed", packId, (e as Error).message);
@@ -296,6 +292,24 @@ export async function emptyMythicIn(db: PrismaClient, packId: string, free: { c:
       return null;
     },
   );
+}
+
+/** The packs named in SITE_SLAB_EMPTY_MYTHIC, while no Slab Invasion runs. They carry the permanent-slabs marker, so nothing
+ *  else automatic adds slabs to them, and that clock sends the slab back once the pack is no longer named. */
+async function fillEmptyMythics(db: PrismaClient) {
+  const packs = (await db.sitePack.findMany({ where: { active: true } })).filter((p) => slabFillsMythic(p.id) && listOnlyPool(p.id));
+  if (!packs.length) return 0;
+  const free = await waitingSlabs(db);
+  let added = 0;
+  for (const p of packs) {
+    if (!allowedKinds(p).includes("slab")) await db.sitePack.update({ where: { id: p.id }, data: { itemKinds: [...kindsOf(p.itemKinds), SLAB_ALWAYS] } });
+    const id = await emptyMythicIn(db, p.id, free, undefined, "Graded Slab In: Mythic").catch((e) => { console.error("[slab-invasion] empty Mythic spot failed", p.id, (e as Error).message); return null; });
+    if (!id) continue;
+    added += 1;
+    free.splice(free.findIndex((x) => x.c.id === id), 1);
+    console.log(`[slab-invasion] ${p.id}: a slab took the empty Mythic spot`);
+  }
+  return added;
 }
 
 /** End of the event: the Mythic singles a slab replaced go back into their pack (if they're still free). */
@@ -354,7 +368,7 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
     await writeState(db, state);
     console.log(`[slab-invasion] ended ${state.eventId}: ${returned} slabs back to Drafts`);
   }
-  if (!ev) return { live: false };
+  if (!ev) return { live: false, added: await fillEmptyMythics(db) };
   if (!state || state.eventId !== ev.id) state = { eventId: ev.id, packs: {} };
   if (state.ended) return { live: true, ended: true };
   // Start: each named pack also takes slabs (kinds before are saved once).
@@ -385,7 +399,7 @@ export async function syncSlabInvasion(db: PrismaClient, now = new Date()) {
   // what's left, so a later wave's bigger slabs get in when the pools are already at the top of their EV range.
   // 6. A list-only pool (Chase) takes the rest that fits its list, so no slab that fits it is left out.
   for (const packId of order) {
-    const spot = await emptyMythicIn(db, packId, emptyMythicNow(packId) ? free : left).catch((e) => { console.error("[slab-invasion] empty Mythic spot failed", packId, (e as Error).message); return null; });
+    const spot = await emptyMythicIn(db, packId, slabFillsMythic(packId) ? free : left).catch((e) => { console.error("[slab-invasion] empty Mythic spot failed", packId, (e as Error).message); return null; });
     if (spot) {
       added += 1;
       const i = left.findIndex((x) => x.c.id === spot);
@@ -463,7 +477,7 @@ export async function previewSlabInvasion(db: PrismaClient, now = new Date()) {
   // own earlier steps), so slabs only those would place count as unplaced.
   for (const p of order) {
     const sw = { add: [] as string[], remove: [] as string[] };
-    const spot = await emptyMythicIn(db, p.id, emptyMythicNow(p.id) ? everything : left, sw);
+    const spot = await emptyMythicIn(db, p.id, slabFillsMythic(p.id) ? everything : left, sw);
     if (spot) { const i = left.findIndex((x) => x.c.id === spot); if (i >= 0) left.splice(i, 1); }
     else if (left.length) await mythicSwap(db, p.id, left, sw, extra(p.id));
     mythic.set(p.id, sw);

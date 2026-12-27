@@ -128,6 +128,11 @@ export const withListCopy = (html: string, on = listsLive()) =>
 /** List versions live beside the pool versions under their own name, so a home pool keeps its own numbering. */
 export const listVersionId = (packId: string) => `list:${packId}`;
 
+/** SITE_SLAB_EMPTY_MYTHIC="chase" (Trevor, Dec 27 2026: "Put that mythic in Chase now"): list packs whose empty Mythic spot
+ *  takes the biggest free Mythic-value slab that fits, right away: outside a Slab Invasion too, and ahead of its wave. */
+export const slabFillsMythic = (packId: string, env: Env = process.env) =>
+  (env.SITE_SLAB_EMPTY_MYTHIC ?? "").split(",").some((x) => x.trim().toLowerCase() === packId);
+
 export type ListCard = {
   id: string;
   /** Printing (same card = same key, any copy). */

@@ -11,6 +11,7 @@ import { listedCopies, readList } from "../store/list-read.server";
 import { LIST_RULES } from "../store/pick-list";
 import { CATALOG_KEY, storeAction, storeState } from "../store/store.server";
 import { clearEventCache } from "./events.server";
+import { syncPermanentSlabs } from "./permanent-slabs.server";
 import { capOf, previewSlabInvasion, slabShare, slabWaves, syncSlabInvasion, waitsForWave } from "./slab-invasion.server";
 
 describe("slab waves and shares", () => {
@@ -260,9 +261,66 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
       expect(await mythics()).toEqual([second.id]);
       expect(await listed(8)).toContain(second.id);
 
+      vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "");
       await syncSlabInvasion(db, AFTER);
       expect(await db.siteCopy.count({ where: { kind: "slab", status: "POOLED" } })).toBe(0);
       for (const x of [tooBig, second, later]) expect((await db.siteCopy.findUniqueOrThrow({ where: { id: x.id } })).status).toBe("DRAFT");
+    } finally {
+      LIST_RULES.chase.size = chaseSize;
+      LIST_RULES.chase.autoSize = autoSize;
+    }
+  }, 60_000);
+
+  it("fills Chase's empty Mythic spot with no Slab Invasion on, keeps it through one, and gives it back when switched off", async () => {
+    const { size: chaseSize, autoSize } = LIST_RULES.chase;
+    LIST_RULES.chase.size = 130;
+    LIST_RULES.chase.autoSize = undefined;
+    vi.stubEnv("SITE_LIST_PACKS", "collector:on,chase:on");
+    vi.stubEnv("SITE_PERMANENT_SLABS", "");
+    vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "");
+    try {
+      await db.sitePack.create({ data: { id: "chase", title: "Chase Pack", priceBits: 6000, cardsPerPack: 1, active: true, kind: "pack", targetEvPct: null, evBandPct: 2 } });
+      for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 45_000)]) await copy("POOLED", v, { packId: "chase" });
+      const mythic = await slab(60_100), small = await slab(31_798);
+      const inChase = () => db.siteCopy.findMany({ where: { packId: "chase", status: "POOLED", kind: "slab" }, select: { id: true } }).then((r) => r.map((x) => x.id));
+      const chaseList = async () => (await readList(db, "chase"))!.ids;
+      await refreshList(db, "chase", { now: during() });
+      await syncSlabInvasion(db, during());
+      expect(await inChase()).toEqual([]); // off: nothing moves
+
+      vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "chase");
+      expect((await syncSlabInvasion(db, during(2))).added).toBe(1);
+      expect(await inChase()).toEqual([mythic.id]); // only the Mythic, not the smaller one
+      const run = (await refreshList(db, "chase", { now: during(2) }))!;
+      expect(run.tiers.Mythic).toBe(1);
+      expect(run.evPct!).toBeGreaterThan(94.9);
+      expect(run.evPct!).toBeLessThan(98.9);
+      expect(await chaseList()).toContain(mythic.id);
+      await refreshList(db, "collector", { now: during(2) });
+      expect((await readList(db, "collector"))!.ids).not.toContain(mythic.id);
+      forget(CATALOG_KEY);
+      const view = (await storeState(db, null)).packs.find((p) => p.id === "chase")!;
+      expect(view.cards!.some((c) => c.id === mythic.id)).toBe(true);
+      expect(view.slabsInside).toMatchObject({ slabs: 1 });
+      await syncPermanentSlabs(db, during(3));
+      expect((await syncSlabInvasion(db, during(4))).added).toBe(0);
+      expect(await inChase()).toEqual([mythic.id]);
+
+      await invade("chase");
+      await syncSlabInvasion(db, during(6));
+      expect(await inChase()).toEqual(expect.arrayContaining([mythic.id, small.id]));
+      await db.siteEvent.updateMany({ where: { kind: "slab_invasion" }, data: { endsAt: during(7) } });
+      clearEventCache();
+      await syncSlabInvasion(db, during(8));
+      expect(await inChase()).toEqual([mythic.id]); // the invasion's slabs left, the Mythic is still there
+      await refreshList(db, "chase", { now: during(8) });
+      expect(await chaseList()).toContain(mythic.id);
+      expect(await chaseList()).not.toContain(small.id);
+
+      vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "");
+      await syncPermanentSlabs(db, during(12));
+      expect(await inChase()).toEqual([]);
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: mythic.id } })).status).toBe("DRAFT");
     } finally {
       LIST_RULES.chase.size = chaseSize;
       LIST_RULES.chase.autoSize = autoSize;

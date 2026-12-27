@@ -18,6 +18,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendUnion, chaseEvPts, evBand, exactEvPct, hasPermanentSlabs, isEscapeLock, mythicOnlyByRefill, notEscapeLocked, packEnded, publishRestock, refreshEvBoost, retailOf, ruleBreak, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
 import { blendRules, isBlend } from "../store/blend";
+import { slabFillsMythic } from "../store/pick-list";
 import { tierFor, tierRules } from "../store/tiers";
 import { slabInvasion } from "./events.server";
 import { centralDay, planEscape } from "./grail-escape.server";
@@ -262,8 +263,8 @@ export async function syncPermanentSlabs(db: PrismaClient, now = new Date()) {
   const packs = await db.sitePack.findMany();
   const state = await readState(db);
   if (!cfg.dry) {
-    // Packs taken off the list: slabs back to Drafts, marker off.
-    for (const p of packs.filter((x) => hasPermanentSlabs(x) && !cfg.counts.get(x.id))) {
+    // Packs taken off the list: slabs back to Drafts, marker off. A slab in a list pack's Mythic spot has its own switch.
+    for (const p of packs.filter((x) => hasPermanentSlabs(x) && !cfg.counts.get(x.id) && !slabFillsMythic(x.id))) {
       await returnSlabs(db, p.id, new Set(), { actor: ACTOR, note: "Graded Slabs Out" });
       const kinds = kindsOf(p.itemKinds).filter((k) => k !== SLAB_ALWAYS);
       await db.sitePack.update({ where: { id: p.id }, data: { itemKinds: kinds.length ? kinds : ["card"] } });
