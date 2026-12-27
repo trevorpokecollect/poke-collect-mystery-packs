@@ -27,8 +27,8 @@
     slab: { name: 'Slab Edition', slug: 'slab', hue: '#8fd8ff', line: 'One Graded Slab', detail: 'Latch Holds Up a Graded Slab on Icy Silver Foil.' },
     /* SITE: Booster Mystery Box (Trevor, Dec 8 2026): five different sealed booster packs per box. */
     'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Sealed Booster Packs.' },
-    /* SITE: Madness Box (Trevor, Dec 27 2026): Mondays only; five items drawn from singles, slabs and booster packs across the site. */
-    'madness-box': { name: 'Madness Box', slug: 'madness-box', hue: '#a855ff', line: 'Five Singles, Slabs or Booster Packs', detail: 'A Violet Cardbit Box With a Slab, Two Singles and Two Booster Packs Fanned Out of the Top.' }
+    /* SITE: Monday Madness (Trevor, Dec 27 2026): Mondays only; five items drawn from singles, slabs and booster packs across the site. */
+    'madness-box': { name: 'Monday Madness', slug: 'madness-box', hue: '#a855ff', line: 'Five Slabs, Singles or Sealed Booster Packs', detail: 'A Violet Cardbit Box With a Slab, Two Singles and Two Booster Packs Fanned Out of the Top.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -90,6 +90,8 @@
   };
   // Staff-picked pack.tags win; a pack with none (or not loaded) shows its default chips.
   function categoryTags(id, compact=false) {
+    /* SITE: Monday Madness says in a sentence what an item can be (Trevor, Dec 27 2026) */
+    if (site() && id === MADNESS && !compact) return madnessLead;
     const pack = (state?.packs || []).find(p => p.id === id);
     const picked = Array.isArray(pack?.tags) ? pack.tags.filter(key => categoryDefs[key]) : [];
     const keys = picked.length ? picked : (packCategories[poolKey(id)] || ['pokemon']);
@@ -579,12 +581,14 @@
     if (!site()) return null;
     return (state.packs || []).find(p => p.boosterOnly && p.style === 'box') || null;
   }
-  /* SITE: Madness Box (Trevor, Dec 27 2026: "Madness pack, only shows up on Monday"): while it's on sale it leads the shelf
-     with its own full-width banner, on phones and computers. */
+  /* SITE: Monday Madness (Trevor, Dec 27 2026: "Madness pack, only shows up on Monday"; "rename it Monday Madness", "explain what
+     the box is better"): while it's on sale it leads the shelf with its own full-width banner, on phones and computers. The banner
+     says what a box holds on both; phones get it as `note`, a full-width line between the box and its top hits. */
   const MADNESS = 'madness-box';
   const madnessBox = () => site() ? (state.packs || []).find(p => p.id === MADNESS) || null : null;
   const BOX_COPY = {
-    [MADNESS]: {kicker:'Mondays Only', lead:'Singles, graded slabs and sealed booster packs from across the site, all in one box. Keep them in your Vault, ship them home, or sell them back.', top:' Hits In The Box', short:t => t},
+    [MADNESS]: {kicker:'Mystery Box', lead:'Every box holds 5 different items pulled from across the site. Each one can be a graded slab, a single or a sealed booster pack. Keep them in your Vault, ship them home, or sell them back. On sale Mondays only, until midnight CT.',
+      note:'5 different items pulled from across the site. Each one can be a <b>graded slab</b>, a <b>single</b> or a <b>sealed booster pack</b>. Mondays only, until midnight CT.', top:' Hits In The Box', short:t => t},
     '': {kicker:'Mystery Box', lead:'Five different booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.', top:'', short:t => t.replace(/ Booster Packs /, ' Packs ')}
   };
   function featureBox(pack = featuredBox()) {
@@ -606,7 +610,7 @@
       /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
       '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(copy.short(countText(pack, true)))+'</span></p>'+
       '<p class="cb-feature-lead">'+esc(copy.lead)+'</p>'+
-      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
+      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+(copy.note ? '<p class="cb-feature-note">'+copy.note+'</p>' : '')+
       (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="'+titleId+'-top">Top '+chases.length+(copy.top || (chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box')+'</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="'+titleId+'-top">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
   /* SITE (Trevor, Dec 15 2026, Pixel Pack): on desktop the Mystery Box joins the pack rows as a normal pack card (two rows
@@ -2601,7 +2605,7 @@
     const whole = new Map();
     if (multi) for (const [name, x] of Object.entries(pack.tierChance || {})) whole.set(tierName({tier:name}) || 'Unassigned', chanceText(x));
     const atLeast = multi && assigned && whole.size ? Object.fromEntries(tiers.map(t => [t.name, whole.get(t.name) ?? null])) : null;
-    return {tiers, atLeast, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false, /* SITE: Booster Mystery Box, and the Madness Box's mixed items (Dec 27 2026) */ box:!!pack.boosterOnly || pack.style === 'box', mixed:pack.style === 'box' && !pack.boosterOnly};
+    return {tiers, atLeast, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false, /* SITE: Booster Mystery Box, and Monday Madness's mixed items (Dec 27 2026) */ box:!!pack.boosterOnly || pack.style === 'box', mixed:pack.style === 'box' && !pack.boosterOnly};
   }
   function fixtureOdds(pack) {
     if (/* SITE */ pack.drawModel === 'distinct-printings') return distinctOdds(pack);
@@ -2640,11 +2644,22 @@
     /* SITE: Booster Mystery Box (Dec 8 2026): every item is a sealed booster pack, so there's no kind split to show. */
     if (pack.boosterOnly) return '';
     const chance = pack.kindChance || {};
-    /* SITE: Madness Box (Dec 27 2026): five items per box, so each row is the chance a box holds at least one of that kind. */
+    /* SITE: Monday Madness (Dec 27 2026): five items per box, so each row is the chance a box holds at least one of that kind. */
     const many = pack.cardsPerPack > 1, label = many ? {slab:'Graded Slab', sealed:'Booster Pack', card:'Single'} : KIND_LABEL;
     const rows = ['slab','sealed','card'].filter(k => (pack.itemKinds || []).includes(k) || chance[k] > 0)
       .map(k => '<li><span>' + label[k] + '</span><b>' + (chanceText(chance[k] || 0) || '0%') + '</b></li>');
     return rows.length ? '<div class="cb-kind-odds"><small>' + (many ? 'Chance of at Least One per Box' : 'What\'s In the Box') + '</small><ul>' + rows.join('') + '</ul></div>' : '';
+  }
+  /* SITE: Monday Madness (Trevor, Dec 27 2026: "explain what the box is better"): one line under the name says what an item can
+     be (in place of the category list), and this panel under the Buy buttons says how the box works. */
+  const madnessLead = '<p class="cb-mad-lead">Each item can be a <b>graded slab</b>, a <b>single</b> or a <b>sealed booster pack</b>, pulled from across the site.</p>';
+  function madnessHow(pack) {
+    return '<section class="cb-mad-how" aria-labelledby="cb-mad-how-title"><h2 id="cb-mad-how-title">How Monday Madness Works</h2><ul>'+
+      [[plural(pack.cardsPerPack, 'Different Item')+' In Every Box', 'Each one can be a graded slab, a single or a sealed booster pack.'],
+        ['Pulled From Across the Site', 'It mixes items from our other packs and boxes, so one box can hold a slab, a few singles and a booster pack.'],
+        ['Mondays Only', 'It closes at midnight CT and leaves the shop until the next Monday.'],
+        ['Yours to Keep', 'Keep your items in My Vault, ship them home or sell them back.']].map(([h, t]) => '<li><b>'+esc(h)+'</b><span>'+esc(t)+'</span></li>').join('')+
+      '</ul>'+kindOdds(pack)+'</section>';
   }
   function packDetail(pack, walkthrough=false) {
     const edition = skin(pack.id);
@@ -2675,12 +2690,12 @@
     const lowStock = site() && pack.id !== MADNESS /* no box counts (Trevor, Dec 25 2026) */ && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>' + (isBox ? 'Boxes' : 'Packs') + ' Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
-    const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? (pack.boosterOnly ? 'booster pack' : 'item') : slabOnly ? 'slab' : 'card') +
+    const factsMarkup = (isBox && pack.id !== MADNESS ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? (pack.boosterOnly ? 'booster pack' : 'item') : slabOnly ? 'slab' : 'card') +
       '</b></div>' + poolFact + '<div><small>' + factLabels[2] + '</small><b>' + /* SITE */ wasPrice(pack) + money(pack.priceBits) + '</b></div></div>';
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? slabsInsideNote(pack) + freePackNote(pack) + spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? slabsInsideNote(pack) + freePackNote(pack) + spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (site() && pack.id === MADNESS ? madnessHow(pack) : '') + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';

@@ -91,9 +91,9 @@
   const THEMES = {
     'holiday-box': { dir: 'img/holiday/mystery-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'snow', a: RED, b: GOLD, conf: [GOLD, '#ffffff', RED, '#3ee0a5'], kicker: 'Holiday Mystery Box' },
     'booster-box': { three: true, dir: 'img/booster-box/', v: 5, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
-    // Madness Box (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack... We should probably make it
+    // Monday Madness (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack... We should probably make it
     // a box"): the same digital cube in violet with lime sparks. `light` colors the cube's edges, seams and lamps.
-    'madness-box': { three: true, dir: 'img/madness-box/', v: 1, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#6d28d9', b: '#b16cff', conf: ['#b16cff', '#ffffff', '#a6ff2e', '#d9b8ff'], kicker: 'Madness Box',
+    'madness-box': { three: true, dir: 'img/madness-box/', v: 2, face: 2, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#6d28d9', b: '#b16cff', conf: ['#b16cff', '#ffffff', '#a6ff2e', '#d9b8ff'], kicker: 'Monday Madness',
       main: '#a855ff', pale: '#d9b8ff', spark: '#a6ff2e',
       light: { main: '#a24dff', edge: '#e2c2ff', core: '#f1e2ff', grid: '#ecd9ff', ambient: 0x8a72b8, fill: 0xcfb0ff, rim: 0xa24dff, lamp: 0xd3a8ff, room: 0x1c0f33, panels: [0xdcbcff, 0xb48cff] } },
   };
@@ -504,7 +504,7 @@
     // the cube (async); falls back to the 2D cinematic if it can't start within a few seconds
     const lockupUrl = window.cardbitAssets?.['cardbit-brand-lockup.webp'] || siteRoot + 'assets/cardbit-brand-lockup.webp';
     const giveUp = setTimeout(() => { if (!B) fallback(); }, 6000);
-    loadBox3D().then(M => M.create({ lockupUrl, lite, light: theme.light, frontUrl: siteRoot + theme.dir + 'face-front-v1.webp', sideUrl: siteRoot + theme.dir + 'face-side-v1.webp' })).then(b => {
+    loadBox3D().then(M => M.create({ lockupUrl, lite, light: theme.light, frontUrl: siteRoot + theme.dir + 'face-front-v' + (theme.face || 1) + '.webp', sideUrl: siteRoot + theme.dir + 'face-side-v' + (theme.face || 1) + '.webp' })).then(b => {
       if (over || failed) { b.dispose(); return; }
       clearTimeout(giveUp); B = b;
       if (lite) {

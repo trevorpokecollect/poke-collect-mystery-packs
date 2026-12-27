@@ -4,7 +4,7 @@ import { madnessMode, madnessWindow } from "./madness";
 const FROM = { SITE_MADNESS: "on", SITE_MADNESS_FROM: "2026-12-28T16:00:00-06:00" };
 const at = (s: string) => new Date(s);
 
-describe("Madness Box Mondays", () => {
+describe("Monday Madness box Mondays", () => {
   it("the first Monday starts at 4 PM Central and ends at midnight", () => {
     const w = madnessWindow(at("2026-12-27T12:00:00-06:00"), FROM);
     expect([w.id, w.start.toISOString(), w.end.toISOString()]).toEqual(["2026-12-28", "2026-12-28T22:00:00.000Z", "2026-12-29T06:00:00.000Z"]);

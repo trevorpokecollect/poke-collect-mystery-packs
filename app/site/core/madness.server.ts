@@ -1,4 +1,4 @@
-// Runs the Madness Box (core/madness.ts says when; store/pick-mix.ts what is in it). Every 20 seconds:
+// Runs the Monday Madness box (core/madness.ts says when; store/pick-mix.ts what is in it). Every 20 seconds:
 // - before it opens and while it is on: graded slabs from Drafts wait in its own pool, a few in every value range for its list to choose from;
 // - when its time starts: on sale until the end of that Monday, once per Monday and only with enough boxes on the list, so
 //   a staff member who switches it off stays the boss;
@@ -57,7 +57,7 @@ async function stockSlabs(db: PrismaClient) {
   const st = await stageRestock(db, ACTOR, MADNESS_ID, take, "add");
   if (!st.staged) return 0;
   try {
-    await publishRestock(db, ACTOR, MADNESS_ID, `Madness Box: ${st.staged} slab${st.staged === 1 ? "" : "s"} in`);
+    await publishRestock(db, ACTOR, MADNESS_ID, `Monday Madness: ${st.staged} slab${st.staged === 1 ? "" : "s"} in`);
   } catch (e) {
     await unstageRestock(db, ACTOR, take).catch(() => null); // never left staged, or nothing else could use them
     throw e;
@@ -88,12 +88,12 @@ export async function runMadness(db: PrismaClient, now = new Date()): Promise<Ma
   if (mode === "off") {
     const closed = pack.active;
     if (closed) await db.sitePack.update({ where: { id: MADNESS_ID }, data: { active: false } });
-    const slabsBack = await returnSlabs(db, MADNESS_ID, new Set(), { actor: ACTOR, note: "Madness Box is over: slabs back to Drafts" });
+    const slabsBack = await returnSlabs(db, MADNESS_ID, new Set(), { actor: ACTOR, note: "Monday Madness is over: slabs back to Drafts" });
     return { mode, ...(closed ? { closed } : {}), ...(slabsBack ? { slabsBack } : {}) };
   }
-  // A preview shows the same "Mondays Only" tag and end time customers will see.
+  // A preview shows the same tag and end time customers will see.
   const end = madnessWindow(now).end;
-  if (!pack.active && pack.limitedUntil?.getTime() !== end.getTime()) await db.sitePack.update({ where: { id: MADNESS_ID }, data: { limitedUntil: end, limitedLabel: MADNESS_LABEL, limitedEnds: true } });
+  if (!pack.active && (pack.limitedUntil?.getTime() !== end.getTime() || pack.limitedLabel !== MADNESS_LABEL)) await db.sitePack.update({ where: { id: MADNESS_ID }, data: { limitedUntil: end, limitedLabel: MADNESS_LABEL, limitedEnds: true } });
   // A Slab Invasion has the slabs until it has sent them back to Drafts.
   const slabsIn = (await invasionHasSlabs(db, now)) ? 0 : await stockSlabs(db);
   // A list picked before these slabs came in takes them now, so the box never opens without them.

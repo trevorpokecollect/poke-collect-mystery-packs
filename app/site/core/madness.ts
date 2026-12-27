@@ -1,5 +1,6 @@
-// Madness Box (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack on the website and draws 5
+// Monday Madness (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack on the website and draws 5
 // cards at a time", "only shows up on Monday", "We should probably make it a box"): when it is on sale.
+// Named "Monday Madness" by Trevor later that day (it started as the "Madness Box"; its id and switches keep that).
 // Mondays, midnight to midnight Central, by itself every week. The first one can start later than midnight.
 // SITE_MADNESS (Railway) = on | staff; anything else = off. staff = staff accounts only, any day (previews and tests).
 // SITE_MADNESS_FROM = ISO time with a zone: never on sale before it (the first Monday starts at 4 PM CT).
@@ -8,7 +9,8 @@
 type Env = Record<string, string | undefined>;
 
 export const MADNESS_ID = "madness-box";
-export const MADNESS_LABEL = "Mondays Only";
+/** The small line above its name on the shelf, with the time left ("Mystery Box · 7h 20m Left"), like the Booster Mystery Box's. */
+export const MADNESS_LABEL = "Mystery Box";
 export type MadnessMode = "off" | "staff" | "on";
 
 export const madnessSwitch = (env: Env = process.env): MadnessMode => {

@@ -1,4 +1,4 @@
-// The Madness Box from Drafts to a customer's Vault and back (Trevor, Dec 27 2026).
+// The Monday Madness box from Drafts to a customer's Vault and back (Trevor, Dec 27 2026).
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { Prisma, PrismaClient } from "@prisma/client";
@@ -45,7 +45,7 @@ const buyer = async (email: string, bits = 1_000_000) => {
 };
 const pack = () => db.sitePack.findUniqueOrThrow({ where: { id: MADNESS_ID } });
 
-describe.skipIf(!url)("Madness Box", () => {
+describe.skipIf(!url)("Monday Madness box", () => {
   beforeAll(async () => { execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" }); packs = await db.sitePack.findMany(); }, 120_000);
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: PREP });
@@ -101,14 +101,14 @@ describe.skipIf(!url)("Madness Box", () => {
     const staff = await buyer("trevor@cardbit.com"), customer = await buyer("a@madness.test");
     expect((await storeState(db, customer)).packs.some((x) => x.id === MADNESS_ID)).toBe(false);
     const seen = (await storeState(db, staff)).packs.find((x) => x.id === MADNESS_ID)!;
-    expect(seen).toMatchObject({ staffTest: true, style: "box", boosterOnly: false, cardsPerPack: 5, maxJapanese: 3, minBoxBits: 1225, itemKinds: ["card", "slab", "sealed"], limited: { label: "Mondays Only" } });
+    expect(seen).toMatchObject({ staffTest: true, style: "box", boosterOnly: false, cardsPerPack: 5, maxJapanese: 3, minBoxBits: 1225, itemKinds: ["card", "slab", "sealed"], limited: { label: "Mystery Box" } });
     await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toMatchObject({ code: "not_found" });
 
     vi.setSystemTime(MONDAY); forget(CATALOG_KEY);
     expect(await runMadness(db, MONDAY)).toMatchObject({ mode: "on", opened: "2026-12-28" });
     expect(await runMadness(db, MONDAY)).toEqual({ mode: "on" });
     const view = (await storeState(db, customer)).packs.find((x) => x.id === MADNESS_ID)!;
-    expect(view).toMatchObject({ staffTest: false, priceBits: 3500, limited: { label: "Mondays Only", until: "2026-12-29T06:00:00.000Z" } });
+    expect(view).toMatchObject({ staffTest: false, priceBits: 3500, limited: { label: "Mystery Box", until: "2026-12-29T06:00:00.000Z" } });
     expect(view.kindChance.slab).toBeGreaterThan(0.12); expect(view.kindChance.slab).toBeLessThan(0.45);
     expect(view.cards.reduce((s, c) => s + c.chanceInPack, 0)).toBeCloseTo(5, 5);
 

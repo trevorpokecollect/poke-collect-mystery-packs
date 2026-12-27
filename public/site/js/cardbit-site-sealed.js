@@ -291,8 +291,8 @@
       if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(img); else fit();
     }).catch(() => {});
   }
-  // Madness Box (Dec 27 2026): the same hover with its own five layers (scripts/site/box3d/product-compose-mix.py meta.json).
-  const MAD_DIR = '/site/img/madness-box/hover/', MAD_V = 'v1', MAD_ORDER = [0, 4, 1, 3, 2], MAD_PIVOT = '49.51% 64.99%';
+  // Monday Madness box (Dec 27 2026): the same hover with its own five layers (scripts/site/box3d/product-compose-mix.py meta.json).
+  const MAD_DIR = '/site/img/madness-box/hover/', MAD_V = 'v2', MAD_ORDER = [0, 4, 1, 3, 2], MAD_PIVOT = '49.51% 64.99%';
   const isMadArt = img => /(pack-|latch-pack-)madness-box(-side)?\.webp/.test(img.currentSrc || img.src);
   let madFiles = null;
   const madLoad = () => madFiles || (madFiles = Promise.all(['box', 0, 1, 2, 3, 4].map(n => new Promise((ok, no) => {

@@ -1277,13 +1277,41 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cb-feature-top .cb-chase-link .cb-pull-amount .cb-reference img{width:11px;height:11px}
 }
 
-/* Madness Box (Trevor, Dec 27 2026: "only shows up on Monday"): the same banner in the box's violet and lime, full width at the
+/* Monday Madness (Trevor, Dec 27 2026: "only shows up on Monday"): the same banner in the box's violet and lime, full width at the
    top of the shelf on phones and computers. */
 #cardbit-store .cb-feature-box.cb-feature-madness{border-color:color-mix(in srgb,#a855ff 55%,#263033);background:radial-gradient(90% 120% at 18% 50%,rgba(168,85,255,.24),transparent 62%),radial-gradient(70% 90% at 100% 0%,rgba(166,255,46,.09),transparent 60%),linear-gradient(150deg,#1d1730,#110f1c 70%)}
 #cardbit-store .cb-feature-madness .cb-niche{background:radial-gradient(ellipse at 50% 100%,rgba(168,85,255,.34),transparent 62%)}
 #cardbit-store .cb-feature-madness .cb-feature-kicker{color:#a6ff2e}
 #cardbit-store .cb-shelf > .cb-feature-box.cb-feature-madness{display:grid;grid-column:1/-1;margin:0}
 @media (min-width:761px){#cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:minmax(300px,480px) 1fr;padding-top:10px;padding-bottom:10px}#cardbit-store .cb-feature-madness .cb-niche{height:470px}#cardbit-store .cb-feature-madness .cb-count-chip{display:none}}
+/* What a box holds (Trevor, Dec 27 2026: "explain what the box is better"): the lead beside the box on computers, a full-width line under it on phones. */
+#cardbit-store .cb-feature-note{display:none}
+@media (max-width:760px){
+  #cardbit-store .cb-feature-madness > .cb-feature-note{display:block;grid-column:1/-1;grid-row:2;margin:0;padding:0 6px 4px 10px;color:#d6cfe6;font-size:14px;line-height:1.42}
+  #cardbit-store .cb-feature-note b,#cardbit-store .cb-mad-lead b{color:#fff;font-weight:700}
+  #cardbit-store .cb-feature-madness > .cb-feature-top{grid-row:3}
+}
+#cardbit-store .cb-mad-lead{margin:10px 0 14px;max-width:46ch;color:#d6cfe6;font-size:16px;line-height:1.45}
+#cardbit-store .cb-mad-lead b{color:#fff;font-weight:700}
+#cardbit-store .cb-mad-how{margin:18px 0 0;padding:16px 18px 18px;border-radius:14px;border:1px solid color-mix(in srgb,#a855ff 45%,#263033);background:linear-gradient(150deg,rgba(168,85,255,.14),rgba(17,15,28,.5) 70%)}
+#cardbit-store .cb-mad-how h2{margin:0 0 12px;font-size:20px;line-height:1.15}
+#cardbit-store .cb-mad-how > ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:0;padding:0;list-style:none}
+#cardbit-store .cb-mad-how > ul > li{padding-left:12px;border-left:3px solid #a6ff2e}
+#cardbit-store .cb-mad-how > ul b{display:block;color:#fff;font:800 15px/1.25 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
+#cardbit-store .cb-mad-how > ul span{display:block;margin-top:2px;color:#c5d2d4;font-size:14px;line-height:1.4}
+#cardbit-store .cb-mad-how .cb-kind-odds li{background:rgba(168,85,255,.16);border-color:rgba(168,85,255,.5)}
+#cardbit-store .cb-mad-how .cb-kind-odds li b{color:#d9b8ff}
+@media (max-width:760px){
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-lead{grid-column:2;order:0;margin:0;font-size:13px;line-height:1.4}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-how{order:2;margin:14px 0 4px;padding:14px}
+  #cardbit-store .cb-mad-how > ul{grid-template-columns:1fr;gap:10px}
+}
+@media (max-width:360px){#cardbit-store .cb-feature-madness .cb-feature-kicker{font-size:11px;letter-spacing:.02em}}
+@media (min-width:761px){
+  #cardbit-store .cb-feature-madness .cb-feature-lead{max-width:60ch}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-lead{order:1;max-width:none;margin:10px 0 4px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-how{order:3;margin:14px 0 6px}
+}
 
 /* Chase Reel (Trevor, Dec 11 2026): constantly moving bar of Legendary + Mythic cards still in packs, above Shop Packs.
    Each stop is its own block outlined and glowing in its tier color (Trevor: "the colors of the tiers need to pop more"):

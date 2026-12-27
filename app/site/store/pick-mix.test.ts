@@ -22,7 +22,7 @@ const pick = (cards: MixCard[], current: string[] = [], dial?: number | null) =>
 const rows = (cards: MixCard[], ids: string[]) => { const m = new Map(cards.map((c) => [c.id, c])); return ids.map((id) => m.get(id)!); };
 const exact = (list: MixCard[]) => exactEvPct({ cardsPerPack: 5, priceBits: 3500, maxJapanese: 3, minBoxBits: 1225 }, list.map((c) => ({ id: c.id, printingKey: c.key, language: c.jp ? "Japanese" : "English" })), list.map((c) => c.v))!;
 
-describe("Madness Box picker", () => {
+describe("Monday Madness box picker", () => {
   it("lists all three kinds, nothing under $1, at the exact value it aims for", () => {
     const cards = stock(), r = pick(cards), list = rows(cards, r.ids);
     expect(Math.abs(r.evPct! - 102)).toBeLessThan(1.1);
