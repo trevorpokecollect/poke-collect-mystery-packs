@@ -7,7 +7,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
-import { LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, pickList, type ListCard } from "../store/pick-list";
+import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, pickList, type ListCard } from "../store/pick-list";
 import { MYTHIC, tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
 import { slabInvasion } from "../engage/events.server";
@@ -17,7 +17,7 @@ import { claimRun } from "./lease.server";
 import { CHASE_EV_MAX, evBoostPts, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak } from "./restock.server";
 
 /** What the picker remembers between runs (kept apart from the list so an opening never reads it). */
-type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string; slabs?: boolean };
+type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string; slabs?: boolean; size?: number };
 const memoryKey = (packId: string) => `cardbit-site:list-memory:${packId}`;
 const parse = <T,>(v: string | undefined | null): T | null => { try { return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
 
@@ -106,8 +106,9 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   // drawn with the list but isn't on it. The pack may go CHASE_EV_MAX points over its aim while one is in; what a bigger
   // chase adds past that comes out of the listed cards' values, and is back as soon as it's pulled or its time is up.
   const chases = (await retailOf(db, pooled.filter((c) => c.restockId?.startsWith(LIST_CHASE_LOCK)))).map((v) => v ?? 0);
-  const shift = boost - chaseRoomPts(base, pack.priceBits, chases);
-  const rule = { ...base, aimPct: base.aimPct + shift, loPct: base.loPct + shift, hiPct: base.hiPct + shift };
+  const sized = { ...base, size: memory?.size ?? base.size };
+  const shift = boost - chaseRoomPts(sized, pack.priceBits, chases);
+  let rule = { ...sized, aimPct: base.aimPct + shift, loPct: base.loPct + shift, hiPct: base.hiPct + shift };
   const ev = listEvPct((await retailOf(db, live)).map((v) => ({ v: v ?? 0 })), pack.priceBits);
   const morning = !memory || memory.day !== day;
   // Slab Invasion (Trevor, Dec 26 2026: "Let's do a big slab invasion"): while one covers this pack, slabs join its list;
@@ -124,8 +125,18 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
 
   const found = await candidates(db, packId, now, slabPacks);
   if (!found) return null;
+  // A list that follows the stock (autoSize) takes its size from the cards that fit right now.
+  if (base.autoSize) rule = { ...rule, size: autoListSize(base, found.cards, memory?.size) };
   const seen = new Map(Object.entries(memory?.seen ?? {}));
-  const r = pickList({ rule, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
+  const pick = () => pickList({ rule, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
+  let r = pick();
+  // With nearly every eligible card on it, the list may have too few spare cards to steer its EV into range: it then
+  // gets smaller, 10% at a time, down to its minimum, so the EV range always wins over the size.
+  const outside = (x: typeof r) => x.evPct == null || x.evPct < rule.loPct || x.evPct > rule.hiPct;
+  for (let i = 0; base.autoSize && outside(r) && rule.size > base.autoSize.min && i < 8; i++) {
+    rule = { ...rule, size: Math.max(base.autoSize.min, Math.floor(rule.size * 0.9)) };
+    r = pick();
+  }
   const keyOf = new Map(found.cards.map((c) => [c.id, c.key]));
   for (const id of r.ids) seen.set(keyOf.get(id)!, now.getTime());
   const next: Memory = {
@@ -135,6 +146,7 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
     checkedAt: now.getTime(),
     rules: ruleKey,
     ...(slabs ? { slabs } : {}),
+    ...(base.autoSize ? { size: rule.size } : {}),
   };
   const remember = (tx: Pick<PrismaClient, "appValue">) => tx.appValue.upsert({ where: { key: memoryKey(packId) }, create: { key: memoryKey(packId), value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
   const valueOf = new Map(found.cards.map((c) => [c.id, c.v]));
