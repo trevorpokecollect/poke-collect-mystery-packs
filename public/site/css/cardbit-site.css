@@ -1284,33 +1284,29 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-feature-madness .cb-feature-kicker{color:#a6ff2e}
 #cardbit-store .cb-shelf > .cb-feature-box.cb-feature-madness{display:grid;grid-column:1/-1;margin:0}
 @media (min-width:761px){#cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:minmax(300px,480px) 1fr;padding-top:10px;padding-bottom:10px}#cardbit-store .cb-feature-madness .cb-niche{height:470px}#cardbit-store .cb-feature-madness .cb-count-chip{display:none}}
-/* What a box holds (Trevor, Dec 27 2026: "explain what the box is better"): the lead beside the box on computers, a full-width line under it on phones. */
-#cardbit-store .cb-feature-note{display:none}
+/* What a box holds (Trevor, Dec 27 2026: "cleaner and easier to understand"): one short line on the banner and the box page, and three pictures with their chances under the Buy buttons. */
+#cardbit-store .cb-feature-madness .cb-feature-lead,#cardbit-store .cb-mad-lead{margin:8px 0 0;max-width:none;color:#e6dff4;font:700 18px/1.3 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;text-wrap:balance}
+#cardbit-store .cb-mad-kinds{margin:18px 0 0;padding:18px;border-radius:14px;border:1px solid color-mix(in srgb,#a855ff 45%,#263033);background:linear-gradient(150deg,rgba(168,85,255,.14),rgba(17,15,28,.5) 70%);text-align:center}
+#cardbit-store .cb-mad-kinds h2{margin:0;font-size:20px;line-height:1.15}
+#cardbit-store .cb-mad-kinds > small{display:block;margin-top:4px;color:#c5d2d4;font-size:14px}
+#cardbit-store .cb-mad-kinds > ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 0;padding:0;list-style:none}
+#cardbit-store .cb-mad-kinds li{display:flex;flex-direction:column;align-items:center;min-width:0}
+#cardbit-store .cb-mad-kinds li img{height:150px;width:auto;filter:drop-shadow(0 8px 14px rgba(0,0,0,.5))}
+#cardbit-store .cb-mad-kinds li span{margin-top:12px;color:#fff;font-size:15px;line-height:1.2}
+#cardbit-store .cb-mad-kinds li b{margin-top:2px;color:#a6ff2e;font:800 22px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
+#cardbit-store .cb-mad-kinds > p{margin:16px 0 0;color:#c5d2d4;font-size:14px;line-height:1.4}
 @media (max-width:760px){
-  #cardbit-store .cb-feature-madness > .cb-feature-note{display:block;grid-column:1/-1;grid-row:2;margin:0;padding:0 6px 4px 10px;color:#d6cfe6;font-size:14px;line-height:1.42}
-  #cardbit-store .cb-feature-note b,#cardbit-store .cb-mad-lead b{color:#fff;font-weight:700}
-  #cardbit-store .cb-feature-madness > .cb-feature-top{grid-row:3}
-}
-#cardbit-store .cb-mad-lead{margin:10px 0 14px;max-width:46ch;color:#d6cfe6;font-size:16px;line-height:1.45}
-#cardbit-store .cb-mad-lead b{color:#fff;font-weight:700}
-#cardbit-store .cb-mad-how{margin:18px 0 0;padding:16px 18px 18px;border-radius:14px;border:1px solid color-mix(in srgb,#a855ff 45%,#263033);background:linear-gradient(150deg,rgba(168,85,255,.14),rgba(17,15,28,.5) 70%)}
-#cardbit-store .cb-mad-how h2{margin:0 0 12px;font-size:20px;line-height:1.15}
-#cardbit-store .cb-mad-how > ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:0;padding:0;list-style:none}
-#cardbit-store .cb-mad-how > ul > li{padding-left:12px;border-left:3px solid #a6ff2e}
-#cardbit-store .cb-mad-how > ul b{display:block;color:#fff;font:800 15px/1.25 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
-#cardbit-store .cb-mad-how > ul span{display:block;margin-top:2px;color:#c5d2d4;font-size:14px;line-height:1.4}
-#cardbit-store .cb-mad-how .cb-kind-odds li{background:rgba(168,85,255,.16);border-color:rgba(168,85,255,.5)}
-#cardbit-store .cb-mad-how .cb-kind-odds li b{color:#d9b8ff}
-@media (max-width:760px){
-  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-lead{grid-column:2;order:0;margin:0;font-size:13px;line-height:1.4}
-  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-how{order:2;margin:14px 0 4px;padding:14px}
-  #cardbit-store .cb-mad-how > ul{grid-template-columns:1fr;gap:10px}
+  #cardbit-store .cb-feature-madness .cb-feature-lead{display:block;margin:6px 0 0;font-size:14px}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-lead{grid-column:2;order:0;margin:0;font-size:15px}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-kinds{order:2;margin:14px 0 4px;padding:16px 12px}
+  #cardbit-store .cb-mad-kinds li img{height:112px}
+  #cardbit-store .cb-mad-kinds li span{font-size:14px}
+  #cardbit-store .cb-mad-kinds li b{font-size:19px}
 }
 @media (max-width:360px){#cardbit-store .cb-feature-madness .cb-feature-kicker{font-size:11px;letter-spacing:.02em}}
 @media (min-width:761px){
-  #cardbit-store .cb-feature-madness .cb-feature-lead{max-width:60ch}
-  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-lead{order:1;max-width:none;margin:10px 0 4px}
-  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-how{order:3;margin:14px 0 6px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-lead{order:1;margin:10px 0 4px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-kinds{order:3;margin:14px 0 6px}
 }
 
 /* Chase Reel (Trevor, Dec 11 2026): constantly moving bar of Legendary + Mythic cards still in packs, above Shop Packs.

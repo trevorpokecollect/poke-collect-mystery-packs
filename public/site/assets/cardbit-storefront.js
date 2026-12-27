@@ -582,13 +582,12 @@
     return (state.packs || []).find(p => p.boosterOnly && p.style === 'box') || null;
   }
   /* SITE: Monday Madness (Trevor, Dec 27 2026: "Madness pack, only shows up on Monday"; "rename it Monday Madness", "explain what
-     the box is better"): while it's on sale it leads the shelf with its own full-width banner, on phones and computers. The banner
-     says what a box holds on both; phones get it as `note`, a full-width line between the box and its top hits. */
-  const MADNESS = 'madness-box';
+     the box is better", then "make it cleaner and easier to understand"): while it's on sale it leads the shelf with its own
+     full-width banner, on phones and computers. One short line says what a box holds, the same on the banner and the box page. */
+  const MADNESS = 'madness-box', MADNESS_LINE = 'A Random Mix of Slabs, Singles & Booster Packs';
   const madnessBox = () => site() ? (state.packs || []).find(p => p.id === MADNESS) || null : null;
   const BOX_COPY = {
-    [MADNESS]: {kicker:'Mystery Box', lead:'Every box holds 5 different items pulled from across the site. Each one can be a graded slab, a single or a sealed booster pack. Keep them in your Vault, ship them home, or sell them back. On sale Mondays only, until midnight CT.',
-      note:'5 different items pulled from across the site. Each one can be a <b>graded slab</b>, a <b>single</b> or a <b>sealed booster pack</b>. Mondays only, until midnight CT.', top:' Hits In The Box', short:t => t},
+    [MADNESS]: {kicker:'Mystery Box', lead:MADNESS_LINE, top:' Hits In The Box', short:t => t},
     '': {kicker:'Mystery Box', lead:'Five different booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.', top:'', short:t => t.replace(/ Booster Packs /, ' Packs ')}
   };
   function featureBox(pack = featuredBox()) {
@@ -610,7 +609,7 @@
       /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
       '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(copy.short(countText(pack, true)))+'</span></p>'+
       '<p class="cb-feature-lead">'+esc(copy.lead)+'</p>'+
-      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+(copy.note ? '<p class="cb-feature-note">'+copy.note+'</p>' : '')+
+      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
       (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="'+titleId+'-top">Top '+chases.length+(copy.top || (chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box')+'</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="'+titleId+'-top">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
   /* SITE (Trevor, Dec 15 2026, Pixel Pack): on desktop the Mystery Box joins the pack rows as a normal pack card (two rows
@@ -2650,16 +2649,16 @@
       .map(k => '<li><span>' + label[k] + '</span><b>' + (chanceText(chance[k] || 0) || '0%') + '</b></li>');
     return rows.length ? '<div class="cb-kind-odds"><small>' + (many ? 'Chance of at Least One per Box' : 'What\'s In the Box') + '</small><ul>' + rows.join('') + '</ul></div>' : '';
   }
-  /* SITE: Monday Madness (Trevor, Dec 27 2026: "explain what the box is better"): one line under the name says what an item can
-     be (in place of the category list), and this panel under the Buy buttons says how the box works. */
-  const madnessLead = '<p class="cb-mad-lead">Each item can be a <b>graded slab</b>, a <b>single</b> or a <b>sealed booster pack</b>, pulled from across the site.</p>';
-  function madnessHow(pack) {
-    return '<section class="cb-mad-how" aria-labelledby="cb-mad-how-title"><h2 id="cb-mad-how-title">How Monday Madness Works</h2><ul>'+
-      [[plural(pack.cardsPerPack, 'Different Item')+' In Every Box', 'Each one can be a graded slab, a single or a sealed booster pack.'],
-        ['Pulled From Across the Site', 'It mixes items from our other packs and boxes, so one box can hold a slab, a few singles and a booster pack.'],
-        ['Mondays Only', 'It closes at midnight CT and leaves the shop until the next Monday.'],
-        ['Yours to Keep', 'Keep your items in My Vault, ship them home or sell them back.']].map(([h, t]) => '<li><b>'+esc(h)+'</b><span>'+esc(t)+'</span></li>').join('')+
-      '</ul>'+kindOdds(pack)+'</section>';
+  /* SITE: Monday Madness (Trevor, Dec 27 2026: "explain what the box is better", then "cleaner and easier to understand. It's a lot
+     of text"): one line under the name (in place of the category list), and under the Buy buttons a picture of each kind of item
+     with the chance that a box holds at least one. */
+  const madnessLead = '<p class="cb-mad-lead">' + esc(MADNESS_LINE) + '</p>';
+  function madnessKinds(pack) {
+    const chance = pack.kindChance || {};
+    const kinds = [['slab','Graded Slab'],['card','Single'],['sealed','Booster Pack']].filter(([k]) => (pack.itemKinds || []).includes(k) || chance[k] > 0);
+    return !kinds.length ? '' : '<section class="cb-mad-kinds" aria-labelledby="cb-mad-kinds-title"><h2 id="cb-mad-kinds-title">What Can Be Inside</h2><small>Chance of at Least One in a Box</small><ul>'+
+      kinds.map(([k, name]) => '<li><img alt="" src="/site/img/madness-box/kind-'+k+'-v1.webp" height="150" loading="lazy" decoding="async"><span>'+name+'</span><b>'+(chanceText(chance[k] || 0) || '0%')+'</b></li>').join('')+
+      '</ul><p>Keep them, ship them home or sell them back.</p></section>';
   }
   function packDetail(pack, walkthrough=false) {
     const edition = skin(pack.id);
@@ -2695,7 +2694,7 @@
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? slabsInsideNote(pack) + freePackNote(pack) + spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (site() && pack.id === MADNESS ? madnessHow(pack) : '') + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? slabsInsideNote(pack) + freePackNote(pack) + spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (site() && pack.id === MADNESS ? madnessKinds(pack) : '') + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';
