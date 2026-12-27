@@ -683,6 +683,8 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   if (mode === "off") return;
   // Shared-pool packs: their own pool is only the chases (the union is what's drawn), so the money watch checks them.
   if (isBlend(packId)) return;
+  // A list pack's own pool that only stocks its list (Chase): customers draw the list, which keeps its own EV range.
+  if (listOnlyPool(packId)) return;
   const pack = await tx.sitePack.findUnique({ where: { id: packId } });
   if (!pack || isPrizePool(pack)) return;
   await refreshEvBoost(tx);
@@ -2144,6 +2146,8 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // Shared-pool packs take what's left (Trevor, Dec 26 2026: "492 sold back cards waiting for auto restock but wont go
   // into anything"). See planBlendFill.
   if (!build && blendAutoFillOn()) await planBlendFill(db, states, base, plan, waiting, valueOf, prizeTaken);
+  // Sold-back cards nothing took go back to a list-only pool (Chase) when they fit its list (Trevor, Dec 26 2026). See planListReturn.
+  if (!build && listReturnOn()) planListReturn(states, plan, waiting, valueOf, prizeTaken);
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
   const { picks: mythicPicks, roomPicks: mythicRoomPicks } = await mythicRefill(db, states, base, plan, waiting, valueOf);
   await capPlanCopies(db, plan);
@@ -2599,7 +2603,7 @@ async function fitPlanToGuard(db: PrismaClient, states: Map<string, { pack: Para
   if (guardMode() !== "on") return dropped;
   for (const [packId, cards] of plan) {
     const st = states.get(packId);
-    if (!st || isBlend(packId) || isPrizePool(st.pack)) continue;
+    if (!st || isBlend(packId) || listOnlyPool(packId) || isPrizePool(st.pack)) continue;
     const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } });
     const vals = await retailOf(db, pool);
     const kept = fitBatchToGuard(st.pack, pool, vals, cards, cards.map((c) => valueOf.get(c.id) ?? 0));
@@ -3306,6 +3310,50 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
  * take, together with anything already staged for this pack, and publishes it as a new pool version (new list
  * and hash). Pulled, vaulted and shipped cards are never touched, and past openings keep the version they drew.
  */
+/**
+ * A list pack whose own pool only stocks its list: the list is on for customers and no shared-pool pack borrows the
+ * pool (Chase, Dec 26 2026). Customers draw the list, which the list job keeps in its own EV range, never the pool.
+ */
+export const listOnlyPool = (packId: string, env: NodeJS.ProcessEnv = process.env) =>
+  listMode(packId, env) === "on" && ![...blendConfig(env).values()].some((s) => s.includes(packId));
+
+/** SITE_LIST_RETURN=off stops sold-back cards going back to list-only pools (Dec 26 2026). */
+export const listReturnOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_LIST_RETURN !== "off";
+
+/**
+ * Sold-back cards back into a list-only pool (Trevor, Dec 26 2026: "Yes, now + lasting fix"). Chase has no Target EV, so
+ * routeCard never picked it and its sold-back cards sat in Drafts while its list shrank (246 of 250). After the normal
+ * routing and the shared-pool fill, sold-back single cards nothing took go to an on-sale list-only pool when their value
+ * fits the list's range (Mythics stay a staff choice). The list job then picks from them by its own EV and tier rules.
+ */
+export function planListReturn(
+  states: Map<string, PoolState>,
+  plan: Map<string, SiteCopy[]>,
+  waiting: SiteCopy[],
+  valueOf: Map<string, number>,
+  skip: Set<string> = new Set(),
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const packs = [...states.values()]
+    .map((st) => st.pack)
+    .filter((p) => p.targetEvPct == null && p.active && !restockEnded(p) && !isPrizePool(p) && LIST_RULES[p.id] && listOnlyPool(p.id, env));
+  if (!packs.length) return plan;
+  const planned = new Set([...plan.values()].flat().map((c) => c.id));
+  for (const c of waiting) {
+    if (!c.autoRestock || planned.has(c.id) || skip.has(c.id) || copyKind(c) !== "card") continue;
+    const v = valueOf.get(c.id) ?? 0;
+    const p = packs.find((p) => {
+      const r = LIST_RULES[p.id];
+      const mythicMin = r.tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
+      return v >= r.minBits && v <= r.maxBits && v < mythicMin && kindOk(p, c);
+    });
+    if (!p) continue;
+    plan.set(p.id, [...(plan.get(p.id) ?? []), c]);
+    planned.add(c.id);
+  }
+  return plan;
+}
+
 /** SITE_BLEND_AUTOFILL=off stops the automatic restock from filling shared-pool packs (Dec 26 2026). */
 export const blendAutoFillOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_BLEND_AUTOFILL !== "off";
 
