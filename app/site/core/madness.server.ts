@@ -7,10 +7,11 @@
 import type { PrismaClient } from "@prisma/client";
 import { slabInvasion } from "../engage/events.server";
 import { returnSlabs, waitingSlabs } from "../engage/slab-invasion.server";
-import { listedCopies } from "../store/list-read.server";
+import { listedCopies, readList } from "../store/list-read.server";
 import { LIST_RULES } from "../store/pick-list";
 import { claimRun } from "./lease.server";
 import { MADNESS_ID, MADNESS_LABEL, madnessMode, madnessWindow } from "./madness";
+import { refreshList } from "./pick-list.server";
 import { lockPack, publishRestock, retailOf, stageRestock, unstageRestock } from "./restock.server";
 
 const ACTOR = "auto:madness";
@@ -85,6 +86,8 @@ export async function runMadness(db: PrismaClient, now = new Date()): Promise<Ma
   if (!pack.active && pack.limitedUntil?.getTime() !== end.getTime()) await db.sitePack.update({ where: { id: MADNESS_ID }, data: { limitedUntil: end, limitedLabel: MADNESS_LABEL, limitedEnds: true } });
   // A Slab Invasion has the slabs until it ends; it sends them back to Drafts then.
   const slabsIn = (await slabInvasion(db, now)) ? 0 : await stockSlabs(db);
+  // A list picked before these slabs came in takes them now, so the box never opens without them.
+  if (slabsIn && (await readList(db, MADNESS_ID))) await refreshList(db, MADNESS_ID, { now, force: true });
   return { mode, ...(slabsIn ? { slabsIn } : {}), ...(mode === "on" ? await openWindow(db, now) : {}) };
 }
 

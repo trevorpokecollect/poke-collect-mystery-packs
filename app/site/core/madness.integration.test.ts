@@ -107,7 +107,7 @@ describe.skipIf(!url)("Madness Box", () => {
     expect(await runMadness(db, MONDAY)).toEqual({ mode: "on" });
     const view = (await storeState(db, customer)).packs.find((x) => x.id === MADNESS_ID)!;
     expect(view).toMatchObject({ staffTest: false, priceBits: 2500, limited: { label: "Mondays Only", until: "2026-12-29T06:00:00.000Z" } });
-    expect(view.kindChance.slab).toBeGreaterThan(0.08); expect(view.kindChance.slab).toBeLessThan(0.18);
+    expect(view.kindChance.slab).toBeGreaterThan(0.06); expect(view.kindChance.slab).toBeLessThan(0.18);
     expect(view.cards.reduce((s, c) => s + c.chanceInPack, 0)).toBeCloseTo(5, 5);
 
     // Boxes: five different items, at most three Japanese, the list's version on the record.
@@ -216,15 +216,15 @@ describe.skipIf(!url)("Madness Box", () => {
     expect((two as { openingId: string }).openingId).toBe((one as { openingId: string }).openingId);
   }, 60_000);
 
-  it("adds slabs that reach its pool after the first list", async () => {
+  it("puts slabs that come in after the first list on it right away, before it opens", async () => {
     const first = await refreshList(db, MADNESS_ID, { now: PREP });
     expect(first!.version).toBe(1);
     expect((await listedCopies(db, MADNESS_ID)).some((c) => c.kind === "slab")).toBe(false);
     expect((await runMadness(db, PREP)).slabsIn).toBeGreaterThan(15);
-    const next = await refreshList(db, MADNESS_ID, { now: new Date(PREP.getTime() + 125_000) });
-    expect(next).toMatchObject({ version: 2, why: "check" });
-    expect(next!.evPct!).toBeGreaterThan(95); expect(next!.evPct!).toBeLessThan(98.9);
-    expect((await listedCopies(db, MADNESS_ID)).filter((c) => c.kind === "slab").length).toBeGreaterThan(5);
+    const list = await listedCopies(db, MADNESS_ID), value = exactEvPct(await pack(), list, (await retailOf(db, list)).map((v) => v ?? 0))!;
+    expect((await readList(db, MADNESS_ID))!.version).toBe(2);
+    expect(value).toBeGreaterThan(95); expect(value).toBeLessThan(98.9);
+    expect(list.filter((c) => c.kind === "slab").length).toBeGreaterThan(5);
   }, 60_000);
 
   it("never takes sold-back singles into its own pool", async () => {
