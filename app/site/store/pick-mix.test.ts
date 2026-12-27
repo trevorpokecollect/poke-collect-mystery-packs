@@ -10,12 +10,13 @@ const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 let n = 0;
 const make = (count: number, products: number, lo: number, hi: number, kind: MixCard["kind"], jp = false): MixCard[] =>
   Array.from({ length: count }, (_, i) => { const p = i % products; return { id: `c${String(++n).padStart(5, "0")}`, key: `${kind}-${jp}-${lo}-${p}`, v: Math.round(lo + ((hi - lo) * p) / products), jp, kind }; });
-/** About what the site had on Dec 27 2026. */
+/** About what the site had on the afternoon of Dec 27 2026, with three quarters of that day's Slab Invasion slabs left. */
 const stock = () => [
-  ...make(1150, 8, 312, 390, "sealed", true), ...make(900, 5, 695, 1200, "sealed"), ...make(60, 30, 1300, 4900, "sealed"),
-  ...make(220, 160, 300, 499, "card"), ...make(280, 260, 500, 749, "card"), ...make(290, 270, 750, 1249, "card"), ...make(100, 60, 1250, 1609, "card"), ...make(290, 125, 1610, 2309, "card"), ...make(160, 150, 3000, 30_000, "card"),
-  ...make(180, 170, 500, 1249, "card", true), ...make(400, 300, 20, 299, "card").map((c) => ({ ...c, home: "prism" })),
-  ...make(26, 26, 1250, 2000, "slab"), ...make(8, 8, 2000, 5000, "slab"), ...make(8, 8, 6000, 19_000, "slab"), ...make(5, 5, 21_000, 40_500, "slab"), ...make(1, 1, 60_000, 60_001, "slab"),
+  ...make(1150, 8, 312, 390, "sealed", true), ...make(150, 1, 550, 551, "sealed", true), ...make(920, 5, 500, 769, "sealed"), ...make(160, 4, 770, 999, "sealed"), ...make(300, 11, 1000, 1499, "sealed"), ...make(60, 14, 1500, 4900, "sealed"),
+  ...make(400, 240, 20, 299, "card").map((c) => ({ ...c, home: "cobalt" })), ...make(60, 50, 20, 299, "card", true).map((c) => ({ ...c, home: "ember" })),
+  ...make(200, 124, 300, 499, "card"), ...make(300, 180, 500, 769, "card"), ...make(390, 220, 770, 1499, "card"), ...make(200, 108, 1500, 2309, "card"), ...make(330, 230, 2310, 30_000, "card"),
+  ...make(50, 36, 300, 499, "card", true), ...make(137, 62, 500, 769, "card", true), ...make(270, 107, 770, 1499, "card", true), ...make(177, 60, 1500, 2309, "card", true),
+  ...make(35, 35, 1500, 4999, "slab"), ...make(49, 49, 1500, 4999, "slab", true), ...make(24, 24, 5000, 9999, "slab"), ...make(12, 12, 5000, 9999, "slab", true), ...make(9, 9, 10_000, 19_000, "slab"), ...make(10, 10, 21_000, 40_500, "slab"), ...make(1, 1, 60_000, 60_001, "slab"),
 ];
 const pick = (cards: MixCard[], current: string[] = [], dial?: number | null) => pickMix({ rule, priceBits: 3500, cards, current, dial, rand });
 const rows = (cards: MixCard[], ids: string[]) => { const m = new Map(cards.map((c) => [c.id, c])); return ids.map((id) => m.get(id)!); };
@@ -31,7 +32,7 @@ describe("Madness Box picker", () => {
     expect(Math.max(...list.map((c) => c.v))).toBeLessThanOrEqual(41_000);
     expect(r.kinds.card).toBeGreaterThan(400);
     expect(r.kinds.sealed).toBeGreaterThan(100);
-    expect(r.kinds.slab).toBeGreaterThan(15);
+    expect(r.kinds.slab).toBeGreaterThan(50);
     expect(new Set(list.map((c) => c.key)).size).toBeGreaterThan(400);
     expect(new Set(r.ids).size).toBe(r.ids.length);
     // What the wins leave goes to big hits: one from the top range, more than one in all over $50.
@@ -41,12 +42,13 @@ describe("Madness Box picker", () => {
     expect(mixOdds(list, 3500, 5, 3, 1225)!.pass).toBeGreaterThan(0.95);
   });
 
-  // Trevor, Dec 27 2026, on 1 box in 10: "that's too low for a break even odds".
-  it("makes about 2 boxes in 5 worth the price, with small slabs among the wins, and counts them right", () => {
+  // Trevor, Dec 27 2026: "I do want more slabs in the box overall, and more booster packs", "break even or better to be 1/4
+  // or 1/5 at the most".
+  it("a slab in about 1 box in 3, two booster packs in the average box, 1 box in 4 or better worth the price, counted right", () => {
     const cards = stock(), r = pick(cards), list = rows(cards, r.ids);
-    expect(r.evenPct!).toBeGreaterThan(0.385);
-    expect(r.evenPct!).toBeLessThan(0.46);
-    expect(list.filter((c) => c.kind === "slab" && c.v >= rule.mix.wins.lo && c.v < rule.mix.wins.slabs.hi).length).toBeGreaterThan(10);
+    expect(r.evenPct!).toBeGreaterThan(0.27);
+    expect(r.evenPct!).toBeLessThan(0.38);
+    let slabs = 0, packs = 0;
     // The same share by drawing boxes from the list.
     let over = 0, boxes = 0;
     while (boxes < 20_000) {
@@ -56,7 +58,12 @@ describe("Madness Box picker", () => {
       if (new Set(box.map((c) => c.key)).size < 5 || box.filter((c) => c.jp).length > 3 || total < 1225) continue;
       boxes++;
       if (total >= 3500) over++;
+      if (box.some((c) => c.kind === "slab")) slabs++;
+      packs += box.filter((c) => c.kind === "sealed").length;
     }
+    expect(slabs / boxes).toBeGreaterThan(0.25);
+    expect(slabs / boxes).toBeLessThan(0.45);
+    expect(packs / boxes).toBeGreaterThan(1.8);
     expect(Math.abs(over / boxes - r.evenPct!)).toBeLessThan(0.02);
     expect(shareOver(list, 5, 3, 1225, 1225)).toBeCloseTo(1, 9);
   });
@@ -138,7 +145,7 @@ describe("Madness Box picker", () => {
     const r = pick(stock().filter((c) => c.kind !== "slab"));
     expect(r.kinds.slab).toBe(0);
     expect(Math.abs(r.evPct! - 102)).toBeLessThan(1.5);
-    expect(r.evenPct!).toBeGreaterThan(0.385);
+    expect(r.evenPct!).toBeGreaterThan(0.27);
   });
 
   it("has no value when a box can't be filled", () => {

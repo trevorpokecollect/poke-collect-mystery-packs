@@ -141,11 +141,12 @@ type MixListRule = ListRule & { mix: MixRule };
 const MIX_REFILL_AT = 25;
 
 /**
- * Everything the Madness Box may list right now: singles in the packs on sale, booster packs in the sealed boxes on sale,
- * and whatever is in its own pool (slabs from Drafts, core/madness.server.ts). Copies stay in their home pools. The packs
- * that share a pool (Pixel, Sapphire, Crown) lend a small part of their own singles (Trevor, Dec 27 2026, with the Booster
- * Pack going off sale: "make madness box draw from the other packs"). Left out: staged and event copies, and every pack's
- * own Mythics, also the ones on another pack's list.
+ * Everything the Madness Box may list right now: singles and graded slabs in the packs on sale, booster packs in the sealed
+ * boxes on sale, and whatever is in its own pool (slabs from Drafts, core/madness.server.ts). Copies stay in their home
+ * pools; a pulled slab's pack gets another from its own clock (engage/permanent-slabs.server.ts). The packs that share a
+ * pool (Pixel, Sapphire, Crown) lend a small part of their own singles (Trevor, Dec 27 2026, with the Booster Pack going
+ * off sale: "make madness box draw from the other packs"). Left out: staged and event copies, and every pack's own
+ * Mythics, also the ones on another pack's list.
  */
 async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
   const packs = await db.sitePack.findMany();
@@ -156,7 +157,7 @@ async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
   // A Mystery Box that only holds booster packs lends them.
   const sealedHomes = homes.filter((p) => p.style === "box" && allowedKinds(p).join() === "sealed").map((p) => p.id);
   const rows = await db.siteCopy.findMany({
-    where: { status: "POOLED", ownerId: null, demo: false, restockId: null, OR: [{ kind: "card", packId: { in: cardHomes } }, { kind: "sealed", packId: { in: sealedHomes } }, { packId }] },
+    where: { status: "POOLED", ownerId: null, demo: false, restockId: null, OR: [{ kind: { in: ["card", "slab"] }, packId: { in: cardHomes } }, { kind: "sealed", packId: { in: sealedHomes } }, { packId }] },
     select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, name: true, finish: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
     orderBy: { id: "asc" },
   });

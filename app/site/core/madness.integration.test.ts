@@ -109,7 +109,7 @@ describe.skipIf(!url)("Madness Box", () => {
     expect(await runMadness(db, MONDAY)).toEqual({ mode: "on" });
     const view = (await storeState(db, customer)).packs.find((x) => x.id === MADNESS_ID)!;
     expect(view).toMatchObject({ staffTest: false, priceBits: 3500, limited: { label: "Mondays Only", until: "2026-12-29T06:00:00.000Z" } });
-    expect(view.kindChance.slab).toBeGreaterThan(0.06); expect(view.kindChance.slab).toBeLessThan(0.3);
+    expect(view.kindChance.slab).toBeGreaterThan(0.12); expect(view.kindChance.slab).toBeLessThan(0.45);
     expect(view.cards.reduce((s, c) => s + c.chanceInPack, 0)).toBeCloseTo(5, 5);
 
     // Boxes: five different items, at most three Japanese, the list's version on the record.
@@ -279,6 +279,25 @@ describe.skipIf(!url)("Madness Box", () => {
     const got = await db.siteCopy.findMany({ where: { openingId: { in: openingIds } } });
     expect(got).toHaveLength(50);
     expect(await db.siteCopy.count({ where: { packId: "pixel", status: "POOLED" } })).toBe(121 - got.filter((x) => lent.some((l) => l.id === x.id)).length);
+  }, 60_000);
+
+  // Trevor, Dec 27 2026, after his test: "I don't know if it's pulling from everything. There's not that many slabs."
+  it("also lists the slabs the other packs keep, never a Mythic one or one held for an event, and leaves a few in Drafts for those packs", async () => {
+    const slab = { kind: "slab", packId: "cobalt", condition: "PSA 9", videoReadyAt: new Date() }, day = { itemKinds: ["card", "slab-always"] };
+    await db.sitePack.update({ where: { id: "cobalt" }, data: day });
+    const [a, b, mythic, held] = await Promise.all([row(1600, slab), row(2700, slab), row(9500, slab), row(2400, { ...slab, restockId: "event:test" })].map((data) => db.siteCopy.create({ data })));
+    await runMadness(db, PREP);
+    await refreshList(db, MADNESS_ID, { now: PREP });
+    const ids = new Set((await readList(db, MADNESS_ID))!.ids);
+    expect([a, b, mythic, held].map((c) => ids.has(c.id))).toEqual([true, true, false, false]);
+    expect(await db.siteCopy.count({ where: { id: { in: [a.id, b.id] }, packId: "cobalt", status: "POOLED" } })).toBe(2);
+    expect(await db.siteCopy.count({ where: { kind: "slab", status: "DRAFT", retailBits: { gte: 1500, lt: 5000 } } })).toBe(3);
+    // A sold-back slab waits until there are a few, then they all join together.
+    const back = (k: number) => db.siteCopy.createMany({ data: Array.from({ length: k }, (_, i) => row(3000 + i, { ...slab, packId: null, status: "DRAFT", autoRestock: true })) });
+    await back(2);
+    expect((await runMadness(db, PREP)).slabsIn).toBeUndefined();
+    await back(3);
+    expect((await runMadness(db, PREP)).slabsIn).toBe(5);
   }, 60_000);
 
   it("never takes sold-back singles into its own pool", async () => {

@@ -118,17 +118,19 @@ export const LIST_RULES: Record<string, ListRule> = {
     maxJapanesePct: 60, newPerDayPct: 0, maxPacks: 99,
     mix: {
       items: 5, maxJapanese: 3, minBox: 1225, stopOver: 3,
-      bulk: { below: 840, english: 220, japanese: 120, sealedEach: 25, cardEach: 2 },
-      wins: { lo: 1610, hi: 2310, boxes: 0.4, sealedEach: 20, cardEach: 2, slabs: { hi: 2975, count: 20, stock: 24 } },
+      // Trevor, Dec 27 2026, after his test: "I do want more slabs in the box overall, and more booster packs", with "break even
+      // or better to be 1/4 or 1/5 at the most". Slabs come first among the wins, up to 5,000: about 1 box in 3 has one. More
+      // copies of each booster pack and one of each single: two booster packs and more in the average box.
+      bulk: { below: 770, english: 220, japanese: 120, sealedEach: 40, cardEach: 1 },
+      wins: { lo: 1500, hi: 2310, boxes: 0.3, sealedEach: 20, cardEach: 2, slabs: { hi: 5000, count: 110, stock: 90 } },
       bands: [
-        { kind: "card", lo: 840, hi: 1610, each: 2 },
-        { kind: "sealed", lo: 840, hi: 1610, each: 10 },
+        { kind: "card", lo: 770, hi: 1500, each: 1 },
+        { kind: "sealed", lo: 770, hi: 1500, each: 15 },
       ],
       hits: [
         { lo: 20_000, hi: 41_001, share: 0.7, stock: 8, singles: true },
-        { lo: 10_000, hi: 20_000, share: 0.2, stock: 6, singles: true },
-        { lo: 5000, hi: 10_000, share: 0.1, stock: 6, singles: true },
-        { lo: 3500, hi: 5000, share: 0, stock: 6, singles: true },
+        { lo: 10_000, hi: 20_000, share: 0.2, stock: 8, singles: true },
+        { lo: 5000, hi: 10_000, share: 0.1, stock: 20, singles: true },
       ],
       spare: { below: 300, share: 0.15 },
     },

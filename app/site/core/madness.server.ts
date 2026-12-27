@@ -18,6 +18,12 @@ const OPENED = "cardbit-site:madness:opened";
 /** It only goes on sale with at least this many boxes on its list. */
 export const MADNESS_MIN_BOXES = 50;
 
+/** Slabs under this value come from ranges the other packs refill their own from: a few of each stay in Drafts. */
+const PACK_SLAB_BITS = 10_000;
+const LEAVE_SLABS = 3;
+/** Fewer than this wait until more are free. */
+const TOP_UP_SLABS = 5;
+
 export type MadnessRun = { mode: "off" | "staff" | "on"; opened?: string; closed?: boolean; slabsIn?: number; slabsBack?: number; short?: number };
 
 /** Slabs from Drafts into the box's own pool. Null = nothing needed. */
@@ -26,25 +32,28 @@ async function stockSlabs(db: PrismaClient) {
   const ranges = [...hits, { lo: wins.lo, hi: wins.slabs.hi, stock: wins.slabs.stock }];
   const own = await db.siteCopy.findMany({ where: { packId: MADNESS_ID, kind: "slab", status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
   const values = (await retailOf(db, own)).map((v) => v ?? 0);
-  // Topped up once a range is down to half, so a pull or two doesn't move slabs every time.
-  const short = ranges.map((r) => { const have = values.filter((v) => v >= r.lo && v < r.hi).length; return have * 2 <= r.stock ? r.stock - have : 0; });
+  const have = ranges.map((r) => values.filter((v) => v >= r.lo && v < r.hi).length);
+  const short = ranges.map((r, i) => Math.max(0, r.stock - have[i]));
   if (!short.some((n) => n > 0)) return 0;
   const mythic = mythicMin(LIST_RULES[MADNESS_ID]);
   const free = (await waitingSlabs(db)).filter(({ c, v }) => v < mythic || canBeMythic(c));
   const used = new Set(own.map((c) => c.printingKey));
   const take: string[] = [];
+  let low = false;
   ranges.forEach((r, i) => {
     const fits = free.filter(({ c, v }) => v >= r.lo && v < r.hi && !used.has(c.printingKey)).sort((a, b) => b.v - a.v);
     // Spread over the range, the biggest one always in: how big a hit the list can carry changes through the day.
-    const step = fits.length > short[i] && short[i] > 1 ? (fits.length - 1) / (short[i] - 1) : 1;
-    for (let n = 0; n < Math.min(short[i], fits.length); n++) {
+    const want = Math.min(short[i], fits.length - (r.lo < PACK_SLAB_BITS ? LEAVE_SLABS : 0)), step = want > 1 ? (fits.length - 1) / (want - 1) : 1;
+    for (let n = 0; n < want; n++) {
       const { c } = fits[Math.round(n * step)];
       if (used.has(c.printingKey)) continue;
       used.add(c.printingKey);
       take.push(c.id);
+      low ||= have[i] * 2 <= Math.min(r.stock, have[i] + fits.length);
     }
   });
-  if (!take.length) return 0;
+  // Topped up a few at a time, or once a range is down to half of what it could have, so a pull or a sold-back slab doesn't move slabs every time.
+  if (!take.length || (take.length < TOP_UP_SLABS && !low)) return 0;
   const st = await stageRestock(db, ACTOR, MADNESS_ID, take, "add");
   if (!st.staged) return 0;
   try {
