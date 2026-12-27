@@ -30,6 +30,8 @@ export type ListRule = {
   maxBits: number;
   /** Singles above this stay off the list (slabs in a Slab Invasion still go up to maxBits). */
   singleMaxBits?: number;
+  /** The Mythic is a single no other pack on sale can draw (Trevor, Dec 27 2026: "Collector apparently is sharing its mythic"). */
+  ownMythic?: boolean;
   /**
    * The list follows the stock instead of a set size (Trevor, Dec 26 2026: "Why is it capped at all?"): every different
    * eligible card but reservePct of them, so some can still change each morning, between min and max. `size` is the
@@ -64,6 +66,8 @@ export const LIST_RULES: Record<string, ListRule> = {
       { name: MYTHIC, pct: 0.33, min: 10_000 },
     ],
     singleMaxBits: 15_000,
+    // Trevor Dec 27 2026: "Collector apparently is sharing its mythic, so we need to change that".
+    ownMythic: true,
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
   },
   // Chase (Dec 24 2026): 6,000 Cardbits, worst card 40% of the price as at its launch. Its Dec 11 ladder (Common 40%,
@@ -91,7 +95,8 @@ export const LIST_RULES: Record<string, ListRule> = {
 
 /** Cards a list may take at all: in its value range, a single under singleMaxBits, in fewer than maxPacks other packs. */
 export const listFits = (rule: ListRule, c: ListCard) =>
-  c.v >= rule.minBits && c.v <= (c.slab ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)) && c.others < rule.maxPacks;
+  c.v >= rule.minBits && c.v <= (c.slab ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)) && c.others < rule.maxPacks &&
+  !(rule.ownMythic && !c.slab && c.others > 0 && c.v >= (rule.tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity));
 
 /** The list's size from the stock (autoSize), kept at `prev` unless it moved by AUTO_SIZE_STEP or more, so it doesn't churn. */
 export const AUTO_SIZE_STEP = 5;

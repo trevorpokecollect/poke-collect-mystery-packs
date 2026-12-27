@@ -10,7 +10,8 @@ const seeded = (s = 7) => () => ((s = (s * 16807) % 2147483647) - 1) / 214748364
 function stock(n: number, others = 1): ListCard[] {
   const bands: [number, number][] = [[600, 1075], [1075, 1500], [1500, 2325], [2325, 4000], [4000, 15000], [15000, 20000]];
   const r = seeded(11);
-  return bands.flatMap(([lo, hi], b) => Array.from({ length: b < 2 ? n * 3 : n }, (_, i) => ({ id: `c${b}-${i}`, key: `k${b}-${i}`, v: Math.round(lo + (hi - 1 - lo) * r()), jp: i % 3 === 0, others })));
+  // Mythic-size cards sit in Collector's own pool only (its Mythic is never shared, Dec 27 2026).
+  return bands.flatMap(([lo, hi], b) => Array.from({ length: b < 2 ? n * 3 : n }, (_, i) => { const v = Math.round(lo + (hi - 1 - lo) * r()); return { id: `c${b}-${i}`, key: `k${b}-${i}`, v, jp: i % 3 === 0, others: v >= 10_000 && others === 1 ? 0 : others }; }));
 }
 const input = (cards: ListCard[], over = {}) => ({ rule, priceBits: 1500, cards, current: [] as string[], seen: new Map<string, number>(), yesterday: null, now: 1e12, rand: seeded(), ...over });
 
@@ -141,6 +142,18 @@ describe("list pack rules", () => {
     const cards = vals.map((v, i) => ({ id: `m${i}`, key: `m${i}`, v, jp: false, others: 1 }));
     const r = pickList({ rule: chase, priceBits: 6000, cards, current: [], seen: new Map(), yesterday: null, now: 0 });
     expect(r.tiers.Mythic).toBe(1);
+  });
+
+  it("Collector's Mythic is a single no other pack on sale can draw", () => {
+    const base = stock(120).filter((c) => c.v < 10_000);
+    const shared = { id: "shared", key: "shared", v: 12_000, jp: false, others: 1 };
+    const own = { id: "own", key: "own", v: 11_000, jp: false, others: 0 };
+    expect(pickList(input([...base, shared])).tiers.Mythic ?? 0).toBe(0);
+    const r = pickList(input([...base, shared, own]));
+    expect(r.ids).toContain("own");
+    expect(r.ids).not.toContain("shared");
+    // Below the Mythic floor a card in one other pack is still fine.
+    expect(pickList(input([...base.map((c) => ({ ...c, others: 1 })), own])).ids).toContain("own");
   });
 
   it("never lists a second Mythic, even when every other tier runs short", () => {

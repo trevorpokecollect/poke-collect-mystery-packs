@@ -76,8 +76,12 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   const takes = { ...pack, minValueBits: null, maxValueBits: null };
   const named = slabsFirst();
   // A staged copy (restockId) is on its way out of its pool, or belongs to a timed event.
+  // A card that is its own pack's Mythic stays that pack's alone (Trevor, Dec 27 2026: "Collector apparently is sharing its
+  // mythic, so we need to change that"; Gold's Mythic the same way).
+  const ownMythic = new Map(sold.filter((p) => p.id !== packId && p.topTierMin != null && !listMode(p.id, process.env, now).startsWith("on")).map((p) => [p.id, p.topTierMin!]));
+  const isOthersMythic = (c: { id: string; packId: string | null; kind: string | null }) => c.kind !== "slab" && c.packId != null && ownMythic.has(c.packId) && (value.get(c.id) ?? 0) >= ownMythic.get(c.packId)!;
   const cards = rows
-    .filter((c) => c.restockId == null && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
+    .filter((c) => c.restockId == null && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
     .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true, ...(named.has(c.id) ? { first: true } : {}) } : {}) }));
   return { pack, cards };
 }
