@@ -77,8 +77,17 @@ describe("list pack rules", () => {
     expect(Math.max(...on.map((c) => c.v))).toBeLessThanOrEqual(15_000);
     expect(r.tiers.Mythic).toBe(1);
     expect(r.tiers.Legendary).toBe(12);
-    const slab = pickList(input([...stock(120), { id: "slab", key: "slab", v: 31_975, jp: false, others: 1, slab: true }]));
+    const slab = pickList(input([...stock(120), { id: "slab", key: "slab", v: 31_975, jp: false, others: 0, slab: true }]));
     expect(slab.ids).toContain("slab");
+  });
+
+  it("Collector's Mythic slab is never one another pack on sale can draw (Dec 27 2026: Lugia, on Chase's list too)", () => {
+    const slab = (id: string, v: number, others: number): ListCard => ({ id, key: id, v, jp: false, others, slab: true });
+    const r = pickList(input([...stock(120), slab("shared", 25_000, 1), slab("small", 8200, 1)]));
+    expect(r.ids).not.toContain("shared");
+    expect(r.ids).toContain("small"); // under the Mythic floor a shared slab is still fine
+    expect(r.tiers.Mythic).toBe(1); // its own single keeps the spot
+    expect(pickList(input([...stock(120), slab("shared", 25_000, 1), slab("own", 16_868, 0)])).ids).toContain("own");
   });
 
   it("Slab Invasion: a slab we named in a post gets its place before bigger ones", () => {
@@ -93,7 +102,7 @@ describe("list pack rules", () => {
   });
 
   it("Slab Invasion: the next check leaves the list alone, even when a big slab Mythic moved cards between tiers", () => {
-    const slab = (i: number, v: number): ListCard => ({ id: `s${i}`, key: `s${i}`, v, jp: false, others: 1, slab: true });
+    const slab = (i: number, v: number): ListCard => ({ id: `s${i}`, key: `s${i}`, v, jp: false, others: v >= 10_000 ? 0 : 1, slab: true });
     const slabs = [slab(0, 36_200), ...Array.from({ length: 60 }, (_, i) => slab(i + 1, 1000 + i * 60))];
     const cards = [...stock(60), ...slabs]; // few enough singles that values alone can't hold it
     const first = pickList(input(cards));

@@ -206,14 +206,22 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
       expect(await db.siteCopy.count({ where: { id: { in: big }, status: "POOLED" } })).toBe(3);
       const run = (await refreshList(db, "chase", { now: during(61) }))!;
       expect(run.size).toBe(100);
-      const list = (await readList(db, "chase"))!.ids;
-      expect(big.filter((id) => list.includes(id))).toHaveLength(3); // the ones named in our posts can be pulled
+      LIST_RULES.collector.size = 160; // big enough for its one Mythic spot (0.33%)
+      await refreshList(db, "collector", { now: during(61) });
+      const chase = (await readList(db, "chase"))!.ids, collector = (await readList(db, "collector"))!.ids;
+      expect(big.filter((id) => chase.includes(id) || collector.includes(id))).toHaveLength(3); // the ones named in our posts can be pulled
+      // Collector's Mythic slab is its own: it isn't on Chase's list as well (Trevor, Dec 27 2026).
+      const mythics = (await listedCopies(db, "collector")).filter((c) => (c.retailBits ?? 0) >= 10_000);
+      expect(mythics).toHaveLength(1);
+      expect(mythics[0].kind).toBe("slab");
+      expect(chase).not.toContain(mythics[0].id);
       expect(run.evPct!).toBeGreaterThan(94.9);
       expect(run.evPct!).toBeLessThan(98.9);
       await syncSlabInvasion(db, AFTER);
       expect(await db.siteCopy.count({ where: { kind: "slab", status: "POOLED" } })).toBe(0);
       expect(await singles()).toBe(had);
     } finally {
+      LIST_RULES.collector.size = 100;
       LIST_RULES.chase.size = chaseSize;
       LIST_RULES.chase.autoSize = autoSize;
     }

@@ -7,8 +7,8 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
-import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, pickList, slabFillsMythic, type ListCard } from "../store/pick-list";
-import { MYTHIC, tierFor } from "../store/tiers";
+import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, type ListCard } from "../store/pick-list";
+import { tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
 import { slabInvasion } from "../engage/events.server";
 import { chaseAppeal } from "./chase-appeal";
@@ -71,7 +71,9 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
     else add(rows.filter((c) => c.packId === p.id).map((c) => c.id));
   }
   // A LEGEND half, BREAK or Energy card is never a Mythic (chaseAppeal, Dec 14 2026).
-  const mythic = LIST_RULES[packId].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
+  // Slabs too: a slabbed Lugia LEGEND (Top) became Collector's Mythic when the Dec 27 2026 Slab Invasion started.
+  const mythic = mythicMin(LIST_RULES[packId]);
+  const canBeMythic = (c: { name: string; finish: string | null; kind: string | null }) => chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind === "slab" ? "card" : c.kind }) > 0;
   // The list's own rules set the value range (Chase's old pool minimum was 40% of its first, higher price).
   const takes = { ...pack, minValueBits: null, maxValueBits: null };
   const named = slabsFirst();
@@ -79,9 +81,12 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   // A card that is its own pack's Mythic stays that pack's alone (Trevor, Dec 27 2026: "Collector apparently is sharing its
   // mythic, so we need to change that"; Gold's Mythic the same way).
   const ownMythic = new Map(sold.filter((p) => p.id !== packId && p.topTierMin != null && !listMode(p.id, process.env, now).startsWith("on")).map((p) => [p.id, p.topTierMin!]));
-  const isOthersMythic = (c: { id: string; packId: string | null; kind: string | null }) => c.kind !== "slab" && c.packId != null && ownMythic.has(c.packId) && (value.get(c.id) ?? 0) >= ownMythic.get(c.packId)!;
+  // A slab in the pool of a list pack that never shares its Mythic (Collector) is that pack's alone as well.
+  const ownSlab = new Map(sold.filter((p) => p.id !== packId && LIST_RULES[p.id]?.ownMythic && listMode(p.id, process.env, now) === "on").map((p) => [p.id, mythicMin(LIST_RULES[p.id])]));
+  const isOthersMythic = (c: { id: string; packId: string | null; kind: string | null }) =>
+    c.packId != null && (value.get(c.id) ?? 0) >= ((c.kind === "slab" ? ownSlab : ownMythic).get(c.packId) ?? Infinity);
   const cards = rows
-    .filter((c) => c.restockId == null && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
+    .filter((c) => c.restockId == null && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || canBeMythic(c)))
     .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true, ...(named.has(c.id) ? { first: true } : {}) } : {}) }));
   return { pack, cards };
 }
