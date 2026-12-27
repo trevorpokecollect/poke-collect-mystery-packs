@@ -23,7 +23,8 @@ export type MadnessRun = { mode: "off" | "staff" | "on"; opened?: string; closed
 
 /** Slabs from Drafts into the box's own pool. Null = nothing needed. */
 async function stockSlabs(db: PrismaClient) {
-  const ranges = LIST_RULES[MADNESS_ID].mix!.hits;
+  const { hits, wins } = LIST_RULES[MADNESS_ID].mix!;
+  const ranges = [...hits, { lo: wins.lo, hi: wins.slabs.hi, stock: wins.slabs.stock }];
   const own = await db.siteCopy.findMany({ where: { packId: MADNESS_ID, kind: "slab", status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
   const values = (await retailOf(db, own)).map((v) => v ?? 0);
   // Topped up once a range is down to half, so a pull or two doesn't move slabs every time.

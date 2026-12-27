@@ -83,7 +83,7 @@ describe.skipIf(!url)("Madness Box", () => {
     expect(r).toMatchObject({ mode: "staff" });
     expect(r.slabsIn).toBeGreaterThan(15);
     const run = await refreshList(db, MADNESS_ID, { now: PREP });
-    expect(run!.evPct!).toBeGreaterThan(95); expect(run!.evPct!).toBeLessThan(98.9);
+    expect(run!.evPct!).toBeGreaterThan(100); expect(run!.evPct!).toBeLessThan(104);
     const list = await listedCopies(db, MADNESS_ID), p = await pack();
     expect(new Set(list.map((c) => c.kind))).toEqual(new Set(["card", "slab", "sealed"]));
     expect(exactEvPct(p, list, (await retailOf(db, list)).map((v) => v ?? 0))!).toBeCloseTo(run!.evPct!, 1);
@@ -101,27 +101,27 @@ describe.skipIf(!url)("Madness Box", () => {
     const staff = await buyer("trevor@cardbit.com"), customer = await buyer("a@madness.test");
     expect((await storeState(db, customer)).packs.some((x) => x.id === MADNESS_ID)).toBe(false);
     const seen = (await storeState(db, staff)).packs.find((x) => x.id === MADNESS_ID)!;
-    expect(seen).toMatchObject({ staffTest: true, style: "box", boosterOnly: false, cardsPerPack: 5, maxJapanese: 3, minBoxBits: 1100, itemKinds: ["card", "slab", "sealed"], limited: { label: "Mondays Only" } });
+    expect(seen).toMatchObject({ staffTest: true, style: "box", boosterOnly: false, cardsPerPack: 5, maxJapanese: 3, minBoxBits: 1225, itemKinds: ["card", "slab", "sealed"], limited: { label: "Mondays Only" } });
     await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toMatchObject({ code: "not_found" });
 
     vi.setSystemTime(MONDAY); forget(CATALOG_KEY);
     expect(await runMadness(db, MONDAY)).toMatchObject({ mode: "on", opened: "2026-12-28" });
     expect(await runMadness(db, MONDAY)).toEqual({ mode: "on" });
     const view = (await storeState(db, customer)).packs.find((x) => x.id === MADNESS_ID)!;
-    expect(view).toMatchObject({ staffTest: false, priceBits: 2500, limited: { label: "Mondays Only", until: "2026-12-29T06:00:00.000Z" } });
-    expect(view.kindChance.slab).toBeGreaterThan(0.06); expect(view.kindChance.slab).toBeLessThan(0.18);
+    expect(view).toMatchObject({ staffTest: false, priceBits: 3500, limited: { label: "Mondays Only", until: "2026-12-29T06:00:00.000Z" } });
+    expect(view.kindChance.slab).toBeGreaterThan(0.06); expect(view.kindChance.slab).toBeLessThan(0.3);
     expect(view.cards.reduce((s, c) => s + c.chanceInPack, 0)).toBeCloseTo(5, 5);
 
     // Boxes: five different items, at most three Japanese, the list's version on the record.
     const version = (await readList(db, MADNESS_ID))!.version;
-    const res = (await storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: MADNESS_ID, quantity: 10, amount: 25_000 })) as { openingIds: string[] };
+    const res = (await storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: MADNESS_ID, quantity: 10, amount: 35_000 })) as { openingIds: string[] };
     for (const id of res.openingIds) {
       const got = await db.siteCopy.findMany({ where: { openingId: id } });
       expect(got).toHaveLength(5);
       expect(new Set(got.map((c) => c.printingKey)).size).toBe(5);
       expect(got.filter((c) => c.language === "Japanese").length).toBeLessThanOrEqual(3);
       expect(got.every((c) => c.ownerId === customer.id && c.status === "VAULTED" && c.packId === null && c.pulledTier && c.retailBits! >= 100)).toBe(true);
-      expect(got.reduce((t, c) => t + c.retailBits!, 0)).toBeGreaterThanOrEqual(1100);
+      expect(got.reduce((t, c) => t + c.retailBits!, 0)).toBeGreaterThanOrEqual(1225);
       const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: id } });
       expect(fair.drawRule).toBe(4);
       expect(fair.poolVersions).toContainEqual({ packId: `list:${MADNESS_ID}`, version });
@@ -163,12 +163,13 @@ describe.skipIf(!url)("Madness Box", () => {
     expect(await db.siteLedger.count({ where: { customerId: c.id } })).toBe(before);
   }, 60_000);
 
-  // Trevor, Dec 27 2026: "we would need a failsafe to where it would have to pull a minimum $11 value overall".
-  it("never gives a box under $11: scarce stock, two buyers at once, and nothing charged when none is left", async () => {
+  // Trevor, Dec 27 2026: "we would need a failsafe to where it would have to pull a minimum $11 value overall", then "no
+  // less than a 35% floor": $12.25.
+  it("never gives a box under $12.25: scarce stock, two buyers at once, and nothing charged when none is left", async () => {
     vi.setSystemTime(MONDAY);
     const key = "cardbit-site:list:madness-box";
     await db.sitePack.update({ where: { id: MADNESS_ID }, data: { active: true } });
-    // Nearly every five of these are worth about $5; a box needs one of the four $9 cards (or the slab) to reach $11.
+    // Nearly every five of these are worth about $5; a box needs one of the four $9 cards (or the slab) to reach $12.25.
     const cheap = await Promise.all(Array.from({ length: 60 }, () => db.siteCopy.create({ data: row(105, { packId: "cobalt" }) })));
     const good = await Promise.all(Array.from({ length: 4 }, () => db.siteCopy.create({ data: row(900, { packId: "cobalt" }) })));
     await db.appValue.upsert({ where: { key }, create: { key, value: "" }, update: {} });
@@ -189,7 +190,7 @@ describe.skipIf(!url)("Madness Box", () => {
     for (const o of openings) {
       const got = await db.siteCopy.findMany({ where: { openingId: o.id } });
       expect(got).toHaveLength(5);
-      expect(got.reduce((t, x) => t + x.retailBits!, 0)).toBeGreaterThanOrEqual(1100);
+      expect(got.reduce((t, x) => t + x.retailBits!, 0)).toBeGreaterThanOrEqual(1225);
       // The record: the minimum, the values and how many picks it took; the picks really are the first box over the minimum.
       const f = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: o.id }, include: { seed: true } }), floor = f.drawFloor as { min: number; values: number[]; redraws: number }, cap = f.drawCap as { max: number; groups: number[] } | null, groups = f.poolGroups as number[];
       const again = floorDraw(groups, 5, f.seed.serverSeed, f.clientSeed, f.nonce, cap ? { max: cap.max, flags: groups.map((g) => cap.groups.includes(g)) } : null, floor)!;
@@ -200,19 +201,19 @@ describe.skipIf(!url)("Madness Box", () => {
     // Charged once per box that came out, never for a refused one.
     for (const who of [a, b, c]) {
       const mine = await db.siteOpening.count({ where: { packId: MADNESS_ID, customerId: who.id } });
-      expect((await db.siteWallet.findUniqueOrThrow({ where: { customerId: who.id } })).balance).toBe(1_000_000 - 2500 * mine);
+      expect((await db.siteWallet.findUniqueOrThrow({ where: { customerId: who.id } })).balance).toBe(1_000_000 - 3500 * mine);
     }
-    // Only cheap items left: no box can reach $11, so it shows sold out and charges nothing, one box or ten.
+    // Only cheap items left: no box can reach $12.25, so it shows sold out and charges nothing, one box or ten.
     await put(cheap.map((x) => x.id), 2);
     forget(CATALOG_KEY);
     expect((await storeState(db, a)).packs.find((x) => x.id === MADNESS_ID)!.remaining).toBe(0);
     const ledger = await db.siteLedger.count({ where: { customerId: a.id } });
     await expect(buy(a)).rejects.toMatchObject({ code: "sold_out" });
-    await expect(storeAction(db, a, { action: "open-many", requestId: randomUUID(), id: MADNESS_ID, quantity: 2, amount: 5000 })).rejects.toMatchObject({ code: "sold_out" });
+    await expect(storeAction(db, a, { action: "open-many", requestId: randomUUID(), id: MADNESS_ID, quantity: 2, amount: 7000 })).rejects.toMatchObject({ code: "sold_out" });
     expect(await db.siteLedger.count({ where: { customerId: a.id } })).toBe(ledger);
     // The next check fills the list again and boxes are back.
     const back = await refreshList(db, MADNESS_ID, { now: new Date(MONDAY.getTime() + 30_000), force: true });
-    expect(back!.evPct!).toBeGreaterThan(95); expect(back!.evPct!).toBeLessThan(98.9);
+    expect(back!.evPct!).toBeGreaterThan(100); expect(back!.evPct!).toBeLessThan(104);
     // The same request again (a refresh or a double tap) gives the same box and charges once.
     const requestId = randomUUID(), one = await storeAction(db, a, { action: "open", requestId, id: MADNESS_ID }), two = await storeAction(db, a, { action: "open", requestId, id: MADNESS_ID });
     expect((two as { openingId: string }).openingId).toBe((one as { openingId: string }).openingId);
@@ -225,7 +226,7 @@ describe.skipIf(!url)("Madness Box", () => {
     expect((await runMadness(db, PREP)).slabsIn).toBeGreaterThan(15);
     const list = await listedCopies(db, MADNESS_ID), value = exactEvPct(await pack(), list, (await retailOf(db, list)).map((v) => v ?? 0))!;
     expect((await readList(db, MADNESS_ID))!.version).toBe(2);
-    expect(value).toBeGreaterThan(95); expect(value).toBeLessThan(98.9);
+    expect(value).toBeGreaterThan(100); expect(value).toBeLessThan(104);
     expect(list.filter((c) => c.kind === "slab").length).toBeGreaterThan(5);
   }, 60_000);
 

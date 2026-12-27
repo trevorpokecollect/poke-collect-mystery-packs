@@ -1362,11 +1362,12 @@ export const TARGET_EV_MAX = 98;
  * Sealed Mystery Boxes (Trevor, Dec 10 2026: "we're making so much more on the front end of the mystery box", chose
  * 104% EV with a 5% loop margin): sealed-only boxes keep at least BOX_LOOP_MARGIN_MIN (ceiling ≈105.6%) and may set a
  * Target EV up to BOX_TARGET_EV_MAX. Selling a whole box back still returns under its price (≈94%, Ultimate ≈97%).
+ * The Madness Box too (Trevor, Dec 27 2026: "Can we have the EV at 102%?"): its list's own range tops out under this ceiling.
  */
 export const BOX_LOOP_MARGIN_MIN = 5;
 export const BOX_TARGET_EV_MAX = 104;
-type LoopPack = { itemKinds?: unknown };
-const isBox = (pack: LoopPack) => "itemKinds" in pack && sealedOnly(pack);
+type LoopPack = { id?: string; itemKinds?: unknown };
+const isBox = (pack: LoopPack) => !!(pack.id && LIST_RULES[pack.id]?.mix) || ("itemKinds" in pack && sealedOnly(pack));
 /** Minimum buyback-loop margin for this pack (%). */
 export const loopMarginMin = (pack: LoopPack) => (isBox(pack) ? BOX_LOOP_MARGIN_MIN : LOOP_MARGIN_MIN);
 /** Highest EV that keeps this pack's minimum loop margin. */

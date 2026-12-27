@@ -1,15 +1,17 @@
 // Mixed list packs: the Madness Box (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack on the
 // website and draws 5 cards at a time"; "We can have the lowest item be $1 but we would need a failsafe to where it would
-// have to pull a minimum $11 value overall").
+// have to pull a minimum $11 value overall"; later that day "the best combination to have better break even or better odds,
+// EV at 102%, and having the most variety possible in the box, and having no less than a 35% floor").
 //
 // Like every list pack (pick-list.ts) it holds no cards of its own rules' making: the rules pick a list of copies from the
 // packs on sale, and an opening draws only from that list. What is different: five items per box, singles and booster packs
 // and slabs together, and many copies of one product may be on the list at once (a box still never holds two of the same).
 //
 // Every item is worth at least minBits, and a box at least minBox: the draw never gives one under it (fair.server.ts rule 4).
-// The bulk is the cheapest singles and booster packs. What they leave of the box's value goes to the big hits first, as big
-// as it allows, and one dial fills up the rest with better items, so the box's exact value (its five items at the odds the
-// draw really uses) sits at the aim. As the cheap items run out the next cheapest take their place and the hits get smaller.
+// The bulk is singles and booster packs, a few copies of as many different ones as there are. On top come the wins: items big
+// enough to make a box worth its price, as many as it takes for a set share of the boxes. What both leave of the box's value
+// goes to a few big hits, as big as it allows, and one dial fills up the rest with in-between items, so the box's exact value
+// (its five items at the odds the draw really uses) sits at the aim. As cheap items run out the next cheapest take their place.
 // Pure data and helpers, no database.
 import { belowCount, belowTable, belowWorth } from "../play/draw-floor";
 import type { ListRule } from "./pick-list";
@@ -37,6 +39,20 @@ export type MixRule = {
    * many Japanese items. At most maxJapanese items of a box are Japanese, so the English ones run out first.
    */
   bulk: { below: number; english: number; japanese: number; sealedEach: number; cardEach: number };
+  /**
+   * The wins (Trevor, Dec 27 2026, on a box worth its price 1 time in 10: "that's too low for a break even odds. How should
+   * we fix that?"): as many items from `lo` up to `hi` as it takes for at least `boxes` of the boxes to be worth the price
+   * or more, up to `count` graded slabs (worth up to their own `hi`) first. They come before the big hits, which get what is left.
+   */
+  wins: {
+    lo: number;
+    hi: number;
+    boxes: number;
+    sealedEach: number;
+    cardEach: number;
+    /** `stock` = slabs of this range kept in the box's own pool to choose from. */
+    slabs: { hi: number; count: number; stock: number };
+  };
   /** The better items the dial adds on top. */
   bands: MixBand[];
   /**
@@ -66,7 +82,7 @@ export type MixInput = {
   dial?: number | null;
   rand?: () => number;
 };
-export type MixResult = { ids: string[]; added: string[]; removed: string[]; evPct: number | null; dial: number; jpPct: number; kinds: Record<MixKind, number>; tiers: Record<string, number> };
+export type MixResult = { ids: string[]; added: string[]; removed: string[]; evPct: number | null; dial: number; jpPct: number; kinds: Record<MixKind, number>; tiers: Record<string, number>; /** Share of boxes worth the price or more. */ evenPct: number | null };
 
 /**
  * A box's value (% of its price) at the draw's own odds: every set of `k` different printings with at most `maxJp` Japanese
@@ -104,9 +120,25 @@ export function mixOdds(cards: readonly { key: string; v: number; jp: boolean }[
     value += g.sum * (rest / total);
   }
   if (under) value -= belowWorth(under) / total;
-  return { evPct: (100 * value) / priceBits, one: ways[k - 1].reduce((a, x) => a + x, 0) / total, oneJp: ways[k - 1].reduce((a, x, i) => a + (i < m ? x : 0), 0) / total, pass: total / every };
+  return { evPct: (100 * value) / priceBits, one: ways[k - 1].reduce((a, x) => a + x, 0) / total, oneJp: ways[k - 1].reduce((a, x, i) => a + (i < m ? x : 0), 0) / total, pass: total / every, every };
 }
 export const mixEvPct = (cards: readonly { key: string; v: number; jp: boolean }[], priceBits: number, k: number, maxJp: number, minBox = 0) => mixOdds(cards, priceBits, k, maxJp, minBox)?.evPct ?? null;
+
+/** Values this coarse are plenty to count wins with, and many times as fast. */
+const WIN_STEP = 25;
+/** The share of boxes worth at least `goal`, at the draw's own odds. */
+export function shareOver(cards: readonly { key: string; v: number; jp: boolean }[], k: number, maxJp: number, minBox: number, goal: number) {
+  const o = mixOdds(cards, 100, k, maxJp, minBox);
+  if (!o) return null;
+  const groups = new Map<string, { copies: number[]; capped: boolean }>();
+  for (const c of cards) {
+    const v = Math.round(c.v / WIN_STEP), g = groups.get(c.key);
+    if (g) g.copies.push(v); else groups.set(c.key, { copies: [v], capped: c.jp });
+  }
+  const g = [...groups.values()], under = (x: number) => (x > 0 ? belowCount(belowTable(g, k, maxJp, Math.round(x / WIN_STEP))) : 0);
+  const out = under(minBox);
+  return 1 - (under(goal) - out) / (o.every - out);
+}
 
 const DIAL_MAX = 3;
 /** Keep the dial while the value is this close to the aim (points). */
@@ -158,13 +190,33 @@ export function pickMix(input: MixInput): MixResult {
   });
   const ev = (list: readonly MixCard[]) => mixOdds(list, priceBits, mix.items, mix.maxJapanese, mix.minBox);
 
-  // The hits, on top of the bulk. One more copy with value v costs a box about (v - what it stands in for) x its chance.
-  const base = ev(bulk), top: MixCard[] = [];
+  // The wins, on top of the bulk: the fewest that reach their share of boxes.
+  const winSlabs: MixCard[] = [], slabKeys = new Set<string>();
+  for (const c of order) if (c.kind === "slab" && c.v >= mix.wins.lo && c.v < mix.wins.slabs.hi && winSlabs.length < mix.wins.slabs.count && !slabKeys.has(c.key)) { slabKeys.add(c.key); winSlabs.push(c); }
+  const winPool: MixCard[] = [...winSlabs], winCopies = new Map<string, number>();
+  for (const c of order) {
+    const had = winCopies.get(c.key) ?? 0;
+    if (c.kind === "slab" || c.v < mix.wins.lo || c.v >= mix.wins.hi || inBulk.has(c.id) || had >= (c.kind === "sealed" ? mix.wins.sealedEach : mix.wins.cardEach)) continue;
+    winCopies.set(c.key, had + 1);
+    winPool.push(c);
+  }
+  const fewestWins = (hits: readonly MixCard[], most: number) => {
+    let lo = 0, hi = most;
+    while (lo < hi) {
+      const n = (lo + hi) >> 1;
+      if ((shareOver([...bulk, ...winPool.slice(0, n), ...hits], mix.items, mix.maxJapanese, mix.minBox, priceBits) ?? 0) >= mix.wins.boxes) hi = n; else lo = n + 1;
+    }
+    return lo;
+  };
+  let wins = winPool.slice(0, fewestWins([], winPool.length));
+
+  // The hits, with what bulk and wins leave. One more copy with value v costs a box about (v - what it stands in for) x its chance.
+  const base = ev([...bulk, ...wins]), top: MixCard[] = [];
   if (base) {
     const usual = (jp: boolean) => { const l = bulk.filter((c) => c.jp === jp); return l.length ? l.reduce((t, c) => t + c.v, 0) / l.length : 0; };
     const stands = { en: usual(false), jp: usual(true) };
     const cost = (c: MixCard) => (c.v - (c.jp ? stands.jp : stands.en)) * (c.jp ? base.oneJp : base.one);
-    const room = Math.max(0, ((rule.aimPct - base.evPct) / 100) * priceBits), used = new Set<string>();
+    const room = Math.max(0, ((rule.aimPct - base.evPct) / 100) * priceBits), used = new Set<string>(slabKeys);
     let left = 0;
     for (const h of mix.hits) {
       left += h.share * room;
@@ -180,9 +232,11 @@ export function pickMix(input: MixInput): MixResult {
       }
     }
   }
+  // A box with a hit in it is a win too.
+  if (top.length) wins = wins.slice(0, fewestWins(top, wins.length));
 
   const build = (dial: number) => {
-    const out: MixCard[] = [...bulk, ...top];
+    const out: MixCard[] = [...bulk, ...wins, ...top], has = new Set(out.map((c) => c.id));
     for (const { b, lists } of bands) {
       const each = b.count == null ? Math.round(b.each * dial) : b.each;
       let left = b.count == null ? Infinity : Math.round(b.count * dial);
@@ -191,7 +245,7 @@ export function pickMix(input: MixInput): MixResult {
         let any = false;
         for (const l of lists) {
           if (left <= 0) break;
-          if (l[i]) { out.push(l[i]); left--; any = true; }
+          if (l[i]) { if (!has.has(l[i].id)) { out.push(l[i]); left--; } any = true; }
         }
         if (!any) break;
       }
@@ -200,9 +254,9 @@ export function pickMix(input: MixInput): MixResult {
   };
 
   let dial = 0, list = build(0);
-  // Rounding or a value that moved: over the aim, the smallest hits step off first.
-  for (let e = ev(list)?.evPct; e != null && e > rule.aimPct + DIAL_DRIFT && top.length; e = ev(list)?.evPct) {
-    top.pop();
+  // Rounding or a value that moved: over the aim, the smallest hits step off first, then the wins.
+  for (let e = ev(list)?.evPct; e != null && e > rule.aimPct + DIAL_DRIFT && (top.length || wins.length); e = ev(list)?.evPct) {
+    if (top.length) top.pop(); else wins = wins.slice(0, Math.max(0, wins.length - 5));
     list = build(0);
   }
   const keep = input.dial == null ? null : build(input.dial);
@@ -233,5 +287,6 @@ export function pickMix(input: MixInput): MixResult {
     jpPct: list.length ? (100 * list.filter((c) => c.jp).length) / list.length : 0,
     kinds,
     tiers: counts,
+    evenPct: shareOver(list, mix.items, mix.maxJapanese, mix.minBox, priceBits),
   };
 }

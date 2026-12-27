@@ -97,38 +97,38 @@ export const LIST_RULES: Record<string, ListRule> = {
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 3,
   },
   // Madness Box (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack on the website and draws 5
-  // cards at a time", "only shows up on Monday"; asked about $25 with a $3 minimum per item: "Okay we can try that").
-  // 2,500 Cardbits for five items, so an item's share is 500: the tiers are the one ladder every pack is moving to (0.65x,
-  // 1x, 1.5x, 2.5x, Mythic from 10x). Which days it runs: core/madness.ts, not SITE_LIST_PACKS.
+  // cards at a time", "only shows up on Monday"). Later that day, on 1 box in 10 being worth its price: "too low for a break
+  // even odds", then "the best combination to have better break even or better odds, EV at 102%, and having the most variety
+  // possible in the box, and having no less than a 35% floor. You can pick the best price point for the box"; he picked $35.
+  // 3,500 Cardbits for five items, so an item's share is 700: the tiers are the one ladder every pack is moving to (0.65x,
+  // 1x, 1.5x, 2.5x, Mythic from 10x). Its value range is for this box only: selling a whole box back at 90% returns about
+  // 92% of its price (95% with Pack Pass Ultimate), and never 100%, even where openings pause (hiPct + stopOver).
+  // Which days it runs: core/madness.ts, not SITE_LIST_PACKS.
   [MADNESS_ID]: {
-    size: 1000, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 100, maxBits: 41_000, singleMaxBits: 15_000,
+    size: 1000, aimPct: 102, loPct: 100, hiPct: 104, minBits: 100, maxBits: 41_000, singleMaxBits: 21_000,
     tiers: [
       { name: "Common", pct: 40, min: 0 },
-      { name: "Uncommon", pct: 29, min: 325 },
-      { name: "Rare", pct: 18, min: 500 },
-      { name: "Epic", pct: 9, min: 750 },
-      { name: "Legendary", pct: 3.7, min: 1250 },
-      { name: MYTHIC, pct: 0.3, min: 5000 },
+      { name: "Uncommon", pct: 29, min: 455 },
+      { name: "Rare", pct: 18, min: 700 },
+      { name: "Epic", pct: 9, min: 1050 },
+      { name: "Legendary", pct: 3.7, min: 1750 },
+      { name: MYTHIC, pct: 0.3, min: 7000 },
     ],
     // It borrows for one day and never counts toward the other lists' own limits.
     maxJapanesePct: 60, newPerDayPct: 0, maxPacks: 99,
     mix: {
-      items: 5, maxJapanese: 3, minBox: 1100, stopOver: 5,
-      bulk: { below: 500, english: 250, japanese: 250, sealedEach: 90, cardEach: 3 },
+      items: 5, maxJapanese: 3, minBox: 1225, stopOver: 3,
+      bulk: { below: 840, english: 220, japanese: 120, sealedEach: 25, cardEach: 2 },
+      wins: { lo: 1610, hi: 2310, boxes: 0.4, sealedEach: 20, cardEach: 2, slabs: { hi: 2975, count: 20, stock: 24 } },
       bands: [
-        { kind: "sealed", lo: 500, hi: 750, each: 40 },
-        { kind: "card", lo: 500, hi: 750, each: 2, count: 80 },
-        { kind: "sealed", lo: 750, hi: 1250, each: 10, count: 40 },
-        { kind: "card", lo: 750, hi: 1250, each: 2, count: 20 },
-        { kind: "sealed", lo: 1250, hi: 5000, each: 2, count: 8 },
-        { kind: "card", lo: 1250, hi: 3000, each: 1, count: 8 },
+        { kind: "card", lo: 840, hi: 1610, each: 2 },
+        { kind: "sealed", lo: 840, hi: 1610, each: 10 },
       ],
       hits: [
-        { lo: 20_000, hi: 41_001, share: 0.45, stock: 8 },
-        { lo: 10_000, hi: 20_000, share: 0.18, stock: 6 },
-        { lo: 5000, hi: 10_000, share: 0.13, stock: 6, singles: true },
-        { lo: 2500, hi: 5000, share: 0.07, stock: 6, singles: true },
-        { lo: 1250, hi: 2500, share: 0.17, stock: 16 },
+        { lo: 20_000, hi: 41_001, share: 0.7, stock: 8, singles: true },
+        { lo: 10_000, hi: 20_000, share: 0.2, stock: 6, singles: true },
+        { lo: 5000, hi: 10_000, share: 0.1, stock: 6, singles: true },
+        { lo: 3500, hi: 5000, share: 0, stock: 6, singles: true },
       ],
       spare: { below: 300, share: 0.15 },
     },
