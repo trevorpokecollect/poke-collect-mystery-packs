@@ -937,8 +937,8 @@
     }
     async function run(ctx) {
       // Booster Mystery Box (Trevor, Dec 9 2026): the box cinematic already revealed the five packs, so go straight to
-      // the results instead of the card-by-card decode.
-      if (boxed && UNIT === 'PACK') { finish(false); return; }
+      // the results instead of the card-by-card decode. The same for the five mixed items of a Madness Box (Dec 27 2026).
+      if (boxed && (UNIT === 'PACK' || cards.length > 1)) { finish(false); return; }
       rowEl.replaceChildren(...cards.map(() => Object.assign(document.createElement('div'), { className: 'cbd-slot' })));
       sleeveSlots(); await bay(ctx); await scanAndCompress(ctx);
       for (let i = 0; i < cards.length; i++) {
@@ -1082,7 +1082,7 @@
       if (options.onOpenAnother) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-btn cbd-again cbd-primary';
         const price = Number(options.openAnotherBits) > 0 ? Number(options.openAnotherBits) : 0;
-        const label = sample ? 'Open a Pack' : 'Open Another';
+        const label = sample ? (boxed ? 'Open a Box' : 'Open a Pack') : 'Open Another';
         b.innerHTML = label + (price ? ' <span class="cbd-price">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(price) + '</span>' : '');
         b.setAttribute('aria-label', (sample ? 'Go to the Pack Page to Open a ' : 'Open Another ') + name + (price ? ' for ' + fmtBits(price) + ' Cardbits' : ''));
         on(b, 'click', () => options.onOpenAnother()); paidBtn = b;
