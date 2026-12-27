@@ -102,7 +102,12 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
     expect(run).toMatchObject({ why: "slabs", size: 100 });
     expect(run.evPct!).toBeGreaterThan(95);
     expect(run.evPct!).toBeLessThan(98.9);
-    for (const t of LIST_RULES.collector.tiers) expect(Math.abs((run.tiers[t.name] ?? 0) - (before.tiers[t.name] ?? 0)), t.name).toBeLessThanOrEqual(2);
+    // Rare and up keep their places. Common and Uncommon may trade a few to hold the value when a slab worth more than
+    // the single Mythic (at most 15,000 in Collector) takes its place.
+    const moved = (...names: string[]) => Math.abs(names.reduce((n, x) => n + (run.tiers[x] ?? 0) - (before.tiers[x] ?? 0), 0));
+    for (const t of LIST_RULES.collector.tiers.slice(2)) expect(moved(t.name), t.name).toBeLessThanOrEqual(2);
+    expect(moved("Common", "Uncommon")).toBeLessThanOrEqual(2);
+    expect(moved("Common")).toBeLessThanOrEqual(5);
     const on = await listSlabs();
     expect(on.length).toBeGreaterThan(8);
     // Nothing moved since: the same list stays (no new version every check).

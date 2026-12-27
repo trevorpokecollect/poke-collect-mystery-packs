@@ -80,6 +80,19 @@ describe("list pack rules", () => {
     expect(slab.ids).toContain("slab");
   });
 
+  it("Slab Invasion: the next check leaves the list alone, even when a big slab Mythic moved cards between tiers", () => {
+    const slab = (i: number, v: number): ListCard => ({ id: `s${i}`, key: `s${i}`, v, jp: false, others: 1, slab: true });
+    const slabs = [slab(0, 36_200), ...Array.from({ length: 60 }, (_, i) => slab(i + 1, 1000 + i * 60))];
+    const cards = [...stock(60), ...slabs]; // few enough singles that values alone can't hold it
+    const first = pickList(input(cards));
+    expect(first.tiers.Common).toBeGreaterThan(Math.round(rule.size * 0.3892)); // over its share, to hold the value
+    const again = pickList(input(cards, { current: first.ids, driftPct: 1, rand: seeded(3) }));
+    expect([again.added, again.removed]).toEqual([[], []]);
+    const more = pickList(input([...cards, slab(99, 1200)], { current: first.ids, driftPct: 1, rand: seeded(3) }));
+    expect(more.added).toEqual(["s99"]);
+    expect(more.removed).toHaveLength(1);
+  });
+
   it("Chase: 250 different cards from 2,400 Cardbits, Rare from its 6,000 price, one Mythic", () => {
     const chase = LIST_RULES.chase;
     expect(chase.tiers.reduce((a, x) => a + x.pct, 0)).toBeCloseTo(100, 6);

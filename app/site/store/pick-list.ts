@@ -175,11 +175,15 @@ export function pickList(input: PickInput): PickResult {
     put(c);
     slabTiers.add(i);
   }
+  // What each tier holds now: holding the value can leave a tier over its share, and that must not be undone (and done
+  // again) at every check during an invasion.
+  const had = tiers.map(() => 0);
+  for (const id of input.current) { const c = byId.get(id); if (c) had[tierOf(c.v)]++; }
   for (const id of input.repick ? [] : input.current) {
     const c = byId.get(id);
     if (!c || c.slab || !free(c) || list.size >= rule.size) continue;
     const i = tierOf(c.v);
-    if (slabTiers.has(i) && count(i) >= want[i]) continue; // a slab has this single's place
+    if (slabTiers.has(i) && count(i) >= Math.max(want[i], had[i])) continue; // a slab has this single's place
     put(c);
   }
   const before = new Set(input.current);
