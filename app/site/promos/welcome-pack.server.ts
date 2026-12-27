@@ -22,6 +22,7 @@ import { isEscapeLock, notEscapeLocked, packEnded, SLAB_ALWAYS } from "../core/r
 import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { priceKey } from "../core/stock.server";
 import { distinctPacks, maxDistinctPacks } from "../play/fair.server";
+import { PACK_SLUGS } from "../share.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -153,12 +154,20 @@ export async function slabInvasionKinds(db: Db): Promise<Map<string, string[]>> 
   } catch { return new Map(); }
 }
 
+/**
+ * Packs no free pack ever lands on, whether or not they're on sale (Trevor, Dec 27 2026: "Make sure the free packs don't draw
+ * booster"). Covers the Welcome Pack and every Free Pack, also one earned earlier and opened days later.
+ * SITE_FREE_PACK_SKIP = pack names in the address (/packs/<name>) or ids, comma separated, in place of this list; "none" leaves no pack out.
+ */
+export const freePackSkips = (env: Record<string, string | undefined> = process.env): ReadonlySet<string> =>
+  new Set((env.SITE_FREE_PACK_SKIP?.trim() || "booster").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).map((s) => PACK_SLUGS[s] ?? s)); // the Booster Pack's id is "prism"
+
 /** Whether a pack can ever come up on the Welcome Pack / Free Pack Spin (before stock): the reel shows only these. */
 export function freeSpinKind(p: { id: string; active?: boolean; priceBits: number; style?: string | null; itemKinds?: unknown }, invasion: Map<string, string[]>, env: Record<string, string | undefined> = process.env) {
   const k = invasion.get(p.id) ?? p.itemKinds;
   const raw = !Array.isArray(k) || k.every((x) => x === "card" || x === SLAB_ALWAYS);
   const blendsOn = (env.SITE_WELCOME_BLENDS ?? "on").trim().toLowerCase() !== "off";
-  return p.active !== false && p.priceBits > 0 && p.style !== "box" && raw && (blendsOn || !isBlend(p.id, env));
+  return p.active !== false && p.priceBits > 0 && p.style !== "box" && !freePackSkips(env).has(p.id) && raw && (blendsOn || !isBlend(p.id, env));
 }
 
 export async function welcomeCandidates(db: Db) {
@@ -175,7 +184,8 @@ export async function welcomeCandidates(db: Db) {
   // correctly"): a candidate on its live union pool (own chases + every source still lending, its English-only / Japanese
   // cap rules), the same pool a paid opening of it draws from (lockedPool). SITE_WELCOME_BLENDS=off leaves them out again.
   const blendsOn = (process.env.SITE_WELCOME_BLENDS ?? "on").trim().toLowerCase() !== "off";
-  const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && rawOnly(p) && (blendsOn || !isBlend(p.id)));
+  const skips = freePackSkips();
+  const live = packs.filter((p) => !packEnded(p) && (p as { style?: string }).style !== "box" && !skips.has(p.id) && rawOnly(p) && (blendsOn || !isBlend(p.id)));
   if (!live.length) return [];
   const blends = live.filter((p) => isBlend(p.id) && listMode(p.id) !== "on");
   const sourceIds = [...new Set(blends.flatMap((p) => blendLockIds(p.id)).filter((id) => !live.some((p) => p.id === id)))];

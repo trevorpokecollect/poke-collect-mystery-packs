@@ -115,6 +115,27 @@ describe.skipIf(!url)("Free Pack Spin on a $20+ top-up", () => {
     expect((await topupSpinFor(db, c.id)).ready).toBeNull();
   });
 
+  it("every $35 (Trevor, Dec 28 2026): one pack per full $35 in a top-up, each top-up on its own, never the Booster Pack", async () => {
+    const now = Date.now();
+    // A Booster Pack on sale beside Mystery, at the event's own average: without the rule it would take every pick.
+    await receiveSiteIntake(db, card("spin:" + randomUUID(), 8, "Pikachu"));
+    await db.siteCopy.updateMany({ where: { name: "Pikachu" }, data: { status: "POOLED", packId: "prism", retailBits: 500 } });
+    await db.sitePack.upsert({ where: { id: "prism" }, create: { id: "prism", title: "Booster", priceBits: 500, cardsPerPack: 1, active: true }, update: { active: true, priceBits: 500, cardsPerPack: 1, limitedUntil: null, limitedEnds: false } });
+    try {
+      await db.siteEvent.create({ data: { id: EV, kind: "topup_spin", title: "Free Pack for Every $35 Topped Up", multiplier: 35, capBits: 500, startsAt: new Date(now - H), endsAt: new Date(now + H) } });
+      const a = await newCustomer();
+      expect((await topupSpinFor(db, a.id)).offer).toMatchObject({ minDollars: 35, every: true });
+      for (const cents of [3400, 2500]) await topUp(a.id, cents); // $59 in two top-ups: neither has a full $35
+      expect((await topupSpinFor(db, a.id)).ready).toBeNull();
+      for (const cents of [3500, 6900, 7000]) await topUp(a.id, cents); // 1 + 1 + 2
+      expect((await topupSpinFor(db, a.id)).ready).toMatchObject({ left: 4, minDollars: 35 });
+      for (let i = 0; i < 4; i++) expect((await storeAction(db, a, { action: "topup-spin-open", requestId: randomUUID() })).packId).toBe("cobalt");
+      await expect(storeAction(db, a, { action: "topup-spin-open", requestId: randomUUID() })).rejects.toMatchObject({ code: "topup_spin_none" });
+    } finally {
+      await db.sitePack.update({ where: { id: "prism" }, data: { active: false } });
+    }
+  });
+
   it("two spins at once give one pack", async () => {
     const now = Date.now();
     await event(EV, new Date(now - H), new Date(now + H));

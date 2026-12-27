@@ -14,6 +14,8 @@ import { PlayPaused } from "../site/play/limits.server";
 import { MewError, MewWhatnotNameError, claimMew, claimMewOnce, claimMewWhatnot, isMewOnce, mewView, mewWhatnot, settleMew } from "../site/promos/mew.server";
 import { MEW_COOKIE, MEW_DAILY, MEW_ONCE, MEW_WEEK_BONUS, MEW_WHATNOT, mewMode, mewPreviewCookie, mewPublic, mewWhatnotMode, withMewWhatnotCopy } from "../site/promos/mew-mode";
 import { MEW_CSS, MEW_SCRIPT, isMewPreview, mewHtml, mewPreviewBar, previewMew, type MewPage } from "../site/promos/mew-page";
+import { nightDealsView } from "../site/promos/topup-event.server";
+import { promoButtonBits } from "../site/promos/topup-spin.server";
 import { welcomeBlock, welcomePackOn } from "../site/promos/welcome-pack.server";
 import { appNavTags, assetUrl, passTag } from "../site/shell.server";
 import { sameOrigin } from "../site/shipping/staff.server";
@@ -57,12 +59,13 @@ async function freePack(customer: NonNullable<Customer>) {
 async function live(request: Request, customer: Customer, err?: string, status = 200, badName?: { typed: string; error: string }) {
   const now = new Date();
   await settleMew(db).catch((e) => console.error("[mew] settle", e));
-  const [v, whatnot] = await Promise.all([
+  const [v, whatnot, deals] = await Promise.all([
     mewView(db, customer?.id ?? null, now),
     mewWhatnot(db, customer, request, now).catch((e) => (console.error("[mew] whatnot", e), null)), // the rest of the page still works
+    nightDealsView(db, now).catch(() => null),
   ]);
   const pack = customer && v.claimed && v.phase === "open" ? await freePack(customer).catch((e) => (console.error("[mew] free pack", e), null)) : null;
-  return page({ ...v, freePack: pack, guestPack: !customer && welcomePackOn(), whatnot: whatnot && { ...whatnot, ...badName }, now: now.getTime(), signedIn: !!customer, added: justAdded(request), path: PATH }, "", err, status);
+  return page({ ...v, promoBits: promoButtonBits(deals?.freePackMin), freePack: pack, guestPack: !customer && welcomePackOn(), whatnot: whatnot && { ...whatnot, ...badName }, now: now.getTime(), signedIn: !!customer, added: justAdded(request), path: PATH }, "", err, status);
 }
 
 /** A staff account can open every state on the live page too (?view=…): sample numbers, nothing saved. */

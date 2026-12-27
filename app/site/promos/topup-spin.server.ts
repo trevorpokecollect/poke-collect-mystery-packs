@@ -31,6 +31,16 @@ const targetOf = (e: Ev) => (e.capBits && e.capBits >= 100 ? e.capBits : 500);
  */
 export const unlimitedSpin = (e: { title: string }) => /\bevery\b/i.test(e.title);
 
+/**
+ * Trevor, Dec 27 2026 ("replace the $25 with the $35 button for the promo"): the button, in Cardbits, that a Free Pack event on
+ * an amount between $25 and $50 puts in the $25 button's place while it runs, else null. The Buy window has the same rule
+ * (promoBits in cardbit-site-auth.js); the tour and the Mew page use this one.
+ */
+export function promoButtonBits(minDollars: number | null | undefined) {
+  const b = Math.round(Number(minDollars) * 100);
+  return b > 2500 && b < 5000 && b % 100 === 0 ? b : null;
+}
+
 /** Spin events live now or ended within SPIN_CLAIM_DAYS (fresh read: it decides a free pack). */
 async function spinEvents(db: Db, now: Date): Promise<Ev[]> {
   return db.siteEvent.findMany({

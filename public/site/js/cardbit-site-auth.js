@@ -381,7 +381,10 @@
   const TOPUP_MAX = Number(document.querySelector('meta[name="cb-topup-max"]')?.content) || 200000;
   const PRESETS = [1000, 5000, 10000, 25000, 50000, 100000].filter(b => b <= TOPUP_MAX);
   // Accounts in the Round Two offer also get a $25 button (state.account.buy25, Dec 23 2026).
-  const presets = () => liveAcct()?.buy25 ? [1000, 2500].concat(PRESETS.slice(1)) : PRESETS;
+  // While a Free Pack event runs on an amount between $25 and $50 (Trevor, Dec 28 2026: every $35), its button takes the $25
+  // button's place for everyone, and goes away by itself when the event ends.
+  const promoBits = () => { const b = Number(spinOffer()?.minDollars) * 100; return b > 2500 && b < 5000 && validCustom(b) ? b : 0; };
+  const presets = () => { const second = promoBits() || (liveAcct()?.buy25 ? 2500 : 0); return second ? [1000, second].concat(PRESETS.slice(1)) : PRESETS; };
   const bonusFor = bits => bits >= BONUS_FROM ? Math.floor(bits * .05) : 0;
   const validCustom = bits => Number.isInteger(bits) && bits % 100 === 0 && bits >= TOPUP_MIN && bits <= TOPUP_MAX;
   const STATE_NAME = Object.fromEntries(STATES);
@@ -552,26 +555,28 @@
   // next top-up of $25 or more. A promo code counts toward it (the buyer gets the bigger of the two).
   const roundTwo = () => { const v = liveAcct()?.roundTwo; return v && Date.parse(v.endsAt) > Date.now() ? v : null; };
   const roundTwoBonus = (bits, promoBits = 0) => { const v = roundTwo(); return v && bits >= Number(v.minDollars) * 100 ? Math.max(0, Number(v.bits) - Math.max(0, promoBits)) : 0; };
+  // The amount its buttons open: the smallest that gets the bonus, or a Free Pack event's button when that is on ($35 gets both).
+  const roundTwoPay = () => { const v = roundTwo(); return v ? Math.max(Number(v.minDollars) * 100, promoBits()) : 0; };
   const timeLeft = iso => { const m = Math.max(1, Math.floor((Date.parse(iso) - Date.now()) / 60000)), h = Math.floor(m / 60); return h >= 24 ? Math.floor(h / 24) + 'd ' + (h % 24) + 'h' : h ? h + 'h ' + (m % 60) + 'm' : m + 'm'; };
   const countdown = iso => '<i class="cbx-left" data-cbx-left="' + esc(iso) + '">' + timeLeft(iso) + '</i>';
   setInterval(() => document.querySelectorAll('[data-cbx-left]').forEach(el => { if (Date.parse(el.dataset.cbxLeft) > Date.now()) el.textContent = timeLeft(el.dataset.cbxLeft); else { el.closest('[data-cbx-roundtwo]')?.remove(); topupBar(); } }), 30000);
   // Staff preview (/new-buyer-offers) only changes what this device shows, so say what a real payment would do.
   const previewNote = () => liveAcct()?.offerPreview ? '<p class="cbx-fine cbx-preview-note"><b>Staff Preview.</b> Paying Here Is a Real Charge, and Your Account Gets Only the Bonuses It Really Has. <a href="/new-buyer-offers">Preview Options</a></p>' : '';
   const roundTwoLine = () => { const v = roundTwo(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-roundtwo" data-cbx-roundtwo><b class="cbx-ft-head">Round Two: +' + num(v.bits) + ' Bonus Cardbits</b><span class="cbx-ft-sub">On Your Next Top-Up of $' + num(v.minDollars) + ' or More. One Time. Ends in ' + countdown(v.endsAt) + '.</span>' +
-    '<button type="button" class="cbx-r2-switch" data-cbx="round-two" hidden>Switch to $' + num(v.minDollars) + '</button></span>' : ''; };
+    '<button type="button" class="cbx-r2-switch" data-cbx="round-two" hidden>Switch to ' + usd(roundTwoPay()) + '</button></span>' : ''; };
   // Results screens (one pack and back-to-back): shown when the balance can't cover the pack they just opened.
   // `pack`: {title, image, priceBits}. Opens the Buy window at $25; nothing is charged or awarded here.
   function roundTwoCard(pack) {
     const v = roundTwo(), price = Number(pack?.priceBits) || 0, bal = Number(balance());
     if (!v || !price || !Number.isFinite(bal) || bal >= price) return null;
-    const pay = Number(v.minDollars) * 100, gets = addsUpTo(pay), n = Math.floor((bal + gets) / price);
+    const pay = roundTwoPay(), gets = addsUpTo(pay), n = Math.floor((bal + gets) / price);
     const el = document.createElement('div');
     el.className = 'cbd-offer cbd-offer-r2'; el.setAttribute('data-cbx-roundtwo', '');
     el.innerHTML = (pack.image ? '<img class="cbd-offer-pack" alt="" src="' + esc(pack.image) + '">' : '') +
       '<div class="cbd-offer-copy"><span class="cbd-offer-k">Round Two · Ends in ' + countdown(v.endsAt) + '</span><b class="cbd-offer-t">+' + num(v.bits) + ' Bonus Cardbits</b>' +
-      '<span class="cbd-offer-s">Top Up $' + num(v.minDollars) + ' and Get ' + num(gets) + ' Cardbits' + (n >= 2 ? ', Enough for ' + num(n) + ' More ' + esc(pack.title) + (/Box$/.test(pack.title) ? 'es' : ' Packs') : '') + '. One Time Only.</span></div>' +
-      '<button type="button" class="cbd-btn cbd-primary cbd-offer-btn">Get ' + num(gets) + ' <span class="cbd-price">$' + num(v.minDollars) + '</span></button>';
-    el.querySelector('button').setAttribute('aria-label', 'Top Up $' + num(v.minDollars) + ' and Get ' + num(gets) + ' Cardbits');
+      '<span class="cbd-offer-s">Top Up ' + usd(pay) + ' and Get ' + num(gets) + ' Cardbits' + (n >= 2 ? ', Enough for ' + num(n) + ' More ' + esc(pack.title) + (/Box$/.test(pack.title) ? 'es' : ' Packs') : '') + '. One Time Only.</span></div>' +
+      '<button type="button" class="cbd-btn cbd-primary cbd-offer-btn">Get ' + num(gets) + ' <span class="cbd-price">' + usd(pay) + '</span></button>';
+    el.querySelector('button').setAttribute('aria-label', 'Top Up ' + usd(pay) + ' and Get ' + num(gets) + ' Cardbits');
     el.querySelector('button').addEventListener('click', () => buy(pay));
     return el;
   }
@@ -603,7 +608,7 @@
     // One-page Buy & Open (Dec 5 2026, Trevor: "as easy as possible to buy a pack"): the sheet names the pack, charges the
     // whole dollars that cover it, and opens it as soon as the payment is credited (afterPaid). No keypad unless asked.
     const pack = need > 0 && opts.pack && opts.pack.title ? opts.pack : null;
-    let start = roundTwo() ? Number(roundTwo().minDollars) * 100 : 1000;
+    let start = roundTwoPay() || 1000;
     if (pack) start = coverFor(need);
     else if (need > 0) {
       const fit = presets().find(b => b + bonusFor(b) + eventBonus(b) >= need);
@@ -1076,10 +1081,11 @@
   // opts.need: the shopper is short this many Cardbits for a pack (Dec 4 2026, Trevor: buying a pack without enough
   // Cardbits must open this window, not the full-page checkout, which only takes the four package amounts and showed
   // "Choose a Cardbits package."). Preselects the smallest package that covers it.
+  const classicPackages = () => { const b = promoBits(); return PACKAGES.filter(p => !p.only25 || b || liveAcct()?.buy25).map(p => p.only25 && b ? { bits: b, bonus: 0, cents: b } : p); };
   async function buyClassic(amount, opts = {}) {
     const need = Math.ceil(Number(opts.need) || 0);
     const pack = need > 0 && opts.pack && opts.pack.title ? opts.pack : null;
-    const packages = PACKAGES.filter(p => !p.only25 || liveAcct()?.buy25);
+    const packages = classicPackages();
     if (pack) {
       // Buy & Open: exactly the whole-dollar amount that covers the pack(s), shown as the price of the pack.
       const cover = coverFor(need);
@@ -1090,7 +1096,7 @@
       buyState = fit ? { amount: fit.bits, custom: false } : { amount: Math.min(TOPUP_MAX, Math.max(TOPUP_MIN, Math.ceil(need / 100) * 100)), custom: true };
     } else if (packages.some(p => p.bits === Number(amount))) buyState = { amount: Number(amount), custom: false };
     else if (validCustom(Number(amount))) buyState = { amount: Number(amount), custom: true };
-    else if (roundTwo()) buyState = { amount: Number(roundTwo().minDollars) * 100, custom: false };
+    else if (roundTwo()) buyState = { amount: roundTwoPay(), custom: false };
     try { window.CardbitPay?.preload(); } catch {} // fetch Stripe.js while they pick an amount
     const billing = local.get(BILLING_KEY) || {};
     const bal = balance();
@@ -1144,7 +1150,7 @@
     } else {
       dlg.querySelector('.cbx-custom')?.classList.remove('is-on');
       const picked = Number(dlg.querySelector('input[name=amount]:checked')?.value);
-      p = PACKAGES.find(x => x.bits === picked);
+      p = PACKAGES.find(x => x.bits === picked) || (validCustom(picked) ? { bits: picked, bonus: bonusFor(picked), cents: picked } : null); // an event's own amount isn't in the list
       if (!p) { el.innerHTML = ''; buyState = { amount: 0, custom: false }; taxNote(); return; }
       buyState = { amount: p.bits, custom: false };
     }
@@ -1313,7 +1319,7 @@
       else if (act === 'buy-back') { e.preventDefault(); if (!busy) buy(buyState.amount, lastBuyOpts.pack ? lastBuyOpts : {}); }
       else if (act === 'pack-edit' && sheetOpen()) { e.preventDefault(); S.packEdit = true; S.keypad = false; render(); S.dlg.querySelector('.cbs-presets button')?.focus(); }
       else if (act === 'preset' && sheetOpen()) { e.preventDefault(); if (!busy) { S.fresh = true; setAmount(Number(t.dataset.bits), ''); } }
-      else if (act === 'round-two' && roundTwo()) { e.preventDefault(); if (busy) return; const bits = Number(roundTwo().minDollars) * 100; if (sheetOpen()) { S.fresh = true; setAmount(bits, ''); } else { const c = dlg.querySelector('#cbx-custom'), o = dlg.querySelector('input[name=amount][value="' + bits + '"]'); if (o) { if (c) c.value = ''; o.checked = true; updateTotal(); } } }
+      else if (act === 'round-two' && roundTwo()) { e.preventDefault(); if (busy) return; const bits = roundTwoPay(); if (sheetOpen()) { S.fresh = true; setAmount(bits, ''); } else { const c = dlg.querySelector('#cbx-custom'), o = dlg.querySelector('input[name=amount][value="' + bits + '"]'); if (o) { if (c) c.value = ''; o.checked = true; updateTotal(); } } }
       else if (act === 'key' && sheetOpen()) { e.preventDefault(); if (!busy) keypad(t.dataset.key); }
       else if (act === 'keypad' && sheetOpen()) { e.preventDefault(); if (!busy) { if (S.keypad) keypad('done'); else { S.keypad = true; S.fresh = true; render(); } } }
       else if (act === 'sheet-retry' && sheetOpen()) { e.preventDefault(); if (!busy) { setError(''); startCheckout(); } }
@@ -1444,10 +1450,11 @@
     }
     const r = session.get(ROUND_TWO_HIDE) ? null : roundTwo();
     if (!r || local.get(ROUND_TWO_HIDE) === r.endsAt) return null;
-    return { sig: 'r2:' + r.endsAt, label: 'Round Two Bonus', html:
+    const pay = roundTwoPay();
+    return { sig: 'r2:' + r.endsAt + ':' + pay, label: 'Round Two Bonus', html:
       '<p class="cbx-topbar-txt"><span class="cbx-topbar-long"><b>Round Two: +' + num(r.bits) + ' Bonus Cardbits</b> on Your Next Top-Up of $' + num(r.minDollars) + ' or More. Ends in ' + countdown(r.endsAt) + '</span>' +
       '<span class="cbx-topbar-short"><b>+' + num(r.bits) + ' Bonus on $' + num(r.minDollars) + '</b> <span class="cbx-nowrap">' + countdown(r.endsAt) + ' Left</span></span></p>' +
-      '<button type="button" class="cbx-topbar-buy" data-cb-buy-cardbits="' + Number(r.minDollars) * 100 + '">Top Up<span class="cbx-topbar-long"> $' + num(r.minDollars) + '</span></button>' +
+      '<button type="button" class="cbx-topbar-buy" data-cb-buy-cardbits="' + pay + '">Top Up<span class="cbx-topbar-long"> ' + usd(pay) + '</span></button>' +
       '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="round-two" aria-label="Hide">×</button>' };
   }
   // My Cardbits lists four amounts with only the 5% bonus counted, and said "No Bonus" on a night with one (Dec 24 2026). Each shows

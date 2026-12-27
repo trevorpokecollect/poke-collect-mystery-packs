@@ -39,7 +39,7 @@ import { FIRST_SHIP_SPEND_CENTS, firstShipOn } from "./first-ship.server";
 
 import { firstTopupConfig, firstTopupOffer, firstTopupPart, type FirstTopupOffer } from "./first-topup.server";
 import { topupEventView } from "./topup-event.server";
-import { topupSpinFor } from "./topup-spin.server";
+import { promoButtonBits, topupSpinFor } from "./topup-spin.server";
 import { communityAccess, unlocked } from "./unlock.server";
 import { dbHitImage, liveMailDayHits } from "./mailday-auto.server";
 import { heldView } from "./unlocked-window.server";
@@ -247,6 +247,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
   // The quotes sit on the last step, and reaching it earns the reward, so it counts before it is saved too.
   const tour = held.lines.find((l) => l.key === "tour"), reward = open || !(preview || opened.length) ? 0 : tour?.bits ?? tourReward();
   const waiting = reward && !tour ? [...held.lines, { key: "tour", label: "Tour Reward", bits: reward }] : held.lines;
+  const second = open ? null : promoButtonBits(spin?.offer?.minDollars); // a $35 Free Pack event's button stands in for $25, like in the Buy window
   const rules: QuoteRules = { offer, event, twoPack: hasOffer("two-pack", customer) && !preview ? twoPackBits() : 0, friend, held: waiting };
   return {
     step: state.step,
@@ -268,8 +269,8 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     rewards: held.rewards,
     offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt, ...(offer.boost ? { basePct: offer.basePct } : {}), ...(offer.stacks ? { stacks: true } : {}) } : null,
     freePack: spin?.offer ? { minDollars: spin.offer.minDollars, endsAt: spin.offer.endsAt } : null,
-    quotes: open ? [] : TOUR_AMOUNTS.map((b) => quoteFirstTopup(b, rules)),
-    ...(!open && hasOffer("tour-ten", customer) ? { startCents: TOUR_AMOUNTS[0] } : {}), // the amount the last step opens on (else $25)
+    quotes: open ? [] : TOUR_AMOUNTS.map((b) => quoteFirstTopup(b === 2500 && second ? second : b, rules)),
+    ...(!open && hasOffer("tour-ten", customer) ? { startCents: TOUR_AMOUNTS[0] } : second ? { startCents: second } : {}), // the amount the last step opens on (else $25)
   };
 }
 export type TourData = Awaited<ReturnType<typeof tourData>>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freeSpinKind, pickWelcomePack, welcomeCandidates, welcomeTarget } from "./welcome-pack.server";
+import { freePackSkips, freeSpinKind, pickWelcomePack, welcomeCandidates, welcomeTarget } from "./welcome-pack.server";
 
 const copy = (packId: string, printingKey: string, retailBits = 1000) => ({ packId, printingKey, condition: "NM", retailBits });
 const fake = (packs: { id: string; cardsPerPack: number }[], copies: ReturnType<typeof copy>[]) =>
@@ -26,6 +26,15 @@ describe("Welcome Pack stock (Trevor, Dec 6 2026)", () => {
   it("skips excluded packs and returns null when none are left", async () => {
     const db = fake([{ id: "wildcard", cardsPerPack: 1 }], [copy("wildcard", "x", 500)]);
     expect(await pickWelcomePack(db, {}, () => 0, new Set(["wildcard"]))).toBeNull();
+  });
+  it("never lands on the Booster Pack, even while it's on sale and in stock (Trevor, Dec 27 2026)", async () => {
+    const db = fake([{ id: "prism", cardsPerPack: 1 }, { id: "cobalt", cardsPerPack: 1 }], [copy("prism", "a", 500), copy("cobalt", "x", 900)]);
+    expect((await welcomeCandidates(db)).map((c) => c.id)).toEqual(["cobalt"]);
+    expect(await pickWelcomePack(db, {}, () => 0, new Set(), 500)).toBe("cobalt");
+    const pack = { id: "prism", active: true, priceBits: 1200, itemKinds: ["card"] };
+    expect(freeSpinKind(pack, new Map())).toBe(false); // the reel doesn't show it either
+    expect(freeSpinKind(pack, new Map(), { SITE_FREE_PACK_SKIP: "none" })).toBe(true);
+    expect([...freePackSkips({ SITE_FREE_PACK_SKIP: " Booster, gold " })]).toEqual(["prism", "gold"]);
   });
   it("keeps packs during a live Slab Invasion (kinds before the event) and reads singles only", async () => {
     let where: unknown = null;

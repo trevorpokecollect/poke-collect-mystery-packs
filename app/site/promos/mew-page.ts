@@ -27,6 +27,8 @@ export type MewPage = {
   drawn: boolean; won: "pending" | "awarded" | null; participants: number; totalEntries: number;
   commitment: string | null; seed: string | null; snapshotHash: string | null;
   added?: number; // entries just added (the stored claim was found)
+  /** A Free Pack event's button in place of the $25 one while it runs (topup-spin.server.ts promoButtonBits). */
+  promoBits?: number | null;
   path: string; card: string; bits: string;
 };
 
@@ -206,7 +208,7 @@ function ways(p: MewPage) {
   const invite = p.invite ? `<button type="button" class="mw-mini" data-mw-invite="${esc(p.invite)}">Share My Invite Link</button>` : p.signedIn ? `<a class="mw-mini" href="/rewards#invite">Invite a Friend</a>` : signIn(p, "mw-mini", "Sign In");
   return `<h2 id="mw-ways">Get More Entries</h2><ul class="mw-ways">
     <li class="big buy">${icon(ART("icon-buy"))}<div><span class="mw-amt">${x > 1 ? `<s>+${MEW_PER_100}</s>` : ""}+${per$} Entries per $1</span><h3>Buy Cardbits</h3></div><p>No limit, and you still spend every Cardbit on packs and cards.</p>
-      <div class="mw-act mw-amts">${BUY_BITS.map((b) => `<button type="button" data-mw-buy="${b}" aria-label="Buy $${b / 100} of Cardbits, adds ${num((b / 100) * per$)} entries">$${b / 100}<small>+${num((b / 100) * per$)}</small></button>`).join("")}</div></li>
+      <div class="mw-act mw-amts">${BUY_BITS.map((b) => (b === 2500 && p.promoBits) || b).map((b) => `<button type="button" data-mw-buy="${b}" aria-label="Buy $${b / 100} of Cardbits, adds ${num((b / 100) * per$)} entries">$${b / 100}<small>+${num((b / 100) * per$)}</small></button>`).join("")}</div></li>
     <li class="big">${icon(ART("icon-daily"))}<div><span class="mw-amt">+${MEW_DAILY} Entries Every Day</span><h3>Free Daily Entries</h3></div><p>One free tap a day. Every ${MEW_WEEK_DAYS}th day you claim adds ${MEW_WEEK_BONUS} more.</p>
       <div class="mw-act">${week}${claim}</div></li>
     ${whatnotWay(p)}

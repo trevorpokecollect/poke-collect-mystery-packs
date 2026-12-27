@@ -110,6 +110,22 @@ describe.skipIf(!url)("against payments", () => {
     await db.siteEvent.deleteMany({ where: { kind: "topup_bonus" } }); await event(10); expect(await agrees()).toEqual([1300, 3250, 6500]);
   });
   it("an event for $50 and up, with a cap", async () => { await event(10, { title: "10% on $50+", capBits: 300 }); expect(await agrees()).toEqual([1200, 3000, 6300]); });
+  it("a Free Pack for every $35: its button stands in for $25 while it runs, and $25 comes back after", async () => {
+    const c = await person(), cents = async () => (await tourData(db, c)).quotes.map((q) => q.cents);
+    const e = await db.siteEvent.create({ data: { id: "evt_tour_35", kind: "topup_spin", title: "Free Pack for Every $35 Topped Up", multiplier: 35, capBits: 500, startsAt: new Date(Date.now() - H), endsAt: new Date(Date.now() + H) } });
+    try {
+      expect(await cents()).toEqual([1000, 3500, 5000]);
+      const d = await tourData(db, c);
+      expect([d.startCents, d.freePack?.minDollars]).toEqual([3500, 35]);
+      expect(await grantTourReward(db, c)).toBe(TOUR_REWARD_BITS);
+      expect(await pay(c.id, 3500)).toBe(d.quotes[1].total); // quoted = credited
+      const other = await person();
+      await db.siteEvent.update({ where: { id: e.id }, data: { endsAt: new Date(Date.now() - 1000) } });
+      expect((await tourData(db, other)).quotes.map((q) => q.cents)).toEqual([1000, 2500, 5000]);
+    } finally {
+      await db.siteEvent.deleteMany({ where: { id: e.id } });
+    }
+  });
   it("New Collector Bonus", async () => { process.env.SITE_TWO_PACK_OFFER = "on"; expect(await agrees()).toEqual([1500, 3300, 6300]); });
   it("sign-up rewards and Locked Cardbits from Sell Back", async () => {
     const totals = await agrees(async (c) => {

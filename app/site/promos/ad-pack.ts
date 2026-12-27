@@ -67,7 +67,7 @@ const SMALL = new Set(["mystery", "booster", "gold", "japanese", "wildcard", "gr
 const ORDER = ["booster", "crown", "pixel", "gold", "mystery", "sapphire", "grail", "japanese", "wildcard", "vintage"];
 export const reelOrder = (slugs: string[]) => [...new Set(slugs)].filter((s) => ORDER.includes(s)).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 /** When the pack list can't be read. */
-export const REEL_FALLBACK = ["booster", "gold", "mystery", "japanese", "wildcard"];
+export const REEL_FALLBACK = ["gold", "mystery", "japanese", "wildcard"];
 
 const SECONDS = 1.7; // per pack
 const SIDE = 4; // packs beyond each end, so the reel never shows a gap
