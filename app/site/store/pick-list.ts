@@ -12,6 +12,8 @@
 // Pure data and helpers, no database.
 
 import { leftLineup, returningPacks } from "../core/lineup";
+import { MADNESS_ID, madnessMode } from "../core/madness";
+import type { MixRule } from "./pick-mix";
 import { MYTHIC } from "./tiers";
 
 type Env = Record<string, string | undefined>;
@@ -47,6 +49,8 @@ export type ListRule = {
   newPerDayPct: number;
   /** At most this many packs on sale can hold the same copy at once, this one included. */
   maxPacks: number;
+  /** Singles, booster packs and slabs together, several to a box (pick-mix.ts picks it instead). */
+  mix?: MixRule;
 };
 
 export const LIST_RULES: Record<string, ListRule> = {
@@ -92,6 +96,42 @@ export const LIST_RULES: Record<string, ListRule> = {
     ],
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 3,
   },
+  // Madness Box (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack on the website and draws 5
+  // cards at a time", "only shows up on Monday"; asked about $25 with a $3 minimum per item: "Okay we can try that").
+  // 2,500 Cardbits for five items, so an item's share is 500: the tiers are the one ladder every pack is moving to (0.65x,
+  // 1x, 1.5x, 2.5x, Mythic from 10x). Which days it runs: core/madness.ts, not SITE_LIST_PACKS.
+  [MADNESS_ID]: {
+    size: 1000, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 300, maxBits: 41_000, singleMaxBits: 15_000,
+    tiers: [
+      { name: "Common", pct: 40, min: 0 },
+      { name: "Uncommon", pct: 29, min: 325 },
+      { name: "Rare", pct: 18, min: 500 },
+      { name: "Epic", pct: 9, min: 750 },
+      { name: "Legendary", pct: 3.7, min: 1250 },
+      { name: MYTHIC, pct: 0.3, min: 5000 },
+    ],
+    // It borrows for one day and never counts toward the other lists' own limits.
+    maxJapanesePct: 60, newPerDayPct: 0, maxPacks: 99,
+    mix: {
+      items: 5, maxJapanese: 3, slabEvery: 8, stopOver: 5,
+      bulk: { below: 500, english: 200, japanese: 250, sealedEach: 90, cardEach: 3 },
+      bands: [
+        { kind: "sealed", lo: 500, hi: 750, each: 40 },
+        { kind: "card", lo: 500, hi: 750, each: 2, count: 80 },
+        { kind: "sealed", lo: 750, hi: 1250, each: 10, count: 40 },
+        { kind: "card", lo: 750, hi: 1250, each: 2, count: 20 },
+        { kind: "sealed", lo: 1250, hi: 5000, each: 2, count: 8 },
+        { kind: "card", lo: 1250, hi: 3000, each: 1, count: 8 },
+        { kind: "card", lo: 3000, hi: 15_000, each: 1, count: 2 },
+      ],
+      slabs: [
+        { lo: 20_000, hi: 41_001, count: 1 },
+        { lo: 5000, hi: 20_000, count: 1 },
+        { lo: 2000, hi: 5000, count: 2 },
+        { lo: 1250, hi: 2000, count: 0 },
+      ],
+    },
+  },
 };
 
 /** The lowest value of a list's Mythic tier. */
@@ -115,6 +155,7 @@ export function autoListSize(rule: ListRule, cards: readonly ListCard[], prev?: 
 /** "on" counts from the pack's own return (until then its list stays staff only) to the day the lineup ends it. */
 export function listMode(packId: string | null | undefined, env: Env = process.env, now = new Date()): ListMode {
   if (!packId || !LIST_RULES[packId]) return "off";
+  if (packId === MADNESS_ID) return madnessMode(now, env);
   for (const part of (env.SITE_LIST_PACKS ?? "").split(/[;,]/)) {
     const [id, mode] = part.split(":").map((s) => s.trim().toLowerCase());
     if (id !== packId) continue;

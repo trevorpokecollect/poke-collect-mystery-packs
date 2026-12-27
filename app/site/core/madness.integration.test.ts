@@ -1,0 +1,155 @@
+// The Madness Box from Drafts to a customer's Vault and back (Trevor, Dec 27 2026).
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { confirmAge } from "../../lib/cardbit-age.server";
+import { listedCopies, readList } from "../store/list-read.server";
+import { CATALOG_KEY, storeAction, storeState } from "../store/store.server";
+import { postLedger } from "./ledger.server";
+import { MADNESS_ID } from "./madness";
+import { runMadness } from "./madness.server";
+import { forget } from "./memo.server";
+import { refreshList } from "./pick-list.server";
+import { exactEvPct, planListReturn, retailOf, stagedRestocks } from "./restock.server";
+
+const url = process.env.TEST_DATABASE_URL;
+const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
+const MONDAY = new Date("2026-12-28T22:00:30Z"); // 4:00:30 PM CT
+const PREP = new Date("2026-12-28T12:00:00Z");
+const TUESDAY = new Date("2026-12-29T06:00:30Z");
+let n = 0;
+const row = (retail: number, extra: Partial<Prisma.SiteCopyUncheckedCreateInput> = {}): Prisma.SiteCopyUncheckedCreateInput => {
+  const k = extra.printingKey ?? `mad-${++n}`, id = `mad-copy-${String(++n).padStart(6, "0")}`;
+  return { id, receiptKey: id, printingKey: k, title: `Item ${k}`, game: "pokemon", setName: "Test Set", number: `${n}/200`, name: `Item ${k}`, finish: "Holofoil", language: "English", condition: "Near Mint", lookKey: k, faceKey: k, status: "POOLED", retailBits: retail, image: "https://example.test/c.jpg", ...extra };
+};
+const many = (count: number, products: number, lo: number, hi: number, key: string, extra: Partial<Prisma.SiteCopyUncheckedCreateInput>) =>
+  Array.from({ length: count }, (_, i) => { const p = i % products; return row(Math.round(lo + ((hi - lo) * p) / products), { ...extra, printingKey: `${key}-${p}` }); });
+const booster = { kind: "sealed", sealedType: "Booster Pack", condition: "Unopened", packId: "booster-box" };
+const wipe = async () => {
+  await db.siteRequest.deleteMany(); await db.siteOpeningFair.deleteMany(); await db.siteFairSeed.deleteMany(); await db.siteOpening.deleteMany(); await db.sitePrice.deleteMany();
+  await db.siteCopyEvent.deleteMany(); await db.siteRestock.deleteMany(); await db.siteCopy.deleteMany(); await db.siteLedger.deleteMany(); await db.siteWallet.deleteMany();
+  await db.siteEvent.deleteMany({ where: { kind: "slab_invasion" } });
+  await db.appValue.deleteMany({ where: { key: { startsWith: "cardbit-site:" } } });
+  await db.cardbitAgeConfirmation.deleteMany({ where: { shop: "cardbit-site" } });
+  await db.siteCustomer.deleteMany({ where: { OR: [{ email: { endsWith: "@madness.test" } }, { email: { endsWith: "@cardbit.com" } }] } });
+  await db.sitePack.updateMany({ data: { active: false, limitedUntil: null, limitedEnds: false } });
+};
+const buyer = async (email: string, bits = 1_000_000) => {
+  const c = await db.siteCustomer.create({ data: { email } });
+  await postLedger(db, { customerId: c.id, delta: bits, kind: "ADJUST", idempotencyKey: `seed:${c.id}` });
+  await confirmAge(db, "cardbit-site", c.id, "signup");
+  return c;
+};
+const pack = () => db.sitePack.findUniqueOrThrow({ where: { id: MADNESS_ID } });
+
+describe.skipIf(!url)("Madness Box", () => {
+  beforeAll(() => { execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" }); }, 120_000);
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: PREP });
+    vi.stubEnv("SITE_MADNESS", "on"); vi.stubEnv("SITE_MADNESS_FROM", "2026-12-28T16:00:00-06:00"); vi.stubEnv("SITE_MADNESS_PREP_H", "16");
+    vi.stubEnv("SITE_LIST_PACKS", ""); vi.stubEnv("SITE_BLEND_PACKS", "");
+    await wipe();
+    forget(CATALOG_KEY);
+    // Other suites on the same database remove some packs, so these are made again when missing.
+    const home = async (id: string, create: { title: string; cardsPerPack: number; style?: string; itemKinds?: string[]; maxJapanese?: number }, data: { priceBits: number; topTierMin: number; targetEvPct?: number; autoDrafts?: boolean }) =>
+      db.sitePack.upsert({ where: { id }, create: { id, ...create, ...data, active: true }, update: { ...data, active: true, staffTest: false } });
+    await home("cobalt", { title: "Mystery Pack", cardsPerPack: 1 }, { priceBits: 1000, targetEvPct: 97, autoDrafts: true, topTierMin: 8000 });
+    await home("booster-box", { title: "Booster Mystery Box", cardsPerPack: 5, style: "box", itemKinds: ["booster"], maxJapanese: 3 }, { priceBits: 4000, topTierMin: 4500 });
+    await db.siteCopy.createMany({ data: [
+      ...many(500, 8, 312, 390, "jp-pack", { ...booster, language: "Japanese" }), ...many(300, 5, 695, 1200, "en-pack", booster), ...many(8, 8, 4600, 9000, "big-pack", booster),
+      ...many(180, 150, 300, 499, "cheap", { packId: "cobalt" }), ...many(200, 190, 500, 1249, "mid", { packId: "cobalt" }), ...many(40, 40, 1300, 7900, "hit", { packId: "cobalt" }),
+      row(9000, { packId: "cobalt" }), ...many(100, 90, 40, 290, "low", { packId: "cobalt" }),
+      ...many(40, 40, 1260, 1990, "slab-s", { kind: "slab", status: "DRAFT", condition: "PSA 9", videoReadyAt: new Date() }), ...many(6, 6, 2100, 4900, "slab-m", { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }),
+      row(12_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(30_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(60_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }),
+    ] });
+  }, 60_000);
+  afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); if (url) await wipe(); await db.$disconnect(); });
+
+  it("fills before it opens, for staff only; opens by itself on Monday; ends by itself with the slabs back in Drafts", async () => {
+    const r = await runMadness(db, PREP);
+    expect(r).toMatchObject({ mode: "staff" });
+    expect(r.slabsIn).toBeGreaterThan(15);
+    const run = await refreshList(db, MADNESS_ID, { now: PREP });
+    expect(run!.evPct!).toBeGreaterThan(95); expect(run!.evPct!).toBeLessThan(98.9);
+    const list = await listedCopies(db, MADNESS_ID), p = await pack();
+    expect(new Set(list.map((c) => c.kind))).toEqual(new Set(["card", "slab", "sealed"]));
+    expect(exactEvPct(p, list, (await retailOf(db, list)).map((v) => v ?? 0))!).toBeCloseTo(run!.evPct!, 1);
+    // Every item is worth at least $3; no home pack's own Mythic, nothing over the top limits.
+    expect(Math.min(...list.map((c) => c.retailBits!))).toBeGreaterThanOrEqual(300);
+    expect(list.some((c) => c.packId === "cobalt" && c.retailBits! >= 8000)).toBe(false);
+    expect(list.some((c) => c.kind === "sealed" && c.retailBits! >= 4500)).toBe(false);
+    expect(await db.siteCopy.count({ where: { kind: "slab", retailBits: 60_000, status: "DRAFT" } })).toBe(1);
+    // Singles and booster packs never leave their own packs.
+    expect(list.filter((c) => c.kind !== "slab").every((c) => c.packId === "cobalt" || c.packId === "booster-box")).toBe(true);
+
+    const staff = await buyer("trevor@cardbit.com"), customer = await buyer("a@madness.test");
+    expect((await storeState(db, customer)).packs.some((x) => x.id === MADNESS_ID)).toBe(false);
+    const seen = (await storeState(db, staff)).packs.find((x) => x.id === MADNESS_ID)!;
+    expect(seen).toMatchObject({ staffTest: true, style: "box", boosterOnly: false, cardsPerPack: 5, maxJapanese: 3, itemKinds: ["card", "slab", "sealed"], limited: { label: "Mondays Only" } });
+    await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toMatchObject({ code: "not_found" });
+
+    vi.setSystemTime(MONDAY); forget(CATALOG_KEY);
+    expect(await runMadness(db, MONDAY)).toMatchObject({ mode: "on", opened: "2026-12-28" });
+    expect(await runMadness(db, MONDAY)).toEqual({ mode: "on" });
+    const view = (await storeState(db, customer)).packs.find((x) => x.id === MADNESS_ID)!;
+    expect(view).toMatchObject({ staffTest: false, priceBits: 2500, limited: { label: "Mondays Only", until: "2026-12-29T06:00:00.000Z" } });
+    expect(view.kindChance.slab).toBeGreaterThan(0.08); expect(view.kindChance.slab).toBeLessThan(0.18);
+    expect(view.cards.reduce((s, c) => s + c.chanceInPack, 0)).toBeCloseTo(5, 5);
+
+    // Boxes: five different items, at most three Japanese, the list's version on the record.
+    const version = (await readList(db, MADNESS_ID))!.version;
+    const res = (await storeAction(db, customer, { action: "open-many", requestId: randomUUID(), id: MADNESS_ID, quantity: 10, amount: 25_000 })) as { openingIds: string[] };
+    for (const id of res.openingIds) {
+      const got = await db.siteCopy.findMany({ where: { openingId: id } });
+      expect(got).toHaveLength(5);
+      expect(new Set(got.map((c) => c.printingKey)).size).toBe(5);
+      expect(got.filter((c) => c.language === "Japanese").length).toBeLessThanOrEqual(3);
+      expect(got.every((c) => c.ownerId === customer.id && c.status === "VAULTED" && c.packId === null && c.pulledTier && c.retailBits! >= 300)).toBe(true);
+      expect((await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: id } })).poolVersions).toContainEqual({ packId: `list:${MADNESS_ID}`, version });
+    }
+    const again = await refreshList(db, MADNESS_ID, { now: new Date(MONDAY.getTime() + 60_000) });
+    expect(again).toMatchObject({ version: version + 1, why: "pulled" });
+    expect((await stagedRestocks(db)).find((x) => x.packId === MADNESS_ID)!.now.evPct!).toBeCloseTo(again!.evPct!, 1);
+
+    vi.setSystemTime(TUESDAY); forget(CATALOG_KEY);
+    await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toBeTruthy();
+    const end = await runMadness(db, TUESDAY);
+    expect(end).toMatchObject({ mode: "off", closed: true });
+    expect(end.slabsBack).toBeGreaterThan(10);
+    expect(await db.siteCopy.count({ where: { packId: MADNESS_ID } })).toBe(0);
+    expect(await db.siteCopy.count({ where: { kind: "slab", status: { notIn: ["DRAFT", "VAULTED"] } } })).toBe(0);
+    expect(await runMadness(db, TUESDAY)).toEqual({ mode: "off" });
+    expect((await storeState(db, customer)).packs.some((x) => x.id === MADNESS_ID)).toBe(false);
+  }, 60_000);
+
+  it("stays off when staff switched it off, waits when there are too few items, and stops over its value limit", async () => {
+    await runMadness(db, PREP);
+    await refreshList(db, MADNESS_ID, { now: PREP });
+    const key = "cardbit-site:list:madness-box", full = (await db.appValue.findUniqueOrThrow({ where: { key } })).value;
+    vi.setSystemTime(MONDAY);
+    await db.appValue.update({ where: { key }, data: { value: JSON.stringify({ ...JSON.parse(full), ids: JSON.parse(full).ids.slice(0, 100) }) } });
+    expect(await runMadness(db, MONDAY)).toMatchObject({ mode: "on", short: 20 });
+    expect((await pack()).active).toBe(false);
+    await db.appValue.update({ where: { key }, data: { value: full } });
+    expect(await runMadness(db, MONDAY)).toMatchObject({ opened: "2026-12-28" });
+    await db.sitePack.update({ where: { id: MADNESS_ID }, data: { active: false } });
+    expect(await runMadness(db, MONDAY)).toEqual({ mode: "on" });
+    expect((await pack()).active).toBe(false);
+    await db.sitePack.update({ where: { id: MADNESS_ID }, data: { active: true } });
+    // Only dear items left on the list: opening pauses before anything is charged.
+    const dear = (await listedCopies(db, MADNESS_ID)).filter((c) => c.retailBits! >= 690).map((c) => c.id);
+    await db.appValue.update({ where: { key }, data: { value: JSON.stringify({ ...JSON.parse(full), ids: dear }) } });
+    const c = await buyer("b@madness.test"), before = await db.siteLedger.count({ where: { customerId: c.id } });
+    await expect(storeAction(db, c, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toMatchObject({ code: "restocking" });
+    expect(await db.siteLedger.count({ where: { customerId: c.id } })).toBe(before);
+  }, 60_000);
+
+  it("never takes sold-back singles into its own pool", async () => {
+    vi.setSystemTime(MONDAY);
+    await db.sitePack.update({ where: { id: MADNESS_ID }, data: { active: true } });
+    const c = await db.siteCopy.create({ data: row(900, { status: "DRAFT", autoRestock: true }) });
+    const states = new Map([[MADNESS_ID, { pack: await pack() }]]) as never;
+    expect(planListReturn(states, new Map(), [c], new Map([[c.id, 900]])).size).toBe(0);
+  });
+});

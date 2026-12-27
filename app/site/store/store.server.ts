@@ -281,8 +281,8 @@ async function loadShopCatalog(db: PrismaClient) {
       // Pack tags (Dec 9 2026): staff-picked chips; null = the storefront's default chips for this pack.
       tags: packTags(p.packTags),
       itemKinds: allowedKinds(p),
-      // Booster Mystery Box (Dec 8 2026): every item is one sealed booster pack.
-      boosterOnly: boosterOnly(p),
+      // Booster Mystery Box (Dec 8 2026): every item is one sealed booster pack (the Madness Box also holds singles and slabs).
+      boosterOnly: boosterOnly(p) && allowedKinds(p).length === 1,
       // Language cap (Dec 9 2026): at most this many Japanese items per pack (draw rule 3); demos follow it too.
       maxJapanese: p.maxJapanese ?? null,
       kindChance: odds ? kindChance(pool.map((c) => c.kind), odds.copy) : {},
@@ -318,7 +318,7 @@ async function loadShopCatalog(db: PrismaClient) {
       // Shared-pool pack: which packs' pools it draws from right now (no EV or values here; display only).
       // A retired pool (Bit and Collector after Dec 18 2026) lends but is no longer sold, so the page doesn't name it.
       // A list pack (Dec 23 2026) names the packs on sale its listed cards also sit in, and its Japanese cap.
-      blend: list ? { sources: [...new Set(pool.map((c) => c.packId!))].filter((id) => id !== p.id && packs.some((x) => x.id === id && x.active && !packEnded(x))).sort(), paused: false, lending: n ? 1 : 0, englishOnly: false, maxJapanesePct: LIST_RULES[p.id].maxJapanesePct } : blend ? { sources: blend.lending.filter((id) => packs.some((x) => x.id === id && x.active && !packEnded(x))), paused: blend.paused, lending: blend.lending.length, ...blendRules(p.id) } : null,
+      blend: list ? { sources: [...new Set(pool.map((c) => c.packId!))].filter((id) => id !== p.id && packs.some((x) => x.id === id && x.active && !packEnded(x))).sort(), paused: false, lending: n ? 1 : 0, englishOnly: false, maxJapanesePct: LIST_RULES[p.id].mix ? null : LIST_RULES[p.id].maxJapanesePct } : blend ? { sources: blend.lending.filter((id) => packs.some((x) => x.id === id && x.active && !packEnded(x))), paused: blend.paused, lending: blend.lending.length, ...blendRules(p.id) } : null,
       // Packs that can still be filled with different cards; extra copies of one card wait for a restock.
       remaining,
       // Hard stop (Dec 16 2026): sold out for now because the pool is being restocked, not empty.

@@ -19,6 +19,7 @@ import { retailOf } from "../core/restock.server";
 import { MYTHIC, tierFor, tierRules } from "../store/tiers";
 import { drawWindow } from "../../giveaway/rules";
 import { ensureSitePrize, roundPrize } from "../promos/giveaway-prizes.server";
+import { MADNESS_ID } from "../core/madness";
 
 type Env = NodeJS.ProcessEnv;
 const KEY = "cardbit-site:discord-drops:";
@@ -229,7 +230,8 @@ export function eventMessage(e: { title: string; endsAt: Date; packTitle?: strin
   }, role);
 }
 
-const livePackWhere = (now: Date) => ({ active: true, kind: "pack", OR: [{ limitedUntil: null }, { limitedUntil: { gt: now } }] });
+// The Madness Box comes back every Monday and has its own post, so it never counts as a new pack (Dec 27 2026).
+const livePackWhere = (now: Date) => ({ active: true, kind: "pack", NOT: { id: MADNESS_ID }, OR: [{ limitedUntil: null }, { limitedUntil: { gt: now } }] });
 
 /** First run: remember what is already live so only later launches, restocks and events are posted. */
 async function seeded(db: PrismaClient, now: Date) {

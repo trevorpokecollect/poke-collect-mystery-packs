@@ -1,0 +1,114 @@
+// Runs the Madness Box (core/madness.ts says when; store/pick-mix.ts what is in it). Every 20 seconds:
+// - before it opens and while it is on: graded slabs from Drafts wait in its own pool, a few more than its list needs;
+// - when its time starts: on sale until the end of that Monday, once per Monday and only with enough boxes on the list, so
+//   a staff member who switches it off stays the boss;
+// - when it is over: off sale, and the slabs nobody pulled go back to Drafts.
+// Singles and booster packs never move: the list only borrows them from the packs they are in.
+import type { PrismaClient } from "@prisma/client";
+import { slabInvasion } from "../engage/events.server";
+import { returnSlabs, waitingSlabs } from "../engage/slab-invasion.server";
+import { listedCopies } from "../store/list-read.server";
+import { LIST_RULES } from "../store/pick-list";
+import { claimRun } from "./lease.server";
+import { MADNESS_ID, MADNESS_LABEL, madnessMode, madnessWindow } from "./madness";
+import { lockPack, publishRestock, retailOf, stageRestock, unstageRestock } from "./restock.server";
+
+const ACTOR = "auto:madness";
+const OPENED = "cardbit-site:madness:opened";
+/** It only goes on sale with at least this many boxes on its list. */
+export const MADNESS_MIN_BOXES = 50;
+/** Slabs waiting in its pool: this many more than the list takes in the bigger value ranges, and about this many in all. */
+const SPARE = 1;
+const SLABS_FULL = 26;
+const SLABS_LOW = 14;
+
+export type MadnessRun = { mode: "off" | "staff" | "on"; opened?: string; closed?: boolean; slabsIn?: number; slabsBack?: number; short?: number };
+
+/** Slabs from Drafts into the box's own pool. Null = nothing needed. */
+async function stockSlabs(db: PrismaClient) {
+  const rule = LIST_RULES[MADNESS_ID];
+  const bands = rule.mix!.slabs, last = bands.length - 1;
+  const own = await db.siteCopy.findMany({ where: { packId: MADNESS_ID, kind: "slab", status: "POOLED", ownerId: null }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
+  const values = (await retailOf(db, own)).map((v) => v ?? 0);
+  const inBand = (v: number, i: number) => v >= bands[i].lo && v < bands[i].hi;
+  const have = bands.map((_, i) => values.filter((v) => inBand(v, i)).length);
+  const short = bands.map((b, i) => (i === last ? (own.length < SLABS_LOW ? Math.max(0, SLABS_FULL - own.length) : 0) : Math.max(0, b.count - have[i])));
+  if (!short.some((n) => n > 0)) return 0;
+  const free = await waitingSlabs(db);
+  const used = new Set(own.map((c) => c.printingKey));
+  const take: string[] = [];
+  bands.forEach((b, i) => {
+    if (!short[i]) return;
+    let n = i === last ? short[i] : short[i] + SPARE;
+    for (const { c, v } of free) {
+      if (n <= 0) break;
+      if (!inBand(v, i) || used.has(c.printingKey)) continue;
+      used.add(c.printingKey);
+      take.push(c.id);
+      n--;
+    }
+  });
+  if (!take.length) return 0;
+  const st = await stageRestock(db, ACTOR, MADNESS_ID, take, "add");
+  if (!st.staged) return 0;
+  try {
+    await publishRestock(db, ACTOR, MADNESS_ID, `Madness Box: ${st.staged} slab${st.staged === 1 ? "" : "s"} in`);
+  } catch (e) {
+    await unstageRestock(db, ACTOR, take).catch(() => null); // never left staged, or nothing else could use them
+    throw e;
+  }
+  return st.staged;
+}
+
+/** On sale for this Monday, once. The number of boxes when there are too few, else null. */
+async function openWindow(db: PrismaClient, now: Date): Promise<{ opened?: string; short?: number }> {
+  const w = madnessWindow(now);
+  if ((await db.appValue.findUnique({ where: { key: OPENED } }))?.value === w.id) return {};
+  return db.$transaction(async (tx) => {
+    await lockPack(tx, MADNESS_ID);
+    // Under the lock: another copy of the site may have opened it a moment ago.
+    if ((await tx.appValue.findUnique({ where: { key: OPENED } }))?.value === w.id) return {};
+    const boxes = Math.floor((await listedCopies(tx, MADNESS_ID)).length / LIST_RULES[MADNESS_ID].mix!.items);
+    if (boxes < MADNESS_MIN_BOXES) return { short: boxes };
+    await tx.sitePack.update({ where: { id: MADNESS_ID }, data: { active: true, limitedUntil: w.end, limitedLabel: MADNESS_LABEL, limitedEnds: true } });
+    await tx.appValue.upsert({ where: { key: OPENED }, create: { key: OPENED, value: w.id }, update: { value: w.id } });
+    return { opened: w.id };
+  });
+}
+
+export async function runMadness(db: PrismaClient, now = new Date()): Promise<MadnessRun> {
+  const mode = madnessMode(now);
+  const pack = await db.sitePack.findUnique({ where: { id: MADNESS_ID } });
+  if (!pack) return { mode: "off" };
+  if (mode === "off") {
+    const closed = pack.active;
+    if (closed) await db.sitePack.update({ where: { id: MADNESS_ID }, data: { active: false } });
+    const slabsBack = await returnSlabs(db, MADNESS_ID, new Set(), { actor: ACTOR, note: "Madness Box is over: slabs back to Drafts" });
+    return { mode, ...(closed ? { closed } : {}), ...(slabsBack ? { slabsBack } : {}) };
+  }
+  // A preview shows the same "Mondays Only" tag and end time customers will see.
+  const end = madnessWindow(now).end;
+  if (!pack.active && pack.limitedUntil?.getTime() !== end.getTime()) await db.sitePack.update({ where: { id: MADNESS_ID }, data: { limitedUntil: end, limitedLabel: MADNESS_LABEL, limitedEnds: true } });
+  // A Slab Invasion has the slabs until it ends; it sends them back to Drafts then.
+  const slabsIn = (await slabInvasion(db, now)) ? 0 : await stockSlabs(db);
+  return { mode, ...(slabsIn ? { slabsIn } : {}), ...(mode === "on" ? await openWindow(db, now) : {}) };
+}
+
+let timer: ReturnType<typeof setInterval> | undefined;
+export function startMadnessClock(db: PrismaClient) {
+  if (timer || process.env.CARDBIT_SITE !== "on" || process.env.NODE_ENV !== "production") return;
+  let running = false;
+  timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    void (async () => {
+      if (!(await claimRun(db, "madness", 15_000))) return;
+      const r = await runMadness(db);
+      if (r.opened || r.closed || r.slabsIn || r.slabsBack) console.info(`[madness] ${JSON.stringify(r)}`);
+      if (r.short != null) console.error(`[madness] waits: only ${r.short} boxes on the list`);
+    })()
+      .catch((e) => console.error("[madness] will retry", e))
+      .finally(() => (running = false));
+  }, 20_000);
+  timer.unref();
+}

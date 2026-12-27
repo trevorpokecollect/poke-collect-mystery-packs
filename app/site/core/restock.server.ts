@@ -868,13 +868,15 @@ export const exactEvCards = (pack: { cardsPerPack: number; priceBits: number; ma
  * price (a Pack Sale is a separate decision). Returns { ev, stop } when openings must pause, else null.
  */
 export function overHardStop(
-  pack: { kind?: string | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; cardsPerPack: number; priceBits: number; maxJapanese?: number | null },
+  pack: { id?: string; kind?: string | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; cardsPerPack: number; priceBits: number; maxJapanese?: number | null },
   pool: readonly { id: string; printingKey: string; language?: string | null; restockId: string | null }[],
   values: readonly number[],
   env: NodeJS.ProcessEnv = process.env,
 ) {
   if (isPrizePool(pack)) return null;
-  const stop = evHardStop(pack, env);
+  // The Madness Box has no Target EV: its list keeps the range, and this stops it when the cheap items have run out.
+  const list = pack.id ? LIST_RULES[pack.id] : undefined;
+  const stop = list?.mix ? list.hiPct + list.mix.stopOver + evBoostPts({ id: pack.id! }) : evHardStop(pack, env);
   if (stop == null) return null;
   const idx = pool.map((_, i) => i).filter((i) => evCounted(pool[i]));
   if (idx.length < Math.max(pack.cardsPerPack, 1)) return null;
@@ -918,7 +920,10 @@ export function safestPlan<P extends { adds: { id: string }[]; removes: { id: st
 export async function refreshDrawFactors(db: Db) {
   const packs = await db.sitePack.findMany({ where: { cardsPerPack: { gt: 1 } }, select: { id: true, cardsPerPack: true, maxJapanese: true } });
   for (const p of packs) {
-    const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
+    // The Madness Box draws its list, not the few slabs in its own pool.
+    const pool = LIST_RULES[p.id]?.mix
+      ? await listedCopies(db, p.id)
+      : await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
     const values = (await retailOf(db, pool)).map((v) => v ?? 0);
     drawFactors.set(p.id, computeDrawFactor(pool, values, p));
   }
@@ -3315,7 +3320,8 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
  * pool (Chase, Dec 26 2026). Customers draw the list, which the list job keeps in its own EV range, never the pool.
  */
 export const listOnlyPool = (packId: string, env: NodeJS.ProcessEnv = process.env) =>
-  listMode(packId, env) === "on" && ![...blendConfig(env).values()].some((s) => s.includes(packId));
+  // The Madness Box's own pool only ever holds its slabs, on sale or not (Dec 27 2026).
+  (!!LIST_RULES[packId]?.mix || listMode(packId, env) === "on") && ![...blendConfig(env).values()].some((s) => s.includes(packId));
 
 /** SITE_LIST_RETURN=off stops sold-back cards going back to list-only pools (Dec 26 2026). */
 export const listReturnOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_LIST_RETURN !== "off";
@@ -3336,7 +3342,7 @@ export function planListReturn(
 ) {
   const packs = [...states.values()]
     .map((st) => st.pack)
-    .filter((p) => p.targetEvPct == null && p.active && !restockEnded(p) && !isPrizePool(p) && LIST_RULES[p.id] && listOnlyPool(p.id, env));
+    .filter((p) => p.targetEvPct == null && p.active && !restockEnded(p) && !isPrizePool(p) && LIST_RULES[p.id] && !LIST_RULES[p.id].mix && listOnlyPool(p.id, env));
   if (!packs.length) return plan;
   const planned = new Set([...plan.values()].flat().map((c) => c.id));
   for (const c of waiting) {
@@ -3817,11 +3823,11 @@ async function blendStaffView(
 }
 
 /** The same view for a list pack: the pools its listed cards sit in, how many there are and their EV (internal). */
-async function listStaffView(db: Db, p: { id: string; priceBits: number; cardsPerPack: number }, pooled: readonly { id: string; packId: string | null; kind: string; restockId: string | null; printingKey: string; condition: string; retailBits: number | null }[]) {
+async function listStaffView(db: Db, p: { id: string; priceBits: number; cardsPerPack: number; maxJapanese?: number | null }, pooled: readonly { id: string; packId: string | null; kind: string; restockId: string | null; printingKey: string; condition: string; retailBits: number | null; language: string }[]) {
   const pool = listedFrom(await readList(db, p.id), p.id, pooled);
-  const ev = evPct(await retailSum(db, pool), pool.length, p);
-  const sources = [...new Set(pool.map((c) => c.packId!))].filter((id) => id !== p.id).sort();
   const rule = LIST_RULES[p.id];
+  const ev = rule.mix ? exactEvPct(p, pool, (await retailOf(db, pool)).map((v) => v ?? 0)) : evPct(await retailSum(db, pool), pool.length, p);
+  const sources = [...new Set(pool.map((c) => c.packId!))].filter((id) => id !== p.id).sort();
   return { sources, lending: sources, resting: [] as string[], poolIds: new Set(pool.map((c) => c.id)), leftOut: 0, cards: pool.length, evPct: ev == null ? null : Math.round(ev * 100) / 100, outOfBand: ev == null || ev < rule.loPct || ev > rule.hiPct, paused: false };
 }
 

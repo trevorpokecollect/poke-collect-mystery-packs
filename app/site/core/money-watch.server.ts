@@ -103,7 +103,9 @@ export async function moneyLines(db: PrismaClient, now = new Date()): Promise<Mo
       const pool = await listedCopies(db, p.id);
       // A Limited Chase may lift a list pack by CHASE_EV_MAX points while it is in.
       band = { hi: LIST_RULES[p.id].hiPct + evBoostPts(p) + (pool.some((c) => c.restockId?.startsWith(LIST_CHASE_LOCK)) ? CHASE_EV_MAX : 0) };
-      if (pool.length) ev = listEvPct((await retailOf(db, pool)).map((v) => ({ v: v ?? 0 })), p.priceBits);
+      const vals = (await retailOf(db, pool)).map((v) => v ?? 0);
+      // Several items to a box (the Madness Box): worked out at the odds the draw really uses.
+      if (pool.length) ev = LIST_RULES[p.id].mix ? exactEvPct(p, pool, vals) : listEvPct(vals.map((v) => ({ v })), p.priceBits);
     } else if (isBlend(p.id)) {
       ev = (await blendRebalanceEv(db, p))?.evPct ?? null;
       band = { hi: blendBand().max + evBoostPts(p) };

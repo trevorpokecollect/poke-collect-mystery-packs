@@ -7,17 +7,18 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
-import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, type ListCard } from "../store/pick-list";
-import { tierFor } from "../store/tiers";
+import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, type ListCard, type ListRule } from "../store/pick-list";
+import { pickMix, type MixCard, type MixRule } from "../store/pick-mix";
+import { MYTHIC, tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
 import { slabInvasion } from "../engage/events.server";
 import { chaseAppeal } from "./chase-appeal";
 import { returningPacks } from "./lineup";
 import { claimRun } from "./lease.server";
-import { CHASE_EV_MAX, evBoostPts, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak } from "./restock.server";
+import { allowedKinds, CHASE_EV_MAX, evBoostPts, exactEvPct, isPrizePool, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak } from "./restock.server";
 
 /** What the picker remembers between runs (kept apart from the list so an opening never reads it). */
-type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string; slabs?: boolean; size?: number };
+type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string; slabs?: boolean; size?: number; dial?: number };
 const memoryKey = (packId: string) => `cardbit-site:list-memory:${packId}`;
 const parse = <T,>(v: string | undefined | null): T | null => { try { return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
 
@@ -65,6 +66,8 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   };
   for (const p of sold) {
     if (p.id === packId) continue;
+    // The Madness Box borrows from every pack for one day: it never uses up another list's places.
+    if (LIST_RULES[p.id]?.mix) continue;
     const mode = listMode(p.id, process.env, now);
     if (mode === "on" || (back.has(p.id) && mode === "staff")) add((await readList(db, p.id))?.ids ?? []);
     else if (isBlend(p.id)) add(blendState(p, packs, rows, (c) => value.get(c.id) ?? 0, packsLeft, process.env, now).pool.map((c) => c.id));
@@ -101,10 +104,109 @@ export function chaseRoomPts(rule: { size: number; aimPct: number }, priceBits: 
   return Math.max(0, rule.aimPct - aim);
 }
 
+/** Publish a pick as the pack's next numbered list. False = another copy of the site was first. */
+async function publishList(
+  db: PrismaClient,
+  packId: string,
+  list: PublishedList | null,
+  r: { ids: string[]; added: string[]; removed: string[]; evPct: number | null },
+  o: { rules: { name: string; min: number }[]; valueOf: ReadonlyMap<string, number>; note: string | null; now: Date; remember: (tx: Pick<PrismaClient, "appValue">) => Promise<unknown> },
+) {
+  const addedTiers: Record<string, number> = {};
+  for (const id of r.added) { const t = tierFor(o.valueOf.get(id) ?? null, o.rules) ?? "Unpriced"; addedTiers[t] = (addedTiers[t] ?? 0) + 1; }
+  const version = (list?.version ?? 0) + 1;
+  const done = await db.$transaction(async (tx) => {
+    // Openings hold this lock: a draw always sees one whole list and records that list's version.
+    await lockPack(tx, packId);
+    if (((await readList(tx, packId))?.version ?? 0) !== (list?.version ?? 0)) return false; // another copy of the site was first
+    await tx.siteRestock.create({
+      data: {
+        packId: listVersionId(packId), status: "LIVE", version, addIds: r.added, removeIds: r.removed, poolIds: r.ids, poolHash: poolHashOf(r.ids), poolSize: r.ids.length,
+        tiers: addedTiers, tierRules: o.rules, evPct: r.evPct, note: o.note, actor: "system", auto: true, liveAt: o.now,
+      },
+    });
+    const value = JSON.stringify({ ids: r.ids, version, at: o.now.toISOString() } satisfies PublishedList);
+    await tx.appValue.upsert({ where: { key: listKey(packId) }, create: { key: listKey(packId), value }, update: { value } });
+    await o.remember(tx as never);
+    // Live for everyone: the pack's tier cutoffs everywhere else on the site are the list's.
+    if (listMode(packId, process.env, o.now) === "on") await tx.sitePack.update({ where: { id: packId }, data: { tierRules: o.rules, tiersAt: o.now } });
+    return true;
+  });
+  return done ? version : false;
+}
+
+type MixListRule = ListRule & { mix: MixRule };
+/** Items pulled since the last list before the Madness Box picks again (five go with every box). */
+const MIX_REFILL_AT = 25;
+
+/**
+ * Everything the Madness Box may list right now: singles in the packs on sale, booster packs in the sealed boxes on sale,
+ * and whatever is in its own pool (slabs from Drafts, core/madness.server.ts). Copies stay in their home pools. Left out:
+ * staged and event copies, and every pack's own Mythics, also the ones on another pack's list.
+ */
+async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
+  const packs = await db.sitePack.findMany();
+  const pack = packs.find((p) => p.id === packId);
+  if (!pack) return null;
+  const homes = packs.filter((p) => p.id !== packId && p.active && p.priceBits > 0 && !isPrizePool(p) && !packEnded(p, now) && !isBlend(p.id));
+  const cardHomes = homes.filter((p) => p.style !== "box").map((p) => p.id);
+  // A Mystery Box that only holds booster packs lends them.
+  const sealedHomes = homes.filter((p) => p.style === "box" && allowedKinds(p).join() === "sealed").map((p) => p.id);
+  const rows = await db.siteCopy.findMany({
+    where: { status: "POOLED", ownerId: null, demo: false, restockId: null, OR: [{ kind: "card", packId: { in: cardHomes } }, { kind: "sealed", packId: { in: sealedHomes } }, { packId }] },
+    select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
+    orderBy: { id: "asc" },
+  });
+  const vals = await retailOf(db, rows);
+  const topOf = new Map(homes.map((p) => [p.id, listMode(p.id, process.env, now) === "on" ? (LIST_RULES[p.id].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity) : (p.topTierMin ?? Infinity)]));
+  const listed = new Map<string, number>();
+  for (const p of homes) if (listMode(p.id, process.env, now) === "on") for (const id of (await readList(db, p.id))?.ids ?? []) listed.set(id, Math.min(listed.get(id) ?? Infinity, topOf.get(p.id)!));
+  const cards = rows.flatMap((c, i): MixCard[] => {
+    const v = vals[i] ?? 0;
+    if (!(v > 0) || ruleBreak({ ...pack, minValueBits: null, maxValueBits: null }, c, v)) return [];
+    if (c.packId !== packId && v >= Math.min(topOf.get(c.packId!) ?? Infinity, listed.get(c.id) ?? Infinity)) return [];
+    return [{ id: c.id, key: c.printingKey, v, jp: c.language === "Japanese", kind: c.kind === "slab" || c.kind === "sealed" ? c.kind : "card" }];
+  });
+  return { pack, cards };
+}
+
+/** refreshList for a mixed pack (the Madness Box). */
+async function refreshMix(db: PrismaClient, packId: string, base: MixListRule, opts: { now?: Date; force?: boolean; rand?: () => number }): Promise<ListRun | null> {
+  await refreshEvBoost(db);
+  const now = opts.now ?? new Date(), boost = evBoostPts({ id: packId });
+  const rule: MixListRule = { ...base, aimPct: base.aimPct + boost, loPct: base.loPct + boost, hiPct: base.hiPct + boost };
+  const [list, saved, pack] = await Promise.all([readList(db, packId), db.appValue.findUnique({ where: { key: memoryKey(packId) } }), db.sitePack.findUnique({ where: { id: packId } })]);
+  if (!pack?.priceBits) return null;
+  const memory = parse<Memory>(saved?.value), ruleKey = JSON.stringify(base);
+  const live = list ? (await listedCopies(db, packId, list)).filter((c) => c.restockId == null) : [];
+  const ev = live.length >= base.mix.items ? exactEvPct(pack, live, (await retailOf(db, live)).map((v) => v ?? 0)) : null;
+  const why = !list || !memory ? "first" : memory.rules !== ruleKey ? "rules" : opts.force ? "asked" : list.ids.length - live.length >= MIX_REFILL_AT ? "pulled"
+    : ev == null || Math.abs(ev - rule.aimPct) > EV_DRIFT ? "ev" : now.getTime() - memory.checkedAt >= SLAB_CHECK_MS ? "check" : null;
+  if (!why) return null;
+  const found = await mixCandidates(db, packId, now);
+  if (!found) return null;
+  const r = pickMix({ rule, priceBits: pack.priceBits, cards: found.cards, current: why === "rules" ? [] : live.map((c) => c.id), dial: why === "rules" ? null : memory?.dial, rand: opts.rand });
+  const next: Memory = { day: listDay(now), cards: [], seen: {}, checkedAt: now.getTime(), rules: ruleKey, dial: r.dial };
+  const remember = (tx: Pick<PrismaClient, "appValue">) => tx.appValue.upsert({ where: { key: memoryKey(packId) }, create: { key: memoryKey(packId), value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
+  const gone = (list?.ids.length ?? 0) - live.length;
+  if (list && !r.added.length && !r.removed.length && gone < MIX_REFILL_AT) {
+    await remember(db);
+    return null;
+  }
+  const chosen = new Set(r.ids), before = new Set(list?.ids ?? []);
+  const change = { ...r, added: r.ids.filter((id) => !before.has(id)), removed: [...before].filter((id) => !chosen.has(id)) };
+  const version = await publishList(db, packId, list, change, { rules: listTierRules(rule), valueOf: new Map(found.cards.map((c) => [c.id, c.v])), note: !list ? "Starting Pool" : null, now, remember });
+  if (!version) return null;
+  const out: ListRun = { packId, version, why, size: r.ids.length, added: change.added.length, removed: change.removed.length, evPct: r.evPct, newPct: null, jpPct: r.jpPct, tiers: r.tiers };
+  if (r.evPct == null || r.evPct < rule.loPct || r.evPct > rule.hiPct) console.error(`[pick-list] ${packId} is outside its rules ${JSON.stringify({ ...out, kinds: r.kinds, dial: r.dial })}`);
+  return out;
+}
+
 /** Bring one list up to date. Null = nothing to change. `rand` is for tests. */
 export async function refreshList(db: PrismaClient, packId: string, opts: { now?: Date; force?: boolean; rand?: () => number } = {}): Promise<ListRun | null> {
   const base = LIST_RULES[packId];
   if (!base) return null;
+  if (base.mix) return refreshMix(db, packId, base as MixListRule, opts);
   // A timed EV event lifts the aim and the range together, the same as every other pack's band.
   await refreshEvBoost(db);
   const boost = evBoostPts({ id: packId });
@@ -170,28 +272,8 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
     await remember(db);
     return null;
   }
-  const rules = listTierRules(rule);
-  const addedTiers: Record<string, number> = {};
-  for (const id of r.added) { const t = tierFor(valueOf.get(id) ?? null, rules) ?? "Unpriced"; addedTiers[t] = (addedTiers[t] ?? 0) + 1; }
-  const version = (list?.version ?? 0) + 1;
-  const done = await db.$transaction(async (tx) => {
-    // Openings hold this lock: a draw always sees one whole list and records that list's version.
-    await lockPack(tx, packId);
-    if (((await readList(tx, packId))?.version ?? 0) !== (list?.version ?? 0)) return false; // another copy of the site was first
-    await tx.siteRestock.create({
-      data: {
-        packId: listVersionId(packId), status: "LIVE", version, addIds: r.added, removeIds: r.removed, poolIds: r.ids, poolHash: poolHashOf(r.ids), poolSize: r.ids.length,
-        tiers: addedTiers, tierRules: rules, evPct: r.evPct, note: !list ? "Starting Pool" : morning ? "New Cards" : null, actor: "system", auto: true, liveAt: now,
-      },
-    });
-    const value = JSON.stringify({ ids: r.ids, version, at: now.toISOString() } satisfies PublishedList);
-    await tx.appValue.upsert({ where: { key: listKey(packId) }, create: { key: listKey(packId), value }, update: { value } });
-    await remember(tx as never);
-    // Live for everyone: the pack's tier cutoffs everywhere else on the site are the list's.
-    if (listMode(packId) === "on") await tx.sitePack.update({ where: { id: packId }, data: { tierRules: rules, tiersAt: now } });
-    return true;
-  });
-  if (!done) return null;
+  const version = await publishList(db, packId, list, r, { rules: listTierRules(rule), valueOf, note: !list ? "Starting Pool" : morning ? "New Cards" : null, now, remember });
+  if (!version) return null;
   const out: ListRun = { packId, version, why, size: r.ids.length, added: r.added.length, removed: r.removed.length, evPct: r.evPct, newPct: r.newPct, jpPct: r.jpPct, tiers: r.tiers };
   if (r.evPct == null || r.evPct < rule.loPct || r.evPct > rule.hiPct || r.ids.length < rule.size * 0.8) console.error(`[pick-list] ${packId} is outside its rules ${JSON.stringify(out)}`);
   else if (morning) console.info(`[pick-list] ${JSON.stringify(out)}`);

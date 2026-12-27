@@ -173,9 +173,13 @@ function cappedOdds(groups: readonly number[], k: number, tierOf: (i: number) =>
   const total = count(weights);
   const ratio = (num: bigint) => (total > 0n ? Number((num * 1_000_000_000_000n) / total) / 1e12 : 0);
   const copy = new Array<number>(groups.length).fill(0);
+  // Printings with the same number of copies (and the same side of the cap) have the same chance: count each kind once.
+  // The Madness Box lists about 600 printings (Dec 27 2026).
+  const known = new Map<string, number>();
   lists.forEach((l, j) => {
-    const without = weights.map((w, x) => (x === j ? 0 : w));
-    const each = l.length ? ratio(total - count(without)) / l.length : 0;
+    const kind = `${weights[j]}:${capped[j]}`;
+    let each = known.get(kind);
+    if (each == null) known.set(kind, (each = l.length ? ratio(total - count(weights.map((w, x) => (x === j ? 0 : w)))) / l.length : 0));
     for (const i of l) copy[i] = each;
   });
   const tiers = new Map<string, number>();
