@@ -174,6 +174,34 @@ describe.skipIf(!url)("shared-pool pack", () => {
     expect(await db.siteCopy.count({ where: { packId: "bt-wild", status: "POOLED" } })).toBe(100);
   });
 
+  it("Dec 27 2026: value fillers (fill700avg390) count the same in the store, the draw, the odds and the staff view, and top up as cards are pulled", async () => {
+    const was = process.env.SITE_BLEND_PACKS;
+    process.env.SITE_BLEND_PACKS = "bt-mega=bt-wild|en|lendmax350|fill700avg390";
+    try {
+      await pool("bt-mega", 60, 200);
+      await pool("bt-wild", 100, 600);
+      await pool("bt-wild", 10, 600, "Japanese");
+      const c = await buyer("f@blend.test");
+      const mega = (await storeState(db, c)).packs.find((p) => p.id === "bt-mega")!;
+      // (60 x 200 + 54 x 600) / 114 = 389.5; a 55th would pass 390.
+      expect(mega.remaining).toBe(114);
+      expect(mega.cards.reduce((t, x) => t + x.chanceInPack, 0)).toBeCloseTo(1, 6);
+      expect((await stagedRestocks(db)).find((p) => p.packId === "bt-mega")!.blend).toMatchObject({ cards: 114, outOfBand: false });
+      for (let i = 0; i < 25; i++) {
+        const res = await storeAction(db, c, { action: "open", requestId: randomUUID(), id: "bt-mega" });
+        const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: (res as { openingId: string }).openingId } });
+        const ids = fair.poolIds as string[];
+        const cheap = 60 - (await db.siteCopy.count({ where: { ownerId: c.id, retailBits: 200, NOT: { openingId: (res as { openingId: string }).openingId } } }));
+        const drawn = await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { retailBits: true, language: true } });
+        expect(drawn.every((d) => d.language === "English")).toBe(true);
+        expect(drawn.reduce((t, d) => t + d.retailBits!, 0) / drawn.length).toBeLessThanOrEqual(390);
+        expect(ids.length).toBe(cheap + Math.floor((cheap * 190) / 210));
+      }
+    } finally {
+      process.env.SITE_BLEND_PACKS = was;
+    }
+  });
+
   it("multi-buy draws distinct copies across sources", async () => {
     await pool("bt-bit", 60, 392);
     await pool("bt-wild", 60, 392);
