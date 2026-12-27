@@ -25,6 +25,9 @@
  * - The packs step opens on Today's Top Chases: the biggest hit still in each pack, with the card's own Cardbits price and its
  *   pack (Trevor, Dec 25 2026: "I particularly like showing the top chases of the day", "show the cardbit prices of the cards not
  *   the pack"). The list is as fresh as the tour itself. With fewer than three it shows the pack picture it had before.
+ * - The card step opens on Ship It Home with three big hits collectors photographed at home, and has a plain "Read Our Reviews" link
+ *   (SITE_TOUR_PHOTOS; Trevor, Dec 26 2026: "With the mail day hits would be ideal", "let's just do the read our reviews link for
+ *   now"). Without data.ship.hits the step is as it was: Keep It first, and the photos come out of the box.
  * - Android's back goes one step back; Esc on a keyboard leaves the tour.
  * - One scene is in the page at a time. Everything that moves is transform or opacity; reduced motion gets still pictures.
  * Styles: prefix cbt-. Scenes: public/site/img/tour (made in ChatGPT, Cardbit project).
@@ -69,22 +72,22 @@
       (d.loop ? '<span class="cbt-count"><b>' + d.loop.packs + '+</b>Packs</span>' : '');
   }
   // Today's top chases: one big card in the middle and the others fanned out behind it, each taking its turn.
-  const FAN_MS = 1700, hasChases = d => d.chases?.length >= 3;
+  const FAN = ':is(.cbt-chase, .cbt-hit)', FAN_MS = 1700, hasChases = d => d.chases?.length >= 3;
   const chaseCap = c => '<b><span>' + esc(c.name) + '</span>' + (c.price ? '<i>' + bits(17) + fmt(c.price) + '</i>' : '') + '</b><span>' + pic(c.art, '') + 'In the ' + esc(c.pack) + '</span>';
   const chaseArt = d => '<span class="cbt-spot"></span>' + d.chases.map((c, i) => '<span class="cbt-chase' + (c.slab ? ' is-slab' : '') + '" data-p="' + place(i, 0, d.chases.length) + '">' + pic(c.image, '') + (c.slab ? '' : '<i class="cbt-shine"></i>') + '</span>').join('') + '<span class="cbt-cap">' + chaseCap(d.chases[0]) + '</span>';
   // Where a card stands: 0 in the middle, 1 and 2 to its right, -1 and -2 to its left, 9 waiting behind.
   function place(i, front, n) { const k = (i - front + n) % n, at = k > n / 2 ? k - n : k; return Math.abs(at) > 2 ? 9 : at; }
   function turnFan() {
     clearInterval(fan);
-    if (reduced() || !dlg?.querySelector('.cbt-scene:not(.is-out) .cbt-chase')) return;
+    if (reduced() || !dlg?.querySelector('.cbt-scene:not(.is-out) ' + FAN)) return;
     let front = 0;
     fan = setInterval(() => {
-      const sc = dlg?.querySelector('.cbt-scene:not(.is-out)'), cards = sc ? [...sc.querySelectorAll('.cbt-chase')] : [];
+      const sc = dlg?.querySelector('.cbt-scene:not(.is-out)'), cards = sc ? [...sc.querySelectorAll(FAN)] : [];
       if (!cards.length) { clearInterval(fan); return; }
       front = (front + 1) % cards.length;
       cards.forEach((c, i) => { c.dataset.p = place(i, front, cards.length); });
-      const cap = sc.querySelector('.cbt-cap'), next = cap.cloneNode(false); // a new element, so its little entrance plays again
-      next.innerHTML = chaseCap(data.chases[front]); cap.replaceWith(next);
+      const cap = sc.querySelector('.cbt-cap'), next = cap?.cloneNode(false); // a new element, so its little entrance plays again
+      if (cap) { next.innerHTML = chaseCap(data.chases[front]); cap.replaceWith(next); }
     }, FAN_MS);
   }
   const RIP = {
@@ -94,6 +97,11 @@
     },
   };
   const CHASES = { ...RIP, id: 'chases', name: 'Today’s Top Chases', text: d => (cheapest(d) ? 'Packs From ' + fmt(cheapest(d).bits) + ' Cardbits (' + usd(cheapest(d).bits) + '). ' : '') + 'Every Pack Shows Its Odds.', pre: d => d.chases.map(c => c.image), art: chaseArt };
+  // What to do with the card: keep it, sell it back or ship it. HITS is Ship It Home with collectors' big hits in it (ready()).
+  const KEEP = { id: 'vault', scene: 'vault', ms: 3000, name: 'Keep It', icon: 'lock', text: d => d.keepCard ? 'Safe in My Vault. Any Top-Up Keeps Your Free Pack Card for Good.' : 'Safe in My Vault, With No Storage Fees.', art: d => '<span class="cbt-halo"></span><span class="cbt-card cbt-rise">' + pic(CARD(d), 'cbt-card-img') + '<i class="cbt-shine"></i></span>' };
+  const SELL = { id: 'sell', scene: 'stage', ms: 3600, name: 'Sell It Back', icon: 'stack', text: () => 'Turn It Into Cardbits for Your Next Pack.', art: d => '<span class="cbt-burst"></span><span class="cbt-card cbt-trade">' + pic(CARD(d), 'cbt-card-img') + '</span>' + pic(IMG + 'stack.webp', 'cbt-gain') };
+  const SHIP = { id: 'ship', scene: 'ship', ms: 4200, name: 'Ship It Home', icon: 'parcel', text: d => d.ship.freeAfterCents ? 'First Shipment Free Once You’ve Spent ' + usd(d.ship.freeAfterCents) + '. ' + d.ship.freeCards + '+ Cards Ship Free Too.' : d.ship.freeCards + '+ Cards Ship Free.', pre: d => d.ship.photos, art: d => '<span class="cbt-drop' + (d.ship.photos?.length ? ' is-once' : '') + '">' + pic(CARD(d), 'cbt-card-img') + '</span>' + pic(IMG + 'ship.webp', 'cbt-front') + mail(d.ship.photos) + pic(LATCH + 'share-present.webp', 'cbt-latch is-door') };
+  const HITS = { ...SHIP, id: 'hits', pre: d => d.ship.hits, art: d => '<span class="cbt-spot"></span>' + d.ship.hits.map((src, i) => '<span class="cbt-hit" data-p="' + place(i, 0, d.ship.hits.length) + '"><i>' + pic(src, '') + '</i></span>').join('') + '<b class="cbt-from">Photos From Collectors</b>' };
   const STEPS = [
     {
       id: 'intro', start: true,
@@ -108,11 +116,8 @@
       id: 'vault', kicker: 'Your Card', next: 'Your Card', rows: true,
       title: () => 'What to Do With Your Card',
       body: () => '',
-      views: [
-        { id: 'vault', scene: 'vault', ms: 3000, name: 'Keep It', icon: 'lock', text: d => d.keepCard ? 'Safe in My Vault. Any Top-Up Keeps Your Free Pack Card for Good.' : 'Safe in My Vault, With No Storage Fees.', art: d => '<span class="cbt-halo"></span><span class="cbt-card cbt-rise">' + pic(CARD(d), 'cbt-card-img') + '<i class="cbt-shine"></i></span>' },
-        { id: 'sell', scene: 'stage', ms: 3600, name: 'Sell It Back', icon: 'stack', text: () => 'Turn It Into Cardbits for Your Next Pack.', art: d => '<span class="cbt-burst"></span><span class="cbt-card cbt-trade">' + pic(CARD(d), 'cbt-card-img') + '</span>' + pic(IMG + 'stack.webp', 'cbt-gain') },
-        { id: 'ship', scene: 'ship', ms: 4200, name: 'Ship It Home', icon: 'parcel', text: d => d.ship.freeAfterCents ? 'First Shipment Free Once You’ve Spent ' + usd(d.ship.freeAfterCents) + '. ' + d.ship.freeCards + '+ Cards Ship Free Too.' : d.ship.freeCards + '+ Cards Ship Free.', pre: d => d.ship.photos, art: d => '<span class="cbt-drop' + (d.ship.photos?.length ? ' is-once' : '') + '">' + pic(CARD(d), 'cbt-card-img') + '</span>' + pic(IMG + 'ship.webp', 'cbt-front') + mail(d.ship.photos) + pic(LATCH + 'share-present.webp', 'cbt-latch is-door') },
-      ],
+      views: [KEEP, SELL, SHIP], // or HITS first (ready())
+      extra: d => d.ship.reviewsUrl ? '<a class="cbt-reviews" href="' + esc(d.ship.reviewsUrl) + '" target="_blank" rel="noopener" aria-label="Read Our Reviews (opens in a new tab)">Read Our Reviews</a>' : '',
     },
     {
       id: 'packs', kicker: 'Packs and Demos', next: d => hasChases(d) ? 'Today’s Top Chases' : 'Opening Packs', rows: true,
@@ -261,7 +266,7 @@
     sc.className = 'cbt-scene is-' + v.id + (dir ? '' : ' is-fade'); sc.style.setProperty('--dir', dir < 0 ? -1 : 1);
     sc.innerHTML = '<div class="cbt-frame" aria-hidden="true">' + pic(IMG + v.scene + '.webp', 'cbt-bg') + v.art(data) + '</div>';
     stage.prepend(sc);
-    if (v.id === 'chases') turnFan();
+    if (v.id === 'chases' || v.id === 'hits') turnFan();
     if (old) { if (still) old.remove(); else { old.style.setProperty('--dir', dir < 0 ? -1 : 1); old.classList.toggle('is-fade', !dir); old.classList.add('is-out'); swap = setTimeout(() => old.remove(), 420); } }
     const tabs = dlg.querySelector('.cbt-views');
     if (tabs.dataset.of !== s.id) { tabs.dataset.of = s.id; tabs.innerHTML = s.views.length < 2 || s.rows ? '' : s.views.map((x, k) => '<button type="button" data-cbt="view" data-view="' + k + '">' + esc(x.name) + '</button>').join(''); }
@@ -274,6 +279,7 @@
     const s = step(), note = s.note && s.note(data), body = s.body(data);
     dlg.dataset.step = s.id;
     dlg.classList.toggle('has-chases', s.id === 'packs' && hasChases(data));
+    dlg.classList.toggle('has-reviews', s.id === 'vault' && !!data.ship.reviewsUrl);
     dlg.querySelector('.cbt-top').classList.toggle('is-late', late);
     dlg.querySelectorAll('.cbt-bars i').forEach((b, i) => b.classList.toggle('is-on', i < at));
     dlg.querySelector('.cbt-n').textContent = at ? at + ' of ' + LAST : LAST + ' Steps';
@@ -281,7 +287,7 @@
     // The last step has everything already, so leaving it there is a finish, not a skip.
     const out = dlg.querySelector('.cbt-skip'), over = !!s.last; out.dataset.cbt = over ? 'leave' : 'skip'; out.textContent = !over ? 'Skip Tour' : late ? 'No Thanks' : data.unlocked || !data.quotes.length ? 'Close' : 'Not Now';
     const copy = dlg.querySelector('.cbt-copy'), kicker = typeof s.kicker === 'function' ? s.kicker(data) : s.kicker;
-    const noteP = note ? '<p class="cbt-note">' + esc(note) + '</p>' : '', more = s.rows ? rowsHtml(s) : s.extra ? s.extra(data) : '';
+    const noteP = note ? '<p class="cbt-note">' + esc(note) + '</p>' : '', more = (s.rows ? rowsHtml(s) : '') + (s.extra ? s.extra(data) : '');
     copy.innerHTML = '<p class="cbt-k">' + esc(kicker) + '</p><h2 id="cbt-title" tabindex="-1">' + esc(s.title(data)) + '</h2>' + (body ? '<p class="cbt-d">' + esc(body) + '</p>' : '') + (s.noteLast ? more + noteP : noteP + more);
     copy.scrollTop = 0;
     show(0, dir || 1, true);
@@ -429,8 +435,11 @@
     at = kept > 0 && kept <= LAST ? kept : 0;
     return true;
   }
-  // Today's top chases take the first place in the packs step; their pictures load behind the screens before it.
+  // Today's top chases take the first place in the packs step; their pictures load behind the screens before it. Collectors' big hits
+  // do the same in the card step.
   function ready() {
+    const n = data.ship.hits?.length;
+    STEPS.find(x => x.id === 'vault').views = n ? [{ ...HITS, ms: Math.max(3000, n * FAN_MS) }, KEEP, SELL] : [KEEP, SELL, SHIP];
     const s = STEPS.find(x => x.id === 'packs');
     s.views[0] = hasChases(data) ? { ...CHASES, ms: data.chases.length * FAN_MS } : RIP; // every card has its turn
   }

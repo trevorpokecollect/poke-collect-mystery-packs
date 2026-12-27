@@ -144,6 +144,17 @@
 @keyframes cbt-drop-in { 0% { opacity:0; transform:translateY(-40%) rotate(-9deg); } 28%, 45% { opacity:1; transform:translateY(-14%) rotate(-3deg); } 97% { opacity:1; transform:translateY(120%); } 100% { opacity:0; transform:translateY(120%); } }
 @keyframes cbt-mail { from { opacity:0; transform:translate(calc((1 - var(--i)) * 100%), 95%) scale(.3); } }
 
+/* 1c Collectors' big hits fill the picture and take turns in the middle, like the top chases */
+.is-hits { container-type:size; }
+.is-hits .cbt-frame { position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; }
+.is-hits .cbt-bg { filter:brightness(.42) saturate(1.1); }
+.cbt-hit { --h:min(86cqh, 76cqw); left:50%; top:calc(47cqh - var(--h) * .5); height:var(--h); aspect-ratio:.735; margin-left:calc(var(--h) * -.3675); box-sizing:border-box; padding:calc(var(--h) * .022) calc(var(--h) * .022) calc(var(--h) * .055); border-radius:3px; background:#f4f1ea; box-shadow:0 12px 24px rgba(0,0,0,.62); transition:transform .62s cubic-bezier(.3,.9,.25,1), opacity .4s; will-change:transform; }
+.cbt-hit i { display:block; width:100%; height:100%; overflow:hidden; background:#0b2a35; } .cbt-hit img { width:100%; height:100%; object-fit:cover; }
+.cbt-hit[data-p="0"] { z-index:5; transform:rotate(-2deg); box-shadow:0 14px 30px rgba(0,0,0,.65), 0 0 34px rgba(69,227,236,.45); }
+.cbt-hit[data-p="1"] { z-index:4; transform:translate(70%, 4%) rotate(7deg) scale(.8); } .cbt-hit[data-p="-1"] { z-index:4; transform:translate(-70%, 4%) rotate(-8deg) scale(.8); }
+.cbt-hit[data-p="9"] { z-index:1; opacity:0; transform:scale(.5); }
+.cbt-from { z-index:6; left:50%; bottom:3cqh; translate:-50% 0; padding:.18em .9em .28em; border-radius:99px; background:#071820; border:1px solid rgba(69,227,236,.6); color:#dffcff; font:var(--head); font-size:clamp(14px,3.9cqw,18px); white-space:nowrap; box-shadow:0 6px 16px rgba(0,0,0,.55); animation:cbt-fade .4s .3s both; }
+
 /* 5 The first top-up: the lock opens, then the Cardbits land in the doorway */
 .cbt-rays { left:50%; top:48%; width:90%; aspect-ratio:1; margin:-45% 0 0 -45%; border-radius:50%; background:repeating-conic-gradient(from 0deg, rgba(255,214,150,.4) 0 7deg, transparent 7deg 20deg); -webkit-mask:radial-gradient(circle, #000 12%, transparent 62%); mask:radial-gradient(circle, #000 12%, transparent 62%); animation:cbt-fade .5s 1.3s both, cbt-turn 24s linear infinite; }
 :where(.cbt) .cbt-stack { left:50%; top:50%; width:46%; margin:-19% 0 0 -23%; filter:drop-shadow(0 12px 18px rgba(0,0,0,.55)); animation:cbt-pop .7s 1.35s cubic-bezier(.2,1.5,.4,1) both; }
@@ -173,7 +184,9 @@
 .cbt-rows button[aria-pressed="true"] { border-color:rgba(69,227,236,.6); background:rgba(69,227,236,.13); }
 .cbt-rows button.is-timed::after { content:""; position:absolute; left:0; bottom:0; width:100%; height:3px; background:var(--cy); transform-origin:left; animation:cbt-fill var(--ms,3s) linear both; }
 .cbt-rows b { display:block; color:#fff; font:var(--head); font-size:16px; } .cbt-rows small { font-size:14.5px; line-height:1.3; }
-.cbt-ri { flex:none; width:42px; height:46px; } .cbt[data-step="vault"] .cbt-rows button:first-child .cbt-ri img { filter:brightness(1.5); } .cbt-ri img { display:block; width:100%; height:100%; object-fit:contain; }
+.cbt-reviews { display:flex; align-items:center; justify-content:center; width:max-content; min-height:44px; margin:2px auto 0; padding:0 14px; border-radius:10px; color:var(--cy); font:var(--head); font-size:16px; text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px; }
+.cbt-reviews:hover { color:#fff; } @media (min-width:820px) { .cbt-reviews { margin:4px 0 0; padding:0; } }
+.cbt-ri { flex:none; width:42px; height:46px; } .cbt-ri img[src$="/lock.webp"] { filter:brightness(1.5); } .cbt-ri img { display:block; width:100%; height:100%; object-fit:contain; }
 .cbt[data-step="vault"] .cbt-stage { max-height:38dvh; }
 
 /* ---- Words ---- */
@@ -290,6 +303,10 @@
 @media (max-height:760px) and (max-width:819px) { .cbt:is([data-step="vault"],[data-step="packs"],[data-step="spins"]) .cbt-stage { max-height:25dvh; } .cbt[data-step="dex"] .cbt-stage { max-height:20dvh; } .cbt[data-step="later"] .cbt-stage { max-height:17dvh; } .cbt[data-step="intro"] .cbt-stage { max-height:36dvh; } }
 @media (max-height:620px) and (max-width:819px) { .cbt { --up:max(26px, env(safe-area-inset-bottom, 0px) + 12px); } .cbt:is([data-step="vault"],[data-step="packs"],[data-step="spins"],[data-step="dex"]) .cbt-stage { max-height:17dvh; } .cbt[data-step="intro"] .cbt-stage { max-height:32dvh; } .cbt:is([data-step="packs"],[data-step="spins"]) h2 { font-size:20px; } .cbt[data-step="vault"] h2 { font-size:21px; } .cbt-rows { margin-top:4px; } .cbt[data-step="vault"] .cbt-k { display:none; } .cbt-rows { gap:5px; } .cbt-rows button { min-height:50px; padding-block:4px; } .cbt-rows small { font-size:13.5px; } .cbt-ri { width:32px; height:32px; } .cbt[data-step="dex"] .cbt-stage { max-height:23dvh; } .cbt[data-step="dex"] .cbt-k { display:none; } .cbt-goals li { min-height:40px; } .cbt-stage { max-height:36dvh; } .cbt-copy { padding-top:8px; } .cbt-note { margin-top:8px; padding:6px 10px; font-size:14px; } .cbt-foot { padding-top:10px; } .cbt[data-step="unlock"] .cbt-k { display:none; } .cbt[data-step="unlock"] .cbt-stage { max-height:19dvh; } }
 /* Today's top chases get a big picture on phones: only the row whose turn it is shows its words */
+/* The reviews link has to fit under the three rows */
+@media (max-height:760px) and (max-width:819px) { .cbt.has-reviews .cbt-k { display:none; } .cbt.has-reviews .cbt-copy { padding-top:8px; } .cbt.has-reviews .cbt-rows { gap:5px; margin-top:6px; } .cbt.has-reviews .cbt-rows button { padding-block:5px; } .cbt-reviews { min-height:40px; margin-top:0; } }
+@media (min-height:621px) and (max-height:760px) and (max-width:819px) { .cbt.has-reviews .cbt-stage { max-height:max(25dvh, 100dvh - 516px); } }
+@media (min-height:761px) and (max-height:880px) and (max-width:819px) { .cbt.has-reviews .cbt-stage { max-height:calc(100dvh - 534px); } }
 @media (max-height:880px) and (max-width:819px) {
   .cbt.has-chases .cbt-k { display:none; } .cbt.has-chases .cbt-copy { padding-top:8px; }
   .cbt.has-chases .cbt-rows button { min-height:70px; } .cbt.has-chases .cbt-rows button[aria-pressed="false"] { min-height:44px; padding-block:3px; }

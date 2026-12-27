@@ -19,6 +19,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { DEX_SIZE, speciesOf } from "../engage/dex.server";
 import { MISSIONS } from "../engage/missions.server";
+import { trustpilotConfig } from "../engage/review-ask.server";
 import { badgeArt } from "../engage/badge-art";
 import { REFERRAL_TERMS, linkedAccounts, referralFriendAmount, referralsOn } from "../engage/referrals.server";
 import { topupBonusFor } from "../core/ledger.server";
@@ -31,6 +32,7 @@ import { packSlug } from "../seo-content.server";
 import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
 import { fastUrl } from "../fast-assets";
 import { hasOffer, LOOP, PREVIEW_SOLD_BITS, tourReward, twoPackBits } from "./buyer-offers";
+import { SHIPPED_HITS } from "./hits";
 import { HOUR_OFFER, startHour } from "./hour-offer.server";
 import { firstPackCap, firstPackOn, firstPackStatus } from "./first-pack.server";
 import { FIRST_SHIP_SPEND_CENTS, firstShipOn } from "./first-ship.server";
@@ -177,6 +179,19 @@ async function tourPhotos(db: PrismaClient) {
   return TOUR_PHOTOS.map((id) => live.find((h) => h.id === id)).filter((h) => !!h).map((h) => dbHitImage(h, 360));
 }
 
+/** SITE_TOUR_PHOTOS: big hits lead that picture instead (Trevor, Dec 26 2026: "The two with the big hits are good, do we have
+ *  another one like that?"). Each file is the card cut out of a collector's Mail Day photo, without the frame and what lay around
+ *  it, so it stays sharp at this size. `hit` or `shipment` is its photo on /hits: once it leaves that page it leaves the tour. */
+export const TOUR_HITS: { file: string; hit?: string; shipment?: string }[] = [
+  { file: "hit-charizard", shipment: "cmxbulpybeh78li3qnjl9b4qh" },
+  { file: "hit-umbreon-darkrai", hit: "cmy2jbvoo003dmo3r36nm7rck" },
+  { file: "hit-moltres-zapdos-articuno", hit: "cmxte5d0t00fwp73q9qc67yy7" },
+];
+async function tourHits(db: PrismaClient) {
+  const live = await liveMailDayHits(db);
+  return TOUR_HITS.filter((t) => (t.hit ? live.some((h) => h.id === t.hit) : SHIPPED_HITS.some((h) => h.shipmentId === t.shipment))).map((t) => `/site/img/tour/${t.file}.webp`);
+}
+
 /** The pack's live wrapper (the 480 px copy the home page already loaded), or null for a new pack without one. */
 function packArt(id: string) {
   const slug = packSlug(id);
@@ -204,7 +219,7 @@ export function tourChases(packs: readonly PackView[]) {
 /** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */
 export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; later?: boolean; now?: Date } = {}) {
   const now = opts.now ?? new Date(), preview = !!opts.preview && isTestEmail(customer.email);
-  const [open, state, held, offer, event, spin, friend, community, opened, copy, shelfNow, keep, entries, protectedPack, photos] = await Promise.all([
+  const [open, state, held, offer, event, spin, friend, community, opened, copy, shelfNow, keep, entries, protectedPack, photos, hits] = await Promise.all([
     preview ? Promise.resolve(false) : unlocked(db, customer),
     tourState(db, customer.id),
     preview ? Promise.resolve(PREVIEW_HELD) : heldView(db, customer),
@@ -222,6 +237,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     db.siteDexEntry.count({ where: { customerId: customer.id } }),
     preview ? Promise.resolve(firstPackOn()) : firstPackStatus(db, customer.id).then((s) => s === "on_buy"),
     tourPhotos(db),
+    hasOffer("tour-photos", customer) ? tourHits(db) : Promise.resolve(null),
   ]);
   const card = copy ? cardView(copy, undefined, copy.id) : null;
   // The free pack's card registers when it is opened; count it here too, so the step never says 0 beside a Pokémon card.
@@ -247,7 +263,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     loop: LOOP,
     guaranteeBits: protectedPack ? firstPackCap() : null,
     chat: community !== "locked",
-    ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null, photos },
+    ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null, photos, ...(hits ? { hits, reviewsUrl: trustpilotConfig().profileUrl } : {}) },
     dex: { card: species, count: dexCount, size: DEX_SIZE, missions: tourMissions(dexCount) },
     rewards: held.rewards,
     offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt, ...(offer.boost ? { basePct: offer.basePct } : {}), ...(offer.stacks ? { stacks: true } : {}) } : null,
