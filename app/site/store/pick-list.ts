@@ -187,7 +187,8 @@ export function pickList(input: PickInput): PickResult {
   const drop = (c: ListCard) => { list.delete(c.key); if (c.jp) jp--; };
   const free = (c: ListCard) => !list.has(c.key) && (!c.jp || jp < maxJp);
   const count = (i: number) => [...list.values()].filter((c) => tierOf(c.v) === i).length;
-  const want = tiers.map((t) => Math.round((rule.size * t.pct) / 100));
+  // One Mythic at a time, whatever the size (a list that grows with stock would otherwise reach two at 375 cards).
+  const want = tiers.map((t) => { const n = Math.round((rule.size * t.pct) / 100); return t.name === MYTHIC ? Math.min(1, n) : n; });
   // Slab Invasion: slabs go on first, biggest first, each in a single's place in its own tier, so every tier keeps its
   // share of the list and the single Mythic spot can be a slab (Trevor, Dec 20 2026: "slabs replace the mythics").
   const slabTiers = new Set<number>();

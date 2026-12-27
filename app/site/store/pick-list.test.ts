@@ -124,6 +124,14 @@ describe("list pack rules", () => {
     expect(autoListSize(LIST_RULES.collector, mk(900))).toBe(400); // Collector keeps its set size
   });
 
+  it("never lists a second Mythic when the list grows past 375 cards", () => {
+    const chase = { ...LIST_RULES.chase, size: 500 };
+    const vals = [...Array.from({ length: 220 }, (_, i) => 2400 + i * 2), ...Array.from({ length: 160 }, (_, i) => 3825 + i * 13), ...Array.from({ length: 110 }, (_, i) => 6000 + i * 38), ...Array.from({ length: 30 }, (_, i) => 10_200 + i * 300), ...Array.from({ length: 20 }, (_, i) => 20_000 + i * 50), 50_000, 50_100, 50_200];
+    const cards = vals.map((v, i) => ({ id: `m${i}`, key: `m${i}`, v, jp: false, others: 1 }));
+    const r = pickList({ rule: chase, priceBits: 6000, cards, current: [], seen: new Map(), yesterday: null, now: 0 });
+    expect(r.tiers.Mythic).toBe(1);
+  });
+
   it("never lists a second Mythic, even when every other tier runs short", () => {
     const cards = stock(120).filter((c) => c.v >= 10_000 || c.v < 900);
     expect(pickList(input(cards)).tiers.Mythic).toBe(1);
