@@ -7,6 +7,7 @@
 //   left in the pool (ascending) and its SHA-256 hash. Each opening records the version it drew from.
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
+import { LINEUP, leftLineup, returningPacks } from "./lineup";
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
 import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, MYTHIC_FLOOR_ROOM, mythicCapFor, mythicRuleFor, type GuardViolation } from "./pool-guard";
 import { createHash } from "node:crypto";
@@ -682,6 +683,8 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   if (mode === "off") return;
   // Shared-pool packs: their own pool is only the chases (the union is what's drawn), so the money watch checks them.
   if (isBlend(packId)) return;
+  // A list pack's own pool that only stocks its list (Chase): customers draw the list, which keeps its own EV range.
+  if (listOnlyPool(packId)) return;
   const pack = await tx.sitePack.findUnique({ where: { id: packId } });
   if (!pack || isPrizePool(pack)) return;
   await refreshEvBoost(tx);
@@ -697,7 +700,7 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
   const before = guardState(pack, beforePool, beforeVals);
   const after = guardState(pack, pool, vals);
   // A chase going in or out is checked against the pack's normal range, never the room the chase itself gives.
-  const violations = evaluatePoolWrite({ packId, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule: meta.event ? null : mythicRule, slack: meta.event ? guardEventSlack() - chaseEvPts(pack) : guardSlack() });
+  const violations = evaluatePoolWrite({ packName: pack.title, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule: meta.event ? null : mythicRule, slack: meta.event ? guardEventSlack() - chaseEvPts(pack) : guardSlack() });
   if (!violations.length) return;
   const override = !meta.auto && meta.override ? String(meta.override).trim().slice(0, 200) : null;
   const refused = mode === "on" && !override;
@@ -733,7 +736,8 @@ export function fitBatchToGuard<T extends GuardCopy>(
   const passes = (m: number) => {
     const take = order.slice(0, m);
     const after = guardState(pack, [...pool, ...take.map((i) => batch[i])], [...poolVals, ...take.map((i) => batchVals[i])]);
-    return !evaluatePoolWrite({ packId: pack.id, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule, slack: guardSlack(env) }).length;
+    // Only whether it passes matters here: the name is never shown.
+    return !evaluatePoolWrite({ packName: pack.id, band, loopShare: GUARD_LOOP_SHARE, before, after, mythicRule, slack: guardSlack(env) }).length;
   };
   if (passes(order.length)) return [...batch];
   // Largest passing prefix (EV rises with each pricier add, so this is close to monotone; the result is re-checked).
@@ -1835,7 +1839,7 @@ const tierFillOn = (build: boolean) => build || process.env.SITE_TIER_FILL !== "
 const autoRebalanceOn = () => process.env.SITE_AUTO_REBALANCE !== "off";
 
 /** A newly listed card (Active or Draft) waits this long before the hourly auto-restock may pool it, so it has time on the market first. */
-export const DRAFT_HOLD_MIN = 120;
+export const DRAFT_HOLD_MIN = 15; // Trevor Dec 26 2026: 120 -> 15 ("all pools as big as possible", "we are going to list a lot today")
 
 /**
  * Hourly automatic restock (Trevor, Nov 25).
@@ -2139,6 +2143,11 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // Buyback-loop fix (Trevor, Nov 27 2026): a pack (Auto-Fill on) still outside its EV band after routing gets
   // more Drafts, ADD-ONLY: lower-value ones if EV is too high, higher-value ones if too low, aiming at its target
   // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
+  // Shared-pool packs take what's left (Trevor, Dec 26 2026: "492 sold back cards waiting for auto restock but wont go
+  // into anything"). See planBlendFill.
+  if (!build && blendAutoFillOn()) await planBlendFill(db, states, base, plan, waiting, valueOf, prizeTaken);
+  // Sold-back cards nothing took go back to a list-only pool (Chase) when they fit its list (Trevor, Dec 26 2026). See planListReturn.
+  if (!build && listReturnOn()) planListReturn(states, plan, waiting, valueOf, prizeTaken);
   const fixed = await addOnlyFix(db, states, plan, waiting, valueOf, build);
   const { picks: mythicPicks, roomPicks: mythicRoomPicks } = await mythicRefill(db, states, base, plan, waiting, valueOf);
   await capPlanCopies(db, plan);
@@ -2214,8 +2223,9 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // A card lent by another pool leaves that pool first (its own logged version) and goes back if the refill fails.
   for (const [packId, { c, from }] of mythicRoomPicks) {
     if (mythicRoomed.some((r) => r.packId === packId && r.version != null)) continue;
+    const to = states.get(packId)?.pack.title ?? packId;
     const lend = async (back: boolean) => {
-      await moveCopies(db, from!, [c.id], back ? "add" : "remove", back ? `Mythic loan to ${packId} undone` : `Mythic lent to ${packId}`);
+      await moveCopies(db, from!, [c.id], back ? "add" : "remove", back ? `Mythic loan to ${to} undone` : `Mythic lent to ${to}`);
     };
     try {
       if (from) await lend(false);
@@ -2593,7 +2603,7 @@ async function fitPlanToGuard(db: PrismaClient, states: Map<string, { pack: Para
   if (guardMode() !== "on") return dropped;
   for (const [packId, cards] of plan) {
     const st = states.get(packId);
-    if (!st || isBlend(packId) || isPrizePool(st.pack)) continue;
+    if (!st || isBlend(packId) || listOnlyPool(packId) || isPrizePool(st.pack)) continue;
     const pool = await db.siteCopy.findMany({ where: { packId, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true, restockId: true } });
     const vals = await retailOf(db, pool);
     const kept = fitBatchToGuard(st.pack, pool, vals, cards, cards.map((c) => valueOf.get(c.id) ?? 0));
@@ -2970,6 +2980,16 @@ async function borrowPools(db: PrismaClient, states: Map<string, PoolState>) {
     (st) => !isPrizePool(st.pack) && st.pack.autoDrafts && st.pack.targetEvPct != null && !restockEnded(st.pack) && !isBlend(st.pack.id) && !busy.has(st.pack.id) && st.pack.id !== "booster-box" && st.cards > 0,
   );
 }
+/**
+ * Packs that may lend but not borrow (Trevor, Dec 26 2026: Grail sat off sale and kept taking 1-5 Gold hits an hour).
+ * A pack switched off sale doesn't borrow, until RETURN_BORROW_HOURS before a lineup step puts it back on sale, so it
+ * can still even out its tiers before it returns. It keeps lending (Wildcard to Pixel and Sapphire, Grail to the lists).
+ */
+export const RETURN_BORROW_HOURS = 24;
+export function offSaleNoBorrow(pools: Pick<PoolState, "pack">[], now = new Date(), env: NodeJS.ProcessEnv = process.env) {
+  const back = returningPacks(now, env, LINEUP, RETURN_BORROW_HOURS * 3_600_000);
+  return new Set(pools.filter((st) => (st.pack.active === false || leftLineup(st.pack.id, now, env)) && !back.has(st.pack.id)).map((st) => st.pack.id));
+}
 /** Borrowing runs at most once per this many minutes (the restock clock runs every 10). */
 export const POOL_BORROW_EVERY_MIN = 60;
 /** A pack that lent in the last N hours doesn't borrow, and one that borrowed doesn't lend. */
@@ -3016,6 +3036,7 @@ async function borrowAcrossPools(db: PrismaClient, now = new Date(), force = fal
     m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
     have.set(c.packId!, m);
   }
+  for (const id of offSaleNoBorrow(pools, now)) recent.lent.add(id); // a recent lender never borrows
   const moves = planPoolBorrow(pools, cands, have, POOL_BORROW_MAX_PER_RUN, recent);
   const groups = new Map<string, typeof moves>();
   for (const m of moves) groups.set(`${m.from}>${m.to}`, [...(groups.get(`${m.from}>${m.to}`) ?? []), m]);
@@ -3289,6 +3310,123 @@ export async function autoStageDrafts(db: PrismaClient, actor: string, copyIds: 
  * take, together with anything already staged for this pack, and publishes it as a new pool version (new list
  * and hash). Pulled, vaulted and shipped cards are never touched, and past openings keep the version they drew.
  */
+/**
+ * A list pack whose own pool only stocks its list: the list is on for customers and no shared-pool pack borrows the
+ * pool (Chase, Dec 26 2026). Customers draw the list, which the list job keeps in its own EV range, never the pool.
+ */
+export const listOnlyPool = (packId: string, env: NodeJS.ProcessEnv = process.env) =>
+  listMode(packId, env) === "on" && ![...blendConfig(env).values()].some((s) => s.includes(packId));
+
+/** SITE_LIST_RETURN=off stops sold-back cards going back to list-only pools (Dec 26 2026). */
+export const listReturnOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_LIST_RETURN !== "off";
+
+/**
+ * Sold-back cards back into a list-only pool (Trevor, Dec 26 2026: "Yes, now + lasting fix"). Chase has no Target EV, so
+ * routeCard never picked it and its sold-back cards sat in Drafts while its list shrank (246 of 250). After the normal
+ * routing and the shared-pool fill, sold-back single cards nothing took go to an on-sale list-only pool when their value
+ * fits the list's range (Mythics stay a staff choice). The list job then picks from them by its own EV and tier rules.
+ */
+export function planListReturn(
+  states: Map<string, PoolState>,
+  plan: Map<string, SiteCopy[]>,
+  waiting: SiteCopy[],
+  valueOf: Map<string, number>,
+  skip: Set<string> = new Set(),
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const packs = [...states.values()]
+    .map((st) => st.pack)
+    .filter((p) => p.targetEvPct == null && p.active && !restockEnded(p) && !isPrizePool(p) && LIST_RULES[p.id] && listOnlyPool(p.id, env));
+  if (!packs.length) return plan;
+  const planned = new Set([...plan.values()].flat().map((c) => c.id));
+  for (const c of waiting) {
+    if (!c.autoRestock || planned.has(c.id) || skip.has(c.id) || copyKind(c) !== "card") continue;
+    const v = valueOf.get(c.id) ?? 0;
+    const p = packs.find((p) => {
+      const r = LIST_RULES[p.id];
+      const mythicMin = r.tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
+      return v >= r.minBits && v <= r.maxBits && v < mythicMin && kindOk(p, c);
+    });
+    if (!p) continue;
+    plan.set(p.id, [...(plan.get(p.id) ?? []), c]);
+    planned.add(c.id);
+  }
+  return plan;
+}
+
+/** SITE_BLEND_AUTOFILL=off stops the automatic restock from filling shared-pool packs (Dec 26 2026). */
+export const blendAutoFillOn = (env: NodeJS.ProcessEnv = process.env) => env.SITE_BLEND_AUTOFILL !== "off";
+
+/**
+ * Shared-pool packs in the automatic restock (Trevor, Dec 26 2026: "492 sold back cards waiting for auto restock but wont
+ * go into anything"; "We need as many cards in packs as possible"). Pixel, Sapphire and Crown have no Target EV, so
+ * routeCard never picked them, and once Booster (before it Bit and Wildcard) went off sale, cheap English cards had no
+ * pack left that would take them automatically. After the normal routing, single cards nothing else took go to the
+ * on-sale shared-pool packs, judged on the whole union they draw from against the blend band (95-98.89 by default),
+ * with the pack's own Pool Rules, its shared-pool language rules, tier shares and the one-Mythic rule (Mythics stay
+ * with the Mythic refill). Only the pack's own pool grows; source pools are never touched. Slabs and sealed stay out.
+ */
+export async function planBlendFill(
+  db: PrismaClient,
+  states: Map<string, PoolState>,
+  base: Map<string, { cards: number; retail: number }>,
+  plan: Map<string, SiteCopy[]>,
+  waiting: SiteCopy[],
+  valueOf: Map<string, number>,
+  skip: Set<string> = new Set(),
+) {
+  const blends: PoolState[] = [];
+  for (const st of states.values()) {
+    const p = st.pack;
+    if (!isBlend(p.id) || !p.active || restockEnded(p) || isPrizePool(p)) continue;
+    const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
+    const u = await blendUnion(db, p);
+    const pool = [...own.filter((c) => u.ownIn.has(c.id)), ...u.lent];
+    const vals = await retailOf(db, pool);
+    const planPack = blendPlanPack(p);
+    const u0: PoolState = { pack: planPack, cards: 0, retail: 0, top: 0, topTier: st.topTier, opensPerHour: st.opensPerHour };
+    vals.forEach((v) => {
+      u0.cards++;
+      u0.retail += v ?? 0;
+      countTier(u0, v ?? 0);
+      if (tierFor(v ?? 0, tierRules(p.tierRules)) === u0.topTier) u0.top++;
+    });
+    // Anything this run already planned for the pack (e.g. nothing today; kept for safety) counts too.
+    for (const c of plan.get(p.id) ?? []) {
+      const v = valueOf.get(c.id) ?? 0;
+      u0.cards++;
+      u0.retail += v;
+      countTier(u0, v);
+    }
+    blends.push(u0);
+  }
+  if (!blends.length) return plan;
+  const planned = new Set([...plan.values()].flat().map((c) => c.id));
+  const left = waiting
+    .filter((c) => !planned.has(c.id) && !skip.has(c.id) && copyKind(c) === "card" && (valueOf.get(c.id) ?? 0) > 0)
+    .sort((a, b) => valueOf.get(b.id)! - valueOf.get(a.id)!);
+  for (const c of left) {
+    const v = valueOf.get(c.id)!;
+    // Keep a cushion over the band's bottom (halfway between it and the aim), so the next chase pulled or a run of
+    // sell-backs doesn't drop the pack under its band; a card that moves EV toward the aim is always fine.
+    const room = blends.filter((b) => {
+      if (!blendMythicFits(b.pack.id, c)) return false;
+      const { lo, aim } = evBand(b.pack)!;
+      const before = evPct(b.retail, b.cards, b.pack);
+      const after = evPct(b.retail + v, b.cards + 1, b.pack);
+      return after != null && (after >= (lo + aim) / 2 || (before != null && Math.abs(after - aim) < Math.abs(before - aim)));
+    });
+    const st = routeCard(v, c, room);
+    if (!st) continue;
+    st.cards++;
+    st.retail += v;
+    countTier(st, v);
+    if (tierFor(v, tierRules(st.pack.tierRules)) === st.topTier) st.top++;
+    plan.set(st.pack.id, [...(plan.get(st.pack.id) ?? []), c]);
+  }
+  return plan;
+}
+
 /**
  * The pack a shared-pool pack's Reshuffle plans with: its band is the blend band (95–98.89 by default) with the aim in
  * the middle, so planRebalance's band checks work although the pack itself has no Target EV.

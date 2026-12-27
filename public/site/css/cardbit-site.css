@@ -1014,6 +1014,30 @@ html.cbw-claimed #cardbit-store .cbx-promo-welcome+.cbx-promo{border-left:0}
 #cardbit-store .cbx-gw-mew .cbx-gw-copy em,#cardbit-store .cbx-gw-mew .cbx-gw-clock b{color:#6ef5b4}
 #cardbit-store .cbx-gw-mew .cbx-gw-go{background:#3ef09b;color:#04170d;box-shadow:0 0 18px #3ef09b44}
 #cardbit-store .cbx-gw-mew[data-entered] .cbx-gw-go{background:transparent;color:#6ef5b4;box-shadow:inset 0 0 0 1.5px #3ef09b}
+/* Double Entry Day bar (Dec 26 2026): two buttons, so the card's own link is stretched under them. */
+#cardbit-store .cbx-gw-two .cbx-gw-in{border-color:#3ef09b;box-shadow:0 0 0 3px #3ef09b22,0 0 26px #3ef09b33;background:linear-gradient(100deg,#3ef09b47,transparent 66%),#0c1a17}
+#cardbit-store .cbx-gw-link{position:absolute;inset:0;z-index:1;border-radius:inherit}
+#cardbit-store .cbx-gw-link:focus-visible{outline:2px solid #57ebff;outline-offset:2px}
+#cardbit-store .cbx-gw-two i{font-style:normal}
+#cardbit-store .cbx-gw-two .cbx-gw-copy small{font-size:14px;color:#d5efe2}
+#cardbit-store .cbx-gw-two .cbx-gw-copy small b{color:#6ef5b4}
+#cardbit-store .cbx-gw-acts{position:relative;z-index:2;display:flex;flex-direction:column;gap:7px}
+#cardbit-store .cbx-gw-two .cbx-gw-acts .cbx-gw-go{padding:10px 18px;border:0;cursor:pointer;text-decoration:none}
+#cardbit-store .cbx-gw-two .cbx-gw-acts .cbx-gw-buy{background:#3ef09b;color:#04170d;box-shadow:0 0 18px #3ef09b44}
+#cardbit-store .cbx-gw-two .cbx-gw-acts .cbx-gw-free{padding:7px 14px;background:transparent;color:#6ef5b4;font-size:13px;box-shadow:inset 0 0 0 1.5px #3ef09b99}
+#cardbit-store .cbx-gw-acts .cbx-gw-go:focus-visible{outline:2px solid #57ebff;outline-offset:2px}
+#cardbit-store .cbx-gw-packs{margin:0 0 18px}
+#cardbit-store .cbi-bars + .cbx-gw-packs{margin-top:-8px}
+@media (max-width:1000px){
+  #cardbit-store .cbx-gw-two .cbx-gw-copy em i,#cardbit-store .cbx-gw-two .cbx-gw-copy small i{display:none}
+}
+@media (max-width:700px){
+  #cardbit-store .cbx-gw-two .cbx-gw-copy small{display:block;font-size:12.5px}
+  #cardbit-store .cbx-gw-acts{grid-column:3;grid-row:1;align-self:center;gap:5px}
+  #cardbit-store .cbx-gw-two[data-entered] .cbx-gw-free{display:none}
+  #cardbit-store .cbx-gw-two .cbx-gw-acts .cbx-gw-go{padding:9px 12px;font-size:13px}
+  #cardbit-store .cbx-gw-two .cbx-gw-acts .cbx-gw-free{padding:6px 12px;font-size:12.5px}
+}
 @media (max-width:1100px){
   #cardbit-store .cbx-gw-in{grid-template-columns:110px minmax(0,1fr) auto auto;gap:14px}
   #cardbit-store .cbx-gw-stat{min-width:0;padding:7px 11px}
@@ -2116,6 +2140,18 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store .cbi-bar.cbi-holiday{border-color:#ff5466aa;background:linear-gradient(100deg,#3a0f18e6,#0b2a1ee6 70%)}
 #cardbit-store .cbt-burst.cbt-pass{width:76px;height:76px;margin:-4px 0}#cardbit-store .cbt-burst.cbt-pass img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #ffc84a66)}
 #cardbit-store .cbi-bar.cbi-passoff{border-color:#ffc84aaa;background:linear-gradient(100deg,#2b2108e6,#0b2226e6 70%)}
+/* Double XP + Double Sparks bar (Dec 27 2026): the two ChatGPT reward icons side by side with "2×". One slim row on phones. */
+#cardbit-store .cbi-bar.cbi-double{border-color:#b69cffaa;background:linear-gradient(100deg,#1b1638e6,#0b2226e6 70%)}
+#cardbit-store .cbt-double{position:relative;display:flex;align-items:center;justify-content:center}
+#cardbit-store .cbt-double .cbt-pct{right:-6px;bottom:-9px}
+#cardbit-store .cbt-double img{width:58px;height:58px;object-fit:contain;filter:drop-shadow(0 0 10px #45e3ec55)}
+#cardbit-store .cbt-double img + img{margin-left:-16px}
+@media (max-width:760px){
+  #cardbit-store .cbt-double img{width:44px;height:44px}
+  #cardbit-store .cbi-half.cbi-double .cbi-side{display:none}
+  #cardbit-store .cbi-half.cbi-double .cbi-art{align-self:center}
+  #cardbit-store .cbi-half.cbi-double .cbi-copy h2{font-size:min(19px,4.9vw)}
+}
 /* Pick a Present bar (Dec 22 2026): the ChatGPT present art, sized to the half bar. */
 #cardbit-store .cbt-burst.cbt-present{width:86px;height:86px;margin:-11px 0}
 #cardbit-store .cbt-burst.cbt-present img{filter:drop-shadow(0 0 12px #00e6e155)}

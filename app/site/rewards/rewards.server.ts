@@ -180,6 +180,20 @@ export async function siteWeeklyStandings(db: PrismaClient, viewerId?: string | 
   };
 }
 
+/** Most values one weekly-board query sends (well under Postgres's 32,767). */
+export const BOARD_BATCH = 10_000;
+const chunks = <T>(xs: readonly T[], n: number): T[][] => {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
+};
+/** One batch at a time, so a big week never holds more than one extra database connection per lookup. */
+async function inBatches<T, R>(batches: T[][], read: (ids: T[]) => Promise<R[]>): Promise<R[]> {
+  const out: R[] = [];
+  for (const ids of batches) out.push(...(await read(ids)));
+  return out;
+}
+
 export async function weeklyBoard(db: PrismaClient, at: Date) {
   const { start, end } = weekWindow(at);
   // Official Rules A2/D1: the first Week starts with the Program Period (launch), so spending before it
@@ -190,9 +204,12 @@ export async function weeklyBoard(db: PrismaClient, at: Date) {
     select: { customerId: true, delta: true, ref: true },
   });
   const refs = [...new Set(debits.map((d) => d.ref!))];
+  // Read in batches (Dec 27 2026): one value per opening in a single "in" list stopped every /api/rewards call once a week
+  // passed 32,767 paid openings (Postgres's limit on values in one query, Prisma P2035).
+  const batches = chunks(refs, BOARD_BATCH);
   const [demo, refunds] = await Promise.all([
-    refs.length ? db.siteOpening.findMany({ where: { id: { in: refs }, demo: true }, select: { id: true } }) : [],
-    refs.length ? db.siteLedger.findMany({ where: { kind: "REFUND", ref: { in: refs } }, select: { customerId: true, delta: true } }) : [],
+    inBatches(batches, (ids) => db.siteOpening.findMany({ where: { id: { in: ids }, demo: true }, select: { id: true } })),
+    inBatches(batches, (ids) => db.siteLedger.findMany({ where: { kind: "REFUND", ref: { in: ids } }, select: { customerId: true, delta: true } })),
   ]);
   const demoIds = new Set(demo.map((d) => d.id));
   const totals = new Map<string, number>();
@@ -204,7 +221,7 @@ export async function weeklyBoard(db: PrismaClient, at: Date) {
   const scored = [...totals.keys()];
   const staff = new Set(
     scored.length
-      ? (await db.siteCustomer.findMany({ where: { id: { in: scored } }, select: { id: true, email: true } }))
+      ? (await inBatches(chunks(scored, BOARD_BATCH), (ids) => db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } })))
           .filter((c) => promoIneligibleEmail(c.email))
           .map((c) => c.id)
       : [],

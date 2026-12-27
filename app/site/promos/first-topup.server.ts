@@ -18,7 +18,7 @@
 // SITE_FIRST_TOPUP_FROM (ISO time; optional, only used with a deadline).
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
-import { doubleBits, doubleOffer, doubleRunning } from "./first-double.server";
+import { doubleBits, doubleFor, doubleOffer, doubleRunning } from "./first-double.server";
 import { asFirstCode, codeRunning, firstCodeOffer, firstCodes, saveFirstCode } from "./first-code.server";
 import { hourOffer } from "./hour-offer.server";
 import { PromoCodeError } from "./promo-codes.server";
@@ -61,12 +61,13 @@ export type FirstTopupOffer = { pct: number; capBits: number | null; endsAt: str
  *  Normal: added to an event under 20%; with a bigger one the buyer gets the larger of the two (Trevor, Dec 22 2026, for
  *  Christmas Day's 20%), so this pays only what it adds above the event (nothing at 20% vs 20%).
  *  One-Hour Bonus and an email's code: always added to the event (Trevor, Dec 24 2026: "It should add to the bonus not replace it").
- *  Double Cardbits: the event counts toward it. */
+ *  Double Cardbits: the event counts toward it, and the usual bonus plus the event is paid when that is more (from about $167 with a
+ *  10% event, Dec 26 2026). */
 export function firstTopupPart(baseBits: number, eventBits: number, offer: Pick<FirstTopupOffer, "pct" | "capBits" | "boost" | "stacks">, cfg = firstTopupConfig()) {
   const normal = firstTopupAmount(baseBits, cfg), boost = { pct: offer.pct, capBits: offer.capBits ?? 0 };
   const beside = eventBits > 0 && eventBits * 100 >= NO_STACK_EVENT_PCT * baseBits - 100 ? Math.max(0, normal - eventBits) : normal;
   if (!offer.boost) return beside;
-  return offer.stacks ? doubleBits(baseBits, boost, beside) : Math.max(0, doubleBits(baseBits, boost, normal) - eventBits);
+  return offer.stacks ? doubleBits(baseBits, boost, beside) : Math.max(0, doubleBits(baseBits, boost, beside + eventBits) - eventBits);
 }
 
 /**
@@ -86,8 +87,8 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
   if (await db.siteLedger.count({ where: { customerId, kind: "TOPUP", delta: { gt: 0 } } }) > (opts.excludeTopupId ? 1 : 0)) return null;
   if (await db.siteLedger.findUnique({ where: { idempotencyKey: FIRST_TOPUP_KEY + customerId } })) return null;
   const now = opts.now ?? new Date();
-  const dbl = await doubleOffer(db, { fresh: !!opts.excludeTopupId });
-  if (doubleRunning(dbl, now) && (await db.siteOpening.findFirst({ where: { customerId, demo: false, createdAt: { lt: dbl.startsAt } }, select: { id: true } })))
+  const dbl = await doubleOffer(db, { fresh: !!opts.excludeTopupId, at: now });
+  if (doubleRunning(dbl, now) && (await doubleFor(db, customerId, dbl)))
     return { pct: dbl.pct, capBits: dbl.capBits, endsAt: dbl.endsAt.toISOString(), boost: true, basePct: cfg.pct };
   const [hour, code] = await Promise.all([hourOffer(db, customerId, now, opts.env), firstCodeOffer(db, customerId, now, { fresh: !!opts.excludeTopupId })]);
   const timed = hour && code ? (code.pct > hour.pct || (code.pct === hour.pct && code.endsAt > hour.endsAt) ? code : hour) : (hour ?? code);

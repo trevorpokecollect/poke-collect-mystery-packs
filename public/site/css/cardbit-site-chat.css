@@ -113,7 +113,7 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-potw-go{flex:none;margin-top:12px;padding:6px 12px;border-radius:9px;background:#16262a;border:1px solid #2EE6F055;font:800 .8rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;color:#7fe6f2}
 .cb-chat-potw-link:hover .cb-chat-potw-go{border-color:#2EE6F0}
 .cb-chat-list{flex:1;min-height:0;overflow:auto;list-style:none;margin:0;padding:8px 0;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#2a3b40 transparent}
-/* Dec 13 2026 (Trevor): a long room squeezed the Mythic pull card (overflow:hidden lets a flex item shrink to 0) into a thin bar. Never shrink rows. */
+/* Dec 13 2026 (Trevor): a long room squeezed the Mythic pull card into a thin bar. Never shrink rows. */
 .cb-chat-list>li{flex-shrink:0}
 .cb-chat-msg{position:relative;padding:8px 10px;border-radius:12px;background:var(--ch-card);border:1px solid #1d2c30}
 .cb-chat-msg.is-staff{border-color:#00e6e155;background:#0f2a2b}
@@ -291,6 +291,9 @@ html.cb-chat-open .cb-chat-btn{display:none}
 .cb-chat-pull-react{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border:1px solid #ffffff22;border-radius:999px;background:#0b1214aa;color:var(--ch-dim);font:700 .72rem "Cardbit Outfit","Cardbit Outfit Fallback",system-ui,sans-serif;cursor:pointer}
 .cb-chat-pull-react:hover,.cb-chat-pull-react[aria-expanded="true"]{border-color:var(--ch-cyan);color:var(--ch-text)}
 .cb-chat-pull .cb-chat-reactpop{top:auto;bottom:calc(100% - 8px)}
+/* Too close to the top of the room: open under the card instead. The open card sits above its neighbours. */
+.cb-chat-pull.is-pop{z-index:7}
+.cb-chat-pull.is-pop-below .cb-chat-reactpop{top:calc(100% - 8px);bottom:auto}
 @media (max-width:420px){.cb-chat-form{flex-wrap:nowrap}.cb-chat-emo-btn,.cb-chat-emote-btn{width:38px}}
 .cb-chat-msg.has-emote .cb-chat-row{align-items:flex-start}
 
@@ -329,14 +332,16 @@ html.cb-chat-open .cb-chat-peek,body:has(.cb-help.is-open) .cb-chat-peek,body:ha
 }
 @media (prefers-reduced-motion:reduce){.cb-chat-peek{animation:none}}
 /* Mythic pulls in chat (Trevor, Dec 11 2026: "a bigger event. It needs to glow pink, be animated"): neon pink card with a
-   breathing glow, a light sweep and the ChatGPT Mythic gem. Reduced motion keeps the pink, drops the movement. */
-.cb-chat-pull-mythic{position:relative;overflow:hidden;isolation:isolate;border:1.5px solid #ff2bd6;background:radial-gradient(120% 120% at 0% 0%,rgba(255,43,214,.34),rgba(255,43,214,.08) 55%,transparent 75%),linear-gradient(110deg,#2a0f2a,#141f22 75%);box-shadow:0 0 0 1px rgba(255,43,214,.35),0 0 22px rgba(255,43,214,.45);animation:cb-chat-mythic 2.2s ease-in-out infinite}
-.cb-chat-pull-mythic::before{content:'';position:absolute;top:-30%;bottom:-30%;left:-60%;width:40%;z-index:-1;pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,170,240,.3),transparent);animation:cb-chat-mythic-sweep 3s ease-in-out infinite}
+   breathing glow, a light sweep and the ChatGPT Mythic gem. Reduced motion keeps the pink, drops the movement.
+   Never clip this card (overflow:hidden): its React menu opens outside it, and clipping hid the whole menu, so nobody
+   could react to a Mythic from chat (Dec 26 2026). The sweep moves inside its own box instead. */
+.cb-chat-pull-mythic{position:relative;isolation:isolate;border:1.5px solid #ff2bd6;background:radial-gradient(120% 120% at 0% 0%,rgba(255,43,214,.34),rgba(255,43,214,.08) 55%,transparent 75%),linear-gradient(110deg,#2a0f2a,#141f22 75%);box-shadow:0 0 0 1px rgba(255,43,214,.35),0 0 22px rgba(255,43,214,.45);animation:cb-chat-mythic 2.2s ease-in-out infinite}
+.cb-chat-pull-mythic::before{content:'';position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,170,240,.3),transparent) -100% 0/40% 100% no-repeat;animation:cb-chat-mythic-sweep 3s ease-in-out infinite}
 .cb-chat-pull-mythic .cb-chat-pull-k{display:flex;align-items:center;gap:5px;color:#ff8fe9;text-shadow:0 0 10px rgba(255,43,214,.9)}
 .cb-chat-pull .cb-chat-gem{flex:none;width:16px;height:16px;object-fit:contain;border-radius:0;box-shadow:none;transform:none;filter:drop-shadow(0 0 4px rgba(255,43,214,.9))}
 .cb-chat-pull-mythic .cb-chat-pull-pic img{box-shadow:0 0 0 2px #ff2bd6,0 0 16px rgba(255,43,214,.8)}
 @keyframes cb-chat-mythic{50%{box-shadow:0 0 0 1px rgba(255,43,214,.75),0 0 36px rgba(255,43,214,.75)}}
-@keyframes cb-chat-mythic-sweep{0%,55%{left:-60%}100%{left:130%}}
+@keyframes cb-chat-mythic-sweep{0%,55%{background-position:-100% 0}100%{background-position:217% 0}}
 @media (prefers-reduced-motion:reduce){.cb-chat-pull-mythic,.cb-chat-pull-mythic::before{animation:none}.cb-chat-pull-mythic::before{display:none}}
 /* Phone announcement pop-up (Trevor Dec 12 2026): it covered the first pack tile and its Buy button on /packs.
    Phones get a compact strip: two lines of text, the announcement's own button only (the Chat bubble sits right

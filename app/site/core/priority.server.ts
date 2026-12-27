@@ -45,7 +45,7 @@ export const PRIORITY_KEY = "cardbit-site:priority-sets";
 export const PRIORITY_NOTE = "Priority Swap";
 const MAX_SETS = 10;
 /** Same as restock's DRAFT_HOLD_MIN (kept here to avoid an import cycle on a value). */
-const NEW_LISTING_HOLD_MIN = 120;
+const NEW_LISTING_HOLD_MIN = 15;
 
 const cleanSets = (raw: unknown): string[] =>
   [...new Set((Array.isArray(raw) ? raw : []).map((s) => (typeof s === "string" ? s.trim() : "")).filter((s) => s.length >= 3 && s.length <= 80))].slice(0, MAX_SETS);

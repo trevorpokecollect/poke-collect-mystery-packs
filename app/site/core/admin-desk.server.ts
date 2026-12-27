@@ -18,6 +18,7 @@ import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "./ledger.server";
 import { reverseOpeningRewards } from "../rewards/rewards.server";
 import { ORDER_TYPES, type OrderType } from "./orders-desk.server";
+import { nameLoggedPacks, packNamer } from "./pack-names";
 import { refundState } from "../payments/staff-refund.server";
 
 type Tx = Prisma.TransactionClient;
@@ -272,17 +273,18 @@ export async function orderDetail(db: PrismaClient, type: unknown, ref: unknown)
     }
   }
 
-  const [customer, ledger, copyEvents, notes, staff, copies] = await Promise.all([
+  const [customer, ledger, copyEvents, notes, staff, copies, packName] = await Promise.all([
     db.siteCustomer.findUnique({ where: { id: customerId }, select: { id: true, email: true, name: true, frozenAt: true, closedAt: true } }),
     db.siteLedger.findMany({ where: { customerId, ...ledgerWhere }, orderBy: { createdAt: "asc" }, take: 100 }),
     copyIds.length ? db.siteCopyEvent.findMany({ where: { copyId: { in: copyIds } }, orderBy: { createdAt: "asc" }, take: 300 }) : [],
     db.siteOrderNote.findMany({ where: { orderType: type, orderRef: id }, orderBy: { createdAt: "asc" } }),
     db.siteStaffAction.findMany({ where: { orderType: type, orderRef: id }, orderBy: { createdAt: "asc" } }),
     copyIds.length ? db.siteCopy.findMany({ where: { id: { in: copyIds } } }) : [],
+    packNamer(db),
   ]);
   for (const l of ledger) push(l.createdAt, "cardbits", `${l.delta > 0 ? "+" : ""}${l.delta.toLocaleString("en-US")} Cardbits · ${l.kind}${l.note ? ` · ${l.note}` : ""}`, null);
   const titles = new Map(copies.map((c) => [c.id, c.title]));
-  for (const e of copyEvents) push(e.createdAt, "card", `${titles.get(e.copyId) ?? "Card"}: ${(e.fromStatus ?? "new").toLowerCase()} → ${e.toStatus.toLowerCase()} (${e.reason})`, e.actor);
+  for (const e of copyEvents) push(e.createdAt, "card", `${titles.get(e.copyId) ?? "Card"}: ${(e.fromStatus ?? "new").toLowerCase()} → ${e.toStatus.toLowerCase()} (${nameLoggedPacks(e.reason, packName)})`, e.actor);
   for (const n of notes) push(n.createdAt, "note", n.body, n.actor);
   for (const a of staff) push(a.createdAt, "staff", `${a.action.replace(/_/g, " ")}${a.reason ? `: ${a.reason}` : ""}`, a.actor);
   events.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));

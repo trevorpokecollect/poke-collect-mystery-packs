@@ -3,6 +3,7 @@
 // as the daily door post, DISCORD_ADVENT_WEBHOOK_URL) and as a pinned staff announcement in chat (both rooms).
 // Each half is claimed in AppValue before it goes out, so restarts, copies and retries never post twice; a failed half
 // frees its claim and the next tick tries again. A post never goes out before its event is live, and never after `until`.
+// At most two posts a day ping @everyone; the rest carry `ping: false` (Trevor, Dec 26 2026).
 // Every Discord announcement carries pictures (Trevor, Dec 24 2026: "Always add graphics to discord announcements"), so
 // `art` is required: files in public/site/img/events/discord, sent as attachments (up to 4 show as one grid).
 // Never say how many boxes there are (Trevor, Dec 25 2026: "for any marketing don't show the amount of boxes available").
@@ -28,6 +29,12 @@ export type EventPost = {
   live?: (env: Env, now: Date) => boolean;
   /** Chase ids the body names. */
   names?: string[];
+  /** A Slab Invasion post: waits until one is live and these slabs (copy ids) are out of Drafts. */
+  slabs?: string[];
+  /** false = no @everyone. At most two posts a day may ping (Trevor, Dec 26 2026: "We need to limit discord to at most 2 pings per day"). */
+  ping?: false;
+  /** Pinned in chat only, never sent to Discord (so it needs no picture). */
+  chatOnly?: true;
 };
 
 const during = (e: { startsAt: string; endsAt: string } | null | undefined, now: Date) => Boolean(e) && now.getTime() >= Date.parse(e!.startsAt) && now.getTime() < Date.parse(e!.endsAt);
@@ -78,6 +85,46 @@ export const EVENT_POSTS: readonly EventPost[] = [
     pin: { until: "2026-12-27T06:00:00Z", link: "/packs", label: "Open a Pack" },
     live: (env, now) => spotlightEvents(env).some((e) => e.id.startsWith("chase-2026-12-26-") && during(e, now)),
   },
+  {
+    id: "2026-12-27-slab-invasion",
+    at: "2026-12-27T18:05:00Z",
+    until: "2026-12-27T20:00:00Z",
+    body: "Slab Invasion is live until midnight CT! Graded slabs are hiding in Collector, Chase, Gold, Mystery, Japanese and Booster Packs. More drop at 4 PM and 8 PM. All day: 10% Bonus Cardbits, Double XP, Double Sparks and 20% off your first Pack Pass month. cardbit.com",
+    art: ["slab-noon.jpg"],
+    pin: { until: "2026-12-27T22:05:00Z", link: "/packs", label: "Open a Pack" },
+    slabs: [],
+  },
+  {
+    id: "2026-12-27-slabs-4pm",
+    at: "2026-12-27T22:05:00Z",
+    until: "2026-12-27T23:30:00Z",
+    body: "New slabs just dropped! More graded slabs are hiding in our packs until midnight CT. Next up at 8 PM: Lucario & Melmetal GX, Rayquaza V and Pikachu ex, all PSA 10. Get 10% Bonus Cardbits on every top-up while you wait. cardbit.com",
+    art: ["slab-4pm.jpg"],
+    ping: false,
+    pin: { until: "2026-12-28T02:05:00Z", link: "/packs", label: "Open a Pack" },
+    slabs: [],
+  },
+  {
+    id: "2026-12-27-slabs-8pm",
+    at: "2026-12-28T02:05:00Z",
+    until: "2026-12-28T04:00:00Z",
+    body: "The biggest slabs are in! Lucario & Melmetal GX, Rayquaza V and Pikachu ex, all PSA 10, just went into our packs. The Slab Invasion, 10% Bonus Cardbits, Double XP, Double Sparks and 20% off your first Pack Pass month all end at midnight CT. cardbit.com",
+    art: ["slab-8pm.jpg"],
+    pin: { until: "2026-12-28T06:00:00Z", link: "/packs", label: "Open a Pack" },
+    slabs: ["cmxt9js1p0023np3shn7zhuez", "cmxxpibyu1js6pv3q8o34e6re", "cmy25mzir00fpo03tokglfrv3"],
+  },
+  // Trevor, Dec 27 2026: "do new announcements throughout the day relative to the events".
+  {
+    id: "2026-12-27-last-call",
+    at: "2026-12-28T04:30:00Z",
+    until: "2026-12-28T05:45:00Z",
+    body: "Last call! Slab Invasion, 10% Bonus Cardbits on every top-up, Double XP, Double Sparks and 20% off your first Pack Pass month all end at midnight CT.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-28T06:00:00Z", link: "/packs", label: "Open a Pack" },
+    slabs: [],
+  },
 ];
 
 /** Posts already in Discord whose words or pictures changed later: the same message is edited once, in place, with the
@@ -105,13 +152,22 @@ async function namesLoaded(db: PrismaClient, names: string[], env: Env) {
   return copies.length === events.length && copies.every((c) => !c.ownerId && ["DRAFT", "FOR_SALE"].includes(c.status)) && !rows.some((r) => /"status":"(CANCELED|SKIPPED)"/.test(r.value));
 }
 
-export function eventDiscordMessage(body: string, origin = siteOrigin()) {
+/** A Slab Invasion is live now and none of these slabs is still waiting in Drafts. */
+async function slabsIn(db: PrismaClient, ids: string[], now: Date) {
+  const [live, waiting] = await Promise.all([
+    db.siteEvent.count({ where: { kind: "slab_invasion", startsAt: { lte: now }, endsAt: { gt: now } } }),
+    ids.length ? db.siteCopy.count({ where: { id: { in: ids }, status: "DRAFT" } }) : 0,
+  ]);
+  return live > 0 && !waiting;
+}
+
+export function eventDiscordMessage(body: string, origin = siteOrigin(), ping = true) {
   return {
     username: "Cardbit",
     avatar_url: `${origin}/site/img/app/icon-192.png`,
     // The angle brackets keep Discord from adding the site's link preview under the post's own pictures.
-    content: `@everyone ${body.replace(/\bcardbit\.com$/, "<https://cardbit.com>")}`,
-    allowed_mentions: { parse: ["everyone"] },
+    content: `${ping ? "@everyone " : ""}${body.replace(/\bcardbit\.com$/, "<https://cardbit.com>")}`,
+    allowed_mentions: { parse: ping ? ["everyone"] : ([] as string[]) },
   };
 }
 
@@ -121,7 +177,7 @@ export const ART_DIR = join(process.cwd(), "public", "site", "img", "events", "d
 async function discordRequest(p: EventPost, body: string, edit = false): Promise<RequestInit> {
   const form = new FormData();
   const files = await Promise.all(p.art.map((name) => readFile(join(ART_DIR, name)).catch(() => null)));
-  const { content, allowed_mentions, ...who } = eventDiscordMessage(body);
+  const { content, allowed_mentions, ...who } = eventDiscordMessage(body, undefined, p.ping !== false);
   // An edit keeps only the pictures it lists, so the new ones take the place of the old ones.
   const attachments = files.flatMap((file, i) => (file ? [{ id: i, filename: p.art[i] }] : []));
   form.set("payload_json", JSON.stringify(edit ? { content, allowed_mentions, attachments } : { ...who, content, allowed_mentions }));
@@ -156,10 +212,10 @@ export async function runEventPosts(db: PrismaClient, fetcher: typeof fetch = fe
   for (const p of posts) {
     if (now.getTime() < Date.parse(p.at) || now.getTime() >= Date.parse(p.until)) continue;
     const done = new Set((await db.appValue.findMany({ where: { key: { in: [KEY(p.id, "discord"), KEY(p.id, "pin")] } }, select: { key: true } })).map((r) => r.key));
-    if (done.size === 2) continue;
-    if (p.live && !p.live(env, now)) { out.push(`${p.id}: waiting, the event is not live`); console.error(`[event-posts] ${p.id} is waiting: its event is not live`); continue; }
+    if (done.size === 2 || (p.chatOnly && done.has(KEY(p.id, "pin")))) continue;
+    if ((p.live && !p.live(env, now)) || (p.slabs && !(await slabsIn(db, p.slabs, now)))) { out.push(`${p.id}: waiting, the event is not live`); console.error(`[event-posts] ${p.id} is waiting: its event is not live`); continue; }
     const body = p.names && p.plain && !(await namesLoaded(db, p.names, env)) ? p.plain : p.body;
-    if (!done.has(KEY(p.id, "discord")) && (await claim(db, KEY(p.id, "discord"), now))) {
+    if (!p.chatOnly && !done.has(KEY(p.id, "discord")) && (await claim(db, KEY(p.id, "discord"), now))) {
       const res = await fetcher(`${env.DISCORD_ADVENT_WEBHOOK_URL}?wait=true`, await discordRequest(p, body)).catch(() => null);
       if (res?.ok) out.push(`${p.id}: discord posted`);
       else {

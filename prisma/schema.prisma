@@ -2134,7 +2134,7 @@ model SiteOutboundClick {
   customerId String?
   staff      Boolean  @default(false)
   dest       String // buylist | store | whatnot-invite | whatnot-shop
-  place      String // the link's utm_campaign, else the page it was on
+  place      String // the link's data-place or utm_campaign, else the page it was on
   createdAt  DateTime @default(now())
 
   @@index([createdAt])

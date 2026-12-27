@@ -52,6 +52,7 @@ html .cbb-panel{max-width:calc(100vw - 16px - var(--cb-sides))}
 html .cbb-tip{left:calc(8px + var(--cb-side-l));right:calc(8px + var(--cb-side-r))}
 html .cbm-fab{left:calc(15px + var(--cb-side-l))}
 html .cbc{left:calc(16px + var(--cb-side-l));right:calc(16px + var(--cb-side-r))}
+html .cbc.cbc-slim{left:calc(8px + var(--cb-side-l));right:calc(8px + var(--cb-side-r))}
 @media (max-width:720px){
   html .cbu-host{left:calc(12px + var(--cb-side-l));right:calc(12px + var(--cb-side-r))}
   html .cbrv-card{left:calc(8px + var(--cb-side-l));right:calc(8px + var(--cb-side-r))}

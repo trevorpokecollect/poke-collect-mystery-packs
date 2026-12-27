@@ -191,12 +191,24 @@ export const paymentsSql = () => Prisma.sql`
     WHERE "feeKind" = 'USD' AND "feeCents" > 0 AND NOT (status = ANY(${SHIP_DONE}::text[]))`;
 
 /**
- * Visits in a window with a `converted` flag: the signed-in customer paid money (a top-up, a Pack Pass
- * payment or dollar shipping) between the visit's start and 30 minutes after its last page.
+ * Likely bots (Trevor, Dec 26 2026: they make the site "seem busier than it is"). Every day 600 to 1,200 visits open
+ * one customer's private page (an opening, vault card or shipment) from a new proxy address and leave in the same
+ * instant. All of these must be true: a visitor we have never seen, not signed in, no link or ad behind the visit, a
+ * private page first, and nothing after it: no second page, and gone before the first "still here" ping.
+ * Device, browser, country and VPN are left out on purpose, so a real customer is never dropped for those. The visit
+ * itself stays in SiteVisit; reports count it as `bots` instead of as a session. `v` is the SiteVisit alias.
  */
-export function visitsSql(start: Date, end: Date, ids: string[]) {
+const botSql = (v: string) => Prisma.raw(`(${v}."newVisitor" AND ${v}."customerId" IS NULL AND ${v}.source = 'direct' AND ${v}.pageviews <= 1
+  AND ${v}."lastSeenAt" = ${v}."startedAt" AND ${v}."landingPath" ~ '^/(openings|vault|shipments|ship-together/select|rip|orders)/.')`);
+
+/**
+ * Every visit in a window, staff left out, with two flags. `bot`: see botSql. `converted`: the signed-in customer
+ * paid money (a top-up, a Pack Pass payment or dollar shipping) between the visit's start and 30 minutes after its
+ * last page.
+ */
+function allVisitsSql(start: Date, end: Date, ids: string[]) {
   return Prisma.sql`
-    SELECT v.*,
+    SELECT v.*, ${botSql("v")} AS bot,
       (v."customerId" IS NOT NULL AND EXISTS (
         SELECT 1 FROM (${paymentsSql()}) pay WHERE pay."customerId" = v."customerId"
           AND pay."createdAt" BETWEEN v."startedAt" AND v."lastSeenAt" + interval '30 minutes'
@@ -207,6 +219,9 @@ export function visitsSql(start: Date, end: Date, ids: string[]) {
       AND ${notStaff(Prisma.sql`v."customerId"`, ids)}
       AND NOT EXISTS (SELECT 1 FROM "SiteVisit" s WHERE s."visitorId" = v."visitorId" AND s.staff)`;
 }
+
+/** The visits reports count as sessions: allVisitsSql without the likely bots. */
+export const visitsSql = (start: Date, end: Date, ids: string[]) => Prisma.sql`SELECT * FROM (${allVisitsSql(start, end, ids)}) seen WHERE NOT bot`;
 
 /** Same rule as tried() for one row already loaded. */
 const startedPay = (t: { status: string; kind: string; createdAt: Date; checkoutSteps: unknown }) =>
@@ -257,9 +272,10 @@ async function totalsFor(db: PrismaClient, start: Date, end: Date, ids: string[]
       FROM b`,
     db.$queryRaw<{ n: bigint }[]>`
       SELECT count(*) n FROM "SiteCustomer" WHERE "createdAt" >= ${start} AND "createdAt" < ${end} AND ${ns("id")}`,
-    db.$queryRaw<{ sessions: bigint; visitors: bigint; converted: bigint }[]>`
-      WITH v AS (${visitsSql(start, end, ids)})
-      SELECT count(*) sessions, count(DISTINCT "visitorId") visitors, count(*) FILTER (WHERE converted) converted FROM v`,
+    db.$queryRaw<{ sessions: bigint; visitors: bigint; converted: bigint; bots: bigint }[]>`
+      WITH v AS (${allVisitsSql(start, end, ids)})
+      SELECT count(*) FILTER (WHERE NOT bot) sessions, count(DISTINCT "visitorId") FILTER (WHERE NOT bot) visitors,
+             count(*) FILTER (WHERE converted) converted, count(*) FILTER (WHERE bot) bots FROM v`,
   ]);
   const t = topups[0];
   const k = Object.fromEntries(ledger.map((l) => [l.kind, { n: num(l.n), bits: num(l.bits) }]));
@@ -293,6 +309,7 @@ async function totalsFor(db: PrismaClient, start: Date, end: Date, ids: string[]
     visitors: num(visits[0].visitors),
     converted: num(visits[0].converted),
     conversionRate: sessions ? num(visits[0].converted) / sessions : 0,
+    bots: num(visits[0].bots),
   };
 }
 
@@ -318,9 +335,10 @@ async function seriesFor(db: PrismaClient, r: Range, ids: string[], tz: string, 
         UNION ALL SELECT ${b('"createdAt"')} k, 0 FROM "SiteShipment"
           WHERE NOT (status = ANY(${SHIP_DONE}::text[])) AND "createdAt" >= ${r.start} AND "createdAt" < ${r.end} AND ${ns('"customerId"')}
       ) x GROUP BY k`,
-    db.$queryRaw<{ k: string; sessions: bigint; visitors: bigint; converted: bigint }[]>`
-      WITH v AS (${visitsSql(r.start, r.end, ids)})
-      SELECT ${b('"startedAt"')} k, count(*) sessions, count(DISTINCT "visitorId") visitors, count(*) FILTER (WHERE converted) converted
+    db.$queryRaw<{ k: string; sessions: bigint; visitors: bigint; converted: bigint; bots: bigint }[]>`
+      WITH v AS (${allVisitsSql(r.start, r.end, ids)})
+      SELECT ${b('"startedAt"')} k, count(*) FILTER (WHERE NOT bot) sessions, count(DISTINCT "visitorId") FILTER (WHERE NOT bot) visitors,
+             count(*) FILTER (WHERE converted) converted, count(*) FILTER (WHERE bot) bots
       FROM v GROUP BY 1`,
   ]);
   const by = <T extends { k: string }>(rows: T[]) => new Map(rows.map((x) => [x.k, x]));
@@ -333,6 +351,7 @@ async function seriesFor(db: PrismaClient, r: Range, ids: string[], tz: string, 
     sessions: num(v.get(k)?.sessions),
     visitors: num(v.get(k)?.visitors),
     converted: num(v.get(k)?.converted),
+    bots: num(v.get(k)?.bots),
   }));
 }
 
@@ -388,7 +407,7 @@ export type { Totals };
 // ---------- Live view ----------
 
 const dayStats = (from: string, t: Totals) => ({
-  from, grossCents: t.grossCents, orders: t.orders, sessions: t.sessions, visitors: t.visitors, conversionRate: t.conversionRate, signups: t.customers.signups,
+  from, grossCents: t.grossCents, orders: t.orders, sessions: t.sessions, visitors: t.visitors, conversionRate: t.conversionRate, signups: t.customers.signups, bots: t.bots,
 });
 
 export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
@@ -400,16 +419,17 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
   const yday = compareRange(today, { compare: "period" }, now, tz)!; // yesterday up to this time of day
   const hour = new Date(now.getTime() - 3600_000);
   const half = new Date(now.getTime() - 30 * 60_000);
-  const liveV = Prisma.sql`
+  const liveV = (bots = false) => Prisma.sql`
     SELECT v.* FROM "SiteVisit" v
-    WHERE v."lastSeenAt" >= ${since} AND NOT v.staff AND ${notStaff(Prisma.sql`v."customerId"`, ids)}
+    WHERE v."lastSeenAt" >= ${since} AND ${bots ? Prisma.empty : Prisma.sql`NOT`} ${botSql("v")} AND NOT v.staff AND ${notStaff(Prisma.sql`v."customerId"`, ids)}
       AND NOT EXISTS (SELECT 1 FROM "SiteVisit" s WHERE s."visitorId" = v."visitorId" AND s.staff)`;
   const group = (col: string, limit = 8) =>
     db.$queryRaw<{ key: string | null; n: bigint }[]>`
-      WITH v AS (${liveV}) SELECT ${Prisma.raw(col)} key, count(*) n FROM v GROUP BY 1 ORDER BY n DESC LIMIT ${limit}`;
+      WITH v AS (${liveV()}) SELECT ${Prisma.raw(col)} key, count(*) n FROM v GROUP BY 1 ORDER BY n DESC LIMIT ${limit}`;
   const ns = (col: string) => notStaff(Prisma.raw(col), ids);
-  const [count, pages, sources, devices, places, minutes, todayTotals, ydayTotals, checkout, feedTopups, feedOpens, feedLedger, feedShip, feedSignups] = await Promise.all([
-    db.$queryRaw<{ n: bigint; signed: bigint }[]>`WITH v AS (${liveV}) SELECT count(*) n, count(*) FILTER (WHERE "customerId" IS NOT NULL) signed FROM v`,
+  const [count, bots, pages, sources, devices, places, minutes, todayTotals, ydayTotals, checkout, feedTopups, feedOpens, feedLedger, feedShip, feedSignups] = await Promise.all([
+    db.$queryRaw<{ n: bigint; signed: bigint }[]>`WITH v AS (${liveV()}) SELECT count(*) n, count(*) FILTER (WHERE "customerId" IS NOT NULL) signed FROM v`,
+    db.$queryRaw<{ n: bigint }[]>`WITH v AS (${liveV(true)}) SELECT count(*) n FROM v`,
     group(`"exitPath"`, 10),
     group(`source`),
     group(`device`),
@@ -417,7 +437,7 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
     db.$queryRaw<{ m: string; n: bigint }[]>`
       SELECT to_char(date_trunc('minute', pv."createdAt"), 'YYYY-MM-DD"T"HH24:MI') m, count(DISTINCT pv."visitId") n
       FROM "SitePageView" pv JOIN "SiteVisit" v ON v.id = pv."visitId"
-      WHERE pv."createdAt" >= ${half} AND NOT v.staff AND ${notStaff(Prisma.sql`v."customerId"`, ids)}
+      WHERE pv."createdAt" >= ${half} AND NOT ${botSql("v")} AND NOT v.staff AND ${notStaff(Prisma.sql`v."customerId"`, ids)}
       GROUP BY 1`,
     totalsFor(db, today.start, today.end, ids),
     totalsFor(db, yday.start, yday.end, ids),
@@ -470,6 +490,7 @@ export async function live(db: PrismaClient, deps: AnalyticsDeps = {}) {
     windowMinutes: LIVE_MS / 60_000,
     visitors: num(count[0].n),
     signedIn: num(count[0].signed),
+    bots: num(bots[0].n),
     pages: rows(pages),
     sources: rows(sources),
     devices: rows(devices),
@@ -490,13 +511,14 @@ export async function traffic(db: PrismaClient, input: ReportInput, deps: Analyt
   const ids = await staffIds(db, deps.env ?? process.env);
   const V = visitsSql(r.start, r.end, ids);
   const totals = (start: Date, end: Date) =>
-    db.$queryRaw<{ sessions: bigint; visitors: bigint; pageviews: bigint; bounces: bigint; seconds: number | null; fresh: bigint; converted: bigint }[]>`
-      WITH v AS (${visitsSql(start, end, ids)})
+    db.$queryRaw<{ sessions: bigint; visitors: bigint; pageviews: bigint; bounces: bigint; seconds: number | null; fresh: bigint; converted: bigint; bots: bigint }[]>`
+      WITH a AS (${allVisitsSql(start, end, ids)}), v AS (SELECT * FROM a WHERE NOT bot)
       SELECT count(*) sessions, count(DISTINCT "visitorId") visitors, coalesce(sum(pageviews), 0) pageviews,
              count(*) FILTER (WHERE pageviews <= 1) bounces,
              avg(extract(epoch FROM ("lastSeenAt" - "startedAt")))::float8 seconds,
              count(*) FILTER (WHERE "newVisitor") fresh,
-             count(*) FILTER (WHERE converted) converted
+             count(*) FILTER (WHERE converted) converted,
+             (SELECT count(*) FROM a WHERE bot) bots
       FROM v`;
   const breakdown = (col: string, limit = 15, where = "TRUE") =>
     db.$queryRaw<{ key: string | null; sessions: bigint; visitors: bigint; converted: bigint; pageviews: bigint }[]>`
@@ -535,6 +557,7 @@ export async function traffic(db: PrismaClient, input: ReportInput, deps: Analyt
       converted: num(x.converted),
       conversionRate: sessions ? num(x.converted) / sessions : 0,
       pagesPerSession: sessions ? num(x.pageviews) / sessions : 0,
+      bots: num(x.bots),
     };
   };
   const rows = (x: Awaited<ReturnType<typeof breakdown>>) =>
@@ -544,7 +567,7 @@ export async function traffic(db: PrismaClient, input: ReportInput, deps: Analyt
     previousRange: compareInfo(p, tz),
     current: t(cur[0]),
     previous: prev ? t(prev[0]) : null,
-    series: series.map(({ k, sessions, visitors, converted }) => ({ k, sessions, visitors, converted })),
+    series: series.map(({ k, sessions, visitors, converted, bots }) => ({ k, sessions, visitors, converted, bots })),
     sources: rows(sources),
     referrers: rows(referrers),
     campaigns: rows(campaigns),
@@ -569,14 +592,15 @@ export async function funnel(db: PrismaClient, input: ReportInput, deps: Analyti
   const { tz, r, c: p } = rangesFor(input, deps);
   const ids = await staffIds(db, deps.env ?? process.env);
   const sessionSteps = (start: Date, end: Date) =>
-    db.$queryRaw<{ sessions: bigint; signed: bigint; checkout: bigint; bought: bigint }[]>`
-      WITH v AS (${visitsSql(start, end, ids)})
+    db.$queryRaw<{ sessions: bigint; signed: bigint; checkout: bigint; bought: bigint; bots: bigint }[]>`
+      WITH a AS (${allVisitsSql(start, end, ids)}), v AS (SELECT * FROM a WHERE NOT bot)
       SELECT count(*) sessions,
              count(*) FILTER (WHERE "customerId" IS NOT NULL) signed,
              count(*) FILTER (WHERE "customerId" IS NOT NULL AND EXISTS (
                SELECT 1 FROM "SiteTopup" t WHERE t."customerId" = v."customerId" AND ${tried('t')}
                  AND t."createdAt" BETWEEN v."startedAt" AND v."lastSeenAt" + interval '30 minutes')) checkout,
-             count(*) FILTER (WHERE converted) bought
+             count(*) FILTER (WHERE converted) bought,
+             (SELECT count(*) FROM a WHERE bot) bots
       FROM v`;
   const accountSteps = (start: Date, end: Date) =>
     db.$queryRaw<{ accounts: bigint; topped: bigint; opened: bigint; again: bigint }[]>`
@@ -619,6 +643,7 @@ export async function funnel(db: PrismaClient, input: ReportInput, deps: Analyti
     previousRange: compareInfo(p, tz),
     sessions: sess(s[0]),
     previousSessions: sp ? sess(sp[0]) : null,
+    bots: num(s[0].bots),
     accounts: acct(a[0]),
     previousAccounts: ap ? acct(ap[0]) : null,
     abandoned: abandoned.map((t) => ({ id: t.id, at: t.createdAt.toISOString(), cents: t.cents, bits: t.baseBits + t.bonusBits, email: t.email, paidLater: t.paidLater })),
@@ -942,8 +967,8 @@ async function marketingFor(db: PrismaClient, deps: AnalyticsDeps) {
     byKey(`coalesce(f.source, 'unknown')`),
     byKey(`f.campaign`),
     db.$queryRaw<{ key: string; n: bigint }[]>`
-      SELECT source key, count(*) n FROM "SiteVisit"
-      WHERE NOT staff AND "startedAt" >= ${r.start} AND "startedAt" < ${r.end} AND ${notStaff(Prisma.sql`"customerId"`, ids)} GROUP BY 1`,
+      SELECT source key, count(*) n FROM "SiteVisit" v
+      WHERE NOT ${botSql("v")} AND NOT staff AND "startedAt" >= ${r.start} AND "startedAt" < ${r.end} AND ${notStaff(Prisma.sql`"customerId"`, ids)} GROUP BY 1`,
     db.$queryRaw<{ accounts: bigint; email: bigint; sms_asked: bigint; sms: bigint; email_out: bigint; sms_out: bigint; email_all: bigint; sms_all: bigint; customers: bigint }[]>`
       SELECT count(*) FILTER (WHERE c."createdAt" >= ${r.start} AND c."createdAt" < ${r.end}) accounts,
              count(*) FILTER (WHERE c."createdAt" >= ${r.start} AND c."createdAt" < ${r.end} AND m."emailOptInAt" IS NOT NULL) email,

@@ -7,6 +7,15 @@
   box-shadow:0 0 0 1px rgba(255,43,214,.35), 0 0 34px rgba(255,43,214,.55), 0 18px 50px rgba(0,0,0,.6);
   opacity:0; transform:translateY(24px) scale(.96); transition:opacity .4s, transform .5s cubic-bezier(.2,1.4,.4,1); }
 @media (max-width:640px) { .cbmy { left:12px; right:12px; width:auto; bottom:calc(env(safe-area-inset-bottom, 0px) + 84px); } }
+/* Chat open (Dec 26 2026): the alert sat on the chat's newest messages and its message box for 12 seconds, right when
+   everyone wants to react to the hit. Desktop: bottom of the page beside the chat. Phones: under the chat's header,
+   and out of the way while a React menu is open. */
+@media (min-width:641px) { html.cb-chat-open .cbmy { left:auto; right:20px; width:min(360px, calc(100vw - 448px)); } }
+@media (min-width:1180px) { html.cb-chat-open .cbmy { left:384px; right:auto; width:360px; } }
+@media (max-width:640px) {
+  html.cb-chat-open .cbmy { top:calc(env(safe-area-inset-top, 0px) + 64px); bottom:auto; }
+  html.cb-chat-open:has(.cb-chat-reactpop) .cbmy { visibility:hidden; } /* never over an open React menu */
+}
 .cbmy.in { opacity:1; transform:none; animation:cbmy-breathe 2.2s ease-in-out .5s infinite; }
 .cbmy.out { opacity:0; transform:translateY(16px) scale(.97); transition-duration:.35s; }
 .cbmy-glow { position:absolute; inset:0; z-index:-1; pointer-events:none; }

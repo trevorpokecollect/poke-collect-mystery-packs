@@ -1,6 +1,7 @@
 // GET /api/recent?limit=12[&hit=1][&today=1][&pack=<id>]: Live Pulls feed for the home page. Revealed, paid (non-demo) pulls only;
 // never sealed or unopened packs. Each pull carries the anonymous "Collector XXXX" badge (icon, frame, profile link)
 // for public profiles only (Dec 1 2026); private profiles get collector: null. Never emails or real names; value = Cardbits (shown, Dec 4 2026), never retail.
+// &big=1 (Dec 26 2026): the chat's big pulls instead (chatPulls: Mythics from the last hour, Epic and Legendary from the last 10 minutes).
 // Staff only (Dec 1 2026): &demo=1 with &pack= returns pretend pulls ({ demo: true }) so the pack page's Recent Pulls
 // layout can be tested; the page labels them "Demo — no purchase". Everyone else gets the real feed, demo ignored.
 import type { LoaderFunctionArgs } from "react-router";
@@ -9,7 +10,7 @@ import { currentStaffCandidate } from "../site/core/auth.server";
 import { staffUser } from "../site/shipping/staff.server";
 import { siteOn } from "../site/store/http.server";
 import { memo } from "../site/core/memo.server";
-import { biggestHitsToday, demoPackPulls, latestHit, latestMythic, recentPulls } from "../site/store/store.server";
+import { biggestHitsToday, chatPulls, demoPackPulls, latestHit, latestMythic, recentPulls } from "../site/store/store.server";
 import { potwShoutout } from "../site/engage/pull-of-week.server";
 
 /** Staff check that never redirects: a stale staff sign-in just counts as not staff here. */
@@ -48,7 +49,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const hitsOnly = params.get("hits") === "1";
   const ttl = { ttlMs: 5_000, maxStaleMs: 15_000 };
   const [pulls, hit] = await Promise.all([
-    memo(`recent/${Math.min(Math.max(Math.floor(limit) || 12, 1), 24)}/${pack ?? ""}/${hitsOnly ? "hits" : "all"}`, ttl, async () => {
+    params.get("big") === "1" ? memo("recent/chat", { ttlMs: 10_000, maxStaleMs: 30_000 }, () => chatPulls(db)) : memo(`recent/${Math.min(Math.max(Math.floor(limit) || 12, 1), 24)}/${pack ?? ""}/${hitsOnly ? "hits" : "all"}`, ttl, async () => {
       const rows = await recentPulls(db, limit, pack, hitsOnly);
       return hitsOnly && !rows.length ? recentPulls(db, limit, pack) : rows;
     }),

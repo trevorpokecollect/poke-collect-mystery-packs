@@ -28,6 +28,16 @@ export type ListRule = {
   /** Card values (Cardbits) the list takes. */
   minBits: number;
   maxBits: number;
+  /** Singles above this stay off the list (slabs in a Slab Invasion still go up to maxBits). */
+  singleMaxBits?: number;
+  /** The Mythic is a single no other pack on sale can draw (Trevor, Dec 27 2026: "Collector apparently is sharing its mythic"). */
+  ownMythic?: boolean;
+  /**
+   * The list follows the stock instead of a set size (Trevor, Dec 26 2026: "Why is it capped at all?"): every different
+   * eligible card but reservePct of them, so some can still change each morning, between min and max. `size` is the
+   * fallback before the first count.
+   */
+  autoSize?: { min: number; max: number; reservePct: number };
   /** Tiers, lowest first: each one's share (%) of the list and its lowest card value. */
   tiers: ListTier[];
   /** At most this share (%) of the list is Japanese. */
@@ -40,35 +50,63 @@ export type ListRule = {
 
 export const LIST_RULES: Record<string, ListRule> = {
   collector: {
-    size: 300, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 600, maxBits: 40_000,
+    // Trevor Dec 26 2026: 300 -> 400 cards ("I want all pools to be as big as possible"; tapped "400 cards").
+    size: 400, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 600, maxBits: 40_000,
     // Trevor's tier ladder (Dec 10 2026: Common about 40%, Uncommon 25-30%, Rare = the pack price or better, Mythic from
     // 10x) with his Collector cutoffs (Dec 11: Epic 2,325, Legendary 4,000). One Mythic at a time.
+    // Trevor Dec 26 2026 ("collector has way too big of a gap between its mythic and the legendaries. It needs more
+    // legendaries and a less expensive mythic"): Legendary 2% -> 3% (about 12), Mythic from 10,000 (was 15,000) and a
+    // single Mythic at most 15,000 (was up to 40,000, a 31,975 Charizard); Common 40 -> 38.92, Epic 8.67 -> 8.75.
     tiers: [
-      { name: "Common", pct: 40, min: 0 },
+      { name: "Common", pct: 38.92, min: 0 },
       { name: "Uncommon", pct: 30, min: 1075 },
       { name: "Rare", pct: 19, min: 1500 },
-      { name: "Epic", pct: 8.67, min: 2325 },
-      { name: "Legendary", pct: 2, min: 4000 },
-      { name: MYTHIC, pct: 0.33, min: 15_000 },
+      { name: "Epic", pct: 8.75, min: 2325 },
+      { name: "Legendary", pct: 3, min: 4000 },
+      { name: MYTHIC, pct: 0.33, min: 10_000 },
     ],
+    singleMaxBits: 15_000,
+    // Trevor Dec 27 2026: "Collector apparently is sharing its mythic, so we need to change that".
+    ownMythic: true,
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
   },
   // Chase (Dec 24 2026): 6,000 Cardbits, worst card 40% of the price as at its launch. Its Dec 11 ladder (Common 40%,
   // Uncommon 31% from 3,825, Rare 20% from the pack price) with one Mythic on top. 150 cards, so most can change every
   // morning: the pools hold about 315 different cards in its range that sit in at most one other pack on sale.
+  // Dec 26 2026 (Trevor, "Chase list longer"): 200, the most that still leaves about 60% new each morning with about 370
+  // different cards in its range (Grail's cards now in Chase's own pool, plus Gold).
   chase: {
-    size: 150, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 60_000,
+    // Dec 26 2026: cap 60,000 -> 75,000 so the Unlimited Shining Celebi (69,825) can be Chase's Mythic; not higher, so a far bigger card can't slip in.
+    // Dec 26 2026 (Trevor: "Is Chase pack too low? Grail had over 300 cards"): 200 -> 250, and a card may sit in 3 packs (Gold + Crown + Chase), since Crown already holds most Gold cards up to 8,000. Mythic 0.4% keeps it to one at a time.
+    size: 250, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 75_000,
+    // Trevor Dec 26 2026 (tapped "Yes, grow with stock (about 315 now)"): no set size; every eligible card but 10%.
+    autoSize: { min: 250, max: 600, reservePct: 10 },
     tiers: [
-      { name: "Common", pct: 40, min: 0 },
+      { name: "Common", pct: 40.27, min: 0 },
       { name: "Uncommon", pct: 30.67, min: 3825 },
       { name: "Rare", pct: 20, min: 6000 },
       { name: "Epic", pct: 5.33, min: 10_200 },
       { name: "Legendary", pct: 3.33, min: 20_000 },
-      { name: MYTHIC, pct: 0.67, min: 50_000 },
+      { name: MYTHIC, pct: 0.4, min: 50_000 },
     ],
-    maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
+    maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 3,
   },
 };
+
+/** Cards a list may take at all: in its value range, a single under singleMaxBits, in fewer than maxPacks other packs. */
+export const listFits = (rule: ListRule, c: ListCard) =>
+  c.v >= rule.minBits && c.v <= (c.slab ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)) && c.others < rule.maxPacks &&
+  !(rule.ownMythic && !c.slab && c.others > 0 && c.v >= (rule.tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity));
+
+/** The list's size from the stock (autoSize), kept at `prev` unless it moved by AUTO_SIZE_STEP or more, so it doesn't churn. */
+export const AUTO_SIZE_STEP = 5;
+export function autoListSize(rule: ListRule, cards: readonly ListCard[], prev?: number | null) {
+  const a = rule.autoSize;
+  if (!a) return rule.size;
+  const n = new Set(cards.filter((c) => !c.slab && listFits(rule, c)).map((c) => c.key)).size;
+  const size = Math.max(a.min, Math.min(a.max, Math.floor((n * (100 - a.reservePct)) / 100)));
+  return prev != null && Math.abs(size - prev) < AUTO_SIZE_STEP ? prev : size;
+}
 
 /** "on" counts from the pack's own return (until then its list stays staff only) to the day the lineup ends it. */
 export function listMode(packId: string | null | undefined, env: Env = process.env, now = new Date()): ListMode {
@@ -95,6 +133,11 @@ export const withListCopy = (html: string, on = listsLive()) =>
 /** List versions live beside the pool versions under their own name, so a home pool keeps its own numbering. */
 export const listVersionId = (packId: string) => `list:${packId}`;
 
+/** SITE_SLAB_EMPTY_MYTHIC="chase" (Trevor, Dec 27 2026: "Put that mythic in Chase now"): list packs whose empty Mythic spot
+ *  takes the biggest free Mythic-value slab that fits, right away: outside a Slab Invasion too, and ahead of its wave. */
+export const slabFillsMythic = (packId: string, env: Env = process.env) =>
+  (env.SITE_SLAB_EMPTY_MYTHIC ?? "").split(",").some((x) => x.trim().toLowerCase() === packId);
+
 export type ListCard = {
   id: string;
   /** Printing (same card = same key, any copy). */
@@ -104,6 +147,10 @@ export type ListCard = {
   jp: boolean;
   /** Other packs on sale that can draw this copy right now. */
   others: number;
+  /** A graded slab, only while a Slab Invasion covers this pack (Dec 27 2026): it takes a single's place in its tier. */
+  slab?: boolean;
+  /** A slab named in a post or text for this wave: it gets its place before the bigger ones (SITE_SLAB_FIRST). */
+  first?: boolean;
 };
 
 export type PickInput = {
@@ -141,7 +188,7 @@ export function pickList(input: PickInput): PickResult {
   const { tiers } = rule;
   const rand = input.rand ?? Math.random;
   const tierOf = (v: number) => { let t = 0; for (let i = 1; i < tiers.length; i++) if (v >= tiers[i].min) t = i; return t; };
-  const fits = input.cards.filter((c) => c.v >= rule.minBits && c.v <= rule.maxBits && c.others < rule.maxPacks);
+  const fits = input.cards.filter((c) => listFits(rule, c));
   const byId = new Map(fits.map((c) => [c.id, c]));
   const jitter = new Map(fits.map((c) => [c.id, rand()]));
   const maxJp = Math.floor((rule.size * rule.maxJapanesePct) / 100);
@@ -151,9 +198,28 @@ export function pickList(input: PickInput): PickResult {
   const put = (c: ListCard) => { list.set(c.key, c); if (c.jp) jp++; };
   const drop = (c: ListCard) => { list.delete(c.key); if (c.jp) jp--; };
   const free = (c: ListCard) => !list.has(c.key) && (!c.jp || jp < maxJp);
+  const count = (i: number) => [...list.values()].filter((c) => tierOf(c.v) === i).length;
+  // One Mythic at a time, whatever the size (a list that grows with stock would otherwise reach two at 375 cards).
+  const want = tiers.map((t) => { const n = Math.round((rule.size * t.pct) / 100); return t.name === MYTHIC ? Math.min(1, n) : n; });
+  // Slab Invasion: slabs go on first, biggest first, each in a single's place in its own tier, so every tier keeps its
+  // share of the list and the single Mythic spot can be a slab (Trevor, Dec 20 2026: "slabs replace the mythics").
+  const slabTiers = new Set<number>();
+  for (const c of fits.filter((x) => x.slab).sort((a, b) => Number(!!b.first) - Number(!!a.first) || b.v - a.v || (a.id < b.id ? -1 : 1))) {
+    const i = tierOf(c.v);
+    if (count(i) >= want[i] || !free(c)) continue;
+    put(c);
+    slabTiers.add(i);
+  }
+  // What each tier holds now: holding the value can leave a tier over its share, and that must not be undone (and done
+  // again) at every check during an invasion.
+  const had = tiers.map(() => 0);
+  for (const id of input.current) { const c = byId.get(id); if (c) had[tierOf(c.v)]++; }
   for (const id of input.repick ? [] : input.current) {
     const c = byId.get(id);
-    if (c && free(c) && list.size < rule.size) put(c);
+    if (!c || c.slab || !free(c) || list.size >= rule.size) continue;
+    const i = tierOf(c.v);
+    if (slabTiers.has(i) && count(i) >= Math.max(want[i], had[i])) continue; // a slab has this single's place
+    put(c);
   }
   const before = new Set(input.current);
 
@@ -166,24 +232,22 @@ export function pickList(input: PickInput): PickResult {
     const quota = Math.ceil((rule.size * rule.newPerDayPct) / 100);
     const stay = rule.size - quota;
     tiers.forEach((t, i) => {
-      const old = [...list.values()].filter((c) => tierOf(c.v) === i && !isNew(c));
+      const old = [...list.values()].filter((c) => !c.slab && tierOf(c.v) === i && !isNew(c));
       const keep = Math.round((stay * t.pct) / 100);
-      const spare = fits.filter((c) => tierOf(c.v) === i && !list.has(c.key) && isNew(c)).length;
+      const spare = fits.filter((c) => !c.slab && tierOf(c.v) === i && !list.has(c.key) && isNew(c)).length;
       old.sort((a, b) => jitter.get(a.id)! - jitter.get(b.id)!).slice(0, Math.max(0, Math.min(old.length - keep, spare))).forEach(drop);
     });
   }
 
   // Fill each tier with the cards that have been away longest. A tier that runs short is made up from its neighbours.
   const queues = tiers.map((_, i) =>
-    fits.filter((c) => tierOf(c.v) === i).sort((a, b) => {
+    fits.filter((c) => !c.slab && tierOf(c.v) === i).sort((a, b) => {
       const ra = rest(a), rb = rest(b);
       // Anything away for a week counts as new again; the order among those is random, so mornings don't repeat.
       const da = ra >= 168 ? 168 : Math.floor(ra / 6) * 6, db = rb >= 168 ? 168 : Math.floor(rb / 6) * 6;
       return db - da || jitter.get(a.id)! - jitter.get(b.id)!;
     }),
   );
-  const count = (i: number) => [...list.values()].filter((c) => tierOf(c.v) === i).length;
-  const want = tiers.map((t) => Math.round((rule.size * t.pct) / 100));
   // The list never holds more Mythics than its share, however short another tier runs.
   const full = (i: number) => tiers[i].name === MYTHIC && count(i) >= want[i];
   const take = (i: number) => { const c = full(i) ? undefined : queues[i].find(free); if (c) put(c); return !!c; };
@@ -206,10 +270,12 @@ export function pickList(input: PickInput): PickResult {
     if (Math.abs(delta) <= (tol / 100) * priceBits * on.length) break;
     const scale = priceBits;
     let best: { x: ListCard; y: ListCard; score: number } | undefined;
-    const pool = fits.filter((c) => !list.has(c.key));
+    const pool = fits.filter((c) => !c.slab && !list.has(c.key));
     const noMore = tiers.map((_, i) => full(i));
-    for (const sameTier of [true, false]) {
+    // Singles make room for the slabs; a slab only gives its place back when no single can bring the EV in.
+    for (const [sameTier, slab] of [[true, false], [false, false], [true, true], [false, true]]) {
       for (const x of on) {
+        if (!!x.slab !== slab || x.first) continue;
         const tx = tierOf(x.v);
         const cost = before.has(x.id) ? 0.35 : 0;
         for (const y of pool) {

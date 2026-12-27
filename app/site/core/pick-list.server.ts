@@ -7,16 +7,17 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
-import { LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, pickList, type ListCard } from "../store/pick-list";
+import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, pickList, slabFillsMythic, type ListCard } from "../store/pick-list";
 import { MYTHIC, tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
+import { slabInvasion } from "../engage/events.server";
 import { chaseAppeal } from "./chase-appeal";
 import { returningPacks } from "./lineup";
 import { claimRun } from "./lease.server";
 import { CHASE_EV_MAX, evBoostPts, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak } from "./restock.server";
 
 /** What the picker remembers between runs (kept apart from the list so an opening never reads it). */
-type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string };
+type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string; slabs?: boolean; size?: number };
 const memoryKey = (packId: string) => `cardbit-site:list-memory:${packId}`;
 const parse = <T,>(v: string | undefined | null): T | null => { try { return v ? (JSON.parse(v) as T) : null; } catch { return null; } };
 
@@ -25,13 +26,20 @@ export const listDay = (now: Date) => new Date(now.getTime() - 5 * 3600_000).toL
 /** Pulled cards are replaced once this many are gone; every listed card is checked against the rules this often. */
 const REFILL_AT = 5;
 const FULL_CHECK_MS = 5 * 60_000;
+/** During a Slab Invasion new slabs join the pools every 2 minutes, so the lists look for them as often. */
+const SLAB_CHECK_MS = 2 * 60_000;
 /** Re-steer when the EV is this far from the aim (points). */
 const EV_DRIFT = 1;
 const REMEMBER_MS = 14 * 24 * 3600_000;
 const SOON_MS = 48 * 3600_000;
 
-/** Every pooled single a list could take, with how many other packs on sale can draw it now. */
-async function candidates(db: PrismaClient, packId: string, now: Date) {
+/** SITE_SLAB_FIRST="<copy id>,<copy id>": slabs we named in a post or text (Dec 27 2026: the 8 PM ones). A tier has room for
+ *  only so many slabs, biggest first, so without this a named one could sit in the pool with no place on any list. */
+export const slabsFirst = (env: Record<string, string | undefined> = process.env) => new Set((env.SITE_SLAB_FIRST ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+
+/** Every pooled single a list could take, with how many other packs on sale can draw it now. `slabPacks` = the packs of
+ *  a live Slab Invasion that covers this one: graded slabs pooled in them can go on the list too (none otherwise). */
+async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks: readonly string[] = []) {
   const packs = await db.sitePack.findMany();
   const pack = packs.find((p) => p.id === packId);
   if (!pack) return null;
@@ -40,8 +48,9 @@ async function candidates(db: PrismaClient, packId: string, now: Date) {
   const sold = packs.filter((p) => p.kind === "pack" && p.priceBits > 0 && (p.active || back.has(p.id)) && (!packEnded(p, now) || back.has(p.id)));
   // A shared-pool pack's few own chases hold its EV in range, so they stay its own.
   const homes = packs.filter((p) => p.kind === "pack" && p.style !== "box" && !isBlend(p.id)).map((p) => p.id);
+  const slabHomes = homes.filter((id) => slabPacks.includes(id));
   const rows = await db.siteCopy.findMany({
-    where: { status: "POOLED", kind: "card", ownerId: null, demo: false, packId: { in: homes } },
+    where: { status: "POOLED", ownerId: null, demo: false, OR: [{ kind: "card", packId: { in: homes } }, ...(slabHomes.length ? [{ kind: "slab", packId: { in: slabHomes } }] : [])] },
     select: { id: true, packId: true, restockId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, name: true, finish: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
     orderBy: { id: "asc" },
   });
@@ -65,10 +74,15 @@ async function candidates(db: PrismaClient, packId: string, now: Date) {
   const mythic = LIST_RULES[packId].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
   // The list's own rules set the value range (Chase's old pool minimum was 40% of its first, higher price).
   const takes = { ...pack, minValueBits: null, maxValueBits: null };
+  const named = slabsFirst();
   // A staged copy (restockId) is on its way out of its pool, or belongs to a timed event.
+  // A card that is its own pack's Mythic stays that pack's alone (Trevor, Dec 27 2026: "Collector apparently is sharing its
+  // mythic, so we need to change that"; Gold's Mythic the same way).
+  const ownMythic = new Map(sold.filter((p) => p.id !== packId && p.topTierMin != null && !listMode(p.id, process.env, now).startsWith("on")).map((p) => [p.id, p.topTierMin!]));
+  const isOthersMythic = (c: { id: string; packId: string | null; kind: string | null }) => c.kind !== "slab" && c.packId != null && ownMythic.has(c.packId) && (value.get(c.id) ?? 0) >= ownMythic.get(c.packId)!;
   const cards = rows
-    .filter((c) => c.restockId == null && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
-    .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0 }));
+    .filter((c) => c.restockId == null && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || chaseAppeal(c) > 0))
+    .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true, ...(named.has(c.id) ? { first: true } : {}) } : {}) }));
   return { pack, cards };
 }
 
@@ -101,21 +115,38 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   // drawn with the list but isn't on it. The pack may go CHASE_EV_MAX points over its aim while one is in; what a bigger
   // chase adds past that comes out of the listed cards' values, and is back as soon as it's pulled or its time is up.
   const chases = (await retailOf(db, pooled.filter((c) => c.restockId?.startsWith(LIST_CHASE_LOCK)))).map((v) => v ?? 0);
-  const shift = boost - chaseRoomPts(base, pack.priceBits, chases);
-  const rule = { ...base, aimPct: base.aimPct + shift, loPct: base.loPct + shift, hiPct: base.hiPct + shift };
+  const sized = { ...base, size: memory?.size ?? base.size };
+  const shift = boost - chaseRoomPts(sized, pack.priceBits, chases);
+  let rule = { ...sized, aimPct: base.aimPct + shift, loPct: base.loPct + shift, hiPct: base.hiPct + shift };
   const ev = listEvPct((await retailOf(db, live)).map((v) => ({ v: v ?? 0 })), pack.priceBits);
   const morning = !memory || memory.day !== day;
+  // Slab Invasion (Trevor, Dec 26 2026: "Let's do a big slab invasion"): while one covers this pack, slabs join its list;
+  // the first run after it ends takes them off again.
+  const invasion = await slabInvasion(db, now);
+  // Outside one, only a slab in the pack's own Mythic spot does (slabFillsMythic).
+  const slabPacks = invasion?.packIds.includes(packId) ? invasion.packIds : slabFillsMythic(packId) ? [packId] : [];
+  const slabs = slabPacks.length > 0;
   const ruleKey = JSON.stringify(base);
-  const why = !list ? "first" : memory && memory.rules !== ruleKey ? "rules" : morning ? "morning" : opts.force ? "asked"
+  const why = !list ? "first" : memory && memory.rules !== ruleKey ? "rules" : morning ? "morning" : opts.force ? "asked" : slabs !== !!memory.slabs ? "slabs"
     : list.ids.length - live.length >= REFILL_AT ? "pulled"
     : ev == null || Math.abs(ev - rule.aimPct) > EV_DRIFT ? "ev"
-    : now.getTime() - memory.checkedAt >= FULL_CHECK_MS ? "check" : null;
+    : now.getTime() - memory.checkedAt >= (slabs ? SLAB_CHECK_MS : FULL_CHECK_MS) ? "check" : null;
   if (!why) return null;
 
-  const found = await candidates(db, packId, now);
+  const found = await candidates(db, packId, now, slabPacks);
   if (!found) return null;
+  // A list that follows the stock (autoSize) takes its size from the cards that fit right now.
+  if (base.autoSize) rule = { ...rule, size: autoListSize(base, found.cards, memory?.size) };
   const seen = new Map(Object.entries(memory?.seen ?? {}));
-  const r = pickList({ rule, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
+  const pick = () => pickList({ rule, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
+  let r = pick();
+  // With nearly every eligible card on it, the list may have too few spare cards to steer its EV into range: it then
+  // gets smaller, 10% at a time, down to its minimum, so the EV range always wins over the size.
+  const outside = (x: typeof r) => x.evPct == null || x.evPct < rule.loPct || x.evPct > rule.hiPct;
+  for (let i = 0; base.autoSize && outside(r) && rule.size > base.autoSize.min && i < 8; i++) {
+    rule = { ...rule, size: Math.max(base.autoSize.min, Math.floor(rule.size * 0.9)) };
+    r = pick();
+  }
   const keyOf = new Map(found.cards.map((c) => [c.id, c.key]));
   for (const id of r.ids) seen.set(keyOf.get(id)!, now.getTime());
   const next: Memory = {
@@ -124,6 +155,8 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
     seen: Object.fromEntries([...seen].filter(([, at]) => now.getTime() - at < REMEMBER_MS)),
     checkedAt: now.getTime(),
     rules: ruleKey,
+    ...(slabs ? { slabs } : {}),
+    ...(base.autoSize ? { size: rule.size } : {}),
   };
   const remember = (tx: Pick<PrismaClient, "appValue">) => tx.appValue.upsert({ where: { key: memoryKey(packId) }, create: { key: memoryKey(packId), value: JSON.stringify(next) }, update: { value: JSON.stringify(next) } });
   const valueOf = new Map(found.cards.map((c) => [c.id, c.v]));

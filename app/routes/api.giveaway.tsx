@@ -13,6 +13,7 @@ import { drawWindow } from "../giveaway/rules";
 import { ensureSitePrize, prizeTitles, roundPrize } from "../site/promos/giveaway-prizes.server";
 import { boostView } from "../site/promos/giveaway-boost.server";
 import { settleAndNotify } from "../site/promos/giveaway-notify.server";
+import { whatnotStep, whatnotStepPreview } from "../site/promos/whatnot-step.server";
 import { TWIN_MESSAGE, giveawayTwin, noteTwin } from "../site/promos/giveaway-twins.server";
 
 const SAFE = /^(Enter today|Choose an|Your entry|Visit Whatnot|Confirm you|The daily|Email subscription)/;
@@ -59,6 +60,10 @@ async function handle(request: Request, mutate: boolean) {
     // Double Giveaway Entries (Dec 17 2026): the window shows the boosted paid rate and a tag; staff see an upcoming one.
     const boost = await boostView(db, customer?.email ?? null).catch(() => null);
     if (boost) Object.assign(view, { purchaseEntries: view.purchaseEntries * boost.multiplier, entryBoost: boost });
+    // The big Whatnot button (Dec 26 2026), for accounts that have it; a failed lookup leaves today's step.
+    const sample = !mutate && new URL(request.url).searchParams.get("whatnot") === "preview" ? whatnotStepPreview(view, customer) : null;
+    const step = sample ? sample.whatnotStep : await whatnotStep(db, customer, view, { request }).catch(() => null);
+    if (step) Object.assign(view, sample, { whatnotStep: step });
     const titles = await prizeTitles(db, view.winners.map((w) => w.day));
     const winners = view.winners.map((w) => ({ ...w, prize: titles.get(w.day) ?? null }));
     return json({ ...view, winners, held: view.held || held, prizeInfo: prize });

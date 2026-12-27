@@ -86,4 +86,25 @@ describe.skipIf(!url)("weekly leaderboard prizes", () => {
     expect(weekLabel("2026-12-07")).toBe("Dec 7-13");
     expect(weekLabel("2026-12-28")).toBe("Dec 28 - Jan 3");
   });
+  it("closes a week with more than 32,767 paid openings (Dec 27 2026: one value per opening broke the board)", async () => {
+    // 40,000 openings spread over 50 collectors: c00 spends most. One demo opening and one refunded opening never count.
+    // The real case: the Week of Dec 21-27 2026, closed Monday Dec 28 12:05 AM CT.
+    const BIG_NOW = new Date("2026-12-28T06:05:00Z");
+    const BIG_WEEK = new Date("2026-12-24T18:00:00Z");
+    const n = 40_000;
+    const ids = Array.from({ length: 50 }, (_, i) => "big" + String(i).padStart(2, "0"));
+    await db.siteCustomer.createMany({ data: ids.map((id) => ({ id, email: id + "@example.com" })) });
+    const rows = Array.from({ length: n }, (_, k) => ({ id: "op" + k, customerId: ids[k < 2000 ? 0 : k % 50], packId: "mystery", priceBits: 100, demo: k === 1, createdAt: BIG_WEEK }));
+    for (let k = 0; k < n; k += 5000) await db.siteOpening.createMany({ data: rows.slice(k, k + 5000) });
+    const debits = rows.map((o) => ({ customerId: o.customerId, delta: -100, balanceAfter: 0, kind: "PACK", ref: o.id, idempotencyKey: "p-" + o.id, createdAt: BIG_WEEK }));
+    for (let k = 0; k < n; k += 5000) await db.siteLedger.createMany({ data: debits.slice(k, k + 5000) });
+    await db.siteLedger.create({ data: { customerId: ids[0], delta: 100, balanceAfter: 0, kind: "REFUND", ref: "op0", idempotencyKey: "r-op0", createdAt: BIG_WEEK } });
+    const out = await payWeeklyPrizes(deps(), BIG_NOW);
+    expect(out.paid[0]).toMatchObject({ customerId: ids[0], rank: 1, bits: 5000 });
+    expect(out.paid).toHaveLength(10);
+    // big00: 2,000 own openings + every 50th after (760) = 2,760, minus the demo and the refund.
+    const { siteWeeklyStandings } = await import("../rewards/rewards.server");
+    const week = await siteWeeklyStandings(db, ids[0], BIG_WEEK);
+    expect(week.you).toEqual({ rank: 1, score: (2760 - 2) * 100 });
+  }, 120_000);
 });

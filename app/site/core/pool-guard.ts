@@ -43,7 +43,8 @@ export const MYTHIC_FLOOR_ROOM = 1.5;
 /** perPacks: one Mythic per this many packs left (null = fixed `cap`); sharePct: most of the pack's value in Mythics. */
 export type MythicRule = { perPacks: number | null; cap: number; sharePct: number | null };
 export type GuardInput = {
-  packId: string;
+  /** The pack's name (SitePack.title): these messages go to staff, in the alert email and Card Broker's Pools. */
+  packName: string;
   band: { lo: number; hi: number } | null;
   /** Sell Back share the loop check uses, Ultimate bonus included (0.93). */
   loopShare: number;
@@ -111,16 +112,16 @@ export function evaluatePoolWrite(g: GuardInput): GuardViolation[] {
   const { ev: a, mythics: ma } = g.after;
   const rose = a != null && (b == null || a > b + 0.01);
   if (g.band && a != null && rose && a > g.band.hi + g.slack)
-    out.push({ rule: "ev", message: `would take ${g.packId} to ${pct(a)} EV (was ${b == null ? "empty" : pct(b)}; range tops out at ${pct(g.band.hi)})` });
+    out.push({ rule: "ev", message: `would take ${g.packName} to ${pct(a)} EV (was ${b == null ? "empty" : pct(b)}; range tops out at ${pct(g.band.hi)})` });
   if (a != null && rose && a * g.loopShare >= 100)
-    out.push({ rule: "loop", message: `would let ${g.packId} pay back more than it costs (EV ${pct(a)} × Sell Back ${Math.round(g.loopShare * 100)}% ≥ 100%)` });
+    out.push({ rule: "loop", message: `would let ${g.packName} pay back more than it costs (EV ${pct(a)} × Sell Back ${Math.round(g.loopShare * 100)}% ≥ 100%)` });
   if (g.mythicRule && ma > mb) {
     const cap = mythicCapFor(g.mythicRule, g.after.packsLeft ?? 0);
     const share = g.after.mythicPct ?? 0;
-    if (ma > cap) out.push({ rule: "mythic", message: `would put ${ma} Mythics in ${g.packId} (limit ${cap}${g.mythicRule.perPacks ? `: 1 per ${g.mythicRule.perPacks} packs left` : ""})` });
+    if (ma > cap) out.push({ rule: "mythic", message: `would put ${ma} Mythics in ${g.packName} (limit ${cap}${g.mythicRule.perPacks ? `: 1 per ${g.mythicRule.perPacks} packs left` : ""})` });
     else if (g.mythicRule.sharePct != null) {
       const limit = ma <= 1 ? Math.max(g.mythicRule.sharePct, g.after.mythicFloorPct ?? 0) : g.mythicRule.sharePct;
-      if (share > limit + 1e-9) out.push({ rule: "mythic", message: `would put ${pct(share)} of ${g.packId}'s value in Mythics (limit ${pct(limit)})` });
+      if (share > limit + 1e-9) out.push({ rule: "mythic", message: `would put ${pct(share)} of ${g.packName}'s value in Mythics (limit ${pct(limit)})` });
     }
   }
   return out;

@@ -32,7 +32,7 @@ describe("lineup dates", () => {
     expect(leftLineup("grail", at("2026-12-28T22:00:00Z"), ON)).toBe(true);
     expect(joinedLineup("grail", at("2027-01-02T06:00:00Z"), ON)).toBe(true);
     expect([...returningPacks(at("2026-12-26T11:00:00Z"), ON)]).toEqual(["grail"]);
-    expect([0, 2, 3]).toEqual(["2026-12-25T00:00:00Z", "2026-12-27T00:00:00Z", "2027-01-02T06:00:00Z"].map((t) => lineupStage(at(t), ON)));
+    expect([0, 3, 4]).toEqual(["2026-12-25T00:00:00Z", "2026-12-27T00:00:00Z", "2027-01-02T06:00:00Z"].map((t) => lineupStage(at(t), ON)));
   });
   it("counts a returning pack as on sale only in its last two days away", () => {
     const soon = (t: string) => [...returningPacks(at(t), ON, undefined, 48 * 3600_000)];
@@ -170,8 +170,49 @@ describe.skipIf(!url)("lineup steps", () => {
     } finally { vi.useRealTimers(); vi.unstubAllEnvs(); }
   });
   it("never runs a step more than 12 hours late", async () => {
-    expect(await runLineup(db, at("2026-12-26T19:00:00Z"), ON)).toEqual([]);
+    expect((await runLineup(db, at("2026-12-26T19:00:00Z"), ON)).map((r) => r.id)).toEqual(["2026-12-26-grail-to-chase"]); // 3h45 late: still runs
     expect(await read("amethyst")).toMatchObject({ active: true });
+  });
+  const GRAIL_OUT = at("2026-12-26T15:15:10Z");
+  const where = async () => Object.fromEntries((await db.siteCopy.groupBy({ by: ["packId", "status"], where: { id: { startsWith: "lineup-" } }, _count: true })).map((g) => [`${g.packId}:${g.status}`, g._count]));
+  it("empties Grail into Chase's pool at 9:15 AM CT Dec 26, keeping list ids and leaving held cards", async () => {
+    await list("chase", 60);
+    await list("collector", 60);
+    await runLineup(db, DAY, LISTS);
+    await fill("grail", 70);
+    await db.siteCopy.update({ where: { id: "lineup-grail-69" }, data: { restockId: "grail-escape:x" } }); // held by an event
+    await db.sitePack.update({ where: { id: "grail" }, data: { autoDrafts: true, targetEvPct: 97 } });
+    expect(await runLineup(db, at("2026-12-26T15:14:50Z"), LISTS)).toEqual([]);
+    const since = new Date();
+    const both = await Promise.all([runLineup(db, GRAIL_OUT, LISTS), runLineup(db, GRAIL_OUT, LISTS)]); // two copies of the site
+    const done = both.flat().concat(await runLineup(db, GRAIL_OUT, LISTS));
+    expect(done.filter((x) => x.state === "done")).toHaveLength(1);
+    expect(await where()).toEqual({ "chase:POOLED": 69, "grail:POOLED": 1 });
+    expect(await db.sitePack.findUniqueOrThrow({ where: { id: "grail" }, select: { autoDrafts: true, active: true } })).toEqual({ autoDrafts: false, active: false });
+    // Both pools got a numbered version, and every card has its move on record.
+    const v = await db.siteRestock.findMany({ where: { packId: { in: ["grail", "chase"] }, note: { startsWith: "Moved" } }, select: { packId: true, note: true, poolSize: true } });
+    expect(v).toEqual(expect.arrayContaining([{ packId: "grail", note: "Moved To chase", poolSize: 1 }, { packId: "chase", note: "Moved From grail", poolSize: 69 }]));
+    expect(await db.siteCopyEvent.count({ where: { copyId: { startsWith: "lineup-grail-" }, actor: "lineup", createdAt: { gte: since } } })).toBe(69 * 2);
+  });
+  it("moves Chase's cards back into Grail on Jan 2 and turns Grail's restocks back on", async () => {
+    await list("chase", 60);
+    await list("collector", 60);
+    await runLineup(db, DAY, LISTS);
+    await fill("grail", 70);
+    await runLineup(db, GRAIL_OUT, LISTS);
+    expect(await runLineup(db, at("2027-01-02T06:00:10Z"), LISTS)).toMatchObject([{ id: "2027-01-02-grail-back", state: "done", moved: { chase: 70 } }]);
+    expect(await where()).toEqual({ "grail:POOLED": 70 });
+    expect(await db.sitePack.findUniqueOrThrow({ where: { id: "grail" }, select: { autoDrafts: true, active: true } })).toEqual({ autoDrafts: true, active: true });
+  });
+  it("puts every card back if the returning pack is still short after the move", async () => {
+    await list("chase", 60);
+    await list("collector", 60);
+    await runLineup(db, DAY, LISTS);
+    await fill("grail", 30);
+    await runLineup(db, GRAIL_OUT, LISTS);
+    expect(await runLineup(db, at("2027-01-02T06:00:10Z"), LISTS)).toMatchObject([{ state: "short", short: [{ packId: "grail", packs: 30 }] }]);
+    expect(await where()).toEqual({ "chase:POOLED": 30 });
+    expect(await read("chase")).toMatchObject({ active: true });
   });
   it("ends Collector and Chase and brings Grail back when Jan 2 starts", async () => {
     await list("chase", 60);

@@ -1,7 +1,8 @@
 // First-party visit tracking for cardbit.com (Card Broker's Analytics tab reads it).
 // The page script (public/site/js/cardbit-site-pulse.js) posts {k:"view"|"ping", p, r} to /api/pulse.
 // One SiteVisit per browsing session (30 idle minutes ends it), one SitePageView per page.
-// {k:"out", p, u} records a tap on a link to Poke-Collect or Whatnot (SiteOutboundClick); it is not a page view.
+// {k:"out", p, u, w} records a tap on a link to Poke-Collect or Whatnot (SiteOutboundClick); it is not a page view. w is the
+// link's own data-place, so a button can be counted apart from the other links on its page.
 // Two random first-party cookies: cb_vid (visitor, 1 year) and cb_vs (current visit, 30 minutes).
 // Nothing is sent to ad networks. Bots and staff are recorded apart or skipped.
 import { randomBytes } from "node:crypto";
@@ -164,7 +165,7 @@ export function cleanPath(p: unknown): { path: string; search: string } | null {
 }
 
 /** Where a link off cardbit.com goes, or null when it isn't one of the two partner stores. */
-export function outboundTarget(href: unknown, page: string): { dest: string; place: string } | null {
+export function outboundTarget(href: unknown, page: string, name?: unknown): { dest: string; place: string } | null {
   if (typeof href !== "string" || href.length > 1000) return null;
   let u: URL;
   try {
@@ -180,8 +181,8 @@ export function outboundTarget(href: unknown, page: string): { dest: string; pla
     : host === "whatnot.com" ? (path.startsWith("/invite/") ? "whatnot-invite" : "whatnot-shop")
     : null;
   if (!dest) return null;
-  const tag = u.searchParams.get("utm_campaign")?.trim();
-  return { dest, place: (tag && /^[\w-]{1,60}$/.test(tag) ? tag : page).slice(0, 80) };
+  const tag = [typeof name === "string" ? name : null, u.searchParams.get("utm_campaign")?.trim()].find((v) => v && /^[\w-]{1,60}$/.test(v));
+  return { dest, place: (tag ?? page).slice(0, 80) };
 }
 
 // ---------- Recording ----------
@@ -224,7 +225,7 @@ export async function recordPulse(request: Request, body: unknown, deps: PulseDe
   const kind = b.k === "view" ? "view" : b.k === "ping" ? "ping" : b.k === "out" ? "out" : null;
   const loc = cleanPath(b.p);
   if (!kind || !loc) return skip;
-  const out = kind === "out" ? outboundTarget(b.u, loc.path) : null;
+  const out = kind === "out" ? outboundTarget(b.u, loc.path, b.w) : null;
   if (kind === "out" && !out) return skip;
   const ip = clientIp(request);
   if (limited(ip)) return skip;

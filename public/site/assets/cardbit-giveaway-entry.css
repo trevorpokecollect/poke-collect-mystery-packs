@@ -278,3 +278,13 @@ a.cbg-method { text-decoration:none; }
 .cbg-wn-name label { color: #edf7f3; font-weight: 700; }
 .cbg-extra .cbg-wn-name input { font-size: 16px; }
 .cbg-wn-name .cbg-wn-note { margin: 6px 0 0; color: #9fb3b3; font-size: 12px; line-height: 1.4; }
+/* Dec 26 2026: the Whatnot step as one big button (SITE_WHATNOT_STEP). The rest of the step waits for the tap. */
+.cbg-wn-step .cbg-primary { min-height: 52px; margin: 10px 0; font-size: 17px; text-align: center; text-decoration: none; }
+.cbg-wn-step .cbg-primary:focus-visible, .cbg-wn-step .cbg-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.cbg-wn-step img { flex: none; border-radius: 6px; }
+.cbg-wn-step .cbg-link { gap: 8px; margin: 8px 0 12px; }
+.cbg-wn-step .cbg-link img { width: 20px; height: 20px; }
+.cbg-extra[data-opened] .cbg-wn-name { margin-top: 8px; padding-top: 0; border-top: 0; }
+.cbg-extra[data-opened] .cbg-wn-name .cbg-primary { margin-top: 8px; }
+.cbg-primary[data-waiting] { background:#1f3b3a!important; color:#bff8f2!important; box-shadow:none; }
+.cbg-extra[data-cbg-eligibility] { scroll-margin-block: 12px; }

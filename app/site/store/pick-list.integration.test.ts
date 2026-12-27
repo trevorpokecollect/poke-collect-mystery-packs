@@ -136,9 +136,9 @@ describe.skipIf(!url)("list pack", () => {
   }, 30_000);
 
   it("picks again when the tier rules change, and a LEGEND half is never the Mythic", async () => {
-    await db.siteCopy.updateMany({ where: { packId: "gold", retailBits: { gte: 15_000 } }, data: { name: "Raikou & Suicune LEGEND" } });
+    await db.siteCopy.updateMany({ where: { packId: "gold", retailBits: { gte: 10_000 } }, data: { name: "Raikou & Suicune LEGEND" } });
     await refreshList(db, "collector");
-    const mythics = async () => (await listedCopies(db, "collector")).filter((c) => (c.retailBits ?? 0) >= 15_000).length;
+    const mythics = async () => (await listedCopies(db, "collector")).filter((c) => (c.retailBits ?? 0) >= 10_000).length;
     expect(await mythics()).toBe(0);
     expect(await refreshList(db, "collector")).toBeNull();
     const rare = LIST_RULES.collector.tiers[2];
@@ -146,9 +146,30 @@ describe.skipIf(!url)("list pack", () => {
     rare.min = 1600;
     try {
       expect(await refreshList(db, "collector")).toMatchObject({ version: 2, why: "rules", size: 50 });
-      expect((await db.siteRestock.findFirstOrThrow({ where: { packId: "list:collector", version: 2 } })).tierRules).toMatchObject([{ min: 0 }, { min: 1075 }, { min: 1600 }, { min: 2325 }, { min: 4000 }, { min: 15_000 }]);
+      expect((await db.siteRestock.findFirstOrThrow({ where: { packId: "list:collector", version: 2 } })).tierRules).toMatchObject([{ min: 0 }, { min: 1075 }, { min: 1600 }, { min: 2325 }, { min: 4000 }, { min: 10_000 }]);
       expect(await refreshList(db, "collector")).toBeNull();
     } finally { rare.min = was; }
+  }, 30_000);
+
+  it("a list that follows the stock grows when cards come in, and keeps 10% out for the morning", async () => {
+    LIST_RULES.collector.autoSize = { min: 20, max: 400, reservePct: 10 };
+    try {
+      const first = (await refreshList(db, "collector"))!;
+      expect(first.size).toBeGreaterThan(50); // past the set size of 50
+      expect(first.evPct!).toBeGreaterThan(95);
+      expect(first.evPct!).toBeLessThan(98.89);
+      await pool("collector", [...spread(30, 700, 1050), ...spread(20, 1100, 1450), ...spread(10, 1500, 2300)]);
+      const grown = (await refreshList(db, "collector", { force: true }))!;
+      expect(grown.size - first.size).toBeGreaterThanOrEqual(35); // 60 new cards: most of them join (some tiers run full)
+      expect((await readList(db, "collector"))!.ids).toHaveLength(grown.size);
+      expect(grown.evPct!).toBeGreaterThan(95);
+      expect(grown.evPct!).toBeLessThan(98.89);
+      // Too many big cards to hold the EV with nearly all of them on: the list gets smaller rather than leave its range.
+      await pool("collector", spread(80, 2400, 3900));
+      const capped = (await refreshList(db, "collector", { force: true }))!;
+      expect(capped.evPct!).toBeLessThan(98.89);
+      expect(capped.evPct!).toBeGreaterThan(95);
+    } finally { delete LIST_RULES.collector.autoSize; }
   }, 30_000);
 
   it("uses the list's own value range, not the pack's old pool minimum", async () => {

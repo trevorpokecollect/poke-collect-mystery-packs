@@ -1,7 +1,8 @@
 /* Cardbit site analytics beacon (first-party; read only by Cardbit staff in Card Broker).
    Sends a "view" for each page (including in-page navigation) and a "ping" every 60 s while the
    tab is visible, so staff can see how many people are on the site right now. A tap on a link to
-   Poke-Collect or Whatnot sends "out", so staff can count how many people Cardbit sends there. */
+   Poke-Collect or Whatnot sends "out", so staff can count how many people Cardbit sends there; a link
+   with data-place is counted under that name instead of its page. */
 (function () {
   "use strict";
   if (window.__cardbitPulse) return;
@@ -9,8 +10,8 @@
   var url = "/api/pulse";
   var last = "";
   var firstReferrer = document.referrer || "";
-  function send(kind, href) {
-    var body = JSON.stringify({ k: kind, p: location.pathname + location.search, r: kind === "view" && !last ? firstReferrer : "", u: href });
+  function send(kind, href, place) {
+    var body = JSON.stringify({ k: kind, p: location.pathname + location.search, r: kind === "view" && !last ? firstReferrer : "", u: href, w: place || undefined });
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: "text/plain" }))) return;
     } catch (e) {}
@@ -39,7 +40,7 @@
     for (var i = 0; i < path.length; i++) {
       var a = path[i];
       if (a && a.tagName === "A" && a.href) {
-        if (/^https:\/\/(www\.)?(poke-collect|whatnot)\.com\//i.test(a.href)) send("out", a.href);
+        if (/^https:\/\/(www\.)?(poke-collect|whatnot)\.com\//i.test(a.href)) send("out", a.href, a.getAttribute("data-place"));
         return;
       }
     }

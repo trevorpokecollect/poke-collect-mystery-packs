@@ -1,6 +1,7 @@
 // New-collector tour (Dec 23 2026): the last step's totals must be what the payment credits, to the Cardbit. Each case reads
 // the tour, then pays that amount through the same function that credits a live payment, and compares.
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { balanceOf } from "../core/ledger.server";
@@ -14,7 +15,7 @@ import { savePromo } from "./promo-codes.server";
 import { invalidateMailDayHits } from "./mailday-auto.server";
 import { confirmSms, joinEmail, requestSms } from "./promos.server";
 import { TOUR_REWARD_BITS, inOfferHalf } from "./buyer-offers";
-import { TOUR_AMOUNTS, TOUR_PHOTOS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourChases, tourData, tourPrompt, tourState } from "./tour.server";
+import { TOUR_AMOUNTS, TOUR_HITS, TOUR_PHOTOS, TOUR_STEPS, grantTourReward, notNow, quoteFirstTopup, recordTour, remindTour, tourChases, tourData, tourPrompt, tourState } from "./tour.server";
 import { doubleStats, doubleStatsHtml, quickStats, quickStatsHtml, tourStats, tourStatsHtml } from "./tour-stats.server";
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
@@ -360,6 +361,23 @@ describe.skipIf(!url)("against payments", () => {
     await db.siteMailDayHit.deleteMany({ where: { id: { in: [...TOUR_PHOTOS] } } });
     invalidateMailDayHits();
   });
+  it("big hits and the reviews link: staff first, and only photos still public on Mail Day Hits", async () => {
+    const c = await person(), px = Buffer.from([0]), ids = TOUR_HITS.flatMap((t) => t.hit ?? []), staff = await db.siteCustomer.create({ data: { email: `photos-${Date.now()}@cardbit.com` } });
+    const files = async (who: { id: string; email: string }) => (await tourData(db, who)).ship.hits?.map((src) => src.split("/").pop());
+    const add = (id: string, status: string) => db.siteMailDayHit.create({ data: { id, shipmentId: `ship-${id}`, customerId: c.id, status, alt: "A card", img480: px, img1080: px, v480: "small", v1080: "big", fromEmail: c.email } });
+    await db.siteMailDayHit.deleteMany({ where: { id: { in: ids } } });
+    await add(ids[0], "LIVE"); await add(ids[1], "HIDDEN"); invalidateMailDayHits();
+    delete process.env.SITE_TOUR_PHOTOS;
+    const ship = (await tourData(db, c)).ship;
+    expect([ship.hits, ship.reviewsUrl]).toEqual([undefined, undefined]);
+    expect([await files(staff), (await tourData(db, staff)).ship.reviewsUrl]).toEqual([["hit-charizard.webp", "hit-umbreon-darkrai.webp"], "https://www.trustpilot.com/review/cardbit.com"]);
+    process.env.SITE_TOUR_PHOTOS = "on"; expect(await files(c)).toHaveLength(2);
+    process.env.SITE_TOUR_PHOTOS = "off"; expect(await files(staff)).toBeUndefined();
+    delete process.env.SITE_TOUR_PHOTOS;
+    await db.siteMailDayHit.deleteMany({ where: { id: { in: ids } } }); await db.siteCustomer.delete({ where: { id: staff.id } });
+    invalidateMailDayHits();
+  });
+  it("every big hit has its file", () => expect(TOUR_HITS.filter((t) => !existsSync(`public/site/img/tour/${t.file}.webp`))).toEqual([]));
   it("the First Pack Guarantee shows only before the first purchase", async () => {
     const c = await person();
     expect((await tourData(db, c)).guaranteeBits).toBe(1200);

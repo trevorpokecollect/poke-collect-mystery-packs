@@ -45,6 +45,12 @@
   #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name:has(.cbs-stockchip) .cbe-limited-inrow{bottom:37px}
   #cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-edition-name .cbe-x{display:none}
 }
+/* Tags never cover each other (Dec 26 2026: "Just Restocked" sat on Booster's "5 Cards Per Pack" at every computer size).
+   A pack with a count tag moves it to the bottom of the art while a stock, Limited or New tag is up. Below 1400px a New
+   pack's Limited tag shows just the time left, as on phones. Phones: the count tag fits inside the narrower art. */
+@media (min-width:601px){#cardbit-store .cb-pack-tile:has(:is(.cbe-limited-inrow,.cbs-stockchip,.cbe-new)) .cb-count-chip{top:auto;bottom:8px}}
+@media (min-width:601px) and (max-width:1399px){#cardbit-store .cb-pack-tile:has(.cbe-new) .cbe-limited-inrow .cbe-x{display:none}}
+@media (max-width:600px){#cardbit-store[data-chase-style="beside"] .cb-pack-tile .cb-count-chip{right:4px;padding:4px 5px;font-size:min(11px,2.75vw)}}
 
 /* First visit only (no saved events yet): slide the banner in rather than jumping the page (Dec 5 2026). */
 .cbe-bar.is-new { overflow:hidden; animation:cbe-in .35s ease-out; }
