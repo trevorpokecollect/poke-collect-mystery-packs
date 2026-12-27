@@ -9,7 +9,7 @@ import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
 import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, type ListCard, type ListRule } from "../store/pick-list";
 import { pickMix, type MixCard, type MixRule } from "../store/pick-mix";
-import { MYTHIC, tierFor } from "../store/tiers";
+import { tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
 import { slabInvasion } from "../engage/events.server";
 import { chaseAppeal } from "./chase-appeal";
@@ -37,6 +37,10 @@ const SOON_MS = 48 * 3600_000;
 /** SITE_SLAB_FIRST="<copy id>,<copy id>": slabs we named in a post or text (Dec 27 2026: the 8 PM ones). A tier has room for
  *  only so many slabs, biggest first, so without this a named one could sit in the pool with no place on any list. */
 export const slabsFirst = (env: Record<string, string | undefined> = process.env) => new Set((env.SITE_SLAB_FIRST ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+
+/** A LEGEND half, BREAK or Energy card is never a Mythic (chaseAppeal, Dec 14 2026). Slabs too: a slabbed Lugia LEGEND (Top)
+ *  became Collector's Mythic when the Dec 27 2026 Slab Invasion started. */
+export const canBeMythic = (c: { name: string; finish: string | null; kind: string | null }) => chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind === "slab" ? "card" : c.kind }) > 0;
 
 /** Every pooled single a list could take, with how many other packs on sale can draw it now. `slabPacks` = the packs of
  *  a live Slab Invasion that covers this one: graded slabs pooled in them can go on the list too (none otherwise). */
@@ -73,10 +77,7 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
     else if (isBlend(p.id)) add(blendState(p, packs, rows, (c) => value.get(c.id) ?? 0, packsLeft, process.env, now).pool.map((c) => c.id));
     else add(rows.filter((c) => c.packId === p.id).map((c) => c.id));
   }
-  // A LEGEND half, BREAK or Energy card is never a Mythic (chaseAppeal, Dec 14 2026).
-  // Slabs too: a slabbed Lugia LEGEND (Top) became Collector's Mythic when the Dec 27 2026 Slab Invasion started.
   const mythic = mythicMin(LIST_RULES[packId]);
-  const canBeMythic = (c: { name: string; finish: string | null; kind: string | null }) => chaseAppeal({ name: c.name, finish: c.finish, kind: c.kind === "slab" ? "card" : c.kind }) > 0;
   // The list's own rules set the value range (Chase's old pool minimum was 40% of its first, higher price).
   const takes = { ...pack, minValueBits: null, maxValueBits: null };
   const named = slabsFirst();
@@ -154,16 +155,17 @@ async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
   const sealedHomes = homes.filter((p) => p.style === "box" && allowedKinds(p).join() === "sealed").map((p) => p.id);
   const rows = await db.siteCopy.findMany({
     where: { status: "POOLED", ownerId: null, demo: false, restockId: null, OR: [{ kind: "card", packId: { in: cardHomes } }, { kind: "sealed", packId: { in: sealedHomes } }, { packId }] },
-    select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
+    select: { id: true, packId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, name: true, finish: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
     orderBy: { id: "asc" },
   });
-  const vals = await retailOf(db, rows);
-  const topOf = new Map(homes.map((p) => [p.id, listMode(p.id, process.env, now) === "on" ? (LIST_RULES[p.id].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity) : (p.topTierMin ?? Infinity)]));
+  const vals = await retailOf(db, rows), mythic = mythicMin(LIST_RULES[packId]);
+  const topOf = new Map(homes.map((p) => [p.id, listMode(p.id, process.env, now) === "on" ? mythicMin(LIST_RULES[p.id]) : (p.topTierMin ?? Infinity)]));
   const listed = new Map<string, number>();
   for (const p of homes) if (listMode(p.id, process.env, now) === "on") for (const id of (await readList(db, p.id))?.ids ?? []) listed.set(id, Math.min(listed.get(id) ?? Infinity, topOf.get(p.id)!));
   const cards = rows.flatMap((c, i): MixCard[] => {
     const v = vals[i] ?? 0;
     if (!(v > 0) || ruleBreak({ ...pack, minValueBits: null, maxValueBits: null }, c, v)) return [];
+    if (v >= mythic && c.kind !== "sealed" && !canBeMythic(c)) return [];
     if (c.packId !== packId && v >= Math.min(topOf.get(c.packId!) ?? Infinity, listed.get(c.id) ?? Infinity)) return [];
     return [{ id: c.id, key: c.printingKey, v, jp: c.language === "Japanese", kind: c.kind === "slab" || c.kind === "sealed" ? c.kind : "card", home: c.packId! }];
   });

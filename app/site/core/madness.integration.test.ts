@@ -63,7 +63,7 @@ describe.skipIf(!url)("Madness Box", () => {
       ...many(180, 150, 300, 499, "cheap", { packId: "cobalt" }), ...many(200, 190, 500, 1249, "mid", { packId: "cobalt" }), ...many(40, 40, 1300, 7900, "hit", { packId: "cobalt" }),
       row(9000, { packId: "cobalt" }), ...many(100, 90, 40, 290, "low", { packId: "cobalt" }),
       ...many(40, 40, 1260, 1990, "slab-s", { kind: "slab", status: "DRAFT", condition: "PSA 9", videoReadyAt: new Date() }), ...many(6, 6, 2100, 4900, "slab-m", { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }),
-      row(12_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(30_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(60_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }),
+      row(12_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(30_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(28_000, { name: "Lugia Legend (Top)", kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(60_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }),
     ] });
   }, 60_000);
   // Leaves the packs as it found them: other suites share the database.
@@ -93,6 +93,8 @@ describe.skipIf(!url)("Madness Box", () => {
     expect(list.some((c) => c.packId === "cobalt" && c.retailBits! >= 8000)).toBe(false);
     expect(list.some((c) => c.kind === "sealed" && c.retailBits! >= 4500)).toBe(false);
     expect(await db.siteCopy.count({ where: { kind: "slab", retailBits: 60_000, status: "DRAFT" } })).toBe(1);
+    // Half of a two-card LEGEND is never a Mythic, slabbed or not.
+    expect(await db.siteCopy.count({ where: { name: "Lugia Legend (Top)", status: "DRAFT" } })).toBe(1);
     // Singles and booster packs never leave their own packs.
     expect(list.filter((c) => c.kind !== "slab").every((c) => c.packId === "cobalt" || c.packId === "booster-box")).toBe(true);
 

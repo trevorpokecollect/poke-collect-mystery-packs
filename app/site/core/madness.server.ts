@@ -8,10 +8,10 @@ import type { PrismaClient } from "@prisma/client";
 import { slabInvasion } from "../engage/events.server";
 import { returnSlabs, waitingSlabs } from "../engage/slab-invasion.server";
 import { listedCopies, readList } from "../store/list-read.server";
-import { LIST_RULES } from "../store/pick-list";
+import { LIST_RULES, mythicMin } from "../store/pick-list";
 import { claimRun } from "./lease.server";
 import { MADNESS_ID, MADNESS_LABEL, madnessMode, madnessWindow } from "./madness";
-import { refreshList } from "./pick-list.server";
+import { canBeMythic, refreshList } from "./pick-list.server";
 import { lockPack, publishRestock, retailOf, stageRestock, unstageRestock } from "./restock.server";
 
 const ACTOR = "auto:madness";
@@ -29,7 +29,8 @@ async function stockSlabs(db: PrismaClient) {
   // Topped up once a range is down to half, so a pull or two doesn't move slabs every time.
   const short = ranges.map((r) => { const have = values.filter((v) => v >= r.lo && v < r.hi).length; return have * 2 <= r.stock ? r.stock - have : 0; });
   if (!short.some((n) => n > 0)) return 0;
-  const free = await waitingSlabs(db);
+  const mythic = mythicMin(LIST_RULES[MADNESS_ID]);
+  const free = (await waitingSlabs(db)).filter(({ c, v }) => v < mythic || canBeMythic(c));
   const used = new Set(own.map((c) => c.printingKey));
   const take: string[] = [];
   ranges.forEach((r, i) => {
