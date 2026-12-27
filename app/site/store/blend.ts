@@ -46,7 +46,7 @@ export const BLEND_EV_MAX = 98.89;
 type Env = Record<string, string | undefined>;
 
 /** What a blended pack draws: English only, and/or a cap on the Japanese share (%) of the cards it draws from. */
-export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null; classicOnly?: boolean; minBits?: number | null; lendMaxBits?: number | null; ownId?: string | null };
+export type BlendRules = { englishOnly: boolean; maxJapanesePct: number | null; classicOnly?: boolean; minBits?: number | null; lendMaxBits?: number | null; ownId?: string | null; fillMaxBits?: number | null; fillAvgBits?: number | null };
 type BlendEntry = { sources: string[]; retired: Set<string>; rules: BlendRules };
 
 function parse(env: Env): Map<string, BlendEntry> {
@@ -80,6 +80,12 @@ function parse(env: Env): Map<string, BlendEntry> {
       // 30,000+ Cardbits are not drawn, counted or ranked here (they stay the source's chases); the pack's own copies are.
       const lm = /^lendmax(\d{1,7})$/.exec(r);
       if (lm) rules.lendMaxBits = Number(lm[1]);
+      // Value filler (Trevor, Dec 27 2026: Sapphire too small, its cheap cards can't carry more): "fill700avg340" = with a
+      // lendmax, source copies from the lendmax up to 700 Cardbits may also be drawn, but only as many as keep the drawn
+      // cards' average at or under 340 (here 97% of a 350 pack). They join in a fixed ranking (hash of the copy id), so the
+      // store, the draw and the odds agree; as cheap cards are pulled fewer fillers count, as fillers are pulled the next come in.
+      const fl = /^fill(\d{1,7})avg(\d{1,7})$/.exec(r);
+      if (fl) { rules.fillMaxBits = Number(fl[1]); rules.fillAvgBits = Number(fl[2]); }
     }
     if (rules.lendMaxBits != null) rules.ownId = id;
     out.set(id, { sources, retired, rules });
@@ -142,6 +148,8 @@ export function classicEra(c: { setName?: string | null; era?: string | null; la
 }
 /** Stable rank for the Japanese cap: a hash of the copy id (same order on every server, unrelated to age or value). */
 const capRank = (id: string) => createHash("sha256").update(`blend-jp:${id}`).digest("hex");
+/** Stable rank for value fillers ("fill700avg340"), same idea as capRank. */
+const fillRank = (id: string) => createHash("sha256").update(`blend-fill:${id}`).digest("hex");
 
 /**
  * Apply a blended pack's draw rules to its union (sorted by copy id; the result keeps that order).
@@ -157,8 +165,27 @@ export function applyBlendRules<T extends { id: string; packId?: string | null; 
     const cap = rules.lendMaxBits;
     const own = rules.ownId;
     const kept = pool.filter((c) => c.packId === own || (value(c) || 0) < cap);
-    const rest = applyBlendRules(kept, { ...rules, lendMaxBits: null }, value);
-    return { pool: rest.pool, leftOut: pool.length - rest.pool.length };
+    const rest = applyBlendRules(kept, { ...rules, lendMaxBits: null, fillMaxBits: null, fillAvgBits: null }, value);
+    const fillMax = rules.fillMaxBits ?? 0;
+    const avg = rules.fillAvgBits ?? 0;
+    if (!(fillMax > cap && avg > 0)) return { pool: rest.pool, leftOut: pool.length - rest.pool.length };
+    // Fillers pass the same language/era rules (no Japanese cap: they only add when English-only or classic allow them).
+    const fillers = applyBlendRules(
+      pool.filter((c) => c.packId !== own && (value(c) || 0) >= cap && (value(c) || 0) < fillMax),
+      { ...rules, lendMaxBits: null, fillMaxBits: null, fillAvgBits: null, maxJapanesePct: rules.maxJapanesePct == null ? null : 0 },
+      value,
+    ).pool.sort((a, b) => { const ra = fillRank(a.id), rb = fillRank(b.id); return ra < rb ? -1 : ra > rb ? 1 : 0; });
+    let sum = rest.pool.reduce((t, c) => t + Math.max(0, value(c) || 0), 0);
+    let n = rest.pool.length;
+    const add = new Set<string>();
+    for (const c of fillers) {
+      const v = Math.max(0, value(c) || 0);
+      if (n > 0 && (sum + v) / (n + 1) <= avg) { sum += v; n += 1; add.add(c.id); }
+    }
+    if (!add.size) return { pool: rest.pool, leftOut: pool.length - rest.pool.length };
+    const keep = new Set([...rest.pool.map((c) => c.id), ...add]);
+    const out = pool.filter((c) => keep.has(c.id));
+    return { pool: out, leftOut: pool.length - out.length };
   }
   if (rules.minBits != null && rules.minBits > 0) {
     // An unpriced copy counts as 0 and stays out.

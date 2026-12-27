@@ -214,3 +214,43 @@ describe("lend cap (Dec 18 2026)", () => {
     expect(out.leftOut).toBe(2);
   });
 });
+
+describe("value filler (Dec 27 2026)", () => {
+  const env = { SITE_BLEND_PACKS: "sapphire=cobalt|en|lendmax350|fill700avg340" };
+  const card = (id: string, v: number, packId = "cobalt", language = "English") => ({ id, packId, language, retailBits: v });
+  it("parses fill<max>avg<avg>", () => {
+    const r = blendRules("sapphire", env);
+    expect(r.lendMaxBits).toBe(350);
+    expect(r.fillMaxBits).toBe(700);
+    expect(r.fillAvgBits).toBe(340);
+    expect(r.englishOnly).toBe(true);
+  });
+  it("adds source copies between the lend cap and the fill cap only while the average stays at or under avgBits", () => {
+    const cheap = Array.from({ length: 100 }, (_, i) => card(`c${i}`, 200, i % 2 ? "sapphire" : "cobalt"));
+    const mid = Array.from({ length: 80 }, (_, i) => card(`m${i}`, 500));
+    const all = [...cheap, ...mid, card("big", 900), card("jp", 500, "cobalt", "Japanese"), card("own", 6000, "sapphire")];
+    const out = applyBlendRules(all, blendRules("sapphire", env));
+    const ids = out.pool.map((c) => c.id);
+    expect(ids).toContain("own");
+    expect(ids).not.toContain("big");
+    expect(ids).not.toContain("jp");
+    // 100 x 200 + 6,000 leaves room for exactly 52 cards at 500 before the average passes 340.
+    expect(out.pool.length).toBe(153);
+    expect(out.pool.reduce((t, c) => t + c.retailBits, 0) / out.pool.length).toBeLessThanOrEqual(340);
+    expect(out.leftOut).toBe(all.length - 153);
+  });
+  it("draws no filler when the pack's own cards already average more, and more of them once a chase is pulled", () => {
+    const cheap = Array.from({ length: 20 }, (_, i) => card(`c${i}`, 200));
+    const mid = Array.from({ length: 40 }, (_, i) => card(`m${i}`, 500));
+    const r = blendRules("sapphire", env);
+    expect(applyBlendRules([...cheap, ...mid, card("own", 6000, "sapphire")], r).pool.length).toBe(21);
+    expect(applyBlendRules([...cheap, ...mid], r).pool.length).toBe(37);
+  });
+  it("is the same subset every time and without fill nothing above the lend cap joins", () => {
+    const pool = [...Array.from({ length: 10 }, (_, i) => card(`c${i}`, 150)), ...Array.from({ length: 10 }, (_, i) => card(`m${i}`, 600))];
+    const r = blendRules("sapphire", env);
+    expect(applyBlendRules(pool, r).pool.map((c) => c.id)).toEqual(applyBlendRules([...pool].reverse(), r).pool.map((c) => c.id).sort((a, b) => pool.findIndex((x) => x.id === a) - pool.findIndex((x) => x.id === b)));
+    const plain = applyBlendRules(pool, blendRules("sapphire", { SITE_BLEND_PACKS: "sapphire=cobalt|en|lendmax350" }));
+    expect(plain.pool.every((c) => c.retailBits < 350)).toBe(true);
+  });
+});
