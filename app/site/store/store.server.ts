@@ -285,7 +285,10 @@ async function loadShopCatalog(db: PrismaClient) {
       boosterOnly: boosterOnly(p) && allowedKinds(p).length === 1,
       // Language cap (Dec 9 2026): at most this many Japanese items per pack (draw rule 3); demos follow it too.
       maxJapanese: p.maxJapanese ?? null,
-      kindChance: odds ? kindChance(pool.map((c) => c.kind), odds.copy) : {},
+      // A box with several items of mixed kinds (Madness Box, Dec 27 2026) shows the chance of at least one of each kind.
+      kindChance: !odds ? {} : p.cardsPerPack > 1 && new Set(pool.map((c) => c.kind)).size > 1
+        ? Object.fromEntries(distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => pool[i].kind || "card", new Set(), p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null).tiers)
+        : kindChance(pool.map((c) => c.kind), odds.copy),
       // Slab Invasion (Dec 14 2026): graded slabs inside this card pack for the event (count + chance a pack holds one).
       slabInvasion: invasion && invasion.packIds.includes(p.id) && pool.some((c) => c.kind === "slab")
         ? { endsAt: invasion.endsAt, title: invasion.title, slabs: pool.filter((c) => c.kind === "slab").length, chance: odds ? kindChance(pool.map((c) => c.kind), odds.copy).slab ?? 0 : 0 }

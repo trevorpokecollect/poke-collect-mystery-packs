@@ -91,6 +91,11 @@
   const THEMES = {
     'holiday-box': { dir: 'img/holiday/mystery-box/', v: 1, art: { closed: [482, 528], lid: [485, 231], base: [478, 431] }, air: 'snow', a: RED, b: GOLD, conf: [GOLD, '#ffffff', RED, '#3ee0a5'], kicker: 'Holiday Mystery Box' },
     'booster-box': { three: true, dir: 'img/booster-box/', v: 5, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
+    // Madness Box (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack... We should probably make it
+    // a box"): the same digital cube in violet with lime sparks. `light` colors the cube's edges, seams and lamps.
+    'madness-box': { three: true, dir: 'img/madness-box/', v: 1, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#6d28d9', b: '#b16cff', conf: ['#b16cff', '#ffffff', '#a6ff2e', '#d9b8ff'], kicker: 'Madness Box',
+      main: '#a855ff', pale: '#d9b8ff', spark: '#a6ff2e',
+      light: { main: '#a24dff', edge: '#e2c2ff', core: '#f1e2ff', grid: '#ecd9ff', ambient: 0x8a72b8, fill: 0xcfb0ff, rim: 0xa24dff, lamp: 0xd3a8ff, room: 0x1c0f33, panels: [0xdcbcff, 0xb48cff] } },
   };
   const themeFor = o => THEMES[o?.edition?.id] || THEMES['holiday-box'];
   let ART = THEMES['holiday-box'].art;
@@ -108,6 +113,19 @@
     }
     if (!n) return im;
     q.putImageData(d, 0, 0); return c;
+  }
+  // An item's picture as it should stand in the row: a slab's render is already cut out, a card gets its own rounded corners
+  // (never the white key, which would eat a pale border), a booster pack is trimmed to its wrapper.
+  function shapeOf(c, im) {
+    if (c?.kind === 'slab' || c?.grader) return im;
+    if (c?.kind !== 'sealed') {
+      const w = im.naturalWidth, h = im.naturalHeight, ar = w / h;
+      if (c?.kind === 'card' && ar > .66 && ar < .78) {
+        const o = document.createElement('canvas'); o.width = w; o.height = h; const q = o.getContext('2d');
+        q.beginPath(); if (q.roundRect) q.roundRect(0, 0, w, h, w * .046); else q.rect(0, 0, w, h); q.clip(); q.drawImage(im, 0, 0); return o;
+      }
+    }
+    return window.CardbitSealed?.frame(im, 'trim') || keyWhite(im);
   }
   function loadPieces(theme) {
     const out = { ready: 0, failed: false };
@@ -175,7 +193,7 @@
     }) : [];
     const RED = theme.a, GOLD = theme.b;
     const wrap = document.createElement('div');
-    wrap.className = 'cb-gbx' + (theme.air === 'snow' ? '' : ' cb-gbx--cool');
+    wrap.className = 'cb-gbx' + (theme.air === 'snow' ? '' : ' cb-gbx--cool'); if (theme.pale) wrap.style.setProperty('--gbx', theme.pale);
     wrap.setAttribute('role', 'button');
     wrap.setAttribute('tabindex', '0');
     wrap.setAttribute('aria-label', 'Open the ' + (options.edition?.name || 'Mystery Box') + '. Tap to shake it open.');
@@ -432,11 +450,12 @@
   }
 
   function cinematic3d(host, options, done) {
-    const theme = themeFor(options);
+    const theme = themeFor(options), MAIN = theme.main || CYAN, PALE = theme.pale || '#9af7ff', SPARK = theme.spark || MAIN; // the box's own light
     const best = bestTier(options.cards), glowTo = tierColor(best), rank = TIERS.indexOf(best);
     const items = (options.cards || []).slice(0, 8);
     const wrap = document.createElement('div');
     wrap.className = 'cb-gbx cb-gbx--cool';
+    if (theme.main) wrap.style.setProperty('--gbx', PALE);
     wrap.setAttribute('role', 'button'); wrap.setAttribute('tabindex', '0');
     wrap.setAttribute('aria-label', 'Open the ' + (options.edition?.name || 'Mystery Box') + '. Tap to break it open.');
     wrap.innerHTML = '<canvas class="cb-gbx-cv" aria-hidden="true"></canvas>' +
@@ -485,7 +504,7 @@
     // the cube (async); falls back to the 2D cinematic if it can't start within a few seconds
     const lockupUrl = window.cardbitAssets?.['cardbit-brand-lockup.webp'] || siteRoot + 'assets/cardbit-brand-lockup.webp';
     const giveUp = setTimeout(() => { if (!B) fallback(); }, 6000);
-    loadBox3D().then(M => M.create({ lockupUrl, lite, frontUrl: siteRoot + theme.dir + 'face-front-v1.webp', sideUrl: siteRoot + theme.dir + 'face-side-v1.webp' })).then(b => {
+    loadBox3D().then(M => M.create({ lockupUrl, lite, light: theme.light, frontUrl: siteRoot + theme.dir + 'face-front-v1.webp', sideUrl: siteRoot + theme.dir + 'face-side-v1.webp' })).then(b => {
       if (over || failed) { b.dispose(); return; }
       clearTimeout(giveUp); B = b;
       if (lite) {
@@ -501,7 +520,7 @@
         // used as a WebGL texture (Dec 9 2026: a tainted picture left the five packs blank), then trim it to the pack.
         if (/^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//.test(u)) u = '/api/card-image?u=' + encodeURIComponent(u.replace(/\/fit-in\/\d+x\d+\//, '/fit-in/1000x1000/'));
         const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous';
-        im.onload = () => { let src = im; try { src = window.CardbitSealed?.frame(im, 'trim') || keyWhite(im); } catch {} try { B?.setPackImg(i, src); } catch {} };
+        im.onload = () => { let src = im; try { src = shapeOf(c, im); } catch {} try { B?.setPackImg(i, src); } catch {} };
         im.onerror = () => { if (im.hasAttribute('crossorigin')) { im.removeAttribute('crossorigin'); im.src = u; } };
         im.src = u;
       });
@@ -519,7 +538,7 @@
       S.hits++; S.jolt = 1; S.shake = .45 + S.hits * .3; S.next = S.t + .6;
       S.crackTo = [0, .28, .55, 1][S.hits] ?? 1; S.spinV += (S.hits % 2 ? 1 : -1) * .9;
       const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
-      fx.burst(c.x, c.y, 16 + S.hits * 14, [CYAN, '#ffffff', mix(CYAN, glowTo, S.hits / 3)], 3 + S.hits * 1.6, { gy: .02 });
+      fx.burst(c.x, c.y, 16 + S.hits * 14, [SPARK, '#ffffff', mix(MAIN, glowTo, S.hits / 3)], 3 + S.hits * 1.6, { gy: .02 });
       ripples.push(0);
       sfxDo(s => { s.whoosh(); s.lock(Math.min(4, S.hits - 1)); });
       hint.textContent = S.hits >= 3 ? '' : S.hits === 2 ? 'One More!' : 'Again!';
@@ -538,8 +557,8 @@
       if (S.phase === 'crack' && S.t > .45) {
         S.phase = 'burst'; S.t = 0; S.flash = .85; S.shake = 1.4;
         const c = B?.project(0, .5, 0) || { x: W / 2, y: platY() - H * .2 };
-        fx.burst(c.x, c.y, 110 + rank * 30, [glowTo, CYAN, '#ffffff', '#9af7ff'], 10 + rank * 1.5, { gy: .03 });
-        fx.confetti(c.x, c.y, 26 + rank * 8, [CYAN, '#ffffff', '#9af7ff'], 12);
+        fx.burst(c.x, c.y, 110 + rank * 30, [glowTo, SPARK, '#ffffff', PALE], 10 + rank * 1.5, { gy: .03 });
+        fx.confetti(c.x, c.y, 26 + rank * 8, [SPARK, '#ffffff', PALE], 12);
         sfxDo(s => { s.implode(); s.stinger(Math.min(4, rank)); });
         ripples.push(0, -.1, -.22); // pulses race across the floor (flat on the floor plane)
         try { navigator.vibrate?.([40, 30, 80]); } catch {}
@@ -554,7 +573,7 @@
       S.spinV *= Math.pow(.05, dt); S.spin += S.spinV * dt;
       const targetE = S.phase === 'arrive' ? .2 : S.phase === 'charge' ? .3 + S.hits * .2 : 1;
       S.energy = lerp(S.energy, targetE, 1 - Math.pow(.02, dt));
-      const col = mix(CYAN, glowTo, clamp(S.crack) * .3); // stays Cardbit cyan/white; the best tier only tints it
+      const col = mix(MAIN, glowTo, clamp(S.crack) * .3); // stays the box's own color and white; the best tier only tints it
 
       const sk = S.shake * S.shake * 9, ox = (Math.random() - .5) * sk, oy = (Math.random() - .5) * sk;
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -589,7 +608,7 @@
       const dropY = -hgt * sz;
       if (S.phase === 'arrive' && S.t >= FALL * .9 && !S.landed) {
         S.landed = true; ripples.push(0, -.25);
-        fx.burst(W / 2, platY() - HOV * sz * .5, 20, ['#ffffff', CYAN, '#9af7ff'], 2.5, { gy: -.01, drag: .97 });
+        fx.burst(W / 2, platY() - HOV * sz * .5, 20, ['#ffffff', MAIN, PALE], 2.5, { gy: -.01, drag: .97 });
       }
       const squash = S.jolt * .06;
       const tilt = S.phase === 'charge' ? Math.sin(S.jolt * 10) * S.jolt * .08 * (S.hits % 2 ? 1 : -1) : 0;
@@ -603,7 +622,7 @@
         for (let i = ripples.length - 1; i >= 0; i--) {
           ripples[i] += dt; const rt = ripples[i]; if (rt > 1.1) { ripples.splice(i, 1); continue; } if (rt < 0) continue;
           const r = sz * (.6 + rt * 2.6), a = (1 - rt / 1.1) * .75;
-          g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = rgba(CYAN, a); g.lineWidth = 3 * (1 - rt / 1.1) + 1; g.shadowColor = CYAN; g.shadowBlur = 14;
+          g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = rgba(MAIN, a); g.lineWidth = 3 * (1 - rt / 1.1) + 1; g.shadowColor = MAIN; g.shadowBlur = 14;
           g.beginPath(); g.ellipse(W / 2, platY(), r, r * FL, 0, 0, TAU); g.stroke(); g.restore();
         }
       }
@@ -613,7 +632,7 @@
         const sh0 = g.createRadialGradient(W / 2, platY(), 2, W / 2, platY(), pw); sh0.addColorStop(0, 'rgba(0,0,0,.9)'); sh0.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh0; g.beginPath(); g.ellipse(W / 2, platY(), pw, pw * FL, 0, 0, TAU); g.fill(); g.restore(); }
       if (B) {
         try {
-          B.render({ drop: dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: mix(CYAN, glowTo, .3), reveal: S.reveal, time: T });
+          B.render({ drop: dropY, squash, tilt, spin: idle + S.spin, crack: S.crack, burst: S.burst, energy: S.energy, color: mix(MAIN, glowTo, .3), reveal: S.reveal, time: T });
           if (B.reflection) g.drawImage(B.reflection, 0, 0, W, H);
           if (B.packInfo) packBlooms(B.packInfo());
           if (top) B.canvas.style.transform = sk ? `translate(${ox.toFixed(1)}px,${oy.toFixed(1)}px)` : '';
@@ -629,7 +648,7 @@
           if (Math.random() < S.crack * .8) fx.burst(c.x + (Math.random() - .5) * place().size, c.y + (Math.random() - .5) * place().size, 2, [col, '#ffffff'], 2.5, { gy: -.05, drag: .97 });
         }
         // the dissolving tiles shed light particles
-        if (S.burst > 0 && S.burst < .45 && Math.random() < .6) { const c = B.project(0, .5, 0); fx.burst(c.x, c.y, 4, [CYAN, '#ffffff'], 8, { gy: 0, drag: .95 }); }
+        if (S.burst > 0 && S.burst < .45 && Math.random() < .6) { const c = B.project(0, .5, 0); fx.burst(c.x, c.y, 4, [MAIN, '#ffffff'], 8, { gy: 0, drag: .95 }); }
       }
       fx.step(dt, W, H); fx.draw(g, !!sky);
       g.restore();
@@ -637,7 +656,7 @@
       const labels = B?.packInfo ? B.packInfo() : null, onTop = S.flash > 0 || !!labels?.some(p => p && p.k >= .55);
       if (tg && (topDirty || onTop)) { tg.setTransform(tdpr, 0, 0, tdpr, 0, 0); tg.clearRect(0, 0, W, H); topDirty = onTop; } // the top canvas is only touched while it shows something
       if (labels) { og.save(); og.translate(ox, oy); tierLabels(og, labels); og.restore(); }
-      if (S.flash > 0) { const g = og; g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', CYAN, .15); g.fillRect(0, 0, W, H); g.restore(); }
+      if (S.flash > 0) { const g = og; g.save(); g.globalAlpha = Math.min(1, S.flash * S.flash * (S.phase === 'out' ? 1.2 : 1)); g.fillStyle = mix('#ffffff', MAIN, .15); g.fillRect(0, 0, W, H); g.restore(); }
       raf = requestAnimationFrame(frame);
     }
     // the tier name under each pack, in its tier colour on a dark pill (Trevor, Dec 9 2026: not clear which tier they are)

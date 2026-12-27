@@ -44,7 +44,7 @@ const buyer = async (email: string, bits = 1_000_000) => {
 const pack = () => db.sitePack.findUniqueOrThrow({ where: { id: MADNESS_ID } });
 
 describe.skipIf(!url)("Madness Box", () => {
-  beforeAll(() => { execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" }); }, 120_000);
+  beforeAll(async () => { execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" }); packs = await db.sitePack.findMany(); }, 120_000);
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: PREP });
     vi.stubEnv("SITE_MADNESS", "on"); vi.stubEnv("SITE_MADNESS_FROM", "2026-12-28T16:00:00-06:00"); vi.stubEnv("SITE_MADNESS_PREP_H", "16");
@@ -64,7 +64,17 @@ describe.skipIf(!url)("Madness Box", () => {
       row(12_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(30_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }), row(60_000, { kind: "slab", status: "DRAFT", condition: "PSA 10", videoReadyAt: new Date() }),
     ] });
   }, 60_000);
-  afterAll(async () => { vi.useRealTimers(); vi.unstubAllEnvs(); if (url) await wipe(); await db.$disconnect(); });
+  // Leaves the packs as it found them: other suites share the database.
+  let packs: Awaited<ReturnType<typeof db.sitePack.findMany>> = [];
+  afterAll(async () => {
+    vi.useRealTimers(); vi.unstubAllEnvs();
+    if (url) {
+      await wipe();
+      await db.sitePack.deleteMany({ where: { id: { notIn: packs.map((p) => p.id) } } });
+      for (const { id, ...p } of packs) await db.sitePack.update({ where: { id }, data: p as Prisma.SitePackUncheckedUpdateInput });
+    }
+    await db.$disconnect();
+  });
 
   it("fills before it opens, for staff only; opens by itself on Monday; ends by itself with the slabs back in Drafts", async () => {
     const r = await runMadness(db, PREP);
@@ -143,6 +153,17 @@ describe.skipIf(!url)("Madness Box", () => {
     const c = await buyer("b@madness.test"), before = await db.siteLedger.count({ where: { customerId: c.id } });
     await expect(storeAction(db, c, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toMatchObject({ code: "restocking" });
     expect(await db.siteLedger.count({ where: { customerId: c.id } })).toBe(before);
+  }, 60_000);
+
+  it("adds slabs that reach its pool after the first list", async () => {
+    const first = await refreshList(db, MADNESS_ID, { now: PREP });
+    expect(first!.version).toBe(1);
+    expect((await listedCopies(db, MADNESS_ID)).some((c) => c.kind === "slab")).toBe(false);
+    expect((await runMadness(db, PREP)).slabsIn).toBeGreaterThan(15);
+    const next = await refreshList(db, MADNESS_ID, { now: new Date(PREP.getTime() + 125_000) });
+    expect(next).toMatchObject({ version: 2, why: "check" });
+    expect(next!.evPct!).toBeGreaterThan(95); expect(next!.evPct!).toBeLessThan(98.9);
+    expect((await listedCopies(db, MADNESS_ID)).filter((c) => c.kind === "slab").length).toBeGreaterThan(5);
   }, 60_000);
 
   it("never takes sold-back singles into its own pool", async () => {

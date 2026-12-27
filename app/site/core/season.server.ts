@@ -12,6 +12,7 @@ import { withFirstCodeCopy } from "../promos/first-code.server";
 import { withDoubleCopy } from "../promos/first-double.server";
 import { withMewCopy } from "../promos/mew-mode";
 import { withListCopy } from "../store/pick-list";
+import { withMadnessCopy } from "./madness";
 import { NEW_YEAR_START_UTC, newYearMode, withNewYearCopy } from "../promos/new-year-mode";
 
 export const SEASON = {
@@ -93,7 +94,7 @@ export const seasonClientJson = (now = Date.now()) => JSON.stringify({ id: SEASO
 const SEASON_BLOCK = /<!--season:start-->[\s\S]*?<!--season:end-->/g;
 export function withSeasonCopy(html: string, on: boolean) {
   const shown = on ? html.replace(/<!--season:(start|end)-->/g, "") : html.replace(SEASON_BLOCK, "");
-  return withFirstCodeCopy(withDoubleCopy(withListCopy(withOfferCopy(withMewCopy(withNewYearCopy(shown)))))); // blocks that follow their own switches
+  return withFirstCodeCopy(withDoubleCopy(withListCopy(withMadnessCopy(withOfferCopy(withMewCopy(withNewYearCopy(shown))))))); // blocks that follow their own switches
 }
 
 /** For tests only. */

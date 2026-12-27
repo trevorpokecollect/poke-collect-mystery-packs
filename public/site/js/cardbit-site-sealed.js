@@ -262,15 +262,18 @@
   const fxHost = img => img.closest('.cb-shelf-wrapper') || (img.classList.contains('cb-pack-portrait') && img.closest('.cb-detail-stage'));
   function boxFx(img) {
     const host = fxHost(img);
-    if (!host || fxDone.has(host) || !isBoxArt(img)) return;
+    const mad = isMadArt(img);
+    if (!host || fxDone.has(host) || !(mad || isBoxArt(img))) return;
     fxDone.add(host);
-    fxLoad().then(([boxSrc, ...files]) => {
+    (mad ? madLoad() : fxLoad()).then(([boxSrc, ...files]) => {
       const packs = { 0: files[0], 1: files[1], 2: files[2], 4: files[3], 5: files[4] };
       const fx = document.createElement('span');
       fx.className = 'cb-boxfx'; fx.setAttribute('aria-hidden', 'true');
-      fx.innerHTML = '<b class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></b>' +
+      if (mad) fx.style.setProperty('--fx-pivot', MAD_PIVOT);
+      fx.innerHTML = '<b class="cb-boxfx-box" style="background-image:url(' + boxSrc + ')"></b>' + (mad ?
+        MAD_ORDER.map(slot => '<b class="cb-boxfx-pack" style="--s:' + (slot - 2) + ';background-image:url(' + files[slot] + ')"></b>').join('') :
         FX_PACKS.map(slot => '<b class="cb-boxfx-pack" style="--s:' + (slot - (FX_N - 1) / 2) + ';background-image:url(' + packs[slot] + ')"></b>').join('') +
-        '<b class="cb-boxfx-pack cb-boxfx-mythic" style="--s:' + (FX_MYTHIC_SLOT - (FX_N - 1) / 2) + ';background-image:url(' + mythicNow.layer + ')"></b>';
+        '<b class="cb-boxfx-pack cb-boxfx-mythic" style="--s:' + (FX_MYTHIC_SLOT - (FX_N - 1) / 2) + ';background-image:url(' + mythicNow.layer + ')"></b>');
       const fit = () => { // the picture's full 842x1520 frame as drawn (contain, or cover when the box picture is cropped to fill)
         const r = img.getBoundingClientRect(), h0 = host.getBoundingClientRect(), W = img.offsetWidth, H = img.offsetHeight;
         if (!W || !H) return false;
@@ -288,6 +291,13 @@
       if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(img); else fit();
     }).catch(() => {});
   }
+  // Madness Box (Dec 27 2026): the same hover with its own five layers (scripts/site/box3d/product-compose-mix.py meta.json).
+  const MAD_DIR = '/site/img/madness-box/hover/', MAD_V = 'v1', MAD_ORDER = [0, 4, 1, 3, 2], MAD_PIVOT = '49.51% 64.99%';
+  const isMadArt = img => /(pack-|latch-pack-)madness-box(-side)?\.webp/.test(img.currentSrc || img.src);
+  let madFiles = null;
+  const madLoad = () => madFiles || (madFiles = Promise.all(['box', 0, 1, 2, 3, 4].map(n => new Promise((ok, no) => {
+    const im = new Image(); im.onload = () => ok(im.src); im.onerror = no; im.src = MAD_DIR + (n === 'box' ? 'box' : 'pack-' + n) + '-' + MAD_V + '.webp';
+  }))));
   document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) boxFx(e.target); }, true);
   const fxScan = () => document.querySelectorAll('.cb-shelf-wrapper img, img.cb-pack-portrait').forEach(im => { if (im.complete && im.naturalWidth) boxFx(im); });
   new MutationObserver(fxScan).observe(document.documentElement, { childList: true, subtree: true });
@@ -304,7 +314,7 @@
     '.cb-boxfx{position:absolute;pointer-events:none;z-index:1}' +
     '.cb-detail-stage>.cb-boxfx{filter:drop-shadow(8px 13px 9px #02040b99)}' +
     '.cb-boxfx>b{position:absolute;inset:0;display:block;background:center/contain no-repeat;transition:transform .55s cubic-bezier(.2,.8,.2,1)}' +
-    '.cb-boxfx-pack{transform-origin:' + FX_PIVOT + ';transition-delay:calc((2.5 - max(var(--s),calc(var(--s) * -1))) * 30ms)!important}' +
+    '.cb-boxfx-pack{transform-origin:var(--fx-pivot,' + FX_PIVOT + ');transition-delay:calc((2.5 - max(var(--s),calc(var(--s) * -1))) * 30ms)!important}' +
     on + ' .cb-boxfx-pack{transform:translateY(-4.5%) rotate(calc(var(--s) * 5deg))}' +
     // the shelf niche clips its edges, so the fan opens a little less there
     ':is(.cb-pack-tile:hover,.cb-pack-tile:focus-within) .cb-shelf-wrapper .cb-boxfx-pack{transform:translateY(-4%) rotate(calc(var(--s) * 3deg))}' +

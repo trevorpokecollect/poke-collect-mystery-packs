@@ -1266,7 +1266,7 @@
         pulls.classList.toggle('cbd-swipe', swipe);
         box.classList.toggle('cbd-has-swipe', swipe);
         let hint = box.querySelector('.cbd-swipe-hint');
-        if (swipe && !hint) { hint = document.createElement('p'); hint.className = 'cbd-swipe-hint'; hint.textContent = 'Swipe to See All ' + n + ' Cards'; const br = free && box.querySelector(':scope > .cbd-binderrow'); if (br) br.prepend(hint); else pulls.after(hint); }
+        if (swipe && !hint) { hint = document.createElement('p'); hint.className = 'cbd-swipe-hint'; hint.textContent = 'Swipe to See All ' + n + ' ' + Unit + 's'; const br = free && box.querySelector(':scope > .cbd-binderrow'); if (br) br.prepend(hint); else pulls.after(hint); }
         else if (!swipe && hint) hint.remove();
         const cap = n === 1 ? 300 : swipe ? 186 : 196; // one card: up to 300px (Trevor, Dec 5 2026: bigger card on phones)
         const gap = parseFloat(getComputedStyle(pulls).columnGap) || 0;

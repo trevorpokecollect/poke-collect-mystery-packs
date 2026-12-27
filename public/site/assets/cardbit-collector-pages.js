@@ -336,12 +336,12 @@
       const info = '<p class="cg-basics">'+basics.map(esc).join('<span aria-hidden="true"> · </span>')+'</p>';
       if (d.sold || !d.valid) return info+'<p class="cg-note">'+(d.sold ? 'Sold Out' : 'Current pool details are unavailable.')+'</p>'+compareLink(p);
       const stats = '<dl class="cg-metrics">'+[
-        /* SITE: pack count only once under 100 (Dec 5 2026) */ ['Cardbits per Card',d.range],...(d.stock < 100 ? [['Packs Left','Only '+format(d.stock)+' Left']] : []),['Distinct Printings',format(d.count)]
+        /* SITE: pack count only once under 100 (Dec 5 2026) */ [model?.mixed ? 'Cardbits per Item' : 'Cardbits per Card',d.range],...(d.stock < 100 && p.id !== 'madness-box' ? [['Packs Left','Only '+format(d.stock)+' Left']] : []),['Distinct Printings',format(d.count)]
       ].map(([label,value]) => '<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
       const odds = new Map((model?.tiers || []).map(t => [t.name,t.odds]));
       const names = [...new Set([...odds.keys(),...d.available.map(c => ctx.tierName(c) || 'Unassigned')])].sort(ctx.compareTiers);
       /* SITE (Trevor, Dec 10 2026): multi-item packs show odds for each pack/card AND per box/pack (at least one). */
-      const both = !!model?.atLeast, slot = model?.box ? 'Pack' : 'Card', whole = model?.box ? 'Box' : 'Pack';
+      const both = !!model?.atLeast, slot = model?.mixed ? 'Item' : model?.box ? 'Pack' : 'Card', whole = model?.box ? 'Box' : 'Pack';
       const header = '<div class="cg-tier-head'+(both ? ' cg-tier-5' : '')+'" aria-hidden="true"><span>Tier</span>'+(both ? '<span>Each '+slot+'</span><span>Per '+whole+'</span>' : '<span>Pull Odds</span>')+'<span>Cardbits</span><span>Printings</span></div>';
       const rows = names.map(name => {
         const cards = d.available.filter(c => (ctx.tierName(c) || 'Unassigned') === name);
@@ -365,10 +365,13 @@
       const blendRule = !sitePack?.blend ? '' : sitePack.blend.englishOnly ? ' This pack has English cards only.' : sitePack.blend.maxJapanesePct != null ? ' At most '+Number(sitePack.blend.maxJapanesePct)+'% of the cards this pack can draw are Japanese.' : '';
       /* SITE: Vintage Pack (Dec 17 2026): only Wizards of the Coast through Black & White era cards. */
       const blendEra = sitePack?.blend?.classicOnly ? ' Only cards from the Wizards of the Coast era through the Black & White era (1999 to 2013) are in this pack.' : '';
-      const blendNote = !sitePack?.blend ? '' : sitePack.blend.paused || sitePack.blend.lending === 0
+      /* SITE: Madness Box (Dec 27 2026): a Mondays-only list of singles, slabs and booster packs that also sit in other packs. */
+      const blendNote = !sitePack?.blend ? '' : sitePack.id === 'madness-box' && !sitePack.blend.paused && sitePack.blend.lending !== 0
+        ? '<p class="cg-note cg-cond-note cg-blend-note">Singles, slabs and booster packs from across the site, on sale on Mondays only. The singles and booster packs also sit in our other packs and boxes. Each item can be pulled only once, and the odds above count what\'s left right now. At most three of the five items in a box are Japanese.</p>'
+        : sitePack.blend.paused || sitePack.blend.lending === 0
         ? '<p class="cg-note cg-cond-note cg-blend-note"><strong>Restocking right now.</strong> This pack opens again after the next restock.</p>'
         : '<p class="cg-note cg-cond-note cg-blend-note">'+(blendList.length ? 'Cards in this pack also appear in the '+esc(blendList.slice(0,-1).join(', ')+(blendList.length > 1 ? ' and ' : '')+blendList[blendList.length-1])+' '+(blendList.length > 1 ? 'packs' : 'pack')+'. ' : 'Cards in this pack also appear in other pools. ')+'Each card can be pulled only once, and the odds above count what\'s left right now.'+blendEra+blendRule+'</p>';
-      return info+stats+header+rows+condNote+blendNote+'<p class="cg-note">'+(pool.cardsPerPack > 1 ? (model?.box ? 'Each box has '+pool.cardsPerPack+' different booster packs. Each Pack is the tier odds for each pack (they add up to 100%); Per Box is the chance of at least one pack of that tier in a box' : 'Each pack has '+pool.cardsPerPack+' different cards. Each Card is the tier odds for each card (they add up to 100%); Per Pack is the chance of at least one card of that tier in a pack')+(model?.hit ? '. '+model.hit+' of '+(model?.box ? 'boxes' : 'packs')+' have at least one Rare or better' : '')+'. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\u2019s Sell Back offer is shown under it.</p>'+compareLink(p);
+      return info+stats+header+rows+condNote+blendNote+'<p class="cg-note">'+(pool.cardsPerPack > 1 ? (model?.mixed ? 'Each box has '+pool.cardsPerPack+' different items. Each Item is the tier odds for each item (they add up to 100%); Per Box is the chance of at least one item of that tier in a box' : model?.box ? 'Each box has '+pool.cardsPerPack+' different booster packs. Each Pack is the tier odds for each pack (they add up to 100%); Per Box is the chance of at least one pack of that tier in a box' : 'Each pack has '+pool.cardsPerPack+' different cards. Each Card is the tier odds for each card (they add up to 100%); Per Pack is the chance of at least one card of that tier in a pack')+(model?.hit ? '. '+model.hit+' of '+(model?.box ? 'boxes' : 'packs')+' have at least one Rare or better' : '')+'. ' : 'Odds are the chance your card comes from that tier. ')+'Cardbits are each card\u2019s Card Shop price, the same price it sells for in the Singles shop. Each card\u2019s Sell Back offer is shown under it.</p>'+compareLink(p);
     }
 
     function detailsForPack(p,pool=p,model,path='packs/'+enc(p.id)+'/pool') {

@@ -60,6 +60,8 @@
 }
 #cardbit-store .cb-pcard-tier { display: block; margin-top: auto; padding-top: 4px; }
 #cardbit-store .cb-pcard-tier .cb-tier-badge { font-size: 12px; font-weight: 800; letter-spacing: .02em; }
+/* Summary of several openings (Dec 27 2026): nine narrow tiles a row, so the tier name stays on one line. */
+#cardbit-store .cbm-pgrid .cb-pcard-tier .cb-tier-badge { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
 #cardbit-store .cb-pcard-tail { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; font-size: 12.5px; }
 #cardbit-store .cb-pcard-tier + .cb-pcard-tail { margin-top: 0; }
 #cardbit-store .cb-pcard-tail .ct-chase-where { color: var(--cb-gold); font-weight: 700; }

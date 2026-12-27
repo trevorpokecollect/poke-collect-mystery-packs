@@ -16,6 +16,8 @@ import {
 } from 'three';
 
 const CY = '#45e3ec';
+// The box's light: edges, their glow, the seam grid and the lamps. A box can bring its own (Madness Box, Dec 27 2026).
+const GLOW = { main: CY, edge: '#8ff6ff', core: '#bff9ff', grid: '#c8fbff', ambient: 0x6aa9b0, fill: 0x9fdfff, rim: 0x45e3ec, lamp: 0x7ff8ff, room: 0x0d2a30, panels: [0x9ff8ff, 0x6fdce6] };
 const W = 1, H = 1;                       // the cube
 const PACK_W = .4, PACK_H = .66;
 
@@ -92,7 +94,8 @@ function haloTex() {
 // Builds the sealed digital cube: each face is a grid of tiles (so light can break through the seams and the cube can
 // burst apart), a bright core inside that only shows through the seams, and glowing edges.
 const N = 6; // tiles per face edge
-async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024 }) {
+async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024, light }) {
+  const L = { ...GLOW, ...light };
   try { await document.fonts?.load?.('800 100px Outfit'); } catch {}
   const [lockup, emblem, frontImg, sideImg] = await Promise.all([loadImg(lockupUrl), loadImg(emblemUrl), loadImg(frontUrl), loadImg(sideUrl)]);
   let emb = emblem;
@@ -104,10 +107,10 @@ async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024 })
   }
   // self-lit a little (emissive = the face art) so the box stays bright on the dark stage, with a foil sheen
   const mat = map => new MeshPhysicalMaterial({ map, emissiveMap: map, emissive: new Color(0xffffff), emissiveIntensity: .3, roughness: .38, metalness: .15, clearcoat: 1, clearcoatRoughness: .08, side: DoubleSide });
-  const edgeMat = new MeshBasicMaterial({ color: new Color('#8ff6ff'), toneMapped: false, transparent: true });
-  const haloMat = new MeshBasicMaterial({ color: new Color(CY), transparent: true, opacity: .22, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const edgeMat = new MeshBasicMaterial({ color: new Color(L.edge), toneMapped: false, transparent: true });
+  const haloMat = new MeshBasicMaterial({ color: new Color(L.main), transparent: true, opacity: .22, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
   const halo2 = haloMat.clone(); halo2.opacity = .08;
-  const coreMat = new MeshBasicMaterial({ color: new Color('#bff9ff'), toneMapped: false, transparent: true, opacity: 1, blending: AdditiveBlending, depthWrite: false });
+  const coreMat = new MeshBasicMaterial({ color: new Color(L.core), toneMapped: false, transparent: true, opacity: 1, blending: AdditiveBlending, depthWrite: false });
   const cube = new Group(), tiles = [], edgeGroup = new Group();
   // Face art: the designed panels (img/booster-box/face-*.webp, made in ChatGPT in the Booster wrapper's style with
   // the live lockup pasted in) when they load; otherwise faces drawn here.
@@ -144,8 +147,8 @@ async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024 })
   // the digital grid: glowing lines along every tile seam. They light up as the box charges, and on the break the
   // grid flies outward and fades while the tiles dissolve in a wave (Trevor 2026-12-08: "I like the way that the box
   // explodes with the digital lines")
-  const gridMat = new MeshBasicMaterial({ color: new Color('#c8fbff'), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
-  const gridGlow = new MeshBasicMaterial({ color: new Color(CY), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
+  const gridMat = new MeshBasicMaterial({ color: new Color(L.grid), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
+  const gridGlow = new MeshBasicMaterial({ color: new Color(L.main), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide });
   const grid = new Group(); grid.position.y = H / 2; cube.add(grid);
   {
     const strip = (len, wd) => new PlaneGeometry(len, wd);
@@ -197,21 +200,22 @@ async function buildBox({ lockupUrl, emblemUrl, frontUrl, sideUrl, res = 1024 })
   return { cube, tiles, core, coreMat, edgeMat, haloMat, halo2, pose };
 }
 
-function addLights(scene, renderer, envIntensity = .55) {
+function addLights(scene, renderer, light, envIntensity = .55) {
+  const L = { ...GLOW, ...light };
   // a soft studio environment for the clearcoat reflections (no extra files to load)
   try {
-    const env = new Scene(); env.add(new Mesh(new BoxGeometry(10, 10, 10), new MeshBasicMaterial({ color: 0x0d2a30, side: BackSide })));
+    const env = new Scene(); env.add(new Mesh(new BoxGeometry(10, 10, 10), new MeshBasicMaterial({ color: L.room, side: BackSide })));
     const panel = (c, x, y, z, s) => { const m = new Mesh(new PlaneGeometry(s, s), new MeshBasicMaterial({ color: c, side: DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
-    panel(0xffffff, -3, 4, 3, 3); panel(0x9ff8ff, 4, 1, -2, 2.5); panel(0x6fdce6, 0, 4.8, 0, 3);
+    panel(0xffffff, -3, 4, 3, 3); panel(L.panels[0], 4, 1, -2, 2.5); panel(L.panels[1], 0, 4.8, 0, 3);
     const pm = new PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .04).texture; scene.environmentIntensity = envIntensity; pm.dispose();
   } catch {}
   // real lighting: a strong key from the front-left above (lit front, left and top), a weak cool fill so the right
-  // side falls into shade, and a cyan rim from behind
-  scene.add(new AmbientLight(0x6aa9b0, .5));
+  // side falls into shade, and a rim in the box's own light from behind
+  scene.add(new AmbientLight(L.ambient, .5));
   const key = new DirectionalLight(0xffffff, 3.6); key.position.set(-2.4, 3.2, 3); scene.add(key);
-  const fill = new DirectionalLight(0x9fdfff, .35); fill.position.set(3, .5, 1); scene.add(fill);
-  const rim = new DirectionalLight(0x45e3ec, 2.5); rim.position.set(3, 1.5, -2); scene.add(rim);
-  const glow = new PointLight(0x7ff8ff, 0, 3, 1.2); glow.position.set(0, .75, 0); scene.add(glow);
+  const fill = new DirectionalLight(L.fill, .35); fill.position.set(3, .5, 1); scene.add(fill);
+  const rim = new DirectionalLight(L.rim, 2.5); rim.position.set(3, 1.5, -2); scene.add(rim);
+  const glow = new PointLight(L.lamp, 0, 3, 1.2); glow.position.set(0, .75, 0); scene.add(glow);
   return glow;
 }
 
@@ -226,8 +230,9 @@ async function create(opts = {}) {
   renderer.setClearColor(0x000000, 0); renderer.toneMapping = NeutralToneMapping; renderer.outputColorSpace = SRGBColorSpace;
   const refl = cnv(2, 2), rg = refl.getContext('2d'); // the box mirrored in the glossy floor
   const scene = new Scene();
-  const glow = addLights(scene, renderer);
-  const box = await buildBox({ lockupUrl: opts.lockupUrl, emblemUrl: opts.emblemUrl, frontUrl: opts.frontUrl, sideUrl: opts.sideUrl, res: opts.lite ? 512 : 1024 });
+  const glow = addLights(scene, renderer, opts.light);
+  const MAIN = { ...GLOW, ...opts.light }.main;
+  const box = await buildBox({ lockupUrl: opts.lockupUrl, emblemUrl: opts.emblemUrl, frontUrl: opts.frontUrl, sideUrl: opts.sideUrl, light: opts.light, res: opts.lite ? 512 : 1024 });
   const root = new Group(); root.add(box.cube); scene.add(root);
   const cam = new PerspectiveCamera(26, 1, .05, 60);
   const packs = [];
@@ -360,11 +365,11 @@ async function create(opts = {}) {
     root.scale.set(1 + (s.squash || 0), 1 - (s.squash || 0), 1 + (s.squash || 0));
     root.rotation.set(0, s.spin || 0, s.tilt || 0);
     box.pose(s.crack || 0, s.burst || 0);
-    col.set(s.color || CY);
+    col.set(s.color || MAIN);
     box.coreMat.color.set('#ffffff').lerp(col, .35 * (1 - (s.crack || 0)));
     box.coreMat.opacity = .9 * (1 - Math.min(1, (s.burst || 0) * 3.2)); // light, not a white block, once the tiles open
     box.haloMat.opacity = .16 + (s.energy || 0) * .3; box.halo2.opacity = .05 + (s.energy || 0) * .14;
-    box.haloMat.color.set(CY).lerp(col, (s.crack || 0) * .6); box.halo2.color.copy(box.haloMat.color);
+    box.haloMat.color.set(MAIN).lerp(col, (s.crack || 0) * .6); box.halo2.color.copy(box.haloMat.color);
     glow.intensity = (s.burst || 0) * 4; glow.color.copy(col);
     const n = packs.length, rv = s.reveal || 0;
     // Squarely facing the camera, centered on the cube's screen position; they spin in together (the middle one first
@@ -419,7 +424,7 @@ async function stills(opts) {
   const S = opts.size || 1600;
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1); renderer.setSize(S, S); renderer.setClearColor(0, 0); renderer.toneMapping = NeutralToneMapping; renderer.outputColorSpace = SRGBColorSpace;
-  const scene = new Scene(); addLights(scene, renderer);
+  const scene = new Scene(); addLights(scene, renderer, opts.light);
   const box = await buildBox(opts); scene.add(box.cube);
   const cam = new PerspectiveCamera(opts.fov || 26, 1, .1, 50);
   return (name, edgeOnly, o = {}) => {

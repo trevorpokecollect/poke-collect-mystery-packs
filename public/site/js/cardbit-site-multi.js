@@ -71,7 +71,7 @@
     box.querySelector('[data-cbm-step="-1"]').disabled = n <= 1;
     box.querySelector('[data-cbm-step="1"]').disabled = n >= max;
     const bal = balanceNow();
-    const note = n > 1 ? '<small>' + n + ' × ' + fmt(price) + (max < MAX && n >= max ? ' · Only ' + max + ' Left' : '') + (bal != null && total > bal ? ' · You’ll Add ' + fmt(total - bal) + ' Cardbits First' : '') + '</small>' : '';
+    const note = n > 1 ? '<small>' + n + ' × ' + fmt(price) + (max < MAX && n >= max ? (pack && pack.style === 'box' ? ' · Most You Can Buy Now' : ' · Only ' + max + ' Left') : '') + (bal != null && total > bal ? ' · You’ll Add ' + fmt(total - bal) + ' Cardbits First' : '') + '</small>' : '';
     box.querySelector('[data-cbm-total]').innerHTML = '<span>Total</span> ' + bitsHtml(total) + note;
     // The page's Buy Pack button follows the quantity.
     const buy = store()?.querySelector('[data-cb-do="review"][data-action="open"][data-id="' + CSS.escape(id) + '"]');
@@ -333,6 +333,8 @@
     const packIds = [...new Set(openings.map(o => o.packId))];
     const one = packIds.length === 1 ? (st.packs || []).find(p => String(p.id) === String(packIds[0])) || { id: packIds[0] } : null;
     const name = one ? ctx.packTitle(one) : 'Pack';
+    // Boxes hold booster packs, or (Madness Box, Dec 27 2026) singles, slabs and booster packs together.
+    const unit = cards.some(c => c.kind === 'sealed' || c.kind === 'slab') ? (cards.every(c => c.kind === 'sealed') ? 'Sealed Items' : 'Items') : 'Cards';
     const value = cards.reduce((s, c) => s + shop(c), 0);
     const xp = openings.reduce((s, o) => s + (Number(o.rewards?.xp) || 0), 0);
     const sparks = openings.reduce((s, o) => s + (Number(o.rewards?.sparks) || 0), 0);
@@ -356,7 +358,7 @@
     const again = one && one.remaining >= openings.length && openings.length >= 2 && openings.length <= MAX;
     host.innerHTML = '<section class="cbm-summary" aria-labelledby="cbm-sum-h">' +
       '<p class="cb-kicker">Back-to-Back Openings</p><h1 id="cbm-sum-h">Your ' + (openings.length > 1 ? openings.length + ' ' : '') + esc(name) + ' Pulls</h1>' +
-      '<div class="cbm-stats">' + stat('Packs', fmt(openings.length)) + stat('Cards', fmt(cards.length)) + stat('Total Cardbit Value', bitsHtml(value)) +
+      '<div class="cbm-stats">' + stat(one?.style === 'box' ? 'Boxes' : 'Packs', fmt(openings.length)) + stat(unit, fmt(cards.length)) + stat('Total Cardbit Value', bitsHtml(value)) +
       (xp ? stat('XP Earned', '+' + fmt(xp)) : '') + (sparks ? stat('Sparks Earned', '+' + fmt(sparks)) : '') + '</div>' +
       '<div data-cbm-xmas></div>' +
       '<div data-cbm-freepacks></div>' +

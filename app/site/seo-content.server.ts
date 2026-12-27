@@ -22,7 +22,7 @@ const SLUG_OF: Record<string, string> = Object.fromEntries(Object.entries(PACK_S
 export const packSlug = (id: string) => SLUG_OF[id] ?? id;
 const packIdOf = (slug: string) => PACK_SLUGS[slug.toLowerCase().replace(/-edition$/, "")] ?? slug.toLowerCase();
 
-const BOXES = new Set(["holiday-box", "slab", "booster-box"]);
+const BOXES = new Set(["holiday-box", "slab", "booster-box", "madness-box"]);
 /** Customer-facing pack name, as the live shelf shows it ("Mystery Edition", "Booster Mystery Box"). */
 export function packName(p: Pick<PackView, "id" | "title">) {
   const known = PACK_SHARE[p.id]?.name;

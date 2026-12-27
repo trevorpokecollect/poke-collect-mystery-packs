@@ -26,7 +26,9 @@
     /* SITE: Slab Pack (Trevor, Dec 8 2026): one graded slab per pack; the reveal spins the slab in 3D. */
     slab: { name: 'Slab Edition', slug: 'slab', hue: '#8fd8ff', line: 'One Graded Slab', detail: 'Latch Holds Up a Graded Slab on Icy Silver Foil.' },
     /* SITE: Booster Mystery Box (Trevor, Dec 8 2026): five different sealed booster packs per box. */
-    'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Sealed Booster Packs.' }
+    'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Sealed Booster Packs.' },
+    /* SITE: Madness Box (Trevor, Dec 27 2026): Mondays only; five items drawn from singles, slabs and booster packs across the site. */
+    'madness-box': { name: 'Madness Box', slug: 'madness-box', hue: '#a855ff', line: 'Five Singles, Slabs or Booster Packs', detail: 'A Violet Cardbit Box With a Slab, Two Singles and Two Booster Packs Fanned Out of the Top.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -83,7 +85,8 @@
     vintage:['pokemon','vintage','english','japanese'],
     'holiday-box':['pokemon','modern','vintage','english','japanese'],
     slab:['pokemon','psa','cgc','bgs','tag','modern','vintage','english','japanese'],
-    'booster-box':['pokemon','booster-packs','modern','vintage','english','japanese']
+    'booster-box':['pokemon','booster-packs','modern','vintage','english','japanese'],
+    'madness-box':['pokemon','booster-packs','psa','cgc','tag','modern','vintage','english','japanese']
   };
   // Staff-picked pack.tags win; a pack with none (or not loaded) shows its default chips.
   function categoryTags(id, compact=false) {
@@ -524,6 +527,7 @@
     const n = Number(pack.cardsPerPack);
     if (!site() || !Number.isInteger(n) || n < 2) return '';
     if (pack.boosterOnly) return long ? n + ' Sealed Booster Packs In Every Box' : n + ' Packs Inside';
+    if (pack.style === 'box') return long ? n + ' Items In Every Box' : n + ' Items Inside';
     return long ? n + ' Cards In Every Pack' : n + ' Cards Per Pack';
   }
   function countChip(pack) { const t = countText(pack); return t ? '<span class="cb-count-chip">'+esc(t)+'</span>' : ''; }
@@ -575,9 +579,17 @@
     if (!site()) return null;
     return (state.packs || []).find(p => p.boosterOnly && p.style === 'box') || null;
   }
-  function featureBox() {
-    const pack = featuredBox();
+  /* SITE: Madness Box (Trevor, Dec 27 2026: "Madness pack, only shows up on Monday"): while it's on sale it leads the shelf
+     with its own full-width banner, on phones and computers. */
+  const MADNESS = 'madness-box';
+  const madnessBox = () => site() ? (state.packs || []).find(p => p.id === MADNESS) || null : null;
+  const BOX_COPY = {
+    [MADNESS]: {kicker:'Mondays Only', lead:'Singles, graded slabs and sealed booster packs from across the site, all in one box. Keep them in your Vault, ship them home, or sell them back.', top:' Hits In The Box', short:t => t},
+    '': {kicker:'Mystery Box', lead:'Five different booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.', top:'', short:t => t.replace(/ Booster Packs /, ' Packs ')}
+  };
+  function featureBox(pack = featuredBox()) {
     if (!pack) return '';
+    const copy = BOX_COPY[pack.id] || BOX_COPY[''], titleId = 'cb-feature-box-title' + (pack.id === MADNESS ? '-madness' : '');
     /* SITE (Pack Sale look, Trevor Dec 13 2026: "doesn't look good"): on sale the banner keeps its layout. The kicker
        becomes the deal + time left, a "5% Off" sticker sits on the box, and the normal price is struck out beside Buy. */
     const sale = onSale(pack);
@@ -587,25 +599,25 @@
     const chases = chaseCards(pack, 5);
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span><span class="cb-shelf-wrapper">'+
       '<img alt="'+esc(packTitle(pack))+'" src="'+esc(wrapperThumb(pack))+'" srcset="'+esc(wrapperThumb(pack))+' 480w, '+esc(wrapper(pack))+' 842w" sizes="(min-width: 700px) 360px, 70vw" decoding="async"><i aria-hidden="true"></i>'+saleStickers(pack)+'</span>'+countChip(pack)+'</div>';
-    return '<section class="cb-feature-box'+(sale ? ' cb-on-sale' : '')+(/* SITE Box Hunt glow (Trevor, Dec 15 2026) */ pack.boxHunt ? ' cb-hunt-glow' : '')+'" aria-labelledby="cb-feature-box-title" data-edition-info="'+esc(pack.id)+'">'+
+    return '<section class="cb-feature-box'+(sale ? ' cb-on-sale' : '')+(pack.id === MADNESS ? ' cb-feature-madness' : '')+(/* SITE Box Hunt glow (Trevor, Dec 15 2026) */ pack.boxHunt ? ' cb-hunt-glow' : '')+'" aria-labelledby="'+titleId+'" data-edition-info="'+esc(pack.id)+'">'+
       link('packs/'+enc(pack.id), art, 'cb-pack-art cb-feature-art', 'tabindex="-1" aria-hidden="true"')+
-      '<div class="cb-feature-copy"><p class="cb-feature-kicker'+(sale ? ' cb-sale-kicker' : '')+'">'+(sale ? '<span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(pack))+' ·</span>'+saleLeft(pack) : 'Mystery Box')+'</p>'+
-      '<h2 id="cb-feature-box-title">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
+      '<div class="cb-feature-copy"><p class="cb-feature-kicker'+(sale ? ' cb-sale-kicker' : '')+'">'+(sale ? '<span class="cb-sale-dot" aria-hidden="true"></span><span>'+esc(saleDeal(pack))+' ·</span>'+saleLeft(pack) : esc(copy.kicker))+'</p>'+
+      '<h2 id="'+titleId+'">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
       /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
-      '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(countText(pack, true).replace(/ Booster Packs /, ' Packs '))+'</span></p>'+
-      '<p class="cb-feature-lead">Five different booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.</p>'+
+      '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(copy.short(countText(pack, true)))+'</span></p>'+
+      '<p class="cb-feature-lead">'+esc(copy.lead)+'</p>'+
       '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
-      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="cb-feature-top-title">Top '+chases.length+(chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="cb-feature-top-title">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
+      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="'+titleId+'-top">Top '+chases.length+(copy.top || (chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box')+'</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="'+titleId+'-top">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
   /* SITE (Trevor, Dec 15 2026, Pixel Pack): on desktop the Mystery Box joins the pack rows as a normal pack card (two rows
      of 5); on phones it keeps its banner, which sits right under the first pack (Pixel leads the page). Both are drawn and
      CSS shows the right one (.cb-box-tile on desktop, the banner inside the shelf on phones). */
   const shelfPacks = () => shelfOrder();
   function shelfTiles(list) {
-    const tiles = list.map(packTile);
+    const mad = madnessBox(), rest = mad ? list.filter(p => p !== mad) : list, tiles = rest.map(packTile);
     const fb = featureBox();
-    if (fb) tiles.splice(list[0] && list[0] !== featuredBox() ? 1 : 0, 0, fb);
-    return tiles.join('');
+    if (fb) tiles.splice(rest[0] && rest[0] !== featuredBox() ? 1 : 0, 0, fb);
+    return (mad ? featureBox(mad) : '')+tiles.join('');
   }
 
   function packTile(pack) {
@@ -2071,7 +2083,7 @@
     if (model.message || !model.tiers?.length) return '<p class="cb-odds-note">' +
       esc(model.message || 'Tiers Are Unavailable for This Pool.') + '</p>';
     const shortNames = {Common:'Com', Uncommon:'Unc', Rare:'Rare', Epic:'Epic', Legendary:'Leg', Mythic:'Myth'};
-    const label = /* SITE */ model.perCard ? (model.box ? 'Tier Odds for Each of the '+model.cards+' Booster Packs in a Box' : 'Tier Odds for Each of the '+model.cards+' Cards in a Pack') : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';
+    const label = /* SITE */ model.perCard ? (model.mixed ? 'Tier Odds for Each of the '+model.cards+' Items in a Box' : model.box ? 'Tier Odds for Each of the '+model.cards+' Booster Packs in a Box' : 'Tier Odds for Each of the '+model.cards+' Cards in a Pack') : model.multi ? 'Chance per Pack of at Least One Card of Each Tier. A Pack May Contain Several Tiers.' : 'Tier Odds per Pack';
     const sorted = model.tiers.slice().sort((a,b) => compareTiers(a.name,b.name));
     const grid = (rows, aria, what) => '<nav class="cb-odds-scroll" aria-label="'+esc(aria)+'"><div class="cb-odds-grid">' +
       rows.map(({name,odds}) => {
@@ -2085,7 +2097,7 @@
     /* SITE (Trevor, Dec 10 2026): multi-item packs show two labeled rows: odds for each pack/card (adds up to 100%)
        and the chance of at least one of each tier in the whole box/pack. Either alone was confusing. */
     if (model.perCard && model.atLeast) {
-      const slot = model.box ? 'Pack' : 'Card', whole = model.box ? 'Box' : 'Pack';
+      const slot = model.mixed ? 'Item' : model.box ? 'Pack' : 'Card', whole = model.box ? 'Box' : 'Pack';
       const head = (title, sub) => '<p class="cb-odds-rowhead"><strong>'+title+'</strong><span>'+sub+'</span></p>';
       return '<div class="cb-odds-rows">' +
         '<div class="cb-odds-row">'+head('Each '+slot,'Odds for Each of the '+model.cards+' '+slot+'s · Adds Up to 100%')+
@@ -2094,7 +2106,7 @@
           grid(sorted.map(t => ({name:t.name, odds:model.atLeast[t.name] ?? null})),'Chance of at Least One of Each Tier in a '+whole,'chance of at least one per '+whole.toLowerCase())+'</div>' +
         '</div>' + (model.hit ? '<p class="cb-odds-note cb-odds-percard"><strong>Rare or Better in '+esc(model.hit)+' of '+(model.box ? 'Boxes' : 'Packs')+'</strong></p>' : '');
     }
-    const hitLine = /* SITE */ model.perCard ? '<p class="cb-odds-note cb-odds-percard">'+(model.box ? 'Odds for Each Booster Pack' : 'Odds for Each Card')+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of '+(model.box ? 'Boxes' : 'Packs')+'</strong>' : '')+'</p>' : '';
+    const hitLine = /* SITE */ model.perCard ? '<p class="cb-odds-note cb-odds-percard">'+(model.mixed ? 'Odds for Each Item' : model.box ? 'Odds for Each Booster Pack' : 'Odds for Each Card')+(model.hit ? ' · <strong>Rare or Better in '+esc(model.hit)+' of '+(model.box ? 'Boxes' : 'Packs')+'</strong>' : '')+'</p>' : '';
     return grid(sorted,label,'')+hitLine;
   }
   function tierOddsPanel(content) {
@@ -2581,7 +2593,7 @@
     const whole = new Map();
     if (multi) for (const [name, x] of Object.entries(pack.tierChance || {})) whole.set(tierName({tier:name}) || 'Unassigned', chanceText(x));
     const atLeast = multi && assigned && whole.size ? Object.fromEntries(tiers.map(t => [t.name, whole.get(t.name) ?? null])) : null;
-    return {tiers, atLeast, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false, /* SITE: Booster Mystery Box */ box:!!pack.boosterOnly};
+    return {tiers, atLeast, card:card => chanceText(card.chanceInPack), multi:pack.cardsPerPack > 1, perCard:!!multi, cards:pack.cardsPerPack, hit:multi && pack.hitChance > 0 ? chanceText(pack.hitChance) : null, uniform:false, /* SITE: Booster Mystery Box, and the Madness Box's mixed items (Dec 27 2026) */ box:!!pack.boosterOnly || pack.style === 'box', mixed:pack.style === 'box' && !pack.boosterOnly};
   }
   function fixtureOdds(pack) {
     if (/* SITE */ pack.drawModel === 'distinct-printings') return distinctOdds(pack);
@@ -2620,14 +2632,16 @@
     /* SITE: Booster Mystery Box (Dec 8 2026): every item is a sealed booster pack, so there's no kind split to show. */
     if (pack.boosterOnly) return '';
     const chance = pack.kindChance || {};
+    /* SITE: Madness Box (Dec 27 2026): five items per box, so each row is the chance a box holds at least one of that kind. */
+    const many = pack.cardsPerPack > 1, label = many ? {slab:'Graded Slab', sealed:'Booster Pack', card:'Single'} : KIND_LABEL;
     const rows = ['slab','sealed','card'].filter(k => (pack.itemKinds || []).includes(k) || chance[k] > 0)
-      .map(k => '<li><span>' + KIND_LABEL[k] + '</span><b>' + (chanceText(chance[k] || 0) || '0%') + '</b></li>');
-    return rows.length ? '<div class="cb-kind-odds"><small>What\'s In the Box</small><ul>' + rows.join('') + '</ul></div>' : '';
+      .map(k => '<li><span>' + label[k] + '</span><b>' + (chanceText(chance[k] || 0) || '0%') + '</b></li>');
+    return rows.length ? '<div class="cb-kind-odds"><small>' + (many ? 'Chance of at Least One per Box' : 'What\'s In the Box') + '</small><ul>' + rows.join('') + '</ul></div>' : '';
   }
   function packDetail(pack, walkthrough=false) {
     const edition = skin(pack.id);
     const portrait = '<div class="cb-detail-stage" style="--foil:' + edition.hue + '"><div class="cb-stage-ring"></div>' +
-      '<img class="cb-pack-portrait" alt="' + esc(edition.name) + ' foil pack" src="' + esc(wrapperThumb(pack)) + '" srcset="' + esc(wrapperThumb(pack)) + ' 480w, ' + esc(wrapper(pack)) + ' 842w" sizes="(min-width: 700px) 410px, 45vw" fetchpriority="high">' + /* SITE */ (site() ? saleStickers(pack) : '') + '</div>';
+      '<img class="cb-pack-portrait" alt="' + esc(edition.name) + (pack.style === 'box' ? '' : ' foil pack') + '" src="' + esc(wrapperThumb(pack)) + '" srcset="' + esc(wrapperThumb(pack)) + ' 480w, ' + esc(wrapper(pack)) + ' 842w" sizes="(min-width: 700px) 410px, 45vw" fetchpriority="high">' + /* SITE */ (site() ? saleStickers(pack) : '') + '</div>';
     if (pack.remaining === 0 && (!pack.cards || !pack.cards.length)) {
       return '<div class="cb-wrap cb-page">'+bread('packs','All Packs')+'<div class="cb-detail">'+portrait+
         '<div class="cb-detail-copy"><h1>'+esc(edition.name)+'</h1><p class="cb-lead">'+outWord(pack)+'</p>'+(pack.restocking?'<p class="cb-sub">'+RESTOCKING_NOTE+'</p>':'')+
@@ -2650,7 +2664,7 @@
     const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = [isBox ? 'Box Size' : 'Pack Size','Pool Size','Price'];
     /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */
-    const lowStock = site() && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
+    const lowStock = site() && pack.id !== MADNESS /* no box counts (Trevor, Dec 25 2026) */ && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>' + (isBox ? 'Boxes' : 'Packs') + ' Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
     const factsMarkup = (isBox ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? (pack.boosterOnly ? 'booster pack' : 'item') : slabOnly ? 'slab' : 'card') +
@@ -2669,7 +2683,7 @@
 
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class="cb-detail cb-detail-with-odds">' + portrait + intro +
       '</div>' + (/* SITE */ site() && !walkthrough ? topChaseSpot(pack, inStock) : '') + '<section class="cb-pool"><div class="cb-section-head"><div>' +
-      '<h2>' + (isBox ? 'Inside This Box' : 'Inside This Edition') + '</h2></div>' + (/* SITE */ site() && !(remaining > 0 && remaining < LOW_STOCK) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
+      '<h2>' + (isBox ? 'Inside This Box' : 'Inside This Edition') + '</h2></div>' + (/* SITE */ site() && (pack.id === MADNESS || !(remaining > 0 && remaining < LOW_STOCK)) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
       poolNote + tiles + fullList + (/* SITE: sealed boosters have no card condition */ site() && !pack.boosterOnly ? conditionGuide(pack) : '') + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
   }
   /* SITE (Trevor, Dec 6 2026): Top Chase bar on one-card pack pages: a slim bar with the highest Card Shop price card

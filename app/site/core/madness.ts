@@ -52,3 +52,12 @@ export function madnessMode(now = new Date(), env: Env = process.env): MadnessMo
   const w = madnessWindow(now, env), t = now.getTime();
   return t >= w.start.getTime() ? "on" : t >= w.start.getTime() - madnessPrepMs(env) ? "staff" : "off";
 }
+
+/** Can customers know about it: from the moment the first one opens, on every day of the week after that. */
+export const madnessAnnounced = (now = new Date(), env: Env = process.env) => {
+  const from = Date.parse(env.SITE_MADNESS_FROM ?? "");
+  return madnessSwitch(env) === "on" && !(now.getTime() < from);
+};
+/** How It Works / Policies copy between <!--madness:start--> and <!--madness:end--> shows from then on. */
+export const withMadnessCopy = (html: string, on = madnessAnnounced()) =>
+  on ? html.replace(/<!--madness:(start|end)-->/g, "") : html.replace(/<!--madness:start-->[\s\S]*?<!--madness:end-->/g, "");

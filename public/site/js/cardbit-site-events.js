@@ -33,7 +33,7 @@
     return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : Math.max(1, m) + 'm';
   }
   const when = iso => new Date(iso).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
-  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack', 'booster-box': 'Booster Mystery Box' };
+  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack', 'booster-box': 'Booster Mystery Box', 'madness-box': 'Madness Box' };
   const onPack = id => PACKS[id] ? ' on ' + PACKS[id] + (/Box$/.test(PACKS[id]) ? 'es' : 's') : ' on Every Paid Pack';
   // Same wording as dealText() in app/site/engage/events.server.ts (12 Days of Cardbit deals, Dec 2026).
   function what(e) {
@@ -184,6 +184,9 @@
       const text = esc(p.label) + ' · ' + left(p.until) + ' Left';
       const sel = 'a[href$="/packs/' + CSS.escape(p.id) + '"]';
       for (const a of document.querySelectorAll(sel)) {
+        // Madness Box banner (Dec 27 2026): "Mondays Only · 7h 20m Left" on its top line.
+        const kicker = a.closest('.cb-feature-madness')?.querySelector('.cb-feature-kicker:not(.cb-sale-kicker)');
+        if (kicker) { if (kicker.textContent !== p.label + ' · ' + left(p.until) + ' Left') kicker.textContent = p.label + ' · ' + left(p.until) + ' Left'; continue; }
         const tile = a.closest('.cb-pack-tile');
         if (!tile) continue;
         // The countdown sits in the chip row under the pack's title (Dec 4 2026): as a corner badge on the pack art it
@@ -203,7 +206,7 @@
         if (h1) {
           let b = h1.parentElement.querySelector('.cbe-limited-chip');
           if (!b) { b = document.createElement('p'); b.className = 'cbe-limited-chip'; h1.after(b); }
-          const t = '⏳ ' + esc(p.label) + (/\bEdition$/i.test(p.label) ? '' : ' Edition') + ' · Available for ' + left(p.until) + ' More';
+          const t = '⏳ ' + esc(p.label) + (/\b(Edition|Only)$/i.test(p.label) ? '' : ' Edition') + ' · Available for ' + left(p.until) + ' More';
           if (b.innerHTML !== t) b.innerHTML = t;
         }
       }
