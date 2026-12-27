@@ -15,6 +15,9 @@ describe("Madness Box Mondays", () => {
     expect(madnessMode(at("2026-12-28T23:59:59-06:00"), FROM)).toBe("on");
     expect(madnessMode(at("2026-12-29T00:00:00-06:00"), FROM)).toBe("off");
     expect(madnessMode(at("2026-12-28T00:30:00-06:00"), { ...FROM, SITE_MADNESS_PREP_H: "16" })).toBe("staff");
+    // The first one: staff try it from Sunday afternoon.
+    expect(madnessMode(at("2026-12-27T14:40:00-06:00"), { ...FROM, SITE_MADNESS_PREP_H: "30" })).toBe("staff");
+    expect(madnessMode(at("2026-12-27T14:40:00-06:00"), FROM)).toBe("off");
   });
   it("later Mondays run midnight to midnight Central, also when the clocks change", () => {
     const w = madnessWindow(at("2026-12-29T00:00:00-06:00"), FROM);

@@ -5,9 +5,9 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { listedCopies, readList } from "../store/list-read.server";
-import { CATALOG_KEY, storeAction, storeState } from "../store/store.server";
+import { CATALOG_KEY, recentPulls, storeAction, storeState } from "../store/store.server";
 import { postLedger } from "./ledger.server";
-import { MADNESS_ID } from "./madness";
+import { MADNESS_ID, madnessAnnounced } from "./madness";
 import { runMadness } from "./madness.server";
 import { forget } from "./memo.server";
 import { refreshList } from "./pick-list.server";
@@ -228,6 +228,37 @@ describe.skipIf(!url)("Madness Box", () => {
     expect((await readList(db, MADNESS_ID))!.version).toBe(2);
     expect(value).toBeGreaterThan(100); expect(value).toBeLessThan(104);
     expect(list.filter((c) => c.kind === "slab").length).toBeGreaterThan(5);
+  }, 60_000);
+
+  // Trevor, Dec 27 2026: "Put it on the staff site now and I'll test before midnight", while the Slab Invasion was on.
+  it("on staff preview during a Slab Invasion: no slab leaves Drafts until the invasion has sent its own back, and nothing is public", async () => {
+    const now = new Date("2026-12-27T21:00:00Z"), over = new Date("2026-12-28T06:00:30Z"), key = "site:slab-invasion";
+    vi.stubEnv("SITE_MADNESS_PREP_H", "30");
+    vi.setSystemTime(now);
+    const ev = await db.siteEvent.create({ data: { kind: "slab_invasion", title: "Slab Invasion", packId: "cobalt", multiplier: 1, startsAt: new Date("2026-12-27T18:00:00Z"), endsAt: new Date("2026-12-28T06:00:00Z") } });
+    await db.appValue.upsert({ where: { key }, create: { key, value: "" }, update: {} });
+    await db.appValue.update({ where: { key }, data: { value: JSON.stringify({ eventId: ev.id, packs: { cobalt: ["card"] } }) } });
+    try {
+      expect(await runMadness(db, now)).toEqual({ mode: "staff" });
+      const run = await refreshList(db, MADNESS_ID, { now });
+      expect(run!.evPct!).toBeGreaterThan(100); expect(run!.evPct!).toBeLessThan(104);
+      expect((await listedCopies(db, MADNESS_ID)).some((c) => c.kind === "slab")).toBe(false);
+      expect(madnessAnnounced(now)).toBe(false);
+      // Staff open a paid box: not in Live Pulls, and customers still can't see or buy it.
+      const staff = await buyer("trevor@cardbit.com"), customer = await buyer("f@madness.test");
+      forget(CATALOG_KEY);
+      const { openingId } = (await storeAction(db, staff, { action: "open", requestId: randomUUID(), id: MADNESS_ID })) as { openingId: string };
+      await db.siteOpening.update({ where: { id: openingId }, data: { sealed: false, revealedAt: now } });
+      expect(await recentPulls(db, 24)).toEqual([]);
+      expect((await storeState(db, customer)).packs.some((x) => x.id === MADNESS_ID)).toBe(false);
+      await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toMatchObject({ code: "not_found" });
+      // Just after midnight the invasion is over but hasn't sent its slabs back yet.
+      vi.setSystemTime(over);
+      expect(await runMadness(db, over)).toEqual({ mode: "staff" });
+      await db.appValue.update({ where: { key }, data: { value: JSON.stringify({ eventId: ev.id, packs: { cobalt: ["card"] }, ended: true }) } });
+      expect((await runMadness(db, over)).slabsIn).toBeGreaterThan(15);
+      expect((await listedCopies(db, MADNESS_ID)).filter((c) => c.kind === "slab").length).toBeGreaterThan(5);
+    } finally { await db.appValue.deleteMany({ where: { key } }); }
   }, 60_000);
 
   it("never takes sold-back singles into its own pool", async () => {

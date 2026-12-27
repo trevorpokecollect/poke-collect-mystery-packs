@@ -5,8 +5,7 @@
 // - when it is over: off sale, and the slabs nobody pulled go back to Drafts.
 // Singles and booster packs never move: the list only borrows them from the packs they are in.
 import type { PrismaClient } from "@prisma/client";
-import { slabInvasion } from "../engage/events.server";
-import { returnSlabs, waitingSlabs } from "../engage/slab-invasion.server";
+import { invasionHasSlabs, returnSlabs, waitingSlabs } from "../engage/slab-invasion.server";
 import { listedCopies, readList } from "../store/list-read.server";
 import { LIST_RULES, mythicMin } from "../store/pick-list";
 import { claimRun } from "./lease.server";
@@ -86,8 +85,8 @@ export async function runMadness(db: PrismaClient, now = new Date()): Promise<Ma
   // A preview shows the same "Mondays Only" tag and end time customers will see.
   const end = madnessWindow(now).end;
   if (!pack.active && pack.limitedUntil?.getTime() !== end.getTime()) await db.sitePack.update({ where: { id: MADNESS_ID }, data: { limitedUntil: end, limitedLabel: MADNESS_LABEL, limitedEnds: true } });
-  // A Slab Invasion has the slabs until it ends; it sends them back to Drafts then.
-  const slabsIn = (await slabInvasion(db, now)) ? 0 : await stockSlabs(db);
+  // A Slab Invasion has the slabs until it has sent them back to Drafts.
+  const slabsIn = (await invasionHasSlabs(db, now)) ? 0 : await stockSlabs(db);
   // A list picked before these slabs came in takes them now, so the box never opens without them.
   if (slabsIn && (await readList(db, MADNESS_ID))) await refreshList(db, MADNESS_ID, { now, force: true });
   return { mode, ...(slabsIn ? { slabsIn } : {}), ...(mode === "on" ? await openWindow(db, now) : {}) };

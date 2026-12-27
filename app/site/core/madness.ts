@@ -3,7 +3,7 @@
 // Mondays, midnight to midnight Central, by itself every week. The first one can start later than midnight.
 // SITE_MADNESS (Railway) = on | staff; anything else = off. staff = staff accounts only, any day (previews and tests).
 // SITE_MADNESS_FROM = ISO time with a zone: never on sale before it (the first Monday starts at 4 PM CT).
-// SITE_MADNESS_PREP_H = hours before it opens that it fills and staff can already see it (default 3, at most 24).
+// SITE_MADNESS_PREP_H = hours before it opens that it fills and staff can already see it (default 3, at most 48).
 // Pure data and helpers; madness.server.ts applies them.
 type Env = Record<string, string | undefined>;
 
@@ -17,7 +17,7 @@ export const madnessSwitch = (env: Env = process.env): MadnessMode => {
 };
 export const madnessPrepMs = (env: Env = process.env) => {
   const n = Number(env.SITE_MADNESS_PREP_H);
-  return (env.SITE_MADNESS_PREP_H && Number.isFinite(n) && n >= 0 && n <= 24 ? n : 3) * 3600_000;
+  return (env.SITE_MADNESS_PREP_H && Number.isFinite(n) && n >= 0 && n <= 48 ? n : 3) * 3600_000;
 };
 
 const ZONE = "America/Chicago";

@@ -73,6 +73,14 @@ export async function waitingSlabs(db: PrismaClient) {
   return slabs.map((c, i) => ({ c, v: vals[i] ?? 0 })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
 }
 
+/** A Slab Invasion has the free slabs: from its start until every pack has sent its own back (a minute or two after it
+ *  ends), so nothing else takes slabs from Drafts in between (Madness Box, Dec 27 2026). */
+export async function invasionHasSlabs(db: PrismaClient, now = new Date()) {
+  if (await slabInvasion(db, now)) return true;
+  const state = process.env.SITE_SLAB_INVASION === "off" ? null : await readState(db);
+  return !!state && !state.ended;
+}
+
 /** The slabs in the later waves: SITE_SLAB_WAVES="2026-12-27T22:00:00Z=5000,2026-12-28T02:00:00Z=20000" keeps slabs worth
  *  5,000 Cardbits or more out until the first time and 20,000 or more until the second. Unset = no waiting. */
 export function slabWaves(env: Record<string, string | undefined> = process.env) {
