@@ -2220,9 +2220,10 @@
 
   /* SITE */ // Demo Openings follow the live draw exactly (Trevor, Dec 9 2026: "all demo openings follow the live rules
   // for all products"). Same as fair.server.ts distinctDraw (rules 2 and 3): every possible pack of different printings
-  // (and, with maxJapanese, no more than that many Japanese items) is equally likely; one is picked at random. The pool
+  // (and, with maxJapanese, no more than that many Japanese items; and, with minBits, worth at least that many Cardbits
+  // together: rule 4 picks again until it is) is equally likely; one is picked at random. The pool
   // is the pack view's own copies (the same POOLED copies a paid opening draws from). Demos write and award nothing.
-  function pickSeriesSample(cards, size, maxJapanese) {
+  function pickSeriesSample(cards, size, maxJapanese, minBits) {
     // DRAFT SITE ONLY (test host, never cardbit.com): ?slab=1 makes every Demo Opening land on a graded slab so the slab reveal can be checked on a phone.
     if (/site-draft/.test(location.hostname) && size === 1) {
       const qs = new URLSearchParams(location.search);
@@ -2256,17 +2257,24 @@
     }
     const total = suffix[0][size][max];
     if (total === 0n) return [];
-    let R = randomBig() % total, r = size, a = max;
-    const sample = [];
-    for (let j = 0; j < lists.length && r > 0; j++) {
-      const f = binds && lists[j].japanese ? 1 : 0;
-      if (a < f) continue;
-      const w = BigInt(lists[j].copies.length), rest = suffix[j+1][r-1][a-f];
-      if (R < w * rest) {
-        sample.push({...lists[j].copies[Number(R / rest)], copyId:'sample-mystery-' + (sample.length+1)});
-        R %= rest; r--; a -= f;
-      } else R -= w * rest;
-    }
+    const draw = () => {
+      let R = randomBig() % total, r = size, a = max;
+      const sample = [];
+      for (let j = 0; j < lists.length && r > 0; j++) {
+        const f = binds && lists[j].japanese ? 1 : 0;
+        if (a < f) continue;
+        const w = BigInt(lists[j].copies.length), rest = suffix[j+1][r-1][a-f];
+        if (R < w * rest) {
+          sample.push({...lists[j].copies[Number(R / rest)], copyId:'sample-mystery-' + (sample.length+1)});
+          R %= rest; r--; a -= f;
+        } else R -= w * rest;
+      }
+      return sample;
+    };
+    const short = picks => Number(minBits) > 0 && picks.reduce((t, c) => t + (Number(c.retailBits) || 0), 0) < Number(minBits);
+    let sample = draw();
+    for (let i = 0; i < 20000 && short(sample); i++) sample = draw();
+    if (short(sample)) return [];
     if (sample.length !== size) return [];
     // Shuffle first so equal values don't always land in pool order, then lowest value first like a paid pack.
     for (let i = sample.length-1; i > 0; i--) { const k = Math.floor(Math.random()*(i+1)); [sample[i],sample[k]] = [sample[k],sample[i]]; }
@@ -2475,7 +2483,7 @@
         else if (available && (stage || id !== 'cobalt')) buy.innerHTML = link('packs/'+id+'/walkthrough','Buy Pack','cb-primary');
         else buy.replaceChildren();
       }
-      if (theater && available) showDemoResult(pickSeriesSample(cards,series.cardsPerPack,series.maxJapanese));
+      if (theater && available) showDemoResult(pickSeriesSample(cards,series.cardsPerPack,series.maxJapanese,series.minBoxBits));
     }
 
     function displayIfChanged(series) {
@@ -2880,7 +2888,7 @@
   }
   let lastSample=null; // the demo pull on screen, so Share This Pull shares those cards (not a new draw)
   function demoCards(pack){
-    if(window.CardbitPackStage || isDemoShopper())return pickSeriesSample(pack.cards || [],pack.cardsPerPack,pack.maxJapanese);
+    if(window.CardbitPackStage || isDemoShopper())return pickSeriesSample(pack.cards || [],pack.cardsPerPack,pack.maxJapanese,pack.minBoxBits);
     const reference=window.CardbitStock;
     const definition=known(reference?.packs,pack.id),rows=definition?.cardIds?.length?
       definition.cardIds.slice(0,5).map(id=>known(reference.cards,id)).filter(Boolean):[...(pack.cards||[])].sort((a,b)=>String(a.id).localeCompare(String(b.id))).slice(0,5);

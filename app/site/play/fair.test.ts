@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { distinctDraw, distinctOdds, distinctPacks, fairDraw, fairIndex, maxDistinctPacks, printingGroups, randomPackDraw, sha256 } from "./fair.server";
+import { belowCount, belowTable, bestPack, floorPacks } from "./draw-floor";
+import { distinctDraw, distinctOdds, distinctPacks, fairDraw, fairIndex, floorDraw, maxDistinctPacks, printingGroups, randomPackDraw, sha256 } from "./fair.server";
 
 describe("verified shuffle draw", () => {
   it("is deterministic and draws each item once", () => {
@@ -185,5 +186,82 @@ describe("draw factor (exact pack value vs pool average)", async () => {
     const f = computeDrawFactor(pool, vals, { cardsPerPack: 5 });
     expect(f).toBeGreaterThan(1.2); // pricey singles are in far more packs than their 2% share
     expect(computeDrawFactor(pool, vals, { cardsPerPack: 1 })).toBe(1);
+  });
+});
+
+describe("draw rule 4: a box adds up to at least the minimum", () => {
+  // 8 printings, some with copies in different conditions (different values); a, c and f count toward the cap.
+  const pool: [string, number, boolean][] = [
+    ["a", 100, true], ["a", 140, true], ["b", 100, false], ["c", 350, true], ["c", 350, true], ["d", 105, false], ["d", 90, false],
+    ["e", 700, false], ["f", 120, true], ["g", 4000, false], ["h", 260, false], ["h", 260, false],
+  ];
+  const groups = printingGroups(pool.map(([printingKey]) => ({ printingKey })));
+  const values = pool.map((c) => c[1]), flags = pool.map((c) => c[2]);
+  const k = 4, sum = (s: readonly number[]) => s.reduce((t, i) => t + values[i], 0);
+  // Brute force: every set of k copies of different printings within the cap.
+  const all = (max: number) => {
+    const out: number[][] = [];
+    const walk = (from: number, set: number[]) => {
+      if (set.length === k) { if (set.filter((i) => flags[i]).length <= max) out.push(set); return; }
+      for (let i = from; i < pool.length; i++) if (!set.some((x) => groups[x] === groups[i])) walk(i + 1, [...set, i]);
+    };
+    walk(0, []);
+    return out;
+  };
+  const tierOf = (i: number) => (values[i] >= 700 ? "Epic" : values[i] >= 250 ? "Rare" : "Common");
+
+  it("counts exactly the boxes under the minimum", () => {
+    const lists = [...new Set(groups)].map((g) => ({ capped: flags[g], copies: values.filter((_, i) => groups[i] === g) }));
+    for (const max of [1, 2, 4]) for (const min of [1, 395, 700, 1100, 2000]) {
+      expect(belowCount(belowTable(lists, k, max, min))).toBe(all(max).filter((s) => sum(s) < min).length);
+      expect(bestPack(lists, k, max)).toBe(Math.max(...all(max).map(sum)));
+    }
+    expect(bestPack(lists.filter((l) => l.capped), k, 1)).toBeNull();
+    expect(floorPacks([5000, 100, 100, 100, 1000], 1100)).toBe(2);
+  });
+
+  it("never draws a box under it, and every box at or over it comes up equally often", () => {
+    const good = all(2).filter((s) => sum(s) >= 700), seen = new Map<string, number>(), N = 30_000;
+    let again = 0;
+    for (let nonce = 0; nonce < N; nonce++) {
+      const r = floorDraw(groups, k, "seed", "client", nonce, { flags, max: 2 }, { values, min: 700 })!;
+      expect(sum(r.idx)).toBeGreaterThanOrEqual(700);
+      if (r.redraws) again++; else expect(r.idx).toEqual(distinctDraw(groups, k, "seed", "client", nonce, { flags, max: 2 }));
+      const key = [...r.idx].sort((x, y) => x - y).join();
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    expect(seen.size).toBe(good.length);
+    for (const n of seen.values()) expect(Math.abs(n - N / good.length)).toBeLessThan((N / good.length) * 0.35);
+    expect(again / N).toBeCloseTo(1 - good.length / all(2).length, 1);
+    // The same seeds give the same box and the same number of picks.
+    expect(floorDraw(groups, k, "seed", "client", 7, { flags, max: 2 }, { values, min: 700 })).toEqual(floorDraw(groups, k, "seed", "client", 7, { flags, max: 2 }, { values, min: 700 }));
+  });
+
+  it("odds match the brute-force share of the boxes that can come out", () => {
+    for (const max of [2, 4]) for (const min of [600, 1100]) {
+      const good = all(max).filter((s) => sum(s) >= min);
+      const o = distinctOdds(groups, k, tierOf, new Set(["Rare", "Epic"]), max < k ? { flags, max } : null, { values, min });
+      pool.forEach((_, i) => expect(o.copy[i]).toBeCloseTo(good.filter((s) => s.includes(i)).length / good.length, 9));
+      for (const t of ["Common", "Rare", "Epic"]) {
+        expect(o.tiers.get(t)).toBeCloseTo(good.filter((s) => s.some((i) => tierOf(i) === t)).length / good.length, 9);
+        expect(o.perCard.get(t)).toBeCloseTo(good.reduce((n, s) => n + s.filter((i) => tierOf(i) === t).length, 0) / good.length / k, 9);
+      }
+      expect(o.hit).toBeCloseTo(good.filter((s) => s.some((i) => tierOf(i) !== "Common")).length / good.length, 9);
+    }
+  });
+
+  it("with a minimum every box reaches, it is rule 3 exactly", () => {
+    const o3 = distinctOdds(groups, k, tierOf, new Set(["Epic"]), { flags, max: 2 }), o4 = distinctOdds(groups, k, tierOf, new Set(["Epic"]), { flags, max: 2 }, { values, min: 1 });
+    o3.copy.forEach((x, i) => expect(o4.copy[i]).toBeCloseTo(x, 9));
+    expect(o4.hit).toBeCloseTo(o3.hit, 9);
+    for (let nonce = 0; nonce < 50; nonce++) expect(floorDraw(groups, k, "s", "c", nonce, { flags, max: 2 }, { values, min: 1 })).toEqual({ idx: distinctDraw(groups, k, "s", "c", nonce, { flags, max: 2 }), redraws: 0 });
+  });
+
+  it("gives nothing when no box can reach it, and still finds the only one that can", () => {
+    expect(floorDraw(groups, k, "s", "c", 1, { flags, max: 2 }, { values, min: 5311 })).toBeNull();
+    const best = floorDraw(groups, k, "s", "c", 1, { flags, max: 2 }, { values, min: 5310 })!;
+    expect(sum(best.idx)).toBe(5310);
+    expect(floorDraw([0, 0, 0], 2, "s", "c", 1, null, { values: [5000, 5000, 5000], min: 1 })).toBeNull();
+    expect(randomPackDraw(pool.map(([printingKey, v], i) => ({ id: String(i).padStart(2, "0"), printingKey, v })), k, null, { value: (c) => c.v, min: 9000 })).toBeNull();
   });
 });

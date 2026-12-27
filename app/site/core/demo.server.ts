@@ -81,8 +81,8 @@ export async function giveDemoPacks(db: PrismaClient, actor: string, email: stri
       const openings: string[] = [];
       for (let k = 0; k < n; k++) {
         const opening = await tx.siteOpening.create({ data: { customerId: customer.id, packId: pack.id, priceBits: 0, sealed: true, demo: true } });
-        // Same draw as paid packs (rule 2, plus the language cap where the pack has one; Dec 9 2026).
-        const drawn = randomPackDraw(left, pack.cardsPerPack, pack.maxJapanese != null ? { counts: (c) => c.language === "Japanese", max: pack.maxJapanese } : null);
+        // Same draw as paid packs (rule 2, plus the language cap and box minimum where the pack has one; Dec 9 and 27 2026).
+        const drawn = randomPackDraw(left, pack.cardsPerPack, pack.maxJapanese != null ? { counts: (c) => c.language === "Japanese", max: pack.maxJapanese } : null, pack.minBoxBits ? { value, min: pack.minBoxBits } : null);
         if (!drawn) throw new DemoError(`${pack.title}'s demo pool doesn't have enough different cards for ${n} pack${n === 1 ? "" : "s"}.`);
         for (const c of drawn) left.splice(left.indexOf(c), 1);
         drawn.sort((x, y) => value(x) - value(y));

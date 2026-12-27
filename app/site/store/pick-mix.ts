@@ -1,15 +1,17 @@
 // Mixed list packs: the Madness Box (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack on the
-// website and draws 5 cards at a time"; $3 minimum per item, "Okay we can try that").
+// website and draws 5 cards at a time"; "We can have the lowest item be $1 but we would need a failsafe to where it would
+// have to pull a minimum $11 value overall").
 //
 // Like every list pack (pick-list.ts) it holds no cards of its own rules' making: the rules pick a list of copies from the
 // packs on sale, and an opening draws only from that list. What is different: five items per box, singles and booster packs
 // and slabs together, and many copies of one product may be on the list at once (a box still never holds two of the same).
 //
-// Every item is worth at least minBits. The bulk is singles and booster packs just above that floor; how many better ones
-// join is one dial, set so the box's exact value (its five items at the odds the draw really uses) sits at the aim. As the
-// cheapest items run out the next cheapest take their place and the dial goes down by itself; at zero the biggest slabs
-// step off, so the value stays in range.
+// Every item is worth at least minBits, and a box at least minBox: the draw never gives one under it (fair.server.ts rule 4).
+// The bulk is the cheapest singles and booster packs. What they leave of the box's value goes to the big hits first, as big
+// as it allows, and one dial fills up the rest with better items, so the box's exact value (its five items at the odds the
+// draw really uses) sits at the aim. As the cheap items run out the next cheapest take their place and the hits get smaller.
 // Pure data and helpers, no database.
+import { belowCount, belowTable, belowWorth } from "../play/draw-floor";
 import type { ListRule } from "./pick-list";
 
 export type MixKind = "card" | "sealed" | "slab";
@@ -28,6 +30,8 @@ export type MixRule = {
   items: number;
   /** Japanese items in one box at most (SitePack.maxJapanese says the same to the draw). */
   maxJapanese: number;
+  /** A box's five items add up to at least this many Cardbits (SitePack.minBoxBits says the same to the draw: rule 4). */
+  minBox: number;
   /**
    * The bulk: everything below `below`, and past it the next cheapest until there are at least this many English and this
    * many Japanese items. At most maxJapanese items of a box are Japanese, so the English ones run out first.
@@ -35,15 +39,24 @@ export type MixRule = {
   bulk: { below: number; english: number; japanese: number; sealedEach: number; cardEach: number };
   /** The better items the dial adds on top. */
   bands: MixBand[];
-  /** A slab in about one of this many boxes. */
-  slabEvery: number;
-  /** Slabs by value, biggest first; the last band takes the rest. */
-  slabs: { lo: number; hi: number; count: number }[];
+  /**
+   * The big hits, biggest first. What the bulk leaves of the box's value (the room) goes to them: each range spends its
+   * `share` of the room on the biggest items it can carry at the odds the draw gives them, and what it can't spend goes to
+   * the next one. So the hits are as big as the cheap items on the list allow, and get smaller by themselves as those run
+   * out. Graded slabs, and singles where `singles` says so.
+   */
+  hits: { lo: number; hi: number; share: number; singles?: boolean; /** Slabs of this range kept in the box's own pool to choose from. */ stock: number }[];
+  /**
+   * Cheap singles are what Booster, Pixel and Sapphire are made of: of the singles below `below` a home pack lends at most
+   * this share, so at most that many are on the list at once.
+   */
+  spare: { below: number; share: number };
   /** Openings pause when the box's value is this many points over the top of its range. */
   stopOver: number;
 };
 
-export type MixCard = { id: string; key: string; v: number; jp: boolean; kind: MixKind };
+/** `home` = the pack whose pool lends it. */
+export type MixCard = { id: string; key: string; v: number; jp: boolean; kind: MixKind; home?: string };
 export type MixInput = {
   rule: ListRule & { mix: MixRule };
   priceBits: number;
@@ -57,40 +70,49 @@ export type MixResult = { ids: string[]; added: string[]; removed: string[]; evP
 
 /**
  * A box's value (% of its price) at the draw's own odds: every set of `k` different printings with at most `maxJp` Japanese
- * ones is equally likely. Same answer as restock.server.ts exactEvPct, in plain numbers so the dial can try many lists.
- * `one` = the chance a box holds one given item that isn't Japanese and has a single copy on the list (a slab).
+ * ones, worth at least `minBox` together, is equally likely. Same answer as restock.server.ts exactEvPct, in plain numbers so
+ * the dial can try many lists.
+ * `one` / `oneJp` = the chance a box holds one more item with a single copy on the list that is worth the minimum by itself
+ * (a slab), English or Japanese. `pass` = the share of picks at or over the minimum the first time (the others are picked again).
  */
-export function mixOdds(cards: readonly { key: string; v: number; jp: boolean }[], priceBits: number, k: number, maxJp: number) {
-  const groups = new Map<string, { w: number; sum: number; jp: boolean }>();
+export function mixOdds(cards: readonly { key: string; v: number; jp: boolean }[], priceBits: number, k: number, maxJp: number, minBox = 0) {
+  const groups = new Map<string, { copies: number[]; sum: number; capped: boolean }>();
   for (const c of cards) {
     const g = groups.get(c.key);
-    if (g) { g.w++; g.sum += c.v; } else groups.set(c.key, { w: 1, sum: c.v, jp: c.jp });
+    if (g) { g.copies.push(c.v); g.sum += c.v; } else groups.set(c.key, { copies: [c.v], sum: c.v, capped: c.jp });
   }
   const m = Math.min(maxJp, k);
   // ways[r][s] = ways to pick r different printings, s of them Japanese.
   const ways = Array.from({ length: k + 1 }, () => new Array<number>(m + 1).fill(0));
   ways[0][0] = 1;
-  for (const g of groups.values()) for (let r = k; r >= 1; r--) for (let s = m; s >= (g.jp ? 1 : 0); s--) ways[r][s] += g.w * ways[r - 1][s - (g.jp ? 1 : 0)];
-  const total = ways[k].reduce((a, x) => a + x, 0);
-  if (!(total > 0) || !(priceBits > 0)) return null;
+  for (const g of groups.values()) for (let r = k; r >= 1; r--) for (let s = m; s >= (g.capped ? 1 : 0); s--) ways[r][s] += g.copies.length * ways[r - 1][s - (g.capped ? 1 : 0)];
+  const every = ways[k].reduce((a, x) => a + x, 0);
+  if (!(every > 0) || !(priceBits > 0)) return null;
+  // Boxes under the minimum never come out: count them and take them off.
+  const under = minBox > 0 ? belowTable([...groups.values()], k, maxJp, minBox) : null;
+  const total = every - (under ? belowCount(under) : 0);
+  if (!(total > 0)) return null;
   let value = 0;
   for (const g of groups.values()) {
     // The same count without this printing: divide it back out.
-    const f = g.jp ? 1 : 0;
+    const f = g.capped ? 1 : 0;
     const out = Array.from({ length: k }, () => new Array<number>(m + 1).fill(0));
     out[0][0] = 1;
-    for (let r = 1; r < k; r++) for (let s = 0; s <= m; s++) out[r][s] = ways[r][s] - (s >= f ? g.w * out[r - 1][s - f] : 0);
+    for (let r = 1; r < k; r++) for (let s = 0; s <= m; s++) out[r][s] = ways[r][s] - (s >= f ? g.copies.length * out[r - 1][s - f] : 0);
     let rest = 0;
     for (let s = 0; s + f <= m; s++) rest += out[k - 1][s];
     value += g.sum * (rest / total);
   }
-  return { evPct: (100 * value) / priceBits, one: ways[k - 1].reduce((a, x) => a + x, 0) / total };
+  if (under) value -= belowWorth(under) / total;
+  return { evPct: (100 * value) / priceBits, one: ways[k - 1].reduce((a, x) => a + x, 0) / total, oneJp: ways[k - 1].reduce((a, x, i) => a + (i < m ? x : 0), 0) / total, pass: total / every };
 }
-export const mixEvPct = (cards: readonly { key: string; v: number; jp: boolean }[], priceBits: number, k: number, maxJp: number) => mixOdds(cards, priceBits, k, maxJp)?.evPct ?? null;
+export const mixEvPct = (cards: readonly { key: string; v: number; jp: boolean }[], priceBits: number, k: number, maxJp: number, minBox = 0) => mixOdds(cards, priceBits, k, maxJp, minBox)?.evPct ?? null;
 
 const DIAL_MAX = 3;
 /** Keep the dial while the value is this close to the aim (points). */
 const DIAL_DRIFT = 1;
+/** A hit already on the list stays until it costs this much of what its range can spend. */
+const KEEP_OVER = 1.15;
 
 export function pickMix(input: MixInput): MixResult {
   const { rule, priceBits } = input;
@@ -99,7 +121,17 @@ export function pickMix(input: MixInput): MixResult {
   const on = new Set(input.current);
   const cards = input.cards.filter((c) => c.v >= rule.minBits && c.v <= (c.kind === "slab" ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)));
   // Copies already on the list keep their place; the others come in random order.
-  const order = cards.map((c) => ({ c, o: (on.has(c.id) ? 0 : 1) + rand() * 0.999 })).sort((a, b) => a.o - b.o).map((x) => x.c);
+  const shuffled = cards.map((c) => ({ c, o: (on.has(c.id) ? 0 : 1) + rand() * 0.999 })).sort((a, b) => a.o - b.o).map((x) => x.c);
+  // Each home pack lends only its share of cheap singles.
+  const cheap = (c: MixCard) => c.kind === "card" && c.v < mix.spare.below, lends = new Map<string, number>();
+  for (const c of cards) if (cheap(c)) lends.set(c.home ?? "", (lends.get(c.home ?? "") ?? 0) + mix.spare.share);
+  const order = shuffled.filter((c) => {
+    if (!cheap(c)) return true;
+    const left = lends.get(c.home ?? "")!;
+    if (left < 1) return false;
+    lends.set(c.home ?? "", left - 1);
+    return true;
+  });
 
   const bulk: MixCard[] = [];
   for (const jp of [false, true]) {
@@ -124,10 +156,33 @@ export function pickMix(input: MixInput): MixResult {
     }
     return { b, lists: [...byKey.values()] };
   });
-  const slabs = order.filter((c) => c.kind === "slab").sort((a, b) => Number(on.has(b.id)) - Number(on.has(a.id)) || b.v - a.v);
+  const ev = (list: readonly MixCard[]) => mixOdds(list, priceBits, mix.items, mix.maxJapanese, mix.minBox);
 
-  const build = (dial: number, noSlabOver: number) => {
-    const out: MixCard[] = [...bulk];
+  // The hits, on top of the bulk. One more copy with value v costs a box about (v - what it stands in for) x its chance.
+  const base = ev(bulk), top: MixCard[] = [];
+  if (base) {
+    const usual = (jp: boolean) => { const l = bulk.filter((c) => c.jp === jp); return l.length ? l.reduce((t, c) => t + c.v, 0) / l.length : 0; };
+    const stands = { en: usual(false), jp: usual(true) };
+    const cost = (c: MixCard) => (c.v - (c.jp ? stands.jp : stands.en)) * (c.jp ? base.oneJp : base.one);
+    const room = Math.max(0, ((rule.aimPct - base.evPct) / 100) * priceBits), used = new Set<string>();
+    let left = 0;
+    for (const h of mix.hits) {
+      left += h.share * room;
+      const fits = order.filter((c) => c.v >= h.lo && c.v < h.hi && (c.kind === "slab" || (h.singles && c.kind === "card")));
+      // The ones on the list stay while they (nearly) fit; then the biggest that do, slabs before singles.
+      fits.sort((x, y) => Number(on.has(y.id)) - Number(on.has(x.id)) || Number(y.kind === "slab") - Number(x.kind === "slab") || y.v - x.v);
+      for (const c of fits) {
+        const price = cost(c);
+        if (used.has(c.key) || price > left * (on.has(c.id) ? KEEP_OVER : 1)) continue;
+        used.add(c.key);
+        top.push(c);
+        left -= price;
+      }
+    }
+  }
+
+  const build = (dial: number) => {
+    const out: MixCard[] = [...bulk, ...top];
     for (const { b, lists } of bands) {
       const each = b.count == null ? Math.round(b.each * dial) : b.each;
       let left = b.count == null ? Infinity : Math.round(b.count * dial);
@@ -141,40 +196,22 @@ export function pickMix(input: MixInput): MixResult {
         if (!any) break;
       }
     }
-    // A slab in about one of slabEvery boxes, whatever the size of the list.
-    const one = mixOdds(out, priceBits, mix.items, mix.maxJapanese)?.one;
-    let left = one ? Math.max(1, Math.round(-Math.log(1 - 1 / mix.slabEvery) / one)) : 0;
-    const used = new Set<string>();
-    mix.slabs.forEach((sb, i) => {
-      let n = i === mix.slabs.length - 1 ? left : Math.min(sb.count, left);
-      for (const c of slabs) {
-        if (n <= 0) break;
-        if (c.v < sb.lo || c.v >= sb.hi || c.v > noSlabOver || used.has(c.key)) continue;
-        used.add(c.key);
-        out.push(c);
-        n--;
-        left--;
-      }
-    });
     return out;
   };
-  const ev = (list: readonly MixCard[]) => mixEvPct(list, priceBits, mix.items, mix.maxJapanese);
 
-  let noSlabOver = Infinity, dial = 0, list = build(0, noSlabOver);
-  // Too few cheap items for the slabs on the list: the biggest one steps off, then the next.
-  for (let e = ev(list); e != null && e > rule.aimPct + DIAL_DRIFT; e = ev(list)) {
-    const top = Math.max(0, ...list.filter((c) => c.kind === "slab").map((c) => c.v));
-    if (!top) break;
-    noSlabOver = top - 1;
-    list = build(0, noSlabOver);
+  let dial = 0, list = build(0);
+  // Rounding or a value that moved: over the aim, the smallest hits step off first.
+  for (let e = ev(list)?.evPct; e != null && e > rule.aimPct + DIAL_DRIFT && top.length; e = ev(list)?.evPct) {
+    top.pop();
+    list = build(0);
   }
-  const keep = input.dial == null ? null : build(input.dial, noSlabOver);
-  const keepEv = keep && ev(keep);
+  const keep = input.dial == null ? null : build(input.dial);
+  const keepEv = keep && ev(keep)?.evPct;
   if (keep && keepEv != null && Math.abs(keepEv - rule.aimPct) <= DIAL_DRIFT) { dial = input.dial!; list = keep; }
   else {
-    let lo = 0, hi = DIAL_MAX, best = Math.abs((ev(list) ?? 0) - rule.aimPct);
+    let lo = 0, hi = DIAL_MAX, best = Math.abs((ev(list)?.evPct ?? 0) - rule.aimPct);
     for (let i = 0; i < 14; i++) {
-      const mid = (lo + hi) / 2, l = build(mid, noSlabOver), e = ev(l) ?? 0;
+      const mid = (lo + hi) / 2, l = build(mid), e = ev(l)?.evPct ?? 0;
       if (Math.abs(e - rule.aimPct) < best) { best = Math.abs(e - rule.aimPct); dial = mid; list = l; }
       if (e < rule.aimPct) lo = mid; else hi = mid;
     }
@@ -191,7 +228,7 @@ export function pickMix(input: MixInput): MixResult {
     ids,
     added: ids.filter((id) => !on.has(id)),
     removed: [...on].filter((id) => !chosen.has(id)),
-    evPct: ev(list),
+    evPct: ev(list)?.evPct ?? null,
     dial,
     jpPct: list.length ? (100 * list.filter((c) => c.jp).length) / list.length : 0,
     kinds,

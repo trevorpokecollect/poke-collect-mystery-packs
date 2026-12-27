@@ -165,7 +165,7 @@ async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
     const v = vals[i] ?? 0;
     if (!(v > 0) || ruleBreak({ ...pack, minValueBits: null, maxValueBits: null }, c, v)) return [];
     if (c.packId !== packId && v >= Math.min(topOf.get(c.packId!) ?? Infinity, listed.get(c.id) ?? Infinity)) return [];
-    return [{ id: c.id, key: c.printingKey, v, jp: c.language === "Japanese", kind: c.kind === "slab" || c.kind === "sealed" ? c.kind : "card" }];
+    return [{ id: c.id, key: c.printingKey, v, jp: c.language === "Japanese", kind: c.kind === "slab" || c.kind === "sealed" ? c.kind : "card", home: c.packId! }];
   });
   return { pack, cards };
 }

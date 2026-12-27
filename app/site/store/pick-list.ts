@@ -101,7 +101,7 @@ export const LIST_RULES: Record<string, ListRule> = {
   // 2,500 Cardbits for five items, so an item's share is 500: the tiers are the one ladder every pack is moving to (0.65x,
   // 1x, 1.5x, 2.5x, Mythic from 10x). Which days it runs: core/madness.ts, not SITE_LIST_PACKS.
   [MADNESS_ID]: {
-    size: 1000, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 300, maxBits: 41_000, singleMaxBits: 15_000,
+    size: 1000, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 100, maxBits: 41_000, singleMaxBits: 15_000,
     tiers: [
       { name: "Common", pct: 40, min: 0 },
       { name: "Uncommon", pct: 29, min: 325 },
@@ -113,8 +113,8 @@ export const LIST_RULES: Record<string, ListRule> = {
     // It borrows for one day and never counts toward the other lists' own limits.
     maxJapanesePct: 60, newPerDayPct: 0, maxPacks: 99,
     mix: {
-      items: 5, maxJapanese: 3, slabEvery: 8, stopOver: 5,
-      bulk: { below: 500, english: 200, japanese: 250, sealedEach: 90, cardEach: 3 },
+      items: 5, maxJapanese: 3, minBox: 1100, stopOver: 5,
+      bulk: { below: 500, english: 250, japanese: 250, sealedEach: 90, cardEach: 3 },
       bands: [
         { kind: "sealed", lo: 500, hi: 750, each: 40 },
         { kind: "card", lo: 500, hi: 750, each: 2, count: 80 },
@@ -122,14 +122,15 @@ export const LIST_RULES: Record<string, ListRule> = {
         { kind: "card", lo: 750, hi: 1250, each: 2, count: 20 },
         { kind: "sealed", lo: 1250, hi: 5000, each: 2, count: 8 },
         { kind: "card", lo: 1250, hi: 3000, each: 1, count: 8 },
-        { kind: "card", lo: 3000, hi: 15_000, each: 1, count: 2 },
       ],
-      slabs: [
-        { lo: 20_000, hi: 41_001, count: 1 },
-        { lo: 5000, hi: 20_000, count: 1 },
-        { lo: 2000, hi: 5000, count: 2 },
-        { lo: 1250, hi: 2000, count: 0 },
+      hits: [
+        { lo: 20_000, hi: 41_001, share: 0.45, stock: 8 },
+        { lo: 10_000, hi: 20_000, share: 0.18, stock: 6 },
+        { lo: 5000, hi: 10_000, share: 0.13, stock: 6, singles: true },
+        { lo: 2500, hi: 5000, share: 0.07, stock: 6, singles: true },
+        { lo: 1250, hi: 2500, share: 0.17, stock: 16 },
       ],
+      spare: { below: 300, share: 0.15 },
     },
   },
 };

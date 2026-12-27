@@ -596,7 +596,7 @@ export async function applyRestock(
 /** Save pool version `version` for the pack as it stands now (after the moves): full id list, hash, re-ranked tiers, EV. */
 export async function recordVersion(
   tx: Tx,
-  pack: { id: string; tierRules: unknown; cardsPerPack: number; priceBits: number; maxJapanese?: number | null },
+  pack: { id: string; tierRules: unknown; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; minBoxBits?: number | null },
   version: number,
   added: Pick<SiteCopy, "id" | "printingKey" | "condition" | "retailBits">[],
   removed: string[],
@@ -635,7 +635,7 @@ export async function recordVersion(
 type GuardCopy = { id: string; printingKey: string; language?: string | null; restockId: string | null };
 /** Exact EV (evCounted copies) and Mythic count (copies at or over topTierMin, events' locked items left out when `event`). */
 function guardState(
-  pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null; tierMix?: unknown; topTierMin?: number | null },
+  pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null; minBoxBits?: number | null; tierMix?: unknown; topTierMin?: number | null },
   pool: readonly GuardCopy[],
   vals: readonly (number | null)[],
 ) {
@@ -651,7 +651,7 @@ function guardState(
  *  pool safety check's Mythic rules refuse it: 0 when one more Mythic is over the count limit, Infinity when no rule
  *  applies (shared-pool packs, packs without a Mythic tier, guard not "on"). Mirrors guardPoolWrite (Dec 20 2026). */
 export function escapeMythicRoom(
-  pack: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; tierMix?: unknown; topTierMin?: number | null },
+  pack: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; minBoxBits?: number | null; tierMix?: unknown; topTierMin?: number | null },
   pool: readonly GuardCopy[],
   vals: readonly (number | null)[],
 ) {
@@ -721,7 +721,7 @@ export async function guardPoolWrite(tx: Tx, packId: string, pool: readonly Guar
  * Mythic rule as guardPoolWrite, so a batch that passes here is not refused there unless the pool changed meanwhile.
  */
 export function fitBatchToGuard<T extends GuardCopy>(
-  pack: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; tierMix?: unknown; topTierMin?: number | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; kind?: string | null },
+  pack: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; minBoxBits?: number | null; tierMix?: unknown; topTierMin?: number | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; kind?: string | null },
   pool: readonly GuardCopy[],
   poolVals: readonly (number | null)[],
   batch: readonly T[],
@@ -811,7 +811,7 @@ export function drawFactorOf(packId: string) {
 export function computeDrawFactor(
   pool: readonly { id: string; printingKey: string; language?: string | null }[],
   values: readonly number[],
-  pack: { cardsPerPack: number; maxJapanese?: number | null },
+  pack: { cardsPerPack: number; maxJapanese?: number | null; minBoxBits?: number | null },
 ) {
   const k = pack.cardsPerPack;
   if (k <= 1 || pool.length < k) return 1;
@@ -821,19 +821,19 @@ export function computeDrawFactor(
   const total = vals.reduce((a, v) => a + v, 0);
   if (total <= 0) return 1;
   const cap = pack.maxJapanese != null ? { flags: ordered.map((c) => c.language === "Japanese"), max: pack.maxJapanese } : null;
-  const odds = distinctOdds(printingGroups(ordered), k, () => "x", new Set(), cap);
+  const odds = distinctOdds(printingGroups(ordered), k, () => "x", new Set(), cap, pack.minBoxBits ? { values: vals, min: pack.minBoxBits } : null);
   const exact = odds.copy.reduce((a, x, i) => a + x * vals[i], 0);
   const naive = (total * k) / ordered.length;
   return exact > 0 && naive > 0 ? exact / naive : 1;
 }
 /**
  * Exact EV % of a pool (Dec 16 2026, Box Hunt incident): the pool's value at the odds the draw really uses (different
- * printings per pack, Japanese cap), computed for THIS set of copies. evPct() reuses a draw factor measured on the live
+ * printings per pack, Japanese cap, box minimum), computed for THIS set of copies. evPct() reuses a draw factor measured on the live
  * pool, which goes stale as soon as a plan adds or removes whole printings: on Dec 16 the automatic Reshuffle kept
  * reporting "103%" while it stripped the Booster Mystery Box from ~40 products to 13 and the real EV went to 1,282%.
  */
 export function exactEvPct(
-  pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null },
+  pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null; minBoxBits?: number | null },
   pool: readonly { id: string; printingKey: string; language?: string | null }[],
   values: readonly number[],
 ) {
@@ -861,14 +861,14 @@ export function evHardStop(pack: { targetEvPct: number | null; evBandPct: number
 /** Copies counted in a pool's EV: everything but a Grail Escape card riding in for the hour (spotlight locks count). */
 export const evCounted = (c: { restockId: string | null }) => !isEscapeLock(c.restockId) || c.restockId!.startsWith(SPOTLIGHT_LOCK);
 /** Exact EV % of planner cards (RebalanceCard: key = printing). */
-export const exactEvCards = (pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null }, cards: readonly { id: string; key: string; language?: string | null; v: number }[]) =>
+export const exactEvCards = (pack: { cardsPerPack: number; priceBits: number; maxJapanese?: number | null; minBoxBits?: number | null }, cards: readonly { id: string; key: string; language?: string | null; v: number }[]) =>
   exactEvPct(pack, cards.map((c) => ({ id: c.id, printingKey: c.key, language: c.language })), cards.map((c) => c.v));
 /**
  * Is this pool over its pack's hard stop? (pure; the open paths and the catalog call it). `priceBits` must be the LIST
  * price (a Pack Sale is a separate decision). Returns { ev, stop } when openings must pause, else null.
  */
 export function overHardStop(
-  pack: { id?: string; kind?: string | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; cardsPerPack: number; priceBits: number; maxJapanese?: number | null },
+  pack: { id?: string; kind?: string | null; targetEvPct: number | null; evBandPct: number; itemKinds?: unknown; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; minBoxBits?: number | null },
   pool: readonly { id: string; printingKey: string; language?: string | null; restockId: string | null }[],
   values: readonly number[],
   env: NodeJS.ProcessEnv = process.env,
@@ -918,7 +918,7 @@ export function safestPlan<P extends { adds: { id: string }[]; removes: { id: st
 }
 
 export async function refreshDrawFactors(db: Db) {
-  const packs = await db.sitePack.findMany({ where: { cardsPerPack: { gt: 1 } }, select: { id: true, cardsPerPack: true, maxJapanese: true } });
+  const packs = await db.sitePack.findMany({ where: { cardsPerPack: { gt: 1 } }, select: { id: true, cardsPerPack: true, maxJapanese: true, minBoxBits: true } });
   for (const p of packs) {
     // The Madness Box draws its list, not the few slabs in its own pool.
     const pool = LIST_RULES[p.id]?.mix
@@ -2653,7 +2653,7 @@ export async function blendRebalanceEv(db: PrismaClient, p: { id: string; priceB
 }
 
 /** Exact EV of a multi-item pack's live counted pool (Box Hunt boxes in, Grail Escape riders out). */
-export async function exactPoolEv(db: Db, p: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null }) {
+export async function exactPoolEv(db: Db, p: { id: string; cardsPerPack: number; priceBits: number; maxJapanese?: number | null; minBoxBits?: number | null }) {
   const pool = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED", ...evCountedPool() }, select: { id: true, printingKey: true, condition: true, retailBits: true, language: true } });
   const vals = await retailOf(db, pool);
   return exactEvPct(p, pool, vals.map((v) => v ?? 0));
@@ -3823,7 +3823,7 @@ async function blendStaffView(
 }
 
 /** The same view for a list pack: the pools its listed cards sit in, how many there are and their EV (internal). */
-async function listStaffView(db: Db, p: { id: string; priceBits: number; cardsPerPack: number; maxJapanese?: number | null }, pooled: readonly { id: string; packId: string | null; kind: string; restockId: string | null; printingKey: string; condition: string; retailBits: number | null; language: string }[]) {
+async function listStaffView(db: Db, p: { id: string; priceBits: number; cardsPerPack: number; maxJapanese?: number | null; minBoxBits?: number | null }, pooled: readonly { id: string; packId: string | null; kind: string; restockId: string | null; printingKey: string; condition: string; retailBits: number | null; language: string }[]) {
   const pool = listedFrom(await readList(db, p.id), p.id, pooled);
   const rule = LIST_RULES[p.id];
   const ev = rule.mix ? exactEvPct(p, pool, (await retailOf(db, pool)).map((v) => v ?? 0)) : evPct(await retailSum(db, pool), pool.length, p);

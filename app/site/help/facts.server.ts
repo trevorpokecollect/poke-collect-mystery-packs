@@ -2,7 +2,7 @@
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
 import { LIST_RULES, listMode, slabFillsMythic } from "../store/pick-list";
-import { MADNESS_ID, madnessAnnounced } from "../core/madness";
+import { MADNESS_ID, madnessAnnounced, withMadnessCopy } from "../core/madness";
 import { shareHitConfig } from "../engage/share-hit.server";
 import { replayOn } from "../engage/replay.server";
 import { SITE_GIVEAWAY_SHOP, rotatingFrom, shareEntriesFor, siteRates } from "../../giveaway/site-rates.server";
@@ -63,7 +63,7 @@ function lineupFacts(): string[] {
   if (leftLineup("collector")) out.push("- The Collector Pack and the Chase Pack ended at the end of Jan 1 2027 and can't be bought. Cards already pulled from them are unaffected. Don't promise a return date.");
   if (madnessAnnounced()) {
     const mix = LIST_RULES[MADNESS_ID];
-    out.push(`- The Madness Box is sold ONLY on Mondays, Central Time, until midnight CT, and leaves the Packs page the rest of the week. It costs 2,500 Cardbits ($25) and holds ${mix.mix!.items} different items: singles, graded slabs and factory-sealed booster packs from across the site, never two of the same item in one box and never more than ${mix.mix!.maxJapanese} Japanese items in one box. It draws from a published list (not every item on Cardbit is on it); its page lists everything a box can hold right now. Odds show two ways: Each Item (odds for each of the ${mix.mix!.items} items, adds up to 100%) and Per Box (chance of at least one item of that tier in a box), plus the chance of at least one slab, booster pack or single per box. It opens with a box animation and plays only the stored result. Items go to My Vault: keep, ship or sell back at the offer shown at the time. Sealed packs never count toward the Pokédex.`);
+    out.push(`- The Madness Box is sold ONLY on Mondays, Central Time, until midnight CT, and leaves the Packs page the rest of the week. It costs 2,500 Cardbits ($25) and holds ${mix.mix!.items} different items: singles, graded slabs and factory-sealed booster packs from across the site, never two of the same item in one box and never more than ${mix.mix!.maxJapanese} Japanese items in one box. The five items in a box always add up to at least ${mix.mix!.minBox.toLocaleString("en-US")} Cardbits: a box worth less is never given, it is picked again before the result is saved (the minimum is for the whole box; a single item can be worth less). It draws from a published list (not every item on Cardbit is on it); its page lists everything a box can hold right now. Odds show two ways: Each Item (odds for each of the ${mix.mix!.items} items, adds up to 100%) and Per Box (chance of at least one item of that tier in a box), plus the chance of at least one slab, booster pack or single per box. It opens with a box animation and plays only the stored result. Items go to My Vault: keep, ship or sell back at the offer shown at the time. Sealed packs never count toward the Pokédex.`);
   }
   if (leftLineup("amethyst")) out.push("- The Wildcard Pack left the Packs page on Dec 26 2026 and can't be bought. Cards already pulled from it are unaffected. Its remaining cards were moved into the Pixel Pack and the Sapphire Pack on Dec 26.");
   for (const [id, name] of LISTED) {
@@ -234,7 +234,7 @@ export function siteFacts(plansOpen: boolean): string {
     `- Each pack page has a Quantity picker: 3x, 5x and 10x buttons plus a -/+ stepper, up to ${MAX_PACKS_PER_ORDER} packs of that pack per purchase (fewer if fewer packs are left). The total in Cardbits shows above the Buy button.`,
     "- A multi-pack purchase is all or nothing: if the pool can't fill every pack or the balance is short, nothing is bought and no Cardbits are spent. Each pack is still its own purchase with its own cards and Verified Shuffle record. Spend limits, cool-offs and self-exclusion apply to the whole total.",
     "- One tap buys them and rips them back to back (no confirmation window, no Rip Later). Back to back shows Pack 1 of N, then Next Pack (2 of N) on each result, and Skip All jumps to one summary of every pull with a Sell button per card and Sell All. Packs saved sealed earlier stay in My Packs, which has Open All N Packs Back to Back for two or more.",
-    "- Skipping, going back or refreshing only replays stored results; nothing is drawn or charged again. Demo Openings are always one free pack, drawn from the pack's live pool by the same rules and chances as a paid opening (no card twice, same per-pack limits like 3 Japanese items at most in a Booster Mystery Box or Madness Box), but nothing is reserved or awarded.",
+    "- Skipping, going back or refreshing only replays stored results; nothing is drawn or charged again. Demo Openings are always one free pack, drawn from the pack's live pool by the same rules and chances as a paid opening (no card twice, same per-pack limits like 3 Japanese items at most in a Booster Mystery Box or Madness Box, and the same Madness Box minimum), but nothing is reserved or awarded.",
     "",
     "## Selling cards back and My Vault (cardbit.com/vault, signed in)",
     "- Right after a paid opening, the results screen has a Sell button under each card (and Sell All when there are two or more). Demo Openings award no card, so there's nothing to sell.",
@@ -344,7 +344,7 @@ export function siteFacts(plansOpen: boolean): string {
       : []),
     "",
     "## Verified Shuffle (cardbit.com/verified-shuffle)",
-    htmlToText(SHUFFLE_HOW),
+    htmlToText(withMadnessCopy(SHUFFLE_HOW)),
     "- Every pack page has a Provably Fair badge (under the pack name) that opens cardbit.com/verified-shuffle?pack=<pack>: that pack's draw rule, current published pool version, the SHA-256 fingerprint of every card ID in it, a Card List link, a Check the Hash button that recomputes the fingerprint in the browser, how many paid openings carry a Verified Shuffle record, and (signed in) the customer's own openings of that pack.",
   ];
   if (plansOpen) {

@@ -5,6 +5,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
+import { withMadnessCopy } from "../site/core/madness";
 import { SHUFFLE_HOW } from "../site/play/shuffle-copy";
 import { FairInputError, fairView, packProof, rotateSeed, setClientSeed } from "../site/play/fair.server";
 
@@ -50,21 +51,29 @@ function verifierScript() {
     try{
       if(await sha(d.serverSeed)!==d.serverSeedHash){out.textContent='✗ Seed does not match its fingerprint.';out.className='vr err';return}
       var picks=[];
-      if(d.drawRule===2||d.drawRule===3){
+      if(d.drawRule===2||d.drawRule===3||d.drawRule===4){
         // Rule 2 (different cards per pack): number every possible pack, pick number R. Mirrors distinctDraw().
         // Rule 3 adds a most-per-pack limit on the printing groups in drawCap; only packs within it are numbered.
+        // Rule 4 adds a least total value (drawFloor): a pack under it is picked again with ":r1", ":r2" … after the nonce.
         if(!Array.isArray(d.poolGroups)||d.poolGroups.length!==d.poolIds.length){out.textContent='✗ Card groups are missing.';out.className='vr err';return}
         var lists=[],gl=[],at=new Map();
         d.poolGroups.forEach(function(g,i){if(!at.has(g)){at.set(g,lists.length);lists.push([]);gl.push(g)}lists[at.get(g)].push(i)});
-        var k=d.pickIds.length,cap=d.drawRule===3&&d.drawCap?d.drawCap:null,mx=cap?cap.max:k;
+        var k=d.pickIds.length,cap=d.drawRule>=3&&d.drawCap?d.drawCap:null,mx=cap?cap.max:k;
         var capG=new Set(cap?cap.groups:[]),cf=gl.map(function(g){return capG.has(g)?1:0});
         var suf=new Array(lists.length+1);
         suf[lists.length]=Array.from({length:k+1},function(_,r){return new Array(mx+1).fill(r===0?1n:0n)});
         for(var j=lists.length-1;j>=0;j--){(function(j){var w=BigInt(lists[j].length),f=cf[j],nx=suf[j+1];suf[j]=nx.map(function(row,r){return row.map(function(v,a){return r===0||a<f?v:v+w*nx[r-1][a-f]})})})(j)}
         var total=suf[0][k][mx];if(total===0n){out.textContent='✗ No possible pack.';out.className='vr err';return}
-        var R=BigInt('0x'+await hmac(d.serverSeed,d.clientSeed+':'+d.nonce))%total,r=k,a=mx;
-        for(var j=0;j<lists.length&&r>0;j++){var f=cf[j];if(a<f)continue;var w=BigInt(lists[j].length),rest=suf[j+1][r-1][a-f];
-          if(R<w*rest){picks.push(d.poolIds[lists[j][Number(R/rest)]]);R%=rest;r--;a-=f}else R-=w*rest}
+        var fl=d.drawRule===4?d.drawFloor:null;
+        if(d.drawRule===4&&(!fl||!Array.isArray(fl.values)||fl.values.length!==d.poolIds.length)){out.textContent='✗ Box values are missing.';out.className='vr err';return}
+        for(var n=0;;n++){
+          var R=BigInt('0x'+await hmac(d.serverSeed,d.clientSeed+':'+d.nonce+(n?':r'+n:'')))%total,r=k,a=mx,sum=0;picks=[];
+          for(var j=0;j<lists.length&&r>0;j++){var f=cf[j];if(a<f)continue;var w=BigInt(lists[j].length),rest=suf[j+1][r-1][a-f];
+            if(R<w*rest){var at1=lists[j][Number(R/rest)];picks.push(d.poolIds[at1]);if(fl)sum+=fl.values[at1];R%=rest;r--;a-=f}else R-=w*rest}
+          if(!fl||sum>=fl.min)break;
+          if(n>=fl.redraws){out.textContent='✗ This box is under its minimum.';out.className='vr err';return}
+        }
+        if(fl&&n!==fl.redraws){out.textContent='✗ The number of redraws does not match.';out.className='vr err';return}
         var seen=new Set(picks.map(function(id){return d.poolGroups[d.poolIds.indexOf(id)]}));
         if(seen.size!==picks.length){out.textContent='✗ This pack repeats a card.';out.className='vr err';return}
         if(cap&&picks.filter(function(id){return capG.has(d.poolGroups[d.poolIds.indexOf(id)])}).length>cap.max){out.textContent='✗ This pack is over its limit.';out.className='vr err';return}
@@ -141,7 +150,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
   if (!customerId) {
     return simplePage(
       "Verified Shuffle",
-      `${css}<h1>Verified Shuffle</h1><p class="sub">Every pack opening can be checked by you.</p>${proofHtml}${SHUFFLE_HOW}
+      `${css}<h1>Verified Shuffle</h1><p class="sub">Every pack opening can be checked by you.</p>${proofHtml}${withMadnessCopy(SHUFFLE_HOW)}
        <a class="btn" href="/sign-in?return_to=${encodeURIComponent(proof ? `${PATH}?pack=${proof.packId}` : PATH)}">Sign In to See Your Seeds</a>${verifierScript()}`,
       "",
       { index: PATH, description: "Verified Shuffle: how every Cardbit pack opening can be checked, with the seeds and pool behind each pull." },
@@ -152,9 +161,9 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
     ? v.openings
         .map((o) => {
           const when = new Date(o.at).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-          const data = o.serverSeed && !o.sealed ? esc(JSON.stringify({ serverSeed: o.serverSeed, serverSeedHash: o.serverSeedHash, clientSeed: o.clientSeed, nonce: o.nonce, poolIds: o.poolIds, pickIds: o.pickIds, packId: o.packId, poolVersion: o.poolVersion, poolVersions: o.poolVersions, drawRule: o.drawRule, poolGroups: o.poolGroups, drawCap: o.drawCap })) : "";
+          const data = o.serverSeed && !o.sealed ? esc(JSON.stringify({ serverSeed: o.serverSeed, serverSeedHash: o.serverSeedHash, clientSeed: o.clientSeed, nonce: o.nonce, poolIds: o.poolIds, pickIds: o.pickIds, packId: o.packId, poolVersion: o.poolVersion, poolVersions: o.poolVersions, drawRule: o.drawRule, poolGroups: o.poolGroups, drawCap: o.drawCap, drawFloor: o.drawFloor })) : "";
           return `<div class="op"><h3>${esc(o.packTitle)} · ${esc(when)} CT</h3>
-            <div class="fine">${o.poolVersion ? `Pool version <a href="/api/pool-version?pack=${encodeURIComponent(o.packId)}&amp;v=${o.poolVersion}">${o.poolVersion}</a> · ` : ""}${o.drawRule === 3 ? `Different-cards rule, at most ${o.drawCap?.max ?? 3} Japanese · ` : o.drawRule === 2 ? "Different-cards rule · " : ""}Nonce ${o.nonce} · Client seed <span class="mono">${esc(o.clientSeed)}</span></div>
+            <div class="fine">${o.poolVersion ? `Pool version <a href="/api/pool-version?pack=${encodeURIComponent(o.packId)}&amp;v=${o.poolVersion}">${o.poolVersion}</a> · ` : ""}${o.drawRule === 4 ? `Different-items rule${o.drawCap ? `, at most ${o.drawCap.max} Japanese` : ""}, at least ${(o.drawFloor?.min ?? 0).toLocaleString("en-US")} Cardbits in the box${o.drawFloor?.redraws ? ` (picked again ${o.drawFloor.redraws === 1 ? "once" : `${o.drawFloor.redraws} times`})` : ""} · ` : o.drawRule === 3 ? `Different-cards rule, at most ${o.drawCap?.max ?? 3} Japanese · ` : o.drawRule === 2 ? "Different-cards rule · " : ""}Nonce ${o.nonce} · Client seed <span class="mono">${esc(o.clientSeed)}</span></div>
             <div class="fine">Fingerprint <span class="mono">${esc(o.serverSeedHash)}</span></div>
             ${o.sealed ? `<div class="fine">Open this pack to see its cards.</div>` : `<div class="fine">Cards: ${esc(o.picks.join(", "))} (from ${o.poolIds.length} left in the pack)</div>`}
             ${o.serverSeed ? `<div class="fine">Server seed <span class="mono">${esc(o.serverSeed)}</span></div>` : `<div class="fine">Server seed hidden until you reveal it.</div>`}
@@ -172,7 +181,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
        <button class="mini" name="op" value="client">Save</button></div></form>
      <form method="post"><button class="btn" name="op" value="rotate">Reveal &amp; New Seed</button>
        <p class="fine">Shows the current secret seed so you can verify past openings, then starts a fresh one.</p></form>
-     <h2>${proof ? `Your ${esc(proof.title)} Openings` : "Your Openings"}</h2>${ops}${proof ? `<p class="fine"><a href="${PATH}">See all your openings</a></p>` : ""}${SHUFFLE_HOW}${back}${verifierScript()}`,
+     <h2>${proof ? `Your ${esc(proof.title)} Openings` : "Your Openings"}</h2>${ops}${proof ? `<p class="fine"><a href="${PATH}">See all your openings</a></p>` : ""}${withMadnessCopy(SHUFFLE_HOW)}${back}${verifierScript()}`,
   );
 }
 

@@ -26,6 +26,7 @@ import { memo } from "../core/memo.server";
 import { pooledIn, shelfCopies } from "./shelf-copies.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
+import { bestPack, floorPacks } from "../play/draw-floor";
 import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
 import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, hasPermanentSlabs, notEscapeLocked, overHardStop, packEnded, restockHistory, spotlightLock } from "../core/restock.server";
@@ -186,10 +187,22 @@ export function packCap(pool: readonly { printingKey: string; language?: string 
   for (const c of pool) if (!m.has(c.printingKey)) m.set(c.printingKey, countsJapanese(c));
   return { capped: [...m.values()], max: pack.maxJapanese };
 }
-const packsLeft = (pool: readonly { printingKey: string; language?: string | null }[], pack: { cardsPerPack: number; maxJapanese?: number | null }) => {
+/** Box minimum (Trevor, Dec 27 2026, draw rule 4): the pack's least total, with each copy's value now. */
+const packFloor = <C,>(pool: readonly C[], pack: { minBoxBits?: number | null }, value: (c: C) => number) => (pack.minBoxBits ? { values: pool.map(value), min: pack.minBoxBits } : null);
+const packsLeft = <C extends { printingKey: string; language?: string | null }>(pool: readonly C[], pack: { cardsPerPack: number; maxJapanese?: number | null; minBoxBits?: number | null }, value?: (c: C) => number) => {
   const c = packCap(pool, pack);
-  return maxDistinctPacks(copiesPerPrinting(pool), pack.cardsPerPack, c.capped, c.max);
+  const left = maxDistinctPacks(copiesPerPrinting(pool), pack.cardsPerPack, c.capped, c.max);
+  const floor = left && value ? packFloor(pool, pack, value) : null;
+  if (!floor) return left;
+  // With a minimum, only as many packs as the pool's value can fill to it, and none when no pack reaches it.
+  return (bestPoolPack(pool, pack, floor.values) ?? -1) < floor.min ? 0 : Math.min(left, floorPacks(floor.values, floor.min));
 };
+/** The most one pack from this pool can be worth (different printings, Japanese cap). */
+function bestPoolPack(pool: readonly { printingKey: string; language?: string | null }[], pack: { cardsPerPack: number; maxJapanese?: number | null }, values: readonly number[]) {
+  const m = new Map<string, { capped: boolean; copies: number[] }>();
+  pool.forEach((c, i) => { const g = m.get(c.printingKey); if (g) g.copies.push(values[i]); else m.set(c.printingKey, { capped: pack.maxJapanese != null && countsJapanese(c), copies: [values[i]] }); });
+  return bestPack([...m.values()], pack.cardsPerPack, pack.maxJapanese ?? pack.cardsPerPack);
+}
 export const anyPack = (pool: readonly { printingKey: string; language?: string | null }[], pack: { cardsPerPack: number; maxJapanese?: number | null }) => {
   const c = packCap(pool, pack);
   return distinctPacks(copiesPerPrinting(pool), pack.cardsPerPack, c.capped, c.max) > 0n;
@@ -259,10 +272,12 @@ async function loadShopCatalog(db: PrismaClient) {
     // A paused blend (EV outside the band with SITE_BLEND_PAUSE=on) shows sold out until restocks bring it back.
     // EV hard stop (Dec 16 2026): a pack over its stop shows "Restocking" (0 left) until restocks bring it back. Same check
     // the opening runs; values at the list price (p.priceBits here is before any Pack Sale).
-    const stopped = !blend && n ? overHardStop(p, pool, pool.map((c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0)) : null;
-    const remaining = blend?.paused || stopped ? 0 : packsLeft(pool, p);
+    const worth = (c: (typeof pool)[number]) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0;
+    const stopped = !blend && n ? overHardStop(p, pool, pool.map(worth)) : null;
+    const remaining = blend?.paused || stopped ? 0 : packsLeft(pool, p, worth);
+    const floor = packFloor(pool, p, worth);
     const odds = remaining
-      ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS, p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null)
+      ? distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => views[i].tier ?? "Unassigned", HIT_TIERS, p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null, floor)
       : null;
     return {
       id: p.id,
@@ -285,9 +300,11 @@ async function loadShopCatalog(db: PrismaClient) {
       boosterOnly: boosterOnly(p) && allowedKinds(p).length === 1,
       // Language cap (Dec 9 2026): at most this many Japanese items per pack (draw rule 3); demos follow it too.
       maxJapanese: p.maxJapanese ?? null,
+      // Box minimum (Dec 27 2026): a pack's items add up to at least this many Cardbits (draw rule 4); demos follow it too.
+      minBoxBits: p.minBoxBits ?? null,
       // A box with several items of mixed kinds (Madness Box, Dec 27 2026) shows the chance of at least one of each kind.
       kindChance: !odds ? {} : p.cardsPerPack > 1 && new Set(pool.map((c) => c.kind)).size > 1
-        ? Object.fromEntries(distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => pool[i].kind || "card", new Set(), p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null).tiers)
+        ? Object.fromEntries(distinctOdds(printingGroups(pool), p.cardsPerPack, (i) => pool[i].kind || "card", new Set(), p.maxJapanese != null ? { flags: pool.map(countsJapanese), max: p.maxJapanese } : null, floor).tiers)
         : kindChance(pool.map((c) => c.kind), odds.copy),
       // Slab Invasion (Dec 14 2026): graded slabs inside this card pack for the event (count + chance a pack holds one).
       slabInvasion: invasion && invasion.packIds.includes(p.id) && pool.some((c) => c.kind === "slab")
@@ -764,7 +781,7 @@ export async function sellBackCopy(tx: Tx, customerId: string, q: { copy: SiteCo
  *  20 Booster packs = 100 cards, which is also the Sell All cap on the combined summary. */
 export const MAX_PACKS_PER_ORDER = 20;
 
-type PackRow = { id: string; title: string; priceBits: number; cardsPerPack: number; maxJapanese?: number | null; list?: boolean };
+type PackRow = { id: string; title: string; priceBits: number; cardsPerPack: number; maxJapanese?: number | null; minBoxBits?: number | null; list?: boolean };
 
 /** One paid pack: opening row, ledger debit, fair draw, copies to the vault with frozen tiers, XP and Sparks.
  *  Runs inside the caller's transaction (which holds the customer and pack locks). */
@@ -794,7 +811,7 @@ export async function openOnePack(
   const poolVersions = listVersion ? [{ packId: listVersionId(pack.id), version: listVersion }, { packId: pack.id, version: poolVersion }] : fromPacks.length ? [{ packId: pack.id, version: poolVersion }, ...(await Promise.all(fromPacks.map(async (id) => ({ packId: id, version: await currentPoolVersion(tx, id) }))))] : null;
   let picks: SiteCopy[];
   try {
-    picks = await drawForOpening(tx, customerId, opening.id, pool, pack.cardsPerPack, poolVersions ? null : poolVersion, pack.maxJapanese != null ? { counts: countsJapanese, max: pack.maxJapanese } : null, poolVersions);
+    picks = await drawForOpening(tx, customerId, opening.id, pool, pack.cardsPerPack, poolVersions ? null : poolVersion, pack.maxJapanese != null ? { counts: countsJapanese, max: pack.maxJapanese } : null, poolVersions, pack.minBoxBits ? { value, min: pack.minBoxBits } : null);
   } catch (e) {
     if (e instanceof NoDistinctPack) throw new StoreError("sold_out", "This pack has sold out.");
     throw e;
@@ -1004,7 +1021,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (a.amount !== total) throw new StoreError("catalog_changed", "The pack price changed. Review the total again.");
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", total));
         let pool = await lockedPool(tx, pack);
-        const left = packsLeft(pool, pack);
+        const left = packsLeft(pool, pack, (c) => c.retailBits ?? 0);
         if (left < qty!)
           throw new StoreError(left ? "short_stock" : "sold_out", left ? `Only ${left} ${left === 1 ? "pack is" : "packs are"} left. Choose ${left} or fewer.` : "This pack has sold out.", 409, { available: left });
         if (pack.priceBits > 0 && (await balanceOf(tx, customer.id)) < total) throw new StoreError("insufficient_bits", "Add Cardbits before confirming this purchase.");

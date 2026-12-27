@@ -1730,6 +1730,9 @@ model SitePack {
   // Language cap (Trevor, Dec 9 2026, Booster Mystery Box): at most this many Japanese items per pack (draw rule 3).
   // null = no cap. Needs enough non-Japanese items: each pack takes cardsPerPack − maxJapanese of them.
   maxJapanese  Int?
+  // Box minimum (Trevor, Dec 27 2026, Madness Box): a pack's items add up to at least this many Cardbits (draw rule 4).
+  // null = no minimum.
+  minBoxBits   Int?
   autoDrafts   Boolean   @default(false) // hourly auto-restock may also pool listed Draft cards (needs a Target EV, or Fill Rules for prize pools)
   // Prize pools (Trevor, Nov 26): "pack" is sold as a pack; "spin" is one Daily Spin's card prizes (id spin-<tier>);
   // "sparks" is the Spark Shop. Prize pools are never sold for Cardbits and have no EV.
@@ -1957,6 +1960,7 @@ model SiteOpeningFair {
   drawRule       Int          @default(1) // 1 = pick by pick (before Nov 27 2026); 2 = different printings per pack
   poolGroups     Json? // rule 2: per pool copy, index of the first copy of the same printing
   drawCap        Json? // rule 3 (Dec 9 2026): {max, groups} at most `max` cards from these printing groups per pack
+  drawFloor      Json? // rule 4 (Dec 27 2026): {min, values, redraws} the pack's least total, each pool copy's value at the draw (up to min)
   createdAt      DateTime     @default(now())
 
   @@index([seedId])
