@@ -17,7 +17,7 @@ import type { PrismaClient, SiteCopy } from "@prisma/client";
 import { onceAcrossCopies } from "../core/lease.server";
 import { ESCAPE_LOCK, ensureBaseline, evBand, evCountedPool, evPct, lockPack, recordVersion, refreshEvBoost, registerReservedCopies, removedTo, retailOf, spotlightLock } from "../core/restock.server";
 import { refreshList } from "../core/pick-list.server";
-import { LIST_RULES, listMode } from "../store/pick-list";
+import { isListPack, LIST_RULES, listMode } from "../store/pick-list";
 import { displayName } from "./social/usernames.server";
 import { boxPicture, sealedCutPicture } from "../core/box-cutout.server";
 
@@ -263,7 +263,7 @@ export async function startSpotlight(db: Db, e: SpotlightEvent, now = new Date()
   const pack = await db.sitePack.findUnique({ where: { id: e.packId } });
   if (!pack) return null;
   // A list pack that isn't selling from its list yet: the chase waits (nothing is written).
-  const list = LIST_RULES[pack.id];
+  const list = isListPack(pack.id, process.env, now) ? LIST_RULES[pack.id] : null;
   if (list && listMode(pack.id, process.env, now) !== "on") return null;
   return db.$transaction(async (tx) => {
     await lockPack(tx, pack.id);
@@ -470,7 +470,7 @@ export async function spotlightTick(db: Db, now = new Date(), env: Env = process
       if (s && s.status !== was && (s.status === "LIVE" || was === "LIVE")) {
         await refreshEvBoost(db, true);
         // A list pack makes room for the chase (or takes it back) right away, not at its clock's next run.
-        if (LIST_RULES[s.packId]) await refreshList(db, s.packId, { now });
+        if (isListPack(s.packId, env, now)) await refreshList(db, s.packId, { now });
       }
       out.push(s);
     } catch (err) { console.error(`[spotlight] ${e.id} tick failed`, (err as Error).message); out.push(null); }
@@ -487,7 +487,7 @@ export async function endSpotlightNow(db: Db, now = new Date(), env: Env = proce
     const r = !s || s.status !== "LIVE" ? s : await finish(db, e, s, now, "staff");
     if (r !== s) {
       await refreshEvBoost(db, true);
-      if (LIST_RULES[e.packId]) await refreshList(db, e.packId, { now });
+      if (isListPack(e.packId, env, now)) await refreshList(db, e.packId, { now });
     }
     first ??= r;
   }

@@ -21,7 +21,7 @@ import { PACK_TAGS, packTags, parsePackTags } from "./pack-tags";
 import { distinctOdds, maxDistinctPacks, printingGroups } from "../play/fair.server";
 import { applyBlendRules, blendBand, blendConfig, blendRules, blendSources, blendState, isBlend, isRetiredSource } from "../store/blend";
 import { listedCopies, listedFrom, readList } from "../store/list-read.server";
-import { LIST_RULES, listMode, listTierRules } from "../store/pick-list";
+import { isListPack, LIST_RULES, listMode, listRule, listTierRules } from "../store/pick-list";
 import { isPriority, priorityRule, priorityWhere, ruleOn, runPrioritySwaps } from "./priority.server";
 import { evBoost } from "../engage/events.server";
 import { advisoryLock } from "./lock-wait.server";
@@ -302,7 +302,7 @@ export async function recomputeTiers(tx: Tx, packId: string) {
   const pool = isBlend(packId) ? applyBlendRules([...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), blendRules(packId), (c) => valOf.get(c.id) ?? 0).pool : rows;
   const ranked = autoTierRules(pool.map((c) => valOf.get(c.id) ?? null), tierMix(pack.tierMix), pack.topTierMin);
   // A list pack's tiers are fixed by its rules (Dec 23 2026), whatever sits in its home pool.
-  const auto = listMode(packId) === "on" ? { ...ranked, rules: listTierRules(LIST_RULES[packId]) } : ranked;
+  const auto = listMode(packId) === "on" ? { ...ranked, rules: listTierRules(listRule(packId, pack.priceBits)) } : ranked;
   if (!auto.cards) return { ...auto, rules: tierRules(pack.tierRules), pack }; // empty or unpriced pool: keep the last cutoffs
   const oldRules = tierRules(pack.tierRules);
   const openings = await tx.siteOpening.findMany({ where: { packId }, select: { id: true } });
@@ -340,7 +340,7 @@ export const SPOTLIGHT_LOCK = ESCAPE_LOCK + "spotlight:";
  *  pool's EV may react to the chase. The list makes room for it instead (pick-list.server.ts). */
 export const LIST_CHASE_LOCK = ESCAPE_LOCK + "list-chase:";
 /** The lock (restockId) a running spotlight's item carries in this pack. */
-export const spotlightLock = (packId: string, id: string) => (LIST_RULES[packId] ? LIST_CHASE_LOCK : SPOTLIGHT_LOCK) + id;
+export const spotlightLock = (packId: string, id: string) => (isListPack(packId) ? LIST_CHASE_LOCK : SPOTLIGHT_LOCK) + id;
 export const evCountedPool = (): Prisma.SiteCopyWhereInput => ({ OR: [{ restockId: null }, { NOT: { restockId: { startsWith: ESCAPE_LOCK } } }, { restockId: { startsWith: SPOTLIGHT_LOCK } }] });
 /** Unowned, unstaged copies a pool may take: Drafts and Active market listings. */
 /** Copies saved for a scheduled chase (Trevor, Dec 22 2026: "Save it for tomorrow", Latios PSA 8). spotlight.server
@@ -3370,7 +3370,7 @@ export function planListReturn(
     if (!c.autoRestock || planned.has(c.id) || skip.has(c.id) || copyKind(c) !== "card") continue;
     const v = valueOf.get(c.id) ?? 0;
     const p = packs.find((p) => {
-      const r = LIST_RULES[p.id];
+      const r = listRule(p.id, p.priceBits);
       const mythicMin = r.tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
       return v >= r.minBits && v <= r.maxBits && v < mythicMin && kindOk(p, c);
     });

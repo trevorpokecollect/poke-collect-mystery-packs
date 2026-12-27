@@ -7,9 +7,9 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
-import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, type ListCard, type ListRule } from "../store/pick-list";
+import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listRule, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, type ListCard, type ListRule } from "../store/pick-list";
 import { pickMix, type MixCard, type MixRule } from "../store/pick-mix";
-import { tierFor } from "../store/tiers";
+import { MYTHIC_MIX_LEN, tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
 import { slabInvasion } from "../engage/events.server";
 import { chaseAppeal } from "./chase-appeal";
@@ -51,9 +51,11 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   // Packs about to return count as on sale, so a list is right from the first minute they are back.
   const back = returningPacks(now, process.env, undefined, SOON_MS);
   const sold = packs.filter((p) => p.kind === "pack" && p.priceBits > 0 && (p.active || back.has(p.id)) && (!packEnded(p, now) || back.has(p.id)));
-  // A shared-pool pack's few own chases hold its EV in range, so they stay its own.
-  const homes = packs.filter((p) => p.kind === "pack" && p.style !== "box" && !isBlend(p.id)).map((p) => p.id);
-  const slabHomes = homes.filter((id) => slabPacks.includes(id));
+  const rule = listRule(packId, pack.priceBits);
+  // A shared-pool pack's few own chases hold its EV in range, so they stay its own (until its own list is what it sells).
+  const homes = packs.filter((p) => p.kind === "pack" && p.style !== "box" && (!isBlend(p.id) || p.id === packId || listMode(p.id, process.env, now) === "on")).map((p) => p.id);
+  // A pack that always has graded slabs (Trevor, Dec 21 2026) lists the ones in the pools at any time, not just a Slab Invasion's.
+  const slabHomes = homes.filter((id) => rule.slabsAlways || slabPacks.includes(id));
   const rows = await db.siteCopy.findMany({
     where: { status: "POOLED", ownerId: null, demo: false, OR: [{ kind: "card", packId: { in: homes } }, ...(slabHomes.length ? [{ kind: "slab", packId: { in: slabHomes } }] : [])] },
     select: { id: true, packId: true, restockId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, name: true, finish: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
@@ -62,7 +64,14 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   const vals = await retailOf(db, rows);
   const value = new Map(rows.map((c, i) => [c.id, vals[i] ?? 0]));
   const others = new Map<string, number>();
-  const add = (ids: Iterable<string>) => { for (const id of ids) others.set(id, (others.get(id) ?? 0) + 1); };
+  const chaseOf = new Set<string>(); // copies that are another pack's Mythic
+  const add = (p: { id: string; priceBits: number; topTierMin: number | null; tierMix: unknown }, ids: Iterable<string>, listed = false) => {
+    const from = listed ? mythicMin(listRule(p.id, p.priceBits)) : Array.isArray(p.tierMix) && p.tierMix.length === MYTHIC_MIX_LEN ? p.topTierMin : null;
+    for (const id of ids) {
+      others.set(id, (others.get(id) ?? 0) + 1);
+      if (from != null && (value.get(id) ?? 0) >= from) chaseOf.add(id);
+    }
+  };
   const packsLeft = (pool: readonly { printingKey: string }[], p: { cardsPerPack: number }) => {
     const m = new Map<string, number>();
     for (const c of pool) m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1);
@@ -73,11 +82,11 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
     // The Madness Box borrows from every pack for one day: it never uses up another list's places.
     if (LIST_RULES[p.id]?.mix) continue;
     const mode = listMode(p.id, process.env, now);
-    if (mode === "on" || (back.has(p.id) && mode === "staff")) add((await readList(db, p.id))?.ids ?? []);
-    else if (isBlend(p.id)) add(blendState(p, packs, rows, (c) => value.get(c.id) ?? 0, packsLeft, process.env, now).pool.map((c) => c.id));
-    else add(rows.filter((c) => c.packId === p.id).map((c) => c.id));
+    if (mode === "on" || (back.has(p.id) && mode === "staff")) add(p, (await readList(db, p.id))?.ids ?? [], true);
+    else if (isBlend(p.id)) add(p, blendState(p, packs, rows, (c) => value.get(c.id) ?? 0, packsLeft, process.env, now).pool.map((c) => c.id));
+    else add(p, rows.filter((c) => c.packId === p.id).map((c) => c.id));
   }
-  const mythic = mythicMin(LIST_RULES[packId]);
+  const mythic = mythicMin(rule);
   // The list's own rules set the value range (Chase's old pool minimum was 40% of its first, higher price).
   const takes = { ...pack, minValueBits: null, maxValueBits: null };
   const named = slabsFirst();
@@ -86,12 +95,12 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   // mythic, so we need to change that"; Gold's Mythic the same way).
   const ownMythic = new Map(sold.filter((p) => p.id !== packId && p.topTierMin != null && !listMode(p.id, process.env, now).startsWith("on")).map((p) => [p.id, p.topTierMin!]));
   // A slab in the pool of a list pack that never shares its Mythic (Collector) is that pack's alone as well.
-  const ownSlab = new Map(sold.filter((p) => p.id !== packId && LIST_RULES[p.id]?.ownMythic && listMode(p.id, process.env, now) === "on").map((p) => [p.id, mythicMin(LIST_RULES[p.id])]));
+  const ownSlab = new Map(sold.filter((p) => p.id !== packId && LIST_RULES[p.id]?.ownMythic && listMode(p.id, process.env, now) === "on").map((p) => [p.id, mythicMin(listRule(p.id, p.priceBits))]));
   const isOthersMythic = (c: { id: string; packId: string | null; kind: string | null }) =>
     c.packId != null && (value.get(c.id) ?? 0) >= ((c.kind === "slab" ? ownSlab : ownMythic).get(c.packId) ?? Infinity);
   const cards = rows
     .filter((c) => c.restockId == null && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || canBeMythic(c)))
-    .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true, ...(named.has(c.id) ? { first: true } : {}) } : {}) }));
+    .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true, ...(named.has(c.id) ? { first: true } : {}) } : {}), ...(chaseOf.has(c.id) ? { chaseOf: true } : {}) }));
   return { pack, cards };
 }
 
@@ -162,7 +171,7 @@ async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
     orderBy: { id: "asc" },
   });
   const vals = await retailOf(db, rows), mythic = mythicMin(LIST_RULES[packId]);
-  const topOf = new Map(homes.map((p) => [p.id, listMode(p.id, process.env, now) === "on" ? mythicMin(LIST_RULES[p.id]) : (p.topTierMin ?? Infinity)]));
+  const topOf = new Map(homes.map((p) => [p.id, listMode(p.id, process.env, now) === "on" ? mythicMin(listRule(p.id, p.priceBits)) : (p.topTierMin ?? Infinity)]));
   const listed = new Map<string, number>();
   for (const p of homes) if (listMode(p.id, process.env, now) === "on") for (const id of (await readList(db, p.id))?.ids ?? []) listed.set(id, Math.min(listed.get(id) ?? Infinity, topOf.get(p.id)!));
   const cards = rows.flatMap((c, i): MixCard[] => {
@@ -209,9 +218,8 @@ async function refreshMix(db: PrismaClient, packId: string, base: MixListRule, o
 
 /** Bring one list up to date. Null = nothing to change. `rand` is for tests. */
 export async function refreshList(db: PrismaClient, packId: string, opts: { now?: Date; force?: boolean; rand?: () => number } = {}): Promise<ListRun | null> {
-  const base = LIST_RULES[packId];
-  if (!base) return null;
-  if (base.mix) return refreshMix(db, packId, base as MixListRule, opts);
+  if (!LIST_RULES[packId]) return null;
+  if (LIST_RULES[packId].mix) return refreshMix(db, packId, LIST_RULES[packId] as MixListRule, opts);
   // A timed EV event lifts the aim and the range together, the same as every other pack's band.
   await refreshEvBoost(db);
   const boost = evBoostPts({ id: packId });
@@ -220,6 +228,7 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   const memory = parse<Memory>((await db.appValue.findUnique({ where: { key: memoryKey(packId) } }))?.value);
   const pack = await db.sitePack.findUnique({ where: { id: packId }, select: { priceBits: true } });
   if (!pack?.priceBits) return null;
+  const base = listRule(packId, pack.priceBits);
   const day = listDay(now);
   const pooled = list ? await listedCopies(db, packId, list) : [];
   const live = pooled.filter((c) => c.restockId == null);

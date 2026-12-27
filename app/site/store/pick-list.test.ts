@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { LIST_CHASE_LOCK, SPOTLIGHT_LOCK, spotlightLock } from "../core/restock.server";
 import { siteFacts } from "../help/facts.server";
-import { autoListSize, drawsFromList, LIST_RULES, listEvPct, listMode, listPackIds, pickList, withListCopy, type ListCard } from "./pick-list";
+import { autoListSize, drawsFromList, isListPack, LADDER, LIST_RULES, listEvPct, listLanguage, listMode, listPackIds, listRule, pickList, withListCopy, type ListCard } from "./pick-list";
 
 const rule = LIST_RULES.collector;
 // A repeatable shuffle, so a failing pick can be read again.
@@ -19,7 +20,7 @@ describe("list pack rules", () => {
   it("is off, staff only or on from SITE_LIST_PACKS", () => {
     expect(listMode("collector", {})).toBe("off");
     expect(listMode("collector", { SITE_LIST_PACKS: "collector:staff" })).toBe("staff");
-    expect(listMode("gold", { SITE_LIST_PACKS: "gold:on" })).toBe("off"); // no rules written for it
+    expect(listMode("prism", { SITE_LIST_PACKS: "prism:on" })).toBe("off"); // no rules written for it
     expect(listMode("collector", { SITE_LIST_PACKS: "collector" })).toBe("off"); // a mode is always spelled out
     expect(drawsFromList("collector", false, { SITE_LIST_PACKS: "collector:staff" })).toBe(false);
     expect(drawsFromList("collector", true, { SITE_LIST_PACKS: "collector:staff" })).toBe(true);
@@ -216,5 +217,138 @@ describe("list pack rules", () => {
     const r = pickList(input(cards));
     expect(r.ids.length).toBeLessThan(rule.size);
     expect(r.jpPct).toBeLessThanOrEqual((100 * rule.size * 0.4) / r.ids.length);
+  });
+});
+
+// Trevor, Dec 26 2026: "Each pack should have a consistent slope of tier values and percentages" (tapped "Yes, one ladder for every pack").
+describe("the tier ladder", () => {
+  const LADDER_PACKS: [string, number, number[]][] = [
+    ["pixel", 400, [0, 260, 400, 600, 1000, 4000]],
+    ["sapphire", 350, [0, 230, 350, 525, 875, 3500]],
+    ["ember", 1000, [0, 650, 1000, 1500, 2500, 10_000]],
+    ["cobalt", 1000, [0, 650, 1000, 1500, 2500, 10_000]],
+    ["crown", 2500, [0, 1625, 2500, 3750, 6250, 25_000]],
+    ["gold", 3500, [0, 2275, 3500, 5250, 8750, 35_000]],
+  ];
+  /** `n` cards in every band of a pack's ladder, `each` copies of a printing; the Mythics are only just past the cutoff. */
+  function ladderStock(id: string, price: number, n: number, over: Partial<ListCard> = {}, each = 1): ListCard[] {
+    const rule = listRule(id, price), r = seeded(5);
+    const jpEvery = rule.maxJapanesePct >= 100 ? 1 : rule.maxJapanesePct ? 4 : Infinity;
+    return rule.tiers.flatMap((t, b) => {
+      const lo = Math.max(t.min, rule.minBits), hi = b === rule.tiers.length - 1 ? lo * 1.4 : b === rule.tiers.length - 2 ? lo * 2 : rule.tiers[b + 1].min;
+      return Array.from({ length: Math.ceil((n * t.pct) / 100) * 2 }, (_, i) => ({ id: `${id}${b}-${i}`, key: `${id}${b}-${Math.floor(i / each)}`, v: Math.round(lo + (hi - 1 - lo) * r()), jp: i % jpEvery === 0, others: 1, ...over }));
+    });
+  }
+  const pick = (id: string, price: number, cards: ListCard[], size: number, over = {}) => pickList({ rule: { ...listRule(id, price), size }, priceBits: price, cards, current: [], seen: new Map(), yesterday: null, now: 1e12, rand: seeded(), ...over });
+
+  it("adds up to 100% and starts every tier at the same multiple of the price", () => {
+    expect(LADDER.reduce((s, t) => s + t.pct, 0)).toBeCloseTo(100, 6);
+    for (const [id, price, mins] of LADDER_PACKS) {
+      expect(listRule(id, price).tiers.map((t) => t.min)).toEqual(mins);
+      expect(listRule(id, price).maxBits).toBe(price * 20);
+    }
+    expect(listRule("crown", 3000).tiers.map((t) => t.min)).toEqual([0, 1950, 3000, 4500, 7500, 30_000]); // follows a new list price
+    expect(listRule("collector", 9999)).toBe(LIST_RULES.collector); // Collector and Chase keep their own
+  });
+
+  it("every pack gets the same odds at the same value", () => {
+    for (const [id, price] of LADDER_PACKS) {
+      const cards = ladderStock(id, price, 400);
+      const by = new Map(cards.map((c) => [c.id, c]));
+      const r = pick(id, price, cards, 300);
+      expect(r.ids, id).toHaveLength(300);
+      expect(r.evPct!, id).toBeGreaterThan(96.5);
+      expect(r.evPct!, id).toBeLessThan(97.5);
+      for (const t of LADDER) expect(Math.abs((100 * (r.tiers[t.name] ?? 0)) / 300 - t.pct), `${id} ${t.name}`).toBeLessThanOrEqual(1.5);
+      expect(r.tiers.Mythic, id).toBe(1);
+      expect(r.jpPct, id).toBeLessThanOrEqual(listRule(id, price).maxJapanesePct);
+      expect(r.ids.every((x) => by.get(x)!.v >= listRule(id, price).minBits && by.get(x)!.v <= price * 20), id).toBe(true);
+    }
+  });
+
+  it("holds up to 3 copies of a card, and different cards come first", () => {
+    const cards = ladderStock("gold", 3500, 400, {}, 5);
+    const by = new Map(cards.map((c) => [c.id, c]));
+    const n = new Map<string, number>();
+    for (const id of pick("gold", 3500, cards, 300).ids) n.set(by.get(id)!.key, (n.get(by.get(id)!.key) ?? 0) + 1);
+    expect(Math.max(...n.values())).toBeLessThanOrEqual(3);
+    const roomy = ladderStock("gold", 3500, 900, {}, 2); // two copies each, more than enough different cards
+    const key = new Map(roomy.map((c) => [c.id, c.key]));
+    const ids = pick("gold", 3500, roomy, 300).ids;
+    expect(new Set(ids.map((id) => key.get(id))).size).toBeGreaterThan(270);
+  });
+
+  it("leaves another pack's Mythic alone", () => {
+    const cards = ladderStock("gold", 3500, 400);
+    const mythics = cards.filter((c) => c.v >= 35_000);
+    for (const m of mythics.slice(1)) m.chaseOf = true;
+    const r = pick("gold", 3500, cards, 300);
+    expect(r.ids.filter((id) => mythics.some((m) => m.id === id))).toEqual([mythics[0].id]);
+  });
+
+  it("its Mythic is one no other pack can draw whenever there is one (Trevor, Dec 27 2026)", () => {
+    const cards = ladderStock("gold", 3500, 400).map((c) => (c.v >= 35_000 ? { ...c, others: 1 } : c));
+    const top = (over: Partial<ListCard>[]) => { const more = over.map((o, i) => ({ id: `own${i}`, key: `own${i}`, v: 36_000, jp: false, others: 0, ...o })); const r = pick("gold", 3500, [...cards, ...more], 300); return { r, ids: r.ids.filter((id) => (more.find((c) => c.id === id) ?? cards.find((c) => c.id === id))!.v >= 35_000) }; };
+    expect(top([{}]).ids).toEqual(["own0"]);
+    expect(top([{ slab: true, others: 2, v: 45_000 }, {}]).ids).toEqual(["own1"]); // a slab two packs share waits too
+    expect(top([]).r.tiers.Mythic).toBe(1); // only shared ones left: one of those, and the other lists give it up
+    // Any list leaves another pack's Mythic alone, Collector and Chase included.
+    expect(pickList(input(stock(120).map((c) => (c.v >= 10_000 ? { ...c, others: 0, chaseOf: true } : c)))).tiers.Mythic ?? 0).toBe(0);
+  });
+
+  it("changes nothing for a pack until its list is on: a timed Mythic goes in the usual way", () => {
+    expect(isListPack("gold", {})).toBe(false);
+    expect(isListPack("gold", { SITE_LIST_PACKS: "gold:staff" })).toBe(false); // customers still draw Gold's own pool
+    expect(isListPack("gold", { SITE_LIST_PACKS: "gold:on" })).toBe(true);
+    expect(isListPack("collector", {})).toBe(true); // Collector and Chase as before
+    expect(isListPack("prism", {})).toBe(false);
+    expect(spotlightLock("gold", "x")).toBe(`${SPOTLIGHT_LOCK}x`);
+    expect(spotlightLock("chase", "x")).toBe(`${LIST_CHASE_LOCK}x`);
+  });
+
+  it("one Mythic for 300 packs, and together they stay near 5% of the value", () => {
+    const cards = [...ladderStock("cobalt", 1000, 1000).filter((c) => c.v < 10_000), ...Array.from({ length: 6 }, (_, i) => ({ id: `m${i}`, key: `m${i}`, v: 11_000 + i * 100, jp: false, others: 1 }))];
+    expect(pick("cobalt", 1000, cards, 600).tiers.Mythic).toBe(2);
+    expect(pick("cobalt", 1000, cards, 200).tiers.Mythic).toBe(1); // always at least one
+    const big = cards.map((c) => (c.v >= 10_000 ? { ...c, v: 19_000 } : c));
+    expect(pick("cobalt", 1000, big, 600).tiers.Mythic).toBe(1); // two of these would be over 5%
+    expect(pick("cobalt", 1000, big, 200).tiers.Mythic ?? 0).toBe(0); // one alone would be 9.5%
+  });
+
+  it("the list is as long as its thinnest tier allows, so no tier runs short", () => {
+    const rule = listRule("crown", 2500);
+    const cards = ladderStock("crown", 2500, 400).map((c) => ({ ...c, jp: false }));
+    const size = autoListSize(rule, cards);
+    expect(size).toBeGreaterThan(690); // 2 x 400 in every tier, less 10%
+    expect(size).toBeLessThanOrEqual(900);
+    const legends = cards.filter((c) => c.v >= 6250 && c.v < 25_000);
+    const thin = cards.filter((c) => !legends.slice(10).includes(c)); // 10 Legendaries at 3.7% carry 270 cards
+    expect(autoListSize(rule, thin)).toBe(243);
+    expect(pick("crown", 2500, thin, 243).tiers.Legendary).toBe(9);
+    // A fourth copy of a card and another pack's Mythic add no room.
+    expect(autoListSize(rule, [...thin, ...[1, 2, 3, 4].map((i) => ({ ...legends[0], id: `dup${i}` }))])).toBe(Math.floor((12 / 0.037) * 0.9));
+    expect(autoListSize(listRule("sapphire", 350), ladderStock("sapphire", 350, 400, { jp: true }))).toBe(100); // English only: Japanese cards add none
+  });
+
+  it("says each pack's languages and copies as they are", () => {
+    expect(listLanguage("sapphire")).toEqual({ englishOnly: true, maxJapanesePct: null });
+    expect(listLanguage("ember")).toEqual({ englishOnly: false, maxJapanesePct: null });
+    expect(listLanguage("crown")).toEqual({ englishOnly: false, maxJapanesePct: 40 });
+    const line = readFileSync("app/site/partials/how-it-works.html", "utf8").split("\n").find((l) => l.includes("Card Lists:"))!;
+    expect(withListCopy(line, true, { SITE_LIST_PACKS: "collector:on,chase:on" })).toContain("the Collector Pack and the Chase Pack each draw from a published list of cards picked from Cardbit's pools. Every card on a list is different. Many");
+    expect(withListCopy(line, true, { SITE_LIST_PACKS: "crown:on" })).toContain("the Crown Pack draws from a published list of cards picked from Cardbit's pools. A list holds at most 3 copies of the same card.");
+    expect(withListCopy(line, true, { SITE_LIST_PACKS: "collector:on,chase:on,crown:on" })).toContain("Every card on the list of the Collector Pack and the Chase Pack is different; the other lists hold at most 3 copies of the same card.");
+    expect(withListCopy(line, true, { SITE_LIST_PACKS: "collector:on,chase:on" })).toContain("during the day. During a Slab Invasion, graded slabs take some of the places. Only");
+    expect(withListCopy(line, true, { SITE_LIST_PACKS: "collector:on,chase:on", SITE_SLAB_EMPTY_MYTHIC: "chase" })).toContain("The Chase Pack's list can hold a few graded slabs at any time, and more take places on the lists during a Slab Invasion.");
+    expect(withListCopy(line, true, { SITE_LIST_PACKS: "chase:on,crown:on", SITE_SLAB_EMPTY_MYTHIC: "chase" })).toContain("The lists of the Chase Pack and the Crown Pack can hold a few graded slabs at any time");
+    // Mondays, with no other list on: the Madness Box has its own section, so this paragraph names nothing and goes.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T18:00:00Z") });
+    try {
+      expect(withListCopy(line, true, { SITE_MADNESS: "on" })).not.toContain("Card Lists:");
+      expect(withListCopy(line, true, { SITE_MADNESS: "on", SITE_LIST_PACKS: "crown:on" })).toContain("the Crown Pack draws from a published list");
+    } finally { vi.useRealTimers(); }
+    vi.stubEnv("SITE_LIST_PACKS", "crown:on");
+    expect(siteFacts(false)).toMatch(/The Crown Pack draws from a published list of at least 100 cards.*at most 3 copies of the same card.*Uncommon from 0\.65x, Rare from 1x, Epic from 1\.5x, Legendary from 2\.5x, Mythic from 10x/);
+    vi.unstubAllEnvs();
   });
 });

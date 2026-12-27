@@ -1,7 +1,7 @@
 // Ask Latch "site facts": numbers and rules taken straight from the code that runs the site, so answers about
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
-import { LIST_RULES, listMode, slabFillsMythic } from "../store/pick-list";
+import { LADDER, LIST_PACK_NAMES, LIST_RULES, listMode, slabFillsMythic } from "../store/pick-list";
 import { MADNESS_ID, madnessAnnounced, withMadnessCopy } from "../core/madness";
 import { shareHitConfig } from "../engage/share-hit.server";
 import { replayOn } from "../engage/replay.server";
@@ -56,7 +56,6 @@ const hours = (h: number) => (h % 24 === 0 ? `${h / 24} day${h === 24 ? "" : "s"
 const months = (m: number) => (m % 12 === 0 ? `${m / 12} year${m === 12 ? "" : "s"}` : `${m} months`);
 
 /** Which packs came back or left (core/lineup.ts), worded for today. */
-const LISTED = [["collector", "Collector Pack"], ["chase", "Chase Pack"]] as const;
 function lineupFacts(): string[] {
   const out: string[] = [];
   if (joinedLineup("collector")) out.push("- The Collector Pack is back for 7 days, Dec 26 2026 through Jan 1 2027 (it ends at midnight CT when Jan 2 starts): 1,500 Cardbits, ONE English or Japanese single, Modern or Vintage, in any condition.");
@@ -67,9 +66,12 @@ function lineupFacts(): string[] {
     out.push(`- Monday Madness is a mystery box sold ONLY on Mondays, Central Time, until midnight CT, and it leaves the Packs page the rest of the week. It costs 3,500 Cardbits ($35) and holds ${mix.mix!.items} different items pulled from across the site. Each item can be a graded slab, a single or a factory-sealed booster pack (a box isn't promised one of each), never two of the same item in one box and never more than ${mix.mix!.maxJapanese} Japanese items in one box. The five items in a box always add up to at least ${mix.mix!.minBox.toLocaleString("en-US")} Cardbits: a box worth less is never given, it is picked again before the result is saved (the minimum is for the whole box; a single item can be worth less). It draws from a published list (not every item on Cardbit is on it); its page lists everything a box can hold right now. Odds show two ways: Each Item (odds for each of the ${mix.mix!.items} items, adds up to 100%) and Per Box (chance of at least one item of that tier in a box), plus the chance of at least one slab, booster pack or single per box. It opens with a box animation and plays only the stored result. Items go to My Vault: keep, ship or sell back at the offer shown at the time. Sealed packs never count toward the Pokédex.`);
   }
   if (leftLineup("amethyst")) out.push("- The Wildcard Pack left the Packs page on Dec 26 2026 and can't be bought. Cards already pulled from it are unaffected. Its remaining cards were moved into the Pixel Pack and the Sapphire Pack on Dec 26.");
-  for (const [id, name] of LISTED) {
+  for (const [id, name] of Object.entries(LIST_PACK_NAMES)) {
     const rule = LIST_RULES[id];
-    if (listMode(id) === "on") out.push(`- The ${name} draws from a published list of ${rule.autoSize ? `at least ${rule.autoSize.min} cards (it grows with Cardbit's stock)` : `up to ${rule.size} cards`} picked from Cardbit's pools: every card on it is a different card, at most ${rule.maxJapanesePct}% are Japanese, and many of them change every morning. Cards pulled during the day are replaced. ${slabFillsMythic(id) ? "A few graded slabs can be on it at any time, and one can be its Mythic. " : ""}During a Slab Invasion that includes this pack, ${slabFillsMythic(id) ? "more " : ""}graded slabs take some of the places on the list until it ends. Only cards on the list can be pulled from it. Its pack page shows the whole list with live odds, and each change is a numbered version in its restock history that Verified Shuffle checks. Its tiers use fixed values: ${rule.tiers.map((t) => `${t.name} ${t.min ? `from ${n(t.min)}` : `under ${n(rule.tiers[1].min)}`}`).join(", ")} Cardbits.`);
+    // A ladder pack's cutoffs follow its price, so they are said as multiples of it.
+    const tiers = rule.ladder ? `Its tiers start at the same multiples of the pack price as every ladder pack: ${LADDER.map((t) => `${t.name} ${t.x ? `from ${t.x}x` : `under ${LADDER[1].x}x`}`).join(", ")}.` : `Its tiers use fixed values: ${rule.tiers.map((t) => `${t.name} ${t.min ? `from ${n(t.min)}` : `under ${n(rule.tiers[1].min)}`}`).join(", ")} Cardbits.`;
+    const mix = `${(rule.copies ?? 1) > 1 ? `it holds at most ${rule.copies} copies of the same card` : "every card on it is a different card"}, ${rule.maxJapanesePct >= 100 ? "all of them are Japanese" : rule.maxJapanesePct ? `at most ${rule.maxJapanesePct}% are Japanese` : "all of them are English"}`;
+    if (listMode(id) === "on") out.push(`- The ${name} draws from a published list of ${rule.autoSize ? `at least ${rule.autoSize.min} cards (it grows with Cardbit's stock)` : `up to ${rule.size} cards`} picked from Cardbit's pools: ${mix}, and many of them change every morning. Cards pulled during the day are replaced. ${rule.slabsAlways ? "It always has a few graded slabs on it. " : slabFillsMythic(id) ? "A few graded slabs can be on it at any time, and one can be its Mythic. " : ""}During a Slab Invasion that includes this pack, ${rule.slabsAlways || slabFillsMythic(id) ? "more " : ""}graded slabs take some of the places on the list until it ends. Only cards on the list can be pulled from it. Its pack page shows the whole list with live odds, and each change is a numbered version in its restock history that Verified Shuffle checks. ${tiers}`);
   }
   out.push(
     joinedLineup("grail")
