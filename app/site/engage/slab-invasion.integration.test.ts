@@ -181,8 +181,9 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
   }, 60_000);
 
   it("Chase's own pool, over 100% because customers draw its list, still takes slabs up to the biggest wave", async () => {
-    const chaseSize = LIST_RULES.chase.size;
+    const { size: chaseSize, autoSize } = LIST_RULES.chase;
     LIST_RULES.chase.size = 100;
+    LIST_RULES.chase.autoSize = undefined; // a set size here; the size that follows the stock has its own tests
     vi.stubEnv("SITE_LIST_PACKS", "collector:on,chase:on");
     vi.stubEnv("SITE_SLAB_WAVES", `${new Date(T0 + 3600_000).toISOString().slice(0, 19)}Z=20000`);
     try {
@@ -209,6 +210,7 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
       expect(await singles()).toBe(had);
     } finally {
       LIST_RULES.chase.size = chaseSize;
+      LIST_RULES.chase.autoSize = autoSize;
     }
   }, 60_000);
 });
