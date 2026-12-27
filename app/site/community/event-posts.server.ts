@@ -33,6 +33,8 @@ export type EventPost = {
   slabs?: string[];
   /** false = no @everyone. At most two posts a day may ping (Trevor, Dec 26 2026: "We need to limit discord to at most 2 pings per day"). */
   ping?: false;
+  /** Pinned in chat only, never sent to Discord (so it needs no picture). */
+  chatOnly?: true;
 };
 
 const during = (e: { startsAt: string; endsAt: string } | null | undefined, now: Date) => Boolean(e) && now.getTime() >= Date.parse(e!.startsAt) && now.getTime() < Date.parse(e!.endsAt);
@@ -110,6 +112,18 @@ export const EVENT_POSTS: readonly EventPost[] = [
     art: ["slab-8pm.jpg"],
     pin: { until: "2026-12-28T06:00:00Z", link: "/packs", label: "Open a Pack" },
     slabs: ["cmxt9js1p0023np3shn7zhuez", "cmxxpibyu1js6pv3q8o34e6re", "cmy25mzir00fpo03tokglfrv3"],
+  },
+  // Trevor, Dec 27 2026: "do new announcements throughout the day relative to the events".
+  {
+    id: "2026-12-27-last-call",
+    at: "2026-12-28T04:30:00Z",
+    until: "2026-12-28T05:45:00Z",
+    body: "Last call! Slab Invasion, 10% Bonus Cardbits on every top-up, Double XP, Double Sparks and 20% off your first Pack Pass month all end at midnight CT.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-28T06:00:00Z", link: "/packs", label: "Open a Pack" },
+    slabs: [],
   },
 ];
 
@@ -198,10 +212,10 @@ export async function runEventPosts(db: PrismaClient, fetcher: typeof fetch = fe
   for (const p of posts) {
     if (now.getTime() < Date.parse(p.at) || now.getTime() >= Date.parse(p.until)) continue;
     const done = new Set((await db.appValue.findMany({ where: { key: { in: [KEY(p.id, "discord"), KEY(p.id, "pin")] } }, select: { key: true } })).map((r) => r.key));
-    if (done.size === 2) continue;
+    if (done.size === 2 || (p.chatOnly && done.has(KEY(p.id, "pin")))) continue;
     if ((p.live && !p.live(env, now)) || (p.slabs && !(await slabsIn(db, p.slabs, now)))) { out.push(`${p.id}: waiting, the event is not live`); console.error(`[event-posts] ${p.id} is waiting: its event is not live`); continue; }
     const body = p.names && p.plain && !(await namesLoaded(db, p.names, env)) ? p.plain : p.body;
-    if (!done.has(KEY(p.id, "discord")) && (await claim(db, KEY(p.id, "discord"), now))) {
+    if (!p.chatOnly && !done.has(KEY(p.id, "discord")) && (await claim(db, KEY(p.id, "discord"), now))) {
       const res = await fetcher(`${env.DISCORD_ADVENT_WEBHOOK_URL}?wait=true`, await discordRequest(p, body)).catch(() => null);
       if (res?.ok) out.push(`${p.id}: discord posted`);
       else {

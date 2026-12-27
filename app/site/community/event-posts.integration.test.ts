@@ -21,7 +21,7 @@ describe("event post copy", () => {
     for (const p of EVENT_POSTS) {
       for (const b of [p.body, p.plain ?? p.body]) {
         expect([...b].length).toBeLessThanOrEqual(MAX_LEN);
-        expect(eventDiscordMessage(b, "https://cardbit.com").content).toMatch(/^@everyone .* <https:\/\/cardbit\.com>$/s);
+        if (!p.chatOnly) expect(eventDiscordMessage(b, "https://cardbit.com").content).toMatch(/^@everyone .* <https:\/\/cardbit\.com>$/s);
       }
       expect(Date.parse(p.at)).toBeLessThan(Date.parse(p.until));
       expect(Date.parse(p.pin.until)).toBeGreaterThan(Date.parse(p.at));
@@ -29,7 +29,7 @@ describe("event post copy", () => {
     expect(new Set(EVENT_POSTS.map((p) => p.id)).size).toBe(EVENT_POSTS.length);
   });
   it("has one to four pictures, all in the build and small enough for Discord", () => {
-    for (const p of EVENT_POSTS) {
+    for (const p of EVENT_POSTS.filter((x) => !x.chatOnly)) {
       expect(p.art.length).toBeGreaterThan(0);
       expect(p.art.length).toBeLessThanOrEqual(4);
       expect(p.art.reduce((n, a) => n + statSync(join(ART_DIR, a)).size, 0)).toBeLessThan(4_000_000);
@@ -40,7 +40,7 @@ describe("event post copy", () => {
   });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
-    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM"]);
+    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM"]);
   });
   it("pings @everyone at most twice a day (Trevor, Dec 26 2026)", () => {
     const days = new Map<string, number>();
@@ -116,7 +116,7 @@ describe.skipIf(!url)("event posts", () => {
   });
 
   it("holds a Slab Invasion post until the event is live and its named slabs are out of Drafts", async () => {
-    const [noon, four, big] = EVENT_POSTS.filter((p) => p.slabs), f = ok(), run = (iso: string) => runEventPosts(db, f, env, at(iso, 1));
+    const [noon, four, big, last] = EVENT_POSTS.filter((p) => p.slabs), f = ok(), run = (iso: string) => runEventPosts(db, f, env, at(iso, 1));
     const wipe = () => Promise.all([db.siteEvent.deleteMany({ where: { id: "evt_post_slabs" } }), db.siteCopy.deleteMany({ where: { id: { in: big.slabs } } })]);
     await wipe();
     expect((await run(noon.at))[0]).toContain("waiting");
@@ -128,6 +128,11 @@ describe.skipIf(!url)("event posts", () => {
     expect((await run(big.at))[0]).toContain("waiting");
     await db.siteCopy.updateMany({ where: { id: { in: big.slabs } }, data: { status: "POOLED" } });
     expect(await run(big.at)).toEqual([`${big.id}: discord posted`, `${big.id}: pinned`]);
+    // The last call is pinned in chat, once, and never goes to Discord.
+    const before = sent(f).length;
+    expect(await run(last.at)).toEqual([`${last.id}: pinned`]);
+    expect(await run(last.at)).toEqual([]);
+    expect(sent(f)).toHaveLength(before);
     await wipe();
   });
 

@@ -1,7 +1,7 @@
 // Ask Latch "site facts": numbers and rules taken straight from the code that runs the site, so answers about
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
-import { LIST_RULES, listMode } from "../store/pick-list";
+import { LIST_RULES, listMode, slabFillsMythic } from "../store/pick-list";
 import { shareHitConfig } from "../engage/share-hit.server";
 import { replayOn } from "../engage/replay.server";
 import { SITE_GIVEAWAY_SHOP, rotatingFrom, shareEntriesFor, siteRates } from "../../giveaway/site-rates.server";
@@ -63,7 +63,7 @@ function lineupFacts(): string[] {
   if (leftLineup("amethyst")) out.push("- The Wildcard Pack left the Packs page on Dec 26 2026 and can't be bought. Cards already pulled from it are unaffected. Its remaining cards were moved into the Pixel Pack and the Sapphire Pack on Dec 26.");
   for (const [id, name] of LISTED) {
     const rule = LIST_RULES[id];
-    if (listMode(id) === "on") out.push(`- The ${name} draws from a published list of ${rule.autoSize ? `at least ${rule.autoSize.min} cards (it grows with Cardbit's stock)` : `up to ${rule.size} cards`} picked from Cardbit's pools: every card on it is a different card, at most ${rule.maxJapanesePct}% are Japanese, and many of them change every morning. Cards pulled during the day are replaced. During a Slab Invasion that includes this pack, graded slabs take some of the places on the list until it ends. Only cards on the list can be pulled from it. Its pack page shows the whole list with live odds, and each change is a numbered version in its restock history that Verified Shuffle checks. Its tiers use fixed values: ${rule.tiers.map((t) => `${t.name} ${t.min ? `from ${n(t.min)}` : `under ${n(rule.tiers[1].min)}`}`).join(", ")} Cardbits.`);
+    if (listMode(id) === "on") out.push(`- The ${name} draws from a published list of ${rule.autoSize ? `at least ${rule.autoSize.min} cards (it grows with Cardbit's stock)` : `up to ${rule.size} cards`} picked from Cardbit's pools: every card on it is a different card, at most ${rule.maxJapanesePct}% are Japanese, and many of them change every morning. Cards pulled during the day are replaced. ${slabFillsMythic(id) ? "A few graded slabs can be on it at any time, and one can be its Mythic. " : ""}During a Slab Invasion that includes this pack, ${slabFillsMythic(id) ? "more " : ""}graded slabs take some of the places on the list until it ends. Only cards on the list can be pulled from it. Its pack page shows the whole list with live odds, and each change is a numbered version in its restock history that Verified Shuffle checks. Its tiers use fixed values: ${rule.tiers.map((t) => `${t.name} ${t.min ? `from ${n(t.min)}` : `under ${n(rule.tiers[1].min)}`}`).join(", ")} Cardbits.`);
   }
   out.push(
     joinedLineup("grail")
