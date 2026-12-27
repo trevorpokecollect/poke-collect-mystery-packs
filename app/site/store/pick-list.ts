@@ -30,6 +30,12 @@ export type ListRule = {
   maxBits: number;
   /** Singles above this stay off the list (slabs in a Slab Invasion still go up to maxBits). */
   singleMaxBits?: number;
+  /**
+   * The list follows the stock instead of a set size (Trevor, Dec 26 2026: "Why is it capped at all?"): every different
+   * eligible card but reservePct of them, so some can still change each morning, between min and max. `size` is the
+   * fallback before the first count.
+   */
+  autoSize?: { min: number; max: number; reservePct: number };
   /** Tiers, lowest first: each one's share (%) of the list and its lowest card value. */
   tiers: ListTier[];
   /** At most this share (%) of the list is Japanese. */
@@ -69,6 +75,8 @@ export const LIST_RULES: Record<string, ListRule> = {
     // Dec 26 2026: cap 60,000 -> 75,000 so the Unlimited Shining Celebi (69,825) can be Chase's Mythic; not higher, so a far bigger card can't slip in.
     // Dec 26 2026 (Trevor: "Is Chase pack too low? Grail had over 300 cards"): 200 -> 250, and a card may sit in 3 packs (Gold + Crown + Chase), since Crown already holds most Gold cards up to 8,000. Mythic 0.4% keeps it to one at a time.
     size: 250, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 75_000,
+    // Trevor Dec 26 2026 (tapped "Yes, grow with stock (about 315 now)"): no set size; every eligible card but 10%.
+    autoSize: { min: 250, max: 600, reservePct: 10 },
     tiers: [
       { name: "Common", pct: 40.27, min: 0 },
       { name: "Uncommon", pct: 30.67, min: 3825 },
@@ -80,6 +88,20 @@ export const LIST_RULES: Record<string, ListRule> = {
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 3,
   },
 };
+
+/** Cards a list may take at all: in its value range, a single under singleMaxBits, in fewer than maxPacks other packs. */
+export const listFits = (rule: ListRule, c: ListCard) =>
+  c.v >= rule.minBits && c.v <= (c.slab ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)) && c.others < rule.maxPacks;
+
+/** The list's size from the stock (autoSize), kept at `prev` unless it moved by AUTO_SIZE_STEP or more, so it doesn't churn. */
+export const AUTO_SIZE_STEP = 5;
+export function autoListSize(rule: ListRule, cards: readonly ListCard[], prev?: number | null) {
+  const a = rule.autoSize;
+  if (!a) return rule.size;
+  const n = new Set(cards.filter((c) => !c.slab && listFits(rule, c)).map((c) => c.key)).size;
+  const size = Math.max(a.min, Math.min(a.max, Math.floor((n * (100 - a.reservePct)) / 100)));
+  return prev != null && Math.abs(size - prev) < AUTO_SIZE_STEP ? prev : size;
+}
 
 /** "on" counts from the pack's own return (until then its list stays staff only) to the day the lineup ends it. */
 export function listMode(packId: string | null | undefined, env: Env = process.env, now = new Date()): ListMode {
@@ -154,7 +176,7 @@ export function pickList(input: PickInput): PickResult {
   const { tiers } = rule;
   const rand = input.rand ?? Math.random;
   const tierOf = (v: number) => { let t = 0; for (let i = 1; i < tiers.length; i++) if (v >= tiers[i].min) t = i; return t; };
-  const fits = input.cards.filter((c) => c.v >= rule.minBits && c.v <= (c.slab ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)) && c.others < rule.maxPacks);
+  const fits = input.cards.filter((c) => listFits(rule, c));
   const byId = new Map(fits.map((c) => [c.id, c]));
   const jitter = new Map(fits.map((c) => [c.id, rand()]));
   const maxJp = Math.floor((rule.size * rule.maxJapanesePct) / 100);

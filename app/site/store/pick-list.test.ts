@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { siteFacts } from "../help/facts.server";
-import { drawsFromList, LIST_RULES, listEvPct, listMode, listPackIds, pickList, withListCopy, type ListCard } from "./pick-list";
+import { autoListSize, drawsFromList, LIST_RULES, listEvPct, listMode, listPackIds, pickList, withListCopy, type ListCard } from "./pick-list";
 
 const rule = LIST_RULES.collector;
 // A repeatable shuffle, so a failing pick can be read again.
@@ -107,6 +107,21 @@ describe("list pack rules", () => {
     expect(r.evPct!).toBeGreaterThan(95);
     expect(r.evPct!).toBeLessThan(98.89);
     expect(r.tiers.Mythic).toBe(1);
+  });
+
+  it("Chase's list follows the stock: every eligible card but 10%, from 250 up to 600, and holds still for small moves", () => {
+    const chase = LIST_RULES.chase;
+    const mk = (n: number, extra: Partial<ListCard> = {}) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, key: `a${i}`, v: 2400 + (i % 400) * 100, jp: false, others: 1, ...extra }));
+    expect(autoListSize(chase, mk(350))).toBe(315);
+    expect(autoListSize(chase, mk(100))).toBe(250); // never under 250
+    expect(autoListSize(chase, mk(900))).toBe(600); // nor over 600
+    expect(autoListSize(chase, mk(353), 315)).toBe(315); // 317 is under 5 away: keeps 315
+    expect(autoListSize(chase, mk(360), 315)).toBe(324);
+    // Copies of one card count once; cards it can't take (too cheap, in 3 packs, slabs) don't count.
+    const twice = [...mk(350), ...mk(350).map((c) => ({ ...c, id: `b${c.id}` }))];
+    expect(autoListSize(chase, twice)).toBe(315);
+    expect(autoListSize(chase, [...mk(350), ...mk(50, { v: 1000 }).map((c) => ({ ...c, key: `x${c.key}` })), ...mk(50, { others: 3 }).map((c) => ({ ...c, key: `y${c.key}` })), ...mk(50, { slab: true }).map((c) => ({ ...c, key: `z${c.key}` }))])).toBe(315);
+    expect(autoListSize(LIST_RULES.collector, mk(900))).toBe(400); // Collector keeps its set size
   });
 
   it("never lists a second Mythic, even when every other tier runs short", () => {
