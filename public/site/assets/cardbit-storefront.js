@@ -918,14 +918,15 @@
   function mountShelf() {
     const controller = new AbortController();
     const signal = controller.signal;
-    const panels = [...root.querySelectorAll('[data-edition-info]')];
+    /* Read each time: Monday Madness can take its place on an open page when it opens (Dec 28 2026). */
+    const panels = () => [...root.querySelectorAll('[data-edition-info]')];
     const signatures = new Map();
     const updateFeed = mountSampleFeed(root.querySelector('[data-feed-items]'),signal);
     mountTicker(signal);
     mountHero(signal);
     /* SITE */ if (site()) mountReel(signal);
     function signature(pack) {
-      return JSON.stringify([pack.priceBits, pack.remaining === 0, chaseCards(pack, /* SITE */ pack === featuredBox() ? 5 : 3).map(({key,value,card}) => [key,value,card.tier,cardBuyback(card).label])]);
+      return JSON.stringify([pack.priceBits, pack.remaining === 0, chaseCards(pack, /* SITE */ pack === featuredBox() || pack.id === MADNESS ? 5 : 3).map(({key,value,card}) => [key,value,card.tier,cardBuyback(card).label])]);
     }
     /* SITE: the box has two panels now (banner + shelf card), so each kind keeps its own signature. */
     const sigKey = panel => panel.dataset.editionInfo + (panel.classList.contains('cb-feature-box') ? ':banner' : '');
@@ -938,7 +939,7 @@
         state = next;
         updateFeed(next.packs || []);
         /* SITE */ if (site()) refreshReel();
-        for (const panel of panels) {
+        for (const panel of panels()) {
           const pack = known(next.packs, panel.dataset.editionInfo);
           const key = pack ? signature(pack) : null;
           if (signatures.get(sigKey(panel)) === key) continue;
@@ -946,7 +947,8 @@
           const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.cbRoute : null;
           /* SITE (Dec 13 2026): the featured box banner redraws as a banner (its own layout + Top 5 Packs), never as a shelf tile. */
           if (panel.classList.contains('cb-feature-box')) {
-            const fb = pack && pack === featuredBox() ? document.createRange().createContextualFragment(featureBox()) : null;
+            if (!pack && panel.classList.contains('cb-feature-madness')) { panel.remove(); continue; } // its Monday is over
+            const fb = pack && (pack === featuredBox() || pack.id === MADNESS) ? document.createRange().createContextualFragment(featureBox(pack)) : null;
             const top = panel.querySelector('.cb-feature-top'), fresh = fb?.querySelector('.cb-feature-top');
             if (fresh && top) top.replaceWith(fresh); else if (fresh) panel.append(fresh); else top?.remove();
             const buy = panel.querySelector('.cb-feature-actions'), freshBuy = fb?.querySelector('.cb-feature-actions');
@@ -960,7 +962,7 @@
       } catch {
         if (signal.aborted) return;
         updateFeed(null);
-        for (const panel of panels) {
+        for (const panel of panels()) {
           /* SITE */ if (panel.classList.contains('cb-feature-box')) { panel.querySelector('.cb-feature-top')?.remove(); continue; }
           panel.querySelector('.cb-chase-list')?.remove();
           const heading=panel.querySelector('.cb-chase-heading');
