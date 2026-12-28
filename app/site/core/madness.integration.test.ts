@@ -13,6 +13,7 @@ import { forget } from "./memo.server";
 import { refreshList } from "./pick-list.server";
 import { floorDraw } from "../play/fair.server";
 import { LIST_RULES } from "../store/pick-list";
+import { addPrizeCopies } from "../promos/giveaway-prizes.server";
 import { exactEvPct, planListReturn, retailOf, stagedRestocks } from "./restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -130,13 +131,26 @@ describe.skipIf(!url)("Monday Madness box", () => {
     expect(again).toMatchObject({ version: version + 1, why: "pulled" });
     expect((await stagedRestocks(db)).find((x) => x.packId === MADNESS_ID)!.now.evPct!).toBeCloseTo(again!.evPct!, 1);
 
+    // Giveaway prizes (Dec 28 2026) picked while the box is on sale: one of its own slabs and a borrowed booster pack.
+    const listedNow = await listedCopies(db, MADNESS_ID);
+    const fair = async (c: { printingKey: string; condition: string; retailBits: number | null }) => (await retailOf(db, [c]))[0]! <= 50_000;
+    let slabPrize = "", packPrize = "";
+    for (const c of listedNow) if (await fair(c)) { if (!slabPrize && c.kind === "slab" && c.packId === MADNESS_ID) slabPrize = c.id; if (!packPrize && c.kind === "sealed") packPrize = c.id; }
+    expect(slabPrize && packPrize).toBeTruthy();
+    await addPrizeCopies(db, "t", { copyIds: [slabPrize, packPrize] });
+    // Off the box at once, before its list is refreshed.
+    expect((await listedCopies(db, MADNESS_ID)).filter((c) => c.id === slabPrize || c.id === packPrize)).toEqual([]);
+
     vi.setSystemTime(TUESDAY); forget(CATALOG_KEY);
     await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toBeTruthy();
     const end = await runMadness(db, TUESDAY);
     expect(end).toMatchObject({ mode: "off", closed: true });
     expect(end.slabsBack).toBeGreaterThan(10);
     expect(await db.siteCopy.count({ where: { packId: MADNESS_ID } })).toBe(0);
-    expect(await db.siteCopy.count({ where: { kind: "slab", status: { notIn: ["DRAFT", "VAULTED"] } } })).toBe(0);
+    // The midnight return leaves the prizes alone.
+    expect((await db.siteCopy.findMany({ where: { id: { in: [slabPrize, packPrize] } } })).map((c) => [c.status, c.packId])).toEqual([["PRIZE", null], ["PRIZE", null]]);
+    await db.siteGiveawayPrize.deleteMany();
+    expect(await db.siteCopy.count({ where: { kind: "slab", id: { not: slabPrize }, status: { notIn: ["DRAFT", "VAULTED"] } } })).toBe(0);
     expect(await runMadness(db, TUESDAY)).toEqual({ mode: "off" });
     expect((await storeState(db, customer)).packs.some((x) => x.id === MADNESS_ID)).toBe(false);
   }, 60_000);
