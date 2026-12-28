@@ -2,7 +2,8 @@
 // poke-collect", set up the same way as the Poke-Collect giveaway app with a place to upload the prizes).
 //
 // Staff list prize cards from Poke-Collect stock in Card Broker (Giveaways -> Prizes). Listing works as usual (the
-// intercompany invoice line is written at listing), then Add Prizes moves each copy to status PRIZE: no pack, Card Shop,
+// intercompany invoice line is written at listing), then Add Prizes moves each copy (from Drafts, the Card Shop or, since
+// Dec 28 2026, a pack pool) to status PRIZE: no pack, Card Shop,
 // Auto-Fill, Fresh Shuffle or spin pool reads that status, so a prize can't be bought or pulled. Each drawing takes the
 // prize pinned to its day, else the next Up Next prize by position, else the flat 10,000 Cardbits. The choice is frozen
 // on the round when it is first picked (as the Entry Period opens), so everyone, mail-in entrants included, enters for
@@ -15,6 +16,8 @@ import { addNotice } from "../engage/notices.server";
 import { cardImage } from "../core/card-image";
 import { boxPicture } from "../core/box-cutout.server";
 import { copyValues } from "../rewards/spin-pools.server";
+import { applyRestock, ensureBaseline, isEscapeLock, lockPack, RestockError, savedCopies } from "../core/restock.server";
+import { LockBusy } from "../core/lock-wait.server";
 import { tierFor, tierRules } from "../store/tiers";
 import { activeRound, lockDesk } from "../../giveaway/entries.server";
 import { dayOffset, drawWindow, PRIZE } from "../../giveaway/rules";
@@ -74,17 +77,20 @@ export const bitsTitle = (bits: number) => fmtBits(bits);
 
 // ---------- Staff: add, change, remove ----------
 
+/** Public note on the pool version that lets a prize out (shown in the pack page's Restock History). */
+export const PRIZE_POOL_NOTE = "Giveaway Prize: Taken Out Of The Pool";
+const LOOSE = ["FOR_SALE", "DRAFT"];
+const CANDIDATES_SHOWN = 60;
+
 /**
- * Hold listed copies as Daily Giveaway prizes. Each copy must be unowned and for sale or a draft (not in a pack, a
- * staged restock or a vault). Moves are guarded, so a copy someone just bought or a pack just took is refused.
- */
-/**
- * Listed items staff can turn into prizes (for sale or Draft, not in a pack, vault or staged restock), newest first.
+ * Items staff can turn into prizes, newest first (a Cardbits range lists the most valuable first).
  * Trevor, Dec 17 2026: search by a Cardbits range too, and include sealed product and slabs. `kind` = card | slab |
- * sealed (else all); `minBits`/`maxBits` filter on the item's Cardbit value (an empty search with a range lists the
- * newest items in that range).
+ * sealed (else all); `minBits`/`maxBits` filter on the item's Cardbit value.
+ * Trevor, Dec 28 2026: "pick cards or packs that are currently in pools as well as drafts". `where` = any | pool |
+ * loose (Drafts and Card Shop). Without it only loose items are listed, as an older Card Broker expects.
+ * `blocked` says why an item can't be picked right now.
  */
-export async function prizeCandidates(db: PrismaClient, input: { q?: unknown; minBits?: unknown; maxBits?: unknown; kind?: unknown }) {
+export async function prizeCandidates(db: PrismaClient, input: { q?: unknown; minBits?: unknown; maxBits?: unknown; kind?: unknown; where?: unknown }) {
   const q = cleanText(input.q, 80);
   const words = (q ?? "").split(/\s+/).filter(Boolean).slice(0, 5);
   const num = (v: unknown) => (v === "" || v == null ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : null);
@@ -92,58 +98,123 @@ export async function prizeCandidates(db: PrismaClient, input: { q?: unknown; mi
   if (lo != null && hi != null && lo > hi) [lo, hi] = [hi, lo];
   const kind = input.kind === "card" || input.kind === "slab" || input.kind === "sealed" ? input.kind : null;
   const ranged = lo != null || hi != null;
-  const copies = await db.siteCopy.findMany({
+  const loose: Prisma.SiteCopyWhereInput = { status: { in: LOOSE }, packId: null, restockId: null };
+  const pooled: Prisma.SiteCopyWhereInput = { status: "POOLED", packId: { not: null } };
+  const place = input.where === "pool" ? [pooled] : input.where === "any" ? [loose, pooled] : [loose];
+  // The range is on the computed value, so every match is priced first (ids and price keys only), then the shown ones are read in full.
+  const matches = await db.siteCopy.findMany({
     where: {
-      status: { in: ["FOR_SALE", "DRAFT"] }, ownerId: null, packId: null, restockId: null, demo: false,
+      ownerId: null, demo: false,
       ...(kind ? { kind } : {}),
-      AND: words.map((w) => ({ OR: [{ title: { contains: w, mode: "insensitive" as const } }, { setName: { contains: w, mode: "insensitive" as const } }, { number: { contains: w } }, { sealedType: { contains: w, mode: "insensitive" as const } }, { grader: { contains: w, mode: "insensitive" as const } }] })),
+      AND: [
+        { OR: place },
+        ...words.map((w) => ({ OR: [{ title: { contains: w, mode: "insensitive" as const } }, { setName: { contains: w, mode: "insensitive" as const } }, { number: { contains: w } }, { sealedType: { contains: w, mode: "insensitive" as const } }, { grader: { contains: w, mode: "insensitive" as const } }] })),
+      ],
     },
     orderBy: { createdAt: "desc" },
-    // A range is applied to the computed value, so read a wider window first.
-    take: ranged ? 2000 : 40,
+    select: { id: true, printingKey: true, condition: true, retailBits: true },
+    ...(ranged ? {} : { take: CANDIDATES_SHOWN }),
   });
-  const values = await copyValues(db, copies);
-  const rows = copies.map((c, i) => ({ c, v: values[i] })).filter(({ v }) => !ranged || (v != null && (lo == null || v >= lo) && (hi == null || v <= hi)));
+  const values = await copyValues(db, matches);
+  const rows = matches.map((c, i) => ({ id: c.id, v: values[i] })).filter(({ v }) => !ranged || (v != null && (lo == null || v >= lo) && (hi == null || v <= hi)));
   if (ranged) rows.sort((a, b) => (b.v ?? 0) - (a.v ?? 0)); // a range lists the most valuable first
-  return rows.slice(0, 60).map(({ c, v }) => ({
-    id: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: prizePicture(c), status: c.status, slot: c.slot, valueBits: v,
-    item: itemOf(c.kind), grader: c.kind === "slab" ? c.grader : null, grade: c.kind === "slab" ? c.grade : null, sealedType: c.kind === "sealed" ? c.sealedType : null,
-    eligible: v != null && v > 0 && v <= MAX_PRIZE_BITS,
-  }));
+  const shown = rows.slice(0, CANDIDATES_SHOWN);
+  const full = new Map((await db.siteCopy.findMany({ where: { id: { in: shown.map((r) => r.id) } } })).map((c) => [c.id, c]));
+  const packIds = [...new Set([...full.values()].flatMap((c) => (c.packId ? [c.packId] : [])))];
+  const packs = new Map((packIds.length ? await db.sitePack.findMany({ where: { id: { in: packIds } }, select: { id: true, title: true } }) : []).map((p) => [p.id, p.title]));
+  const saved = new Set(savedCopies());
+  return shown.flatMap(({ id, v }) => {
+    const c = full.get(id);
+    if (!c) return [];
+    const blocked = eventHeld(c, saved) ? "Held for a timed event" : null;
+    return [{
+      id: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: prizePicture(c), status: c.status, slot: c.slot, valueBits: v,
+      item: itemOf(c.kind), grader: c.kind === "slab" ? c.grader : null, grade: c.kind === "slab" ? c.grade : null, sealedType: c.kind === "sealed" ? c.sealedType : null,
+      pool: c.packId ? { id: c.packId, title: packs.get(c.packId) ?? c.packId } : null, blocked,
+      eligible: !blocked && v != null && v > 0 && v <= MAX_PRIZE_BITS,
+    }];
+  });
 }
 
+/** In a running timed event (Box Hunt, Timed Mythic, Grail Escape) or saved for the next one: the event needs that copy. */
+const eventHeld = (c: { id: string; restockId: string | null }, saved: ReadonlySet<string>) => isEscapeLock(c.restockId) || saved.has(c.id);
+
+/**
+ * Take chosen copies out of their pack pools (Trevor, Dec 28 2026), one published pool version per pack, so the odds and
+ * Restock History stay true. Runs under each pack's lock, the lock openings take, so a copy is either pulled or a prize,
+ * never both. They come out as DRAFT and become PRIZE later in the same transaction, so no restock can grab them between.
+ */
+async function leavePools(tx: Tx, actor: string, ids: string[]) {
+  const where = { id: { in: ids }, status: "POOLED", ownerId: null, packId: { not: null } };
+  const packIds = [...new Set((await tx.siteCopy.findMany({ where, select: { packId: true } })).map((c) => c.packId!))].sort();
+  for (const packId of packIds) await lockPack(tx, packId); // sorted, like every other path that holds several packs
+  for (const packId of packIds) {
+    // Read again under the lock: one pulled while we waited is no longer here, and the caller refuses it.
+    const copies = await tx.siteCopy.findMany({ where: { ...where, packId } });
+    if (!copies.length) continue;
+    const pack = await tx.sitePack.findUnique({ where: { id: packId } });
+    if (!pack) throw new PrizeError(`${copies[0].title} is in a pool that no longer exists. Fix it in Inventory first.`);
+    for (const c of copies) {
+      if (!c.restockId) continue;
+      // Only a removal staged in this pack's own open restock can be folded in.
+      const open = await tx.siteRestock.findFirst({ where: { id: c.restockId, packId, status: "STAGED" }, select: { id: true } });
+      if (!open) throw new PrizeError(`${c.title} is held for a timed event, so it can't be a prize right now.`);
+      await tx.siteCopy.update({ where: { id: c.id }, data: { restockId: null } });
+      c.restockId = null;
+    }
+    const prev = await ensureBaseline(tx, packId, actor);
+    const version = await applyRestock(tx, pack, prev, copies, null, { actor, note: PRIZE_POOL_NOTE, auto: false }, "DRAFT");
+    if (!version) throw new PrizeError("One of those items just changed. Search again and retry.");
+  }
+}
+
+/**
+ * Hold copies as Daily Giveaway prizes. Each copy must be unowned and for sale, a draft or in a pack pool (it leaves the
+ * pool right away). Moves are guarded, so a copy someone just bought or pulled is refused. All or nothing.
+ */
 export async function addPrizeCopies(db: PrismaClient, actor: string, input: { copyIds?: unknown; theme?: unknown; pinnedDay?: unknown }) {
   const ids = Array.isArray(input.copyIds) ? [...new Set(input.copyIds.filter((x): x is string => typeof x === "string" && x.length < 64))] : [];
   if (!ids.length || ids.length > 100) throw new PrizeError("Choose 1 to 100 listed cards to add as prizes.", 400);
   const theme = cleanText(input.theme, 60);
   const pinnedDay = input.pinnedDay ? parseDay(input.pinnedDay) : null;
   if (pinnedDay && ids.length > 1) throw new PrizeError("Pin one prize at a time to a day.", 400);
-  return db.$transaction(async (tx) => {
-    await lockDesk(tx, SITE_SHOP);
-    if (pinnedDay) await assertPinFree(tx, pinnedDay, null);
-    const copies = await tx.siteCopy.findMany({ where: { id: { in: ids } } });
-    if (copies.length !== ids.length) throw new PrizeError("One of those cards isn't on cardbit.com.");
-    const values = await copyValues(tx, copies);
-    let position = ((await tx.siteGiveawayPrize.aggregate({ where: { usedDay: null, removedAt: null }, _max: { position: true } }))._max.position ?? 0) + 1;
-    const added: string[] = [];
-    for (const [i, c] of copies.entries()) {
-      const v = values[i];
-      if (c.demo) throw new PrizeError(`${c.title} is demo stock and can't be a prize.`);
-      if (v == null || v <= 0) throw new PrizeError(`${c.title} has no Cardbit price yet. Refresh Prices first.`);
-      if (v > MAX_PRIZE_BITS) throw new PrizeError(`${c.title} is above the Official Rules prize maximum (${fmtBits(MAX_PRIZE_BITS)}).`);
-      const moved = await tx.siteCopy.updateMany({
-        where: { id: c.id, status: { in: ["FOR_SALE", "DRAFT"] }, ownerId: null, packId: null, restockId: null, demo: false },
-        data: { status: PRIZE_STATUS, autoRestock: false },
-      });
-      if (!moved.count) throw new PrizeError(`${c.title} is no longer for sale (it may be in a pack, a vault or a staged restock).`);
-      await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: c.status, toStatus: PRIZE_STATUS, actor, reason: "daily giveaway prize" } });
-      const p = await tx.siteGiveawayPrize.create({
-        data: { kind: "card", copyId: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: prizePicture(c), theme, pinnedDay, position: position++, createdBy: actor },
-      });
-      added.push(p.id);
-    }
-    return { added };
-  });
+  const saved = new Set(savedCopies());
+  try {
+    return await db.$transaction(async (tx) => {
+      // Pack locks before the giveaway desk lock: an opening holds its pack while it works, so never wait the other way round.
+      await leavePools(tx, actor, ids);
+      await lockDesk(tx, SITE_SHOP);
+      if (pinnedDay) await assertPinFree(tx, pinnedDay, null);
+      const byId = new Map((await tx.siteCopy.findMany({ where: { id: { in: ids } } })).map((c) => [c.id, c]));
+      if (byId.size !== ids.length) throw new PrizeError("One of those cards isn't on cardbit.com.");
+      const copies = ids.map((id) => byId.get(id)!); // Up Next keeps the order they were picked in
+      const values = await copyValues(tx, copies);
+      let position = ((await tx.siteGiveawayPrize.aggregate({ where: { usedDay: null, removedAt: null }, _max: { position: true } }))._max.position ?? 0) + 1;
+      const added: string[] = [];
+      for (const [i, c] of copies.entries()) {
+        const v = values[i];
+        if (c.demo) throw new PrizeError(`${c.title} is demo stock and can't be a prize.`);
+        if (eventHeld(c, saved)) throw new PrizeError(`${c.title} is held for a timed event, so it can't be a prize right now.`);
+        if (v == null || v <= 0) throw new PrizeError(`${c.title} has no Cardbit price yet. Refresh Prices first.`);
+        if (v > MAX_PRIZE_BITS) throw new PrizeError(`${c.title} is above the Official Rules prize maximum (${fmtBits(MAX_PRIZE_BITS)}).`);
+        const moved = await tx.siteCopy.updateMany({
+          where: { id: c.id, status: { in: LOOSE }, ownerId: null, packId: null, restockId: null, demo: false },
+          data: { status: PRIZE_STATUS, autoRestock: false },
+        });
+        if (!moved.count) throw new PrizeError(`${c.title} isn't available any more (it was just pulled or sold, or it's in a staged restock). Nothing was added.`);
+        await tx.siteCopyEvent.create({ data: { copyId: c.id, fromStatus: c.status, toStatus: PRIZE_STATUS, actor, reason: "daily giveaway prize" } });
+        const p = await tx.siteGiveawayPrize.create({
+          data: { kind: "card", copyId: c.id, title: c.title, subtitle: subtitleOf(c) || null, image: prizePicture(c), theme, pinnedDay, position: position++, createdBy: actor },
+        });
+        added.push(p.id);
+      }
+      return { added };
+    }, { timeout: 30_000 });
+  } catch (e) {
+    if (e instanceof RestockError) throw new PrizeError(e.message);
+    if (e instanceof LockBusy) throw new PrizeError("That pack is busy right now. Nothing was added. Try again in a few seconds.");
+    throw e;
+  }
 }
 
 /** A Cardbits Day: a prize of `bits` Cardbits (default 10,000), optionally pinned to a day. */

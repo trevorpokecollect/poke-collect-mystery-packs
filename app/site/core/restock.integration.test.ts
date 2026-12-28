@@ -9,6 +9,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
 import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, keepsMythic, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState, registerReservedCopies } from "./restock.server";
 import { reservedCopyIds } from "../engage/spotlight.server";
+import { addPrizeCopies, PRIZE_POOL_NOTE, prizeCandidates, prizeDesk, removePrize } from "../promos/giveaway-prizes.server";
 import { listingGuide } from "./listing-guide.server";
 import { maybeRotate, rotatePools, saveRotationSettings, centralHour } from "./rotation.server";
 import { prioritySets, savePrioritySets } from "./priority.server";
@@ -341,6 +342,75 @@ describe.skipIf(!url)("verified restocks", () => {
     await publishRestock(db, "staff:a", "cobalt", "dupes");
     expect((await stageRestock(db, "staff:a", "cobalt", [d[5].id], "add")).staged).toBe(0);
     expect((await stageRestock(db, "staff:a", "gold", [d[5].id, d[6].id], "add")).blocked.map((b) => b.reason)).not.toContain(copiesFullReason);
+  });
+
+  it("picks giveaway prizes from pack pools: out of each pool as its own version, never both pulled and a prize (Dec 28 2026)", async () => {
+    await db.siteGiveawayPrize.deleteMany();
+    const inCobalt = await stock("PoolPrize", 5, 500), inGold = await stock("GoldPrize", 5, 700), [draft] = await stock("DraftPrize", 1, 600);
+    await stageRestock(db, "t", "cobalt", inCobalt.map((c) => c.id), "add");
+    await publishRestock(db, "t", "cobalt");
+    await stageRestock(db, "t", "gold", inGold.map((c) => c.id), "add");
+    await publishRestock(db, "t", "gold");
+    await db.siteCopy.update({ where: { id: inGold[1].id }, data: { kind: "sealed", sealedType: "Booster Pack" } });
+    try {
+      // Search: pooled items name their pool; an older Card Broker (no \`where\`) still gets loose items only.
+      expect((await prizeCandidates(db, { q: "Prize" })).map((c) => c.id)).toEqual([draft.id]);
+      expect((await prizeCandidates(db, { q: "Prize", where: "loose" })).map((c) => c.id)).toEqual([draft.id]);
+      expect(await prizeCandidates(db, { q: "Prize", where: "any", minBits: 1 })).toHaveLength(11);
+      const cobaltTitle = (await db.sitePack.findUniqueOrThrow({ where: { id: "cobalt" } })).title;
+      const pooled = await prizeCandidates(db, { q: "PoolPrize", where: "pool" });
+      expect(pooled).toHaveLength(5);
+      expect(pooled[0]).toMatchObject({ pool: { id: "cobalt", title: cobaltTitle }, status: "POOLED", eligible: true, blocked: null });
+      expect(await prizeCandidates(db, { where: "pool", kind: "sealed" })).toMatchObject([{ id: inGold[1].id, item: "sealed", pool: { id: "gold" } }]);
+
+      // A card from one pool, a sealed pack from another and a draft, in one go. One is staged to leave already.
+      await movePool(db, "t", [inCobalt[1].id], null);
+      const picked = [inGold[1].id, inCobalt[0].id, draft.id, inCobalt[1].id];
+      await addPrizeCopies(db, "card-broker:emily", { copyIds: picked });
+      expect(await db.siteCopy.count({ where: { id: { in: picked }, status: "PRIZE", packId: null, restockId: null } })).toBe(4);
+      expect((await prizeDesk(db)).upNext.map((p) => p.copyId)).toEqual(picked);
+      const v = await db.siteRestock.findFirstOrThrow({ where: { packId: "cobalt", status: "LIVE" }, orderBy: { version: "desc" } });
+      expect(v).toMatchObject({ version: 3, note: PRIZE_POOL_NOTE, poolSize: 3, addIds: [] });
+      expect(v.removeIds).toEqual([inCobalt[0].id, inCobalt[1].id].sort());
+      expect(v.poolHash).toBe(poolHashOf(v.poolIds as string[]));
+      expect((await db.siteRestock.findFirstOrThrow({ where: { packId: "gold", status: "LIVE" }, orderBy: { version: "desc" } })).removeIds).toEqual([inGold[1].id]);
+      const hist = (await restockHistory(db, ["cobalt"])).get("cobalt")!;
+      expect(hist[0]).toMatchObject({ version: 3, removed: 2, note: PRIZE_POOL_NOTE });
+      expect(JSON.stringify(hist)).not.toContain("emily");
+
+      // All or nothing: one item held for a timed event leaves the other in its pool, with no new version.
+      await db.siteCopy.update({ where: { id: inCobalt[2].id }, data: { restockId: "grail-escape:spotlight:test" } });
+      expect((await prizeCandidates(db, { q: "PoolPrize", where: "pool" })).find((c) => c.id === inCobalt[2].id)).toMatchObject({ eligible: false, blocked: "Held for a timed event" });
+      await expect(addPrizeCopies(db, "t", { copyIds: [inCobalt[3].id, inCobalt[2].id] })).rejects.toThrow(/timed event/);
+      expect(await db.siteCopy.findUniqueOrThrow({ where: { id: inCobalt[3].id } })).toMatchObject({ status: "POOLED", packId: "cobalt" });
+      expect(await db.siteRestock.count({ where: { packId: "cobalt", status: "LIVE", version: 4 } })).toBe(0);
+      await db.siteCopy.update({ where: { id: inCobalt[2].id }, data: { restockId: null } });
+
+      // Removing a prize: a single goes to the Card Shop, a sealed pack to Drafts, as before.
+      const up = (await prizeDesk(db)).upNext;
+      await removePrize(db, "t", { id: up[0].id });
+      await removePrize(db, "t", { id: up[1].id });
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: inGold[1].id } })).status).toBe("DRAFT");
+      expect((await db.siteCopy.findUniqueOrThrow({ where: { id: inCobalt[0].id } })).status).toBe("FOR_SALE");
+
+      // Race: 3 cards left; staff picks each one while three packs are opened. Every card ends in exactly one place.
+      const rest = await db.siteCopy.findMany({ where: { packId: "cobalt", status: "POOLED" } });
+      expect(rest).toHaveLength(3);
+      const done = await Promise.allSettled([
+        ...rest.map((c) => addPrizeCopies(db, "t", { copyIds: [c.id] })),
+        ...rest.map(() => storeAction(db, customer, { action: "open", requestId: randomUUID(), id: "cobalt" })),
+      ]);
+      const now = await db.siteCopy.findMany({ where: { id: { in: rest.map((c) => c.id) } } });
+      const prizes = now.filter((c) => c.status === "PRIZE"), vaulted = now.filter((c) => c.status === "VAULTED");
+      expect(prizes.length + vaulted.length).toBe(3);
+      expect(prizes.every((c) => c.ownerId === null)).toBe(true);
+      expect(vaulted.every((c) => c.ownerId === customer.id)).toBe(true);
+      expect(done.slice(0, 3).filter((r) => r.status === "fulfilled")).toHaveLength(prizes.length);
+      expect(done.slice(3).filter((r) => r.status === "fulfilled")).toHaveLength(vaulted.length);
+      expect(await db.siteGiveawayPrize.count({ where: { copyId: { in: vaulted.map((c) => c.id) }, removedAt: null } })).toBe(0);
+    } finally {
+      await db.siteGiveawayPrize.deleteMany();
+    }
   });
 
   it("EV hard stop (Dec 16 2026): a pool far above its band can't be opened and shows Restocking; nothing is charged", async () => {
