@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { klaviyoConfig, METRICS, noteShortfall, resetKlaviyoAccountCheck, runKlaviyoSync, type Fetch } from "./klaviyo.server";
+import { klaviyoConfig, METRICS, noteShortfall, resetKlaviyoAccountCheck, runKlaviyoSync, unsubscribeAddress, type Fetch } from "./klaviyo.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -144,6 +144,40 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     expect(new Set(sent.email)).toEqual(new Set(people.map((p) => p.email)));
     expect(sent.email).toHaveLength(230);
     expect(sent.sms).toHaveLength(120);
+    // Our records say so too, so a reopened account isn't shown as subscribed. The open and erased ones are as they were.
+    const row = (id: string) => db.siteMarketing.findUniqueOrThrow({ where: { customerId: id } });
+    expect(await row("kl-closed-0")).toMatchObject({ emailOptOutAt: people[0].closedAt, smsOptOutAt: people[0].closedAt, emailSource: "closed", smsSource: "closed" });
+    expect(await row("kl-closed-200")).toMatchObject({ emailOptOutAt: people[200].closedAt, smsOptOutAt: null, smsSource: null });
+    expect(await row(quiet.id)).toMatchObject({ emailOptOutAt: null });
+    expect((await row("kl-gone")).emailSource).toBeNull();
+    await db.siteCustomer.update({ where: { id: "kl-closed-0" }, data: { closedAt: null } });
+    const k = fakeKlaviyo();
+    await runKlaviyoSync({ db, env: smsEnv, fetch: k.fetch });
+    expect(k.calls.filter((c) => c.path.startsWith("/profile-subscription"))).toHaveLength(0);
+  });
+
+  it("takes one address off email, and off texts when Klaviyo knows a number (it refuses texts without one)", async () => {
+    const ask = async (phone: string | null, refuseSms = false) => {
+      const calls: Call[] = [];
+      const f = (async (input: string, init: RequestInit) => {
+        const c = { method: init.method!, path: String(input).replace("https://a.klaviyo.com/api", ""), body: init.body ? JSON.parse(String(init.body)) : null };
+        calls.push(c);
+        if (c.path === "/accounts") return new Response(JSON.stringify({ data: [{ attributes: { contact_information: { organization_name: "Cardbit" } } }] }));
+        if (c.method === "GET") return new Response(JSON.stringify({ data: [{ attributes: { phone_number: phone } }] }));
+        const a = c.body.data.attributes.profiles.data[0].attributes;
+        if (a.subscriptions.sms && (refuseSms || !a.phone_number)) return new Response("'phone_number' must not be empty", { status: 400 });
+        return new Response("", { status: 202 });
+      }) as unknown as Fetch;
+      const r = await unsubscribeAddress({ db, env, fetch: f }, "left+1@klaviyo.test").catch(() => "refused");
+      return { r, find: decodeURIComponent(calls.find((c) => c.path.startsWith("/profiles"))!.path), stops: calls.filter((c) => c.path.startsWith("/profile-sub")).map((c) => c.body.data.attributes.profiles.data[0].attributes) };
+    };
+    const off = { marketing: { consent: "UNSUBSCRIBED" } };
+    const email = { email: "left+1@klaviyo.test", subscriptions: { email: off } };
+    const a = await ask(null);
+    expect(a).toMatchObject({ r: { klaviyo: "unsubscribed" }, stops: [email] });
+    expect(a.find).toContain('equals(email,"left+1@klaviyo.test")');
+    expect((await ask("+12055551234")).stops).toEqual([email, { email: "left+1@klaviyo.test", phone_number: "+12055551234", subscriptions: { sms: off } }]);
+    expect((await ask("+12055551234", true)).stops[0]).toEqual(email);
   });
 
   it("sends flow events only for customers with consent, once each", async () => {

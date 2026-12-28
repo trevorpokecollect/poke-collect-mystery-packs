@@ -1520,7 +1520,7 @@ model SiteMarketing {
   smsRequestedAt DateTime?
   smsConfirmedAt DateTime?
   smsOptOutAt    DateTime?
-  emailSource    String? // where the latest email consent change came from: welcome-rewards | account | staff | klaviyo
+  emailSource    String? // where the latest email consent change came from: welcome-rewards | account | staff | klaviyo | closed
   smsSource      String? // same, for text alerts
   termsVersion   String?
   ip             String?

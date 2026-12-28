@@ -44,6 +44,7 @@ async function page(customerId: string, error?: string) {
      <ul class="lose"><li>Unused Cardbits are forfeited and can't be refunded.</li>
      <li>Cards still in My Vault go back to Cardbit's stock. <a href="/account">Ship or Sell Back</a> anything you want to keep first.</li>
      ${sub ? "<li>Your Pack Pass stops renewing.</li>" : ""}
+     <li>Cardbit's marketing emails and texts stop.</li>
      <li>Your name, email, phone and chat messages are erased. Order and payment records are kept as the law requires (see our <a href="/policies#privacy-policy">Privacy Policy</a>).</li></ul>
      ${blocked ? `<p class="err" role="status">Your shipment is being packed. You can delete your account once it's on its way.</p>` : `
      <form method="post">
