@@ -9,7 +9,7 @@ function tiles(packs: ChasePack[]) {
   const src = read("cardbit-storefront.js"), window: Record<string, unknown> = {};
   const ctx = createContext({ window, globalThis: window, state: { packs } }) as Record<string, unknown>;
   runInContext(read("cardbit-collector-rules.js"), ctx);
-  runInContext(`const site=()=>true, retailAmount=c=>c.retailBits, poolValue=c=>c.priceBits;
+  runInContext(`const MADNESS="madness-box", site=()=>true, retailAmount=c=>c.retailBits, poolValue=c=>c.priceBits;
     ${src.slice(src.indexOf("  function ownChases("), src.indexOf("  function shortName("))}
     this.ids=p=>chaseCards(p).map(x=>x.card.id);`, ctx);
   return packs.map((p) => (ctx.ids as (p: ChasePack) => string[])(p));
@@ -25,9 +25,9 @@ function card(id: string, printing: number, bits: number, extra: Partial<ChaseCa
 describe("top chases outside the storefront", () => {
   it("are the ones on the pack tiles, for any pools", () => {
     for (let round = 0; round < 60; round++) {
-      const packs: ChasePack[] = Array.from({ length: 5 }, (_, p) => ({
-        id: `p${p}`, priceBits: [350, 1000, 2500, 3500, 6500][rnd(5)], remaining: rnd(9) ? 5 : 0,
-        blend: p === 4 ? { sources: ["p0", "p1"] } : null,
+      const packs: ChasePack[] = Array.from({ length: 6 }, (_, p) => ({
+        id: p === 5 ? "madness-box" : `p${p}`, priceBits: [350, 1000, 2500, 3500, 6500][rnd(5)], remaining: rnd(9) ? 5 : 0,
+        blend: p === 4 ? { sources: ["p0", "p1"] } : p === 5 ? { sources: ["p0", "p1", "p2", "p3", "p4"] } : null,
         cards: Array.from({ length: 2 + rnd(12) }, (_, i) => { const n = rnd(18); return card(`${p}-${i}`, n, 200 + n * 250 + rnd(3) * 100, { appeal: n % 7 === 0 ? 0 : 1 + (n % 2), kind: n % 5 === 0 ? "slab" : "card", remaining: rnd(10) ? 1 : 0 }); }),
       }));
       const mine = topChases(packs);
