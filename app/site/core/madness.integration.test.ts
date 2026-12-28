@@ -11,6 +11,7 @@ import { MADNESS_ID, madnessAnnounced } from "./madness";
 import { runMadness } from "./madness.server";
 import { forget } from "./memo.server";
 import { refreshList } from "./pick-list.server";
+import { priceKey } from "./stock.server";
 import { floorDraw } from "../play/fair.server";
 import { LIST_RULES } from "../store/pick-list";
 import { addPrizeCopies } from "../promos/giveaway-prizes.server";
@@ -153,6 +154,21 @@ describe.skipIf(!url)("Monday Madness box", () => {
     expect(await db.siteCopy.count({ where: { kind: "slab", id: { not: slabPrize }, status: { notIn: ["DRAFT", "VAULTED"] } } })).toBe(0);
     expect(await runMadness(db, TUESDAY)).toEqual({ mode: "off" });
     expect((await storeState(db, customer)).packs.some((x) => x.id === MADNESS_ID)).toBe(false);
+  }, 60_000);
+
+  it("sells several boxes at once when items take their price from the price list", async () => {
+    await runMadness(db, PREP); await refreshList(db, MADNESS_ID, { now: PREP });
+    vi.setSystemTime(MONDAY); await runMadness(db, MONDAY);
+    // As on the live site: most copies carry no price of their own.
+    const pooled = await db.siteCopy.findMany({ where: { status: "POOLED" } });
+    await db.sitePrice.createMany({ skipDuplicates: true, data: pooled.map((c) => ({ printingKey: priceKey(c.printingKey, c.condition), retailBits: c.retailBits })) });
+    await db.siteCopy.updateMany({ where: { status: "POOLED" }, data: { retailBits: null } });
+    forget(CATALOG_KEY);
+    const c = await buyer("prices@madness.test");
+    const { openingIds } = (await storeAction(db, c, { action: "open-many", requestId: randomUUID(), id: MADNESS_ID, quantity: 3, amount: 10_500 })) as { openingIds: string[] };
+    expect(openingIds).toHaveLength(3);
+    for (const id of openingIds) expect((await retailOf(db, await db.siteCopy.findMany({ where: { openingId: id } }))).reduce<number>((t, v) => t + (v ?? 0), 0)).toBeGreaterThanOrEqual(1225);
+    expect((await db.siteWallet.findUniqueOrThrow({ where: { customerId: c.id } })).balance).toBe(1_000_000 - 10_500);
   }, 60_000);
 
   it("stays off when staff switched it off, waits when there are too few items, and stops over its value limit", async () => {

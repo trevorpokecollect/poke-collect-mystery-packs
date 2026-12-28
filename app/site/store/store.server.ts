@@ -1031,7 +1031,9 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (a.amount !== total) throw new StoreError("catalog_changed", "The pack price changed. Review the total again.");
         await playGuard(() => assertWithinLimits(tx, customer.id, "spend", total));
         let pool = await lockedPool(tx, pack);
-        const left = packsLeft(pool, pack, (c) => c.retailBits ?? 0);
+        // Each copy's value as the draw reads it: most copies carry no price of their own, so the price list fills in.
+        const prices = await txPrices(tx, pool.map(pk));
+        const left = packsLeft(pool, pack, (c) => c.retailBits ?? prices.get(pk(c))?.retailBits ?? 0);
         if (left < qty!)
           throw new StoreError(left ? "short_stock" : "sold_out", left ? `Only ${left} ${left === 1 ? "pack is" : "packs are"} left. Choose ${left} or fewer.` : "This pack has sold out.", 409, { available: left });
         if (pack.priceBits > 0 && (await balanceOf(tx, customer.id)) < total) throw new StoreError("insufficient_bits", "Add Cardbits before confirming this purchase.");
