@@ -1,5 +1,6 @@
 // Public slab media: /media/slab/<id>/v<version>/{turntable.mp4,poster.jpg,front.jpg,back.jpg}.
 // The version in the path changes whenever the file does, so responses are cached for a year (Railway CDN).
+// Cross-origin on purpose: Card Broker (another domain) shows these public pictures on its staff screens.
 // Range requests are honored: Safari and iOS only play MP4 that can be fetched in ranges.
 import type { LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -21,7 +22,7 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
     "Content-Type": f.type,
     "Accept-Ranges": "bytes",
     "Cache-Control": "public, max-age=31536000, immutable",
-    "Cross-Origin-Resource-Policy": "same-site",
+    "Cross-Origin-Resource-Policy": "cross-origin",
     "X-Content-Type-Options": "nosniff",
   };
   const range = parseRange(request.headers.get("range"), size);

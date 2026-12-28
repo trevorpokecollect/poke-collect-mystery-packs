@@ -19,7 +19,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
       "Content-Type": p.photoType,
       "Content-Length": String(body.length),
       "Cache-Control": "public, max-age=31536000, immutable",
-      "Cross-Origin-Resource-Policy": "same-site",
+      "Cross-Origin-Resource-Policy": "cross-origin",
       "X-Content-Type-Options": "nosniff",
     },
   });
