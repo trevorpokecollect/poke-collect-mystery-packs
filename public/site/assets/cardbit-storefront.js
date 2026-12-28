@@ -630,11 +630,10 @@
   }
   /* SITE: the dark countdown (Trevor, Dec 28 2026: "a little ominous countdown timer on the website where monday madness will
      show up later", "it should pique your interest ... and look very ominous"). Before the first opening a shut box sits in
-     the dark in that spot: light leaks from under its lid, something looks out, and the time glows on its front. It never
-     says what is inside. The last hour, ten minutes and minute each get worse (data-stage). A knock gets an answer. When the
-     time is up it shakes until the store has the real box (state.packs), which then takes its place without a reload.
+     the dark in that spot: light leaks from under its lid, something looks out, and the time glows on its front. No words on it
+     ("Just remove the text entirely"). The last hour, ten minutes and minute each get worse (data-stage). A knock shakes it.
+     When the time is up it shakes until the store has the real box (state.packs), which then takes its place without a reload.
      state.lurk = {at}, from madnessTeaser on the server; null at any other time. */
-  const LURK_WORDS = ['Not Yet', 'It Heard That', 'Stop Knocking', 'It Knocked Back'];
   const lurkNow = () => window.CardbitEvents?.now?.() ?? Date.now();
   const lurkStage = ms => ms <= 0 ? 4 : ms <= 60000 ? 3 : ms <= 600000 ? 2 : ms <= 3600000 ? 1 : 0;
   const lurkDigits = ms => [Math.floor(ms/3600000), Math.floor(ms%3600000/60000), Math.floor(ms%60000/1000)].map(n => String(n).padStart(2,'0')).join('');
@@ -644,15 +643,13 @@
     const d = lurkDigits(Math.max(0, ms)), pic = (name, w, h, cls) => '<img class="'+cls+'" src="/site/img/lurk/'+name+'-v1.webp" alt="" width="'+w+'" height="'+h+'" decoding="async">';
     const hour = new Date(at).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Chicago'}).replace(':00','')+' CT';
     const pair = (i, word) => '<span><b>'+d[i]+'</b><b>'+d[i+1]+'</b><small>'+word+'</small></span>';
-    return '<section class="cb-lurk" data-lurk="'+at+'" data-stage="'+lurkStage(ms)+'" aria-label="Something Wants Out">'+
+    return '<section class="cb-lurk" data-lurk="'+at+'" data-stage="'+lurkStage(ms)+'" aria-label="Countdown to '+esc(hour)+'">'+
       '<div class="cb-lurk-scene" aria-hidden="true">'+pic('scene',1536,1024,'cb-lurk-room')+'<i class="cb-lurk-leak"></i><i class="cb-lurk-leak"></i>'+
         '<span class="cb-lurk-eyes">'+pic('eyes',364,48,'')+'</span>'+pic('lid',694,137,'cb-lurk-lid')+'</div><span class="cb-lurk-fog" aria-hidden="true"><i></i></span>'+
       '<button type="button" class="cb-lurk-knock" data-lurk-knock aria-label="Knock on the Box"></button>'+
-      '<p class="cb-lurk-line" aria-live="polite" data-line="'+(ms <= 0 ? 'It’s Getting Out' : 'Something Wants Out')+'">'+(ms <= 0 ? 'It’s Getting Out' : 'Something Wants Out')+'</p>'+
-      '<div class="cb-lurk-clock" role="timer" aria-label="Time Left">'+pair(0,'Hrs')+'<em aria-hidden="true">:</em>'+pair(2,'Min')+'<em aria-hidden="true">:</em>'+pair(4,'Sec')+'</div>'+
-      '<p class="cb-lurk-until">The Lid Holds Until <span>'+esc(hour)+'</span></p></section>';
+      '<div class="cb-lurk-clock" role="timer" aria-label="Time Left">'+pair(0,'Hrs')+'<em aria-hidden="true">:</em>'+pair(2,'Min')+'<em aria-hidden="true">:</em>'+pair(4,'Sec')+'</div></section>';
   }
-  let lurkTry = 0, lurkBusy = false, lurkWord = 0;
+  let lurkTry = 0, lurkBusy = false;
   function lurkTick() {
     const el = root?.querySelector('.cb-lurk'); if (!el) return;
     if (window.CardbitBarsPaused) { el.remove(); return; } // Pause Bars staff switch
@@ -661,8 +658,6 @@
     if (el.dataset.stage !== stage) el.dataset.stage = stage;
     if (ms > 0) return;
     if (madnessBox()) { lurkOut(el); return; }
-    const line = el.querySelector('.cb-lurk-line');
-    if (line.dataset.line !== 'It’s Getting Out') line.textContent = line.dataset.line = 'It’s Getting Out';
     if (ms < -300000) { el.remove(); return; }
     /* The store puts the box on sale within about 25 seconds of the hour. Open pages ask at their own moment, not all at once. */
     if (!lurkTry) lurkTry = Date.now() + Math.max(0, 14000 + ms) + Math.random()*14000;
@@ -684,10 +679,9 @@
   }
   setInterval(lurkTick, 1000);
   document.addEventListener('click', event => {
-    const el = event.target.closest?.('[data-lurk-knock]')?.closest('.cb-lurk'), line = el?.querySelector('.cb-lurk-line'); if (!line) return;
+    const el = event.target.closest?.('[data-lurk-knock]')?.closest('.cb-lurk'); if (!el) return;
     el.classList.remove('is-knocked'); void el.offsetWidth; el.classList.add('is-knocked');
-    if (el.dataset.stage !== '4') line.textContent = LURK_WORDS[lurkWord++ % LURK_WORDS.length];
-    clearTimeout(el.lurkTimer); el.lurkTimer = setTimeout(() => { el.classList.remove('is-knocked'); line.textContent = line.dataset.line; }, 1900);
+    clearTimeout(el.lurkTimer); el.lurkTimer = setTimeout(() => el.classList.remove('is-knocked'), 1900);
   });
   /* Its eyes follow the pointer on computers. */
   document.addEventListener('pointermove', event => {
