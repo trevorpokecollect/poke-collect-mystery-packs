@@ -25,7 +25,7 @@ const wipe = async () => {
   await db.siteKlaviyoEvent.deleteMany();
   await db.siteMarketing.deleteMany();
   await db.siteLedger.deleteMany({ where: { idempotencyKey: { startsWith: "welcome:sms:" } } });
-  await db.siteSharedValue.deleteMany({ where: { key: { in: ["klaviyo-sms-backfill", "klaviyo-sms-poll"] } } });
+  await db.siteSharedValue.deleteMany({ where: { key: { in: ["klaviyo-sms-backfill", "klaviyo-sms-poll", "klaviyo-erased-unsub"] } } });
   await db.siteTopup.deleteMany({ where: { billingZip: "00000" } });
   await db.siteWant.deleteMany();
   await db.siteCopyEvent.deleteMany({ where: { actor: "klaviyo-test" } });
@@ -154,6 +154,34 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     const k = fakeKlaviyo();
     await runKlaviyoSync({ db, env: smsEnv, fetch: k.fetch });
     expect(k.calls.filter((c) => c.path.startsWith("/profile-subscription"))).toHaveLength(0);
+  });
+
+  it("once: finds people who deleted their account by account id and unsubscribes them, unless the address is used again", async () => {
+    const ids = ["kl-erased-1", "kl-erased-2", "kl-erased-3"];
+    await db.siteCustomer.deleteMany({ where: { id: { in: ids } } });
+    await db.siteCustomer.createMany({ data: ids.map((id) => ({ id, email: `${id}@erased.cardbit.invalid`, closedAt: new Date() })) });
+    const profiles = [
+      { email: "old1@klaviyo.test", phone_number: "+12055550001" },
+      { email: "FAN@klaviyo.test", phone_number: null }, // signed up again
+      { email: "old3@klaviyo.test", phone_number: null },
+    ];
+    const run = async (status = 200) => {
+      const k = fakeKlaviyo("Cardbit", (c) => (c.path.startsWith("/profiles?") && status !== 200 ? status : null));
+      const f = (async (input: string, init: RequestInit) => {
+        const r = await (k.fetch as unknown as typeof fetch)(input, init);
+        return String(input).includes("/profiles?") && r.ok ? new Response(JSON.stringify({ data: profiles.map((attributes) => ({ attributes })) })) : r;
+      }) as unknown as Fetch;
+      expect(await runKlaviyoSync({ db, env, fetch: f })).toMatchObject({ enabled: true });
+      return { asked: k.calls.filter((c) => c.path.startsWith("/profiles?")).map((c) => decodeURIComponent(c.path)), stops: k.calls.filter((c) => c.path === "/profile-subscription-bulk-delete-jobs").map((c) => c.body.data.attributes.profiles.data[0].attributes) };
+    };
+    expect((await run(500)).stops).toHaveLength(0); // Klaviyo down: the rest of the sync still ran, and it tries again
+    const r = await run();
+    for (const id of ids) expect(r.asked[0]).toContain(`"${id}"`);
+    expect(r.stops.map((a) => [a.email, a.phone_number, Object.keys(a.subscriptions)])).toEqual([
+      ["old1@klaviyo.test", undefined, ["email"]], ["old1@klaviyo.test", "+12055550001", ["sms"]], ["old3@klaviyo.test", undefined, ["email"]],
+    ]);
+    expect(await run()).toEqual({ asked: [], stops: [] });
+    await db.siteCustomer.deleteMany({ where: { id: { in: ids } } });
   });
 
   it("takes one address off email, and off texts when Klaviyo knows a number (it refuses texts without one)", async () => {
