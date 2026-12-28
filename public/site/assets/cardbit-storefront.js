@@ -3189,8 +3189,10 @@
       else if(base==='packs'&&id){const p=appSeriesEnabled({id})&&sub!=='walkthrough'?{id}:known(state?.packs,id);
         /* SITE: a pack that was sold and has ended (server sets data-pack-ended, Dec 11 2026) says so, with Shop Packs. */
         const ended=!p&&root.dataset.packEnded&&root.dataset.packEndedId===id?root.dataset.packEnded:'';
-        body=p?packDetail(p,sub==='walkthrough'):ended?empty('This Pack Has Ended',ended+' Is No Longer For Sale. Cards Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):missing();
-        title=p?packTitle(p)+' pack':ended?'This Pack Has Ended':'Unavailable Pack';}
+        /* Monday Madness is back every week (Dec 28 2026). */
+        const back=ended&&id===MADNESS;
+        body=p?packDetail(p,sub==='walkthrough'):back?empty('Back Next Monday',ended+' Is Sold Only on Mondays. Items Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):ended?empty('This Pack Has Ended',ended+' Is No Longer For Sale. Cards Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):missing();
+        title=p?packTitle(p)+' pack':back?'Back Next Monday':ended?'This Pack Has Ended':'Unavailable Pack';}
       else if(base==='demo'&&appSeriesEnabled({id})){
         body='<section class="cb-wrap cb-page" data-series-pool>'+bread('packs/'+id,packTitle({id}))+'<h1>'+esc(packTitle({id}))+' Opening</h1><p class="cb-sub" data-series-source role="status">Loading This Product’s Card Pool…</p><div data-series-opening></div></section>';
         title='Open a '+packTitle({id})+' pack';
