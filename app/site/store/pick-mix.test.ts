@@ -32,7 +32,7 @@ describe("Monday Madness box picker", () => {
     expect(Math.max(...list.map((c) => c.v))).toBeLessThanOrEqual(41_000);
     expect(r.kinds.card).toBeGreaterThan(400);
     expect(r.kinds.sealed).toBeGreaterThan(100);
-    expect(r.kinds.slab).toBeGreaterThan(50);
+    expect(r.kinds.slab).toBeGreaterThan(35);
     expect(new Set(list.map((c) => c.key)).size).toBeGreaterThan(400);
     expect(new Set(r.ids).size).toBe(r.ids.length);
     // What the wins leave goes to big hits: one from the top range, more than one in all over $50.
@@ -43,12 +43,12 @@ describe("Monday Madness box picker", () => {
   });
 
   // Trevor, Dec 27 2026: "I do want more slabs in the box overall, and more booster packs", "break even or better to be 1/4
-  // or 1/5 at the most".
-  it("a slab in about 1 box in 3, two booster packs in the average box, 1 box in 4 or better worth the price, counted right", () => {
+  // or 1/5 at the most". Dec 28 2026: "there are a lot of slabs but not a lot of higher end singles".
+  it("a slab in about 1 box in 5, a single worth 1,750 or more in 1 in 7, two booster packs in the average box, 1 box in 4 or better worth the price, counted right", () => {
     const cards = stock(), r = pick(cards), list = rows(cards, r.ids);
     expect(r.evenPct!).toBeGreaterThan(0.27);
     expect(r.evenPct!).toBeLessThan(0.38);
-    let slabs = 0, packs = 0;
+    let slabs = 0, packs = 0, singles = 0;
     // The same share by drawing boxes from the list.
     let over = 0, boxes = 0;
     while (boxes < 20_000) {
@@ -59,10 +59,18 @@ describe("Monday Madness box picker", () => {
       boxes++;
       if (total >= 3500) over++;
       if (box.some((c) => c.kind === "slab")) slabs++;
+      if (box.some((c) => c.kind === "card" && c.v >= 1750)) singles++;
       packs += box.filter((c) => c.kind === "sealed").length;
     }
-    expect(slabs / boxes).toBeGreaterThan(0.25);
-    expect(slabs / boxes).toBeLessThan(0.45);
+    expect(slabs / boxes).toBeGreaterThan(0.16);
+    expect(slabs / boxes).toBeLessThan(0.28);
+    expect(singles / boxes).toBeGreaterThan(0.1);
+    expect(singles / boxes).toBeLessThan(0.2);
+    // Singles of every size up to 7,000, never the same copy twice (the hits may take one from 5,000 up too).
+    const big = list.filter((c) => c.kind === "card" && c.v >= 1750);
+    expect(new Set(big.map((c) => c.key)).size).toBe(big.length);
+    expect(big.some((c) => c.v >= 3500)).toBe(true);
+    expect(new Set(r.ids).size).toBe(r.ids.length);
     expect(packs / boxes).toBeGreaterThan(1.8);
     expect(Math.abs(over / boxes - r.evenPct!)).toBeLessThan(0.02);
     expect(shareOver(list, 5, 3, 1225, 1225)).toBeCloseTo(1, 9);
