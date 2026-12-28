@@ -218,19 +218,50 @@ export async function unsubscribeAddress(deps: KlaviyoDeps, email: string) {
   if (!cfg) return { klaviyo: "off" as const };
   const account = await verifyAccount(deps, cfg);
   if (!account.ok) return { klaviyo: "wrong_account" as const };
-  const off = { marketing: { consent: "UNSUBSCRIBED" } };
-  const stop = (attributes: object) =>
-    call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", {
-      data: { type: "profile-subscription-bulk-delete-job", attributes: { profiles: { data: [{ type: "profile", attributes }] } } },
-    });
-  await stop({ email, subscriptions: { email: off } });
-  // Texts go in their own call, with the number: Klaviyo refuses a call that includes texts without one (400, Dec 24 2026: people who
-  // deleted their account stayed subscribed to both). It comes from Klaviyo, because ours is already erased when an account is deleted.
-  const found: { data?: { attributes?: { phone_number?: string | null } }[] } | null =
-    await call(deps, cfg, "GET", `/profiles?fields[profile]=phone_number&filter=${encodeURIComponent(`equals(email,${JSON.stringify(email)})`)}`);
-  const phone = found?.data?.[0]?.attributes?.phone_number;
-  if (phone) await stop({ email, phone_number: phone, subscriptions: { sms: off } });
+  await stopMarketing(deps, cfg, { email });
+  // The number comes from Klaviyo, because ours is already erased when an account is deleted.
+  const [found] = await findProfiles(deps, cfg, `equals(email,${JSON.stringify(email)})`);
+  if (found?.phone_number) await stopMarketing(deps, cfg, { email, phone_number: found.phone_number });
   return { klaviyo: "unsubscribed" as const };
+}
+
+const findProfiles = async (deps: KlaviyoDeps, cfg: Config, filter: string): Promise<{ email?: string | null; phone_number?: string | null }[]> => {
+  const r = await call(deps, cfg, "GET", `/profiles?fields[profile]=email,phone_number&page[size]=100&filter=${encodeURIComponent(filter)}`);
+  return ((r?.data ?? []) as { attributes?: { email?: string | null; phone_number?: string | null } }[]).map((p) => p.attributes ?? {});
+};
+
+/**
+ * Unsubscribes one person from texts (with a number) or from emails (without one). Never both in one call: Klaviyo refuses a call that
+ * includes texts without a number (400, Dec 24 2026: people who deleted their account stayed subscribed to both).
+ */
+const stopMarketing = (deps: KlaviyoDeps, cfg: Config, who: { email: string; phone_number?: string }) =>
+  call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", {
+    data: {
+      type: "profile-subscription-bulk-delete-job",
+      attributes: { profiles: { data: [{ type: "profile", attributes: { ...who, subscriptions: { [who.phone_number ? "sms" : "email"]: { marketing: { consent: "UNSUBSCRIBED" } } } } }] } },
+    },
+  });
+
+const ERASED_KEY = "klaviyo-erased-unsub";
+/**
+ * One time (Trevor, Dec 28 2026): people who deleted their account while the refused call above was live are still subscribed. Their address
+ * is erased here, so find them in Klaviyo by account id. An address or number that an account uses again is left alone.
+ */
+export async function unsubscribeErased(deps: KlaviyoDeps, cfg: Config) {
+  const { db } = deps;
+  if (await db.siteSharedValue.findUnique({ where: { key: ERASED_KEY } })) return;
+  const gone = await db.siteCustomer.findMany({ where: { email: { endsWith: "@erased.cardbit.invalid" } }, select: { id: true }, take: 100 });
+  const people = gone.length ? await findProfiles(deps, cfg, `any(external_id,${JSON.stringify(gone.map((c) => c.id))})`) : [];
+  let stopped = 0;
+  for (const { email, phone_number } of people) {
+    if (!email || (await db.siteCustomer.count({ where: { email: email.toLowerCase() } }))) continue;
+    await stopMarketing(deps, cfg, { email });
+    if (phone_number && !(await db.siteMarketing.count({ where: { smsPhone: phone_number } })))
+      await stopMarketing(deps, cfg, { email, phone_number }).catch((e) => console.error("[site-klaviyo] erased account: texts refused", (e as Error).message));
+    stopped++;
+  }
+  await db.siteSharedValue.createMany({ data: [{ key: ERASED_KEY, value: { erased: gone.length, found: people.length, stopped }, at: deps.now?.() ?? new Date() }], skipDuplicates: true });
+  console.log(`[site-klaviyo] erased accounts: ${gone.length}, in Klaviyo ${people.length}, unsubscribed ${stopped}`);
 }
 
 const UNSUB_MAX = 100; // Klaviyo's limit of profiles in one bulk unsubscribe call
@@ -913,6 +944,7 @@ export async function runKlaviyoSync(deps: KlaviyoDeps) {
   const sms = await pollSmsConfirmations(deps, cfg);
   const queued = await collectEvents(deps, cfg);
   const sent = await sendEvents(deps, cfg);
+  await unsubscribeErased(deps, cfg).catch((e) => console.error("[site-klaviyo] erased accounts not unsubscribed yet", (e as Error).message));
   return { enabled: true as const, queuedTexts, consent, waitlist, sms, queued, ...sent };
 }
 
