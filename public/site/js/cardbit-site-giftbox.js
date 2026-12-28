@@ -93,7 +93,7 @@
     'booster-box': { three: true, dir: 'img/booster-box/', v: 5, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#1f9fb0', b: CYAN, conf: [CYAN, '#ffffff', '#9af7ff', '#62e987'], kicker: 'Booster Mystery Box' },
     // Monday Madness (Trevor, Dec 27 2026: "one pack that shares every card, slab, and booster pack... We should probably make it
     // a box"): the same digital cube in violet with lime sparks. `light` colors the cube's edges, seams and lamps.
-    'madness-box': { three: true, dir: 'img/madness-box/', v: 2, face: 2, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#6d28d9', b: '#b16cff', conf: ['#b16cff', '#ffffff', '#a6ff2e', '#d9b8ff'], kicker: 'Monday Madness',
+    'madness-box': { three: true, dir: 'img/madness-box/', v: 2, face: 2, mouth: .001, art: { closed: [600, 626], lid: [600, 8], base: [600, 625] }, air: 'motes', a: '#6d28d9', b: '#b16cff', conf: ['#b16cff', '#ffffff', '#a6ff2e', '#d9b8ff'], kicker: 'Monday Madness', words: ['MONDAY', 'MADNESS'],
       main: '#a855ff', pale: '#d9b8ff', spark: '#a6ff2e',
       light: { main: '#a24dff', edge: '#e2c2ff', core: '#f1e2ff', grid: '#ecd9ff', ambient: 0x8a72b8, fill: 0xcfb0ff, rim: 0xa24dff, lamp: 0xd3a8ff, room: 0x1c0f33, panels: [0xdcbcff, 0xb48cff] } },
   };
@@ -449,6 +449,32 @@
     });
   }
 
+  /* The cube's front and side pictures. When one can't load, the cube script draws a Booster box, whatever box it is (Trevor,
+     Dec 28 2026, a Booster cube in a Monday Madness opening on his phone). So a box with its own look gets a second try,
+     then a front drawn here in its own colors with its own name. */
+  const loads = src => new Promise(ok => { const im = new Image(); im.decoding = 'async'; im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+  async function faceUrl(theme, side, lockupUrl) {
+    const url = siteRoot + theme.dir + 'face-' + side + '-v' + (theme.face || 1) + '.webp';
+    if (!theme.words || await loads(url)) return url;
+    const again = url + '?again=1'; if (await loads(again)) return again;
+    return drawnFace(theme, side, lockupUrl);
+  }
+  async function drawnFace(theme, side, lockupUrl) {
+    const c = document.createElement('canvas'), n = 1024; c.width = c.height = n; const q = c.getContext('2d');
+    const bg = q.createRadialGradient(n / 2, n * .45, 60, n / 2, n / 2, n * .75); bg.addColorStop(0, '#2a1152'); bg.addColorStop(1, '#0b0618');
+    q.fillStyle = bg; q.fillRect(0, 0, n, n); q.strokeStyle = theme.b; q.lineWidth = 14; q.strokeRect(34, 34, n - 68, n - 68);
+    if (side !== 'front') return c.toDataURL('image/png');
+    const logo = await loads(lockupUrl); if (logo) { const w = 620, h = w * logo.naturalHeight / logo.naturalWidth; q.drawImage(logo, (n - w) / 2, 240 - h / 2, w, h); }
+    const line = (text, y, size, fill, bar) => {
+      q.save(); q.translate(n / 2, y); q.transform(1, 0, -.18, 1, 0, 0); q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = '800 ' + size + 'px "Cardbit Outfit","Outfit",system-ui,sans-serif';
+      const w = q.measureText(text).width, k = Math.min(1, 860 / w); q.scale(k, k);
+      if (bar) { q.fillStyle = bar; q.fillRect(-w / 2 - 34, -size * .52, w + 68, size * 1.04); }
+      q.fillStyle = fill; q.fillText(text, 0, size * .05); q.restore();
+    };
+    line(theme.words[0], 520, 130, '#0b0618', theme.spark); line(theme.words[1], 690, 200, '#ffffff');
+    return c.toDataURL('image/png');
+  }
+
   function cinematic3d(host, options, done) {
     const theme = themeFor(options), MAIN = theme.main || CYAN, PALE = theme.pale || '#9af7ff', SPARK = theme.spark || MAIN; // the box's own light
     const best = bestTier(options.cards), glowTo = tierColor(best), rank = TIERS.indexOf(best);
@@ -504,7 +530,7 @@
     // the cube (async); falls back to the 2D cinematic if it can't start within a few seconds
     const lockupUrl = window.cardbitAssets?.['cardbit-brand-lockup.webp'] || siteRoot + 'assets/cardbit-brand-lockup.webp';
     const giveUp = setTimeout(() => { if (!B) fallback(); }, 6000);
-    loadBox3D().then(M => M.create({ lockupUrl, lite, light: theme.light, frontUrl: siteRoot + theme.dir + 'face-front-v' + (theme.face || 1) + '.webp', sideUrl: siteRoot + theme.dir + 'face-side-v' + (theme.face || 1) + '.webp' })).then(b => {
+    Promise.all([loadBox3D(), faceUrl(theme, 'front', lockupUrl), faceUrl(theme, 'side', lockupUrl)]).then(([M, frontUrl, sideUrl]) => M.create({ lockupUrl, lite, light: theme.light, frontUrl, sideUrl })).then(b => {
       if (over || failed) { b.dispose(); return; }
       clearTimeout(giveUp); B = b;
       if (lite) {

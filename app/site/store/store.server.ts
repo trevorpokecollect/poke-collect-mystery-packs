@@ -45,6 +45,7 @@ import { freePackChanceView, freePackForOpening } from "../promos/free-pack-chan
 import { PresentError, pickPresent, pickPresents, presentView, presentsForOpening } from "../promos/presents.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { TicketError, useTicket, xmasForOpening, xmasView } from "../promos/christmas-eve.server";
+import { checkFreePack, freePackCheckState } from "../promos/signup-watch.server";
 import { cleanBrowserId, freeSpinKind, pickWelcomePack, slabInvasionKinds, welcomeBlock, welcomeNeeds, welcomeOpeningIds, welcomePackOn } from "../promos/welcome-pack.server";
 import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus } from "../promos/first-pack.server";
 import { hasOffer, LOOP, twoPackBits } from "../promos/buyer-offers";
@@ -542,6 +543,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     (preview ? topupEventView(db, preview).then((v) => v ?? topupEventView(db, now)) : topupEventView(db, now)).catch(() => null), // Top-Up Bonus event (Dec 15 2026): +N% on every top-up while it runs
     topupSpinFor(db, customer.id, preview ?? now, preview ? previewFrom() : undefined).catch(() => ({ ready: null, offer: null })), // Free Pack Spin on a $20+ top-up (Dec 16 2026)
   ]);
+  const freePackCheck = welcomePackOn() ? await freePackCheckState(db, customer.id).catch(() => null) : null;
   const [signupLocked, passInv, prices, spins, promoFresh, salePulls, milestoneBoost, roundTwo] = await Promise.all([
     // Signup Lock (Dec 6 2026): sign-up Cardbits the first top-up unlocks, shown with the +20% (only before any purchase).
     firstTopup ? signupLockedBits(db, customer).catch(() => 0) : Promise.resolve(0),
@@ -596,7 +598,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
 
   return {
     site: true,
-    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstOpens: LOOP, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked, ...(!firstTopup.boost && hasOffer("two-pack", customer) ? { twoPackBits: twoPackBits() } : {}), ...(LOOP && hasOffer("buy-loop", customer) ? { loop: LOOP } : {}), ...(hasOffer("quick-buy", customer) ? { quick: true } : {}) } : null, roundTwo, buy25: hasOffer("round-two", customer) || !!roundTwo?.back || (!!dbl && now >= dbl.startsAt) || !!firstTopup?.boost, ...(!isUnlocked && welcomeSet.size && hasOffer("more-demos", customer) ? { moreDemos: true } : {}), ...(hasOffer("pay-ship", customer) && payShipReady() ? { payShip: true } : {}), topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: welcomeReady ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback: welcomeBuyback && hasOffer("keep-card", customer) ? { ...welcomeBuyback, keep: true } : welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, milestoneBoost, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
+    account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstOpens: LOOP, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked, ...(!firstTopup.boost && hasOffer("two-pack", customer) ? { twoPackBits: twoPackBits() } : {}), ...(LOOP && hasOffer("buy-loop", customer) ? { loop: LOOP } : {}), ...(hasOffer("quick-buy", customer) ? { quick: true } : {}) } : null, roundTwo, buy25: hasOffer("round-two", customer) || !!roundTwo?.back || (!!dbl && now >= dbl.startsAt) || !!firstTopup?.boost, ...(!isUnlocked && welcomeSet.size && hasOffer("more-demos", customer) ? { moreDemos: true } : {}), ...(hasOffer("pay-ship", customer) && payShipReady() ? { payShip: true } : {}), topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: freePackCheck === "preview" || (welcomeReady && freePackCheck === "waiting") ? { ready: false, check: true, needs: { email: false, sms: false }, hidden: !!customer.welcomeHiddenAt } : welcomeReady && !freePackCheck ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback: welcomeBuyback && hasOffer("keep-card", customer) ? { ...welcomeBuyback, keep: true } : welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, milestoneBoost, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
     packs: packViews,
     singles,
     goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings, { packId: goldRush.packId, startUtc: Date.parse(goldRush.startsAt), endUtc: Date.parse(goldRush.endsAt) })) } : null,
@@ -716,6 +718,8 @@ export async function storeAction(db: PrismaClient, customer: SiteCustomer, a: S
   const reqId = `${customer.id}:${a.requestId}`;
   const fingerprint = fingerprintOf(a);
   const key = `req:${reqId}`;
+  // Free pack check (Dec 28 2026): the hold is written before the transaction, which the refusal rolls back.
+  if (a.action === "welcome-open" && (await welcomeBlock(db, customer.id, process.env, cleanBrowserId(a.browser))) === null) await checkFreePack(db, customer);
 
   return storeTx(db, customer, a, reqId, fingerprint, key).catch((e) => {
     // Klaviyo R02 "Not Enough Cardbits" reminder (no-op unless Klaviyo is configured).
@@ -1042,6 +1046,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (block === "signup") throw new StoreError("welcome_signup", "Join Cardbit Email News and Text Alerts to Spin for Your Free Pack.", 403);
         if (block === "used") throw new StoreError("welcome_used", "You already opened your Welcome Pack.", 409);
         if (block === "browser") throw new StoreError("welcome_used", "A Welcome Pack was already opened on this browser with another account. It’s one per person.", 409);
+        if (block === "check") throw new StoreError("welcome_check", "Your Free Pack Is Getting a Quick Check. We’ll Send a Notification to Your Account When It’s Ready.", 409);
+        if (block === "declined") throw new StoreError("welcome_declined", "We Couldn’t Approve a Free Pack for This Account. Questions? Email Support@cardbit.com.", 409);
         // Trevor, Dec 5 2026: a random pack from the whole lineup, averaging about $8 of card value since Dec 6
         // (pickWelcomePack). Only packs that can really be opened are candidates; if one sells out between the pick
         // and the lock, it's left out and the pick is made again over the rest (still weighted to the target).

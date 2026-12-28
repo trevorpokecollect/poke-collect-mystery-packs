@@ -392,3 +392,8 @@ html[data-fv] #cardbit-store .has-fan .cbw-pack-x { top:4px; right:4px; margin:0
   :is(#cardbit-store,html) dialog.cbws-fv.is-gate { padding-bottom:0; scroll-padding-bottom:110px; }
   :is(#cardbit-store,html) dialog.cbws-fv.is-gate .cbws-acts { position:sticky; bottom:0; z-index:4; width:100%; padding:10px 0 4px; background:linear-gradient(180deg,rgba(5,8,10,0),#05080a 22%); }
 }
+/* Free pack check (Dec 28 2026): the spin window while the pack waits for staff. */
+.cbws.is-check .cbws-frame, .cbws.is-check .cbws-tri, .cbws.is-check .cbws-name { display:none; }
+.cbws.is-check .cbws-strip { opacity:.35; }
+.cbws.is-check .cbws-got { max-width:520px; margin-inline:auto !important; font-size:16px; line-height:1.5; font-weight:500; }
+html #cardbit-store .cbw-pack[data-cbw-pack=check] .cbw-pack-x { top:50%; right:12px; margin-top:-18px; }

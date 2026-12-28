@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "./stock.server";
-import { blendMythicFits, runAutoRestock } from "./restock.server";
+import { blendMythicFits, blendRebalanceEv, runAutoRestock } from "./restock.server";
 import { DEFAULT_MIX } from "../store/tiers";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -152,6 +152,34 @@ describe.skipIf(!url)("Mythic refill for shared-pool packs (Dec 19 2026)", () =>
       expect([blendMythicFits("c", jp), blendMythicFits("c", en)]).toEqual([true, true]);
     } finally {
       process.env.SITE_BLEND_PACKS = prevEnv;
+    }
+  });
+
+  it("a pack padded with fill cards still gets Legendaries and Epics, from its own source too (Dec 28 2026)", async () => {
+    // Sapphire's shape: 200 cheap cards plus as many 500 fill cards as an average of 340 holds, about 97% EV, no hits.
+    process.env.SITE_BLEND_PACKS = "bm-blend=bm-src|en|lendmax350|fill700avg340";
+    try {
+      const rules = [["Common", 0], ["Uncommon", 150], ["Rare", 350], ["Epic", 800], ["Legendary", 1700], ["Mythic", 3500]].map(([name, min]) => ({ name, min }));
+      const mix = [["Common", 27], ["Uncommon", 45], ["Rare", 20.1], ["Epic", 4], ["Legendary", 3.5], ["Mythic", 0.4]].map(([name, pct]) => ({ name, pct }));
+      await db.sitePack.update({ where: { id: "bm-src" }, data: { priceBits: 1000 } });
+      await db.sitePack.update({ where: { id: "bm-blend" }, data: { priceBits: 350, tierMix: mix as never, tierRules: rules as never, topTierMin: 3500, minValueBits: 100 } });
+      await put("bm-src", "Cheap", 200, 200);
+      await put("bm-src", "Fill", 250, 500);
+      for (let i = 0; i < 8; i++) await put("bm-src", `HitPair${i}`, 2, 1750 + i * 10);
+      for (let i = 0; i < 8; i++) await put("bm-src", `EpicPair${i}`, 2, 820 + i * 10);
+      await runAutoRestock(db, { force: true });
+      const own = await db.siteCopy.findMany({ where: { packId: "bm-blend", status: "POOLED" } });
+      expect(own.filter((c) => c.name!.startsWith("HitPair")).length).toBeGreaterThanOrEqual(4);
+      expect(own.filter((c) => c.name!.startsWith("EpicPair")).length).toBeGreaterThanOrEqual(1);
+      expect(own.every((c) => /^(HitPair|EpicPair)/.test(c.name!))).toBe(true);
+      // The source keeps a copy of every card it lent, and its fill cards stay in its own pool.
+      for (let i = 0; i < 8; i++) expect(await db.siteCopy.count({ where: { packId: "bm-src", status: "POOLED", name: `HitPair${i}` } })).toBeGreaterThanOrEqual(1);
+      expect(await db.siteCopy.count({ where: { packId: "bm-src", status: "POOLED", name: "Fill" } })).toBe(250);
+      const ev = (await blendRebalanceEv(db, { id: "bm-blend", priceBits: 350, cardsPerPack: 1 }))!.evPct;
+      expect(ev).toBeGreaterThanOrEqual(95);
+      expect(ev).toBeLessThanOrEqual(98.89);
+    } finally {
+      process.env.SITE_BLEND_PACKS = "bm-blend=bm-src|en";
     }
   });
 });

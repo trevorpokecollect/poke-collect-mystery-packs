@@ -1283,9 +1283,46 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-feature-madness .cb-niche{background:radial-gradient(ellipse at 50% 100%,rgba(168,85,255,.34),transparent 62%)}
 #cardbit-store .cb-feature-madness .cb-feature-kicker{color:#a6ff2e}
 #cardbit-store .cb-shelf > .cb-feature-box.cb-feature-madness{display:grid;grid-column:1/-1;margin:0}
-@media (min-width:761px){#cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:minmax(300px,480px) 1fr;padding-top:10px;padding-bottom:10px}#cardbit-store .cb-feature-madness .cb-niche{height:470px}#cardbit-store .cb-feature-madness .cb-count-chip{display:none}}
-/* What a box holds (Trevor, Dec 27 2026: "cleaner and easier to understand"): one short line on the banner and the box page, and three pictures with their chances under the Buy buttons. */
-#cardbit-store .cb-feature-madness .cb-feature-lead,#cardbit-store .cb-mad-lead{margin:8px 0 0;max-width:none;color:#e6dff4;font:700 18px/1.3 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;text-wrap:balance}
+/* Computers (Trevor, Dec 28 2026: "This doesn't look good on desktop, it needs to be condensed"): one low row, the box, then its name and Buy, then its top hits. */
+@media (min-width:761px){
+  #cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:190px minmax(0,1fr) auto;grid-template-rows:auto;gap:18px;padding:8px 22px 8px 10px}
+  #cardbit-store .cb-feature-box.cb-feature-madness .cb-niche{height:200px;background:none}
+  #cardbit-store .cb-feature-box.cb-feature-madness .cb-niche .cb-shelf-wrapper{height:208px;max-width:none}
+  #cardbit-store .cb-feature-madness :is(.cb-count-chip,.cb-niche-line){display:none}
+  #cardbit-store .cb-feature-box.cb-feature-madness > .cb-feature-art{grid-column:1;grid-row:1}
+  #cardbit-store .cb-feature-box.cb-feature-madness > .cb-feature-copy{grid-column:2;grid-row:1;align-self:center}
+  #cardbit-store .cb-feature-box.cb-feature-madness > .cb-feature-top{grid-column:3;grid-row:1;align-self:center}
+  #cardbit-store .cb-feature-madness h2{font-size:clamp(28px,2.9vw,38px)}
+  #cardbit-store .cb-feature-madness .cb-count-line{margin:8px 6px 0 0;font-size:14px;padding:5px 12px;vertical-align:middle}
+  #cardbit-store .cb-feature-madness .cb-mad-tags{display:inline-flex;vertical-align:middle}
+  #cardbit-store .cb-feature-madness .cb-feature-actions{margin-top:14px;flex-wrap:nowrap}
+  #cardbit-store[data-chase-style] .cb-feature-madness .cb-feature-top .cb-feature-chases{grid-template-columns:repeat(3,64px);gap:9px}
+}
+@media (min-width:761px) and (max-width:1179px){
+  #cardbit-store .cb-feature-madness .cb-feature-chases > li:nth-child(n+4),#cardbit-store .cb-feature-madness .cb-feature-n{display:none}
+}
+@media (min-width:761px) and (max-width:899px){
+  #cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:160px minmax(0,1fr) auto;gap:14px}
+  #cardbit-store .cb-feature-box.cb-feature-madness .cb-niche .cb-shelf-wrapper{height:178px}
+  #cardbit-store .cb-feature-madness .cb-feature-odds-word{display:none}
+}
+@media (min-width:980px){
+  #cardbit-store[data-chase-style] .cb-feature-madness .cb-feature-top .cb-feature-chases{grid-template-columns:repeat(3,88px);gap:11px}
+}
+@media (min-width:1180px){
+  #cardbit-store[data-chase-style] .cb-feature-madness .cb-feature-top .cb-feature-chases{grid-template-columns:repeat(5,72px);gap:9px}
+}
+@media (min-width:1340px){
+  #cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:216px minmax(0,1fr) auto;gap:24px;padding-right:26px}
+  #cardbit-store .cb-feature-box.cb-feature-madness .cb-niche .cb-shelf-wrapper{height:226px}
+  #cardbit-store[data-chase-style] .cb-feature-madness .cb-feature-top .cb-feature-chases{grid-template-columns:repeat(5,90px);gap:12px}
+}
+/* The hits' places while the box's items load. */
+#cardbit-store .cb-feature-wait li i{display:block;aspect-ratio:5/7;border-radius:6px;background:rgba(168,85,255,.14);border:1px solid rgba(168,85,255,.28)}
+#cardbit-store .cb-feature-wait li::after{content:'';display:block;height:17px;margin-top:5px}
+/* What a box holds (Trevor, Dec 27 2026: "cleaner and easier to understand"; Dec 28 2026: tags instead of a line): three tags on the banner and the box page, and three pictures with their chances under the Buy buttons. */
+#cardbit-store .cb-mad-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+#cardbit-store .cb-mad-tags li{margin:0;padding:5px 12px;border-radius:99px;border:1px solid rgba(178,116,255,.62);background:rgba(168,85,255,.2);color:#efe6ff;font:800 14px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;white-space:nowrap}
 #cardbit-store .cb-mad-kinds{margin:18px 0 0;padding:18px;border-radius:14px;border:1px solid color-mix(in srgb,#a855ff 45%,#263033);background:linear-gradient(150deg,rgba(168,85,255,.14),rgba(17,15,28,.5) 70%);text-align:center}
 #cardbit-store .cb-mad-kinds h2{margin:0;font-size:20px;line-height:1.15}
 #cardbit-store .cb-mad-kinds > small{display:block;margin-top:4px;color:#c5d2d4;font-size:14px}
@@ -1296,8 +1333,10 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-mad-kinds li b{margin-top:2px;color:#a6ff2e;font:800 22px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
 #cardbit-store .cb-mad-kinds > p{margin:16px 0 0;color:#c5d2d4;font-size:14px;line-height:1.4}
 @media (max-width:760px){
-  #cardbit-store .cb-feature-madness .cb-feature-lead{display:block;margin:6px 0 0;font-size:14px}
-  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-lead{grid-column:2;order:0;margin:0;font-size:15px}
+  #cardbit-store .cb-feature-madness .cb-mad-tags{gap:5px;margin:2px 0 0}
+  #cardbit-store .cb-feature-madness .cb-mad-tags li{padding:4px 8px;font-size:min(11.5px,3.05vw)}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-tags{grid-column:2;order:0;margin:0 0 4px}
+  #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-tags li{padding:4px 9px;font-size:13px}
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-kinds{order:2;margin:14px 0 4px;padding:16px 12px}
   #cardbit-store .cb-mad-kinds li img{height:112px}
   #cardbit-store .cb-mad-kinds li span{font-size:14px}
@@ -1305,7 +1344,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 }
 @media (max-width:360px){#cardbit-store .cb-feature-madness .cb-feature-kicker{font-size:11px;letter-spacing:.02em}}
 @media (min-width:761px){
-  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-lead{order:1;margin:10px 0 4px}
+  #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-tags{order:1;margin:0 0 4px}
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-kinds{order:3;margin:14px 0 6px}
 }
 

@@ -16,6 +16,7 @@ import { blendLockIds, blendState, isBlend } from "../store/blend";
 import { listedCopies } from "../store/list-read.server";
 import { listMode } from "../store/pick-list";
 import { smsJoined } from "./sms-consent";
+import { freePackCheckState, signupWatchMode } from "./signup-watch.server";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { isEscapeLock, notEscapeLocked, packEnded, SLAB_ALWAYS } from "../core/restock.server";
@@ -107,7 +108,9 @@ export async function welcomeBlock(db: Db, customerId: string, env: Record<strin
   if ((await welcomeOpeningIds(db, customerId)).length) return "used";
   const me = await db.siteCustomer.findUnique({ where: { id: customerId }, select: { email: true } });
   if (!isTestEmail(me?.email, env as NodeJS.ProcessEnv) && (await sameBrowserClaimed(db, customerId, browserId))) return "browser";
-  return signup;
+  if (signup) return signup;
+  const check = await freePackCheckState(db, customerId, env); // waiting for a staff check (Dec 28 2026)
+  return check === "waiting" ? "check" : check === "declined" ? "declined" : null;
 }
 
 /**
@@ -265,5 +268,7 @@ export async function pickWelcomePack(db: Db, env: Record<string, string | undef
 const WELCOME_BLOCK = /\s*<!--welcome:start-->[\s\S]*?<!--welcome:end-->/g;
 /** How It Works / Policies / Ask Latch: the Welcome Pack terms show only while SITE_WELCOME_PACK is on. */
 export function withWelcomeCopy(html: string, on: boolean = welcomePackOn()) {
-  return on ? html.replace(/<!--welcome:(start|end)-->/g, "") : html.replace(WELCOME_BLOCK, "");
+  // The free pack check's sentences (Dec 28 2026) show only while it is on for customers.
+  const checked = signupWatchMode() === "on" ? html.replace(/<!--fpcheck:(start|end)-->/g, "") : html.replace(/<!--fpcheck:start-->[\s\S]*?<!--fpcheck:end-->/g, "");
+  return on ? checked.replace(/<!--welcome:(start|end)-->/g, "") : checked.replace(WELCOME_BLOCK, "");
 }

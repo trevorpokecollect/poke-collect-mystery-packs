@@ -14,7 +14,7 @@ function tiles(packs: Card[]) {
   const window: Record<string, unknown> = {};
   const ctx = createContext({ window, globalThis: window, state: { packs } }) as Record<string, unknown>;
   runInContext(read("cardbit-collector-rules.js"), ctx);
-  runInContext(`const site=()=>true, retailAmount=c=>c.retailBits, poolValue=c=>c.priceBits;
+  runInContext(`const MADNESS="madness-box", site=()=>true, retailAmount=c=>c.retailBits, poolValue=c=>c.priceBits;
     ${src.slice(src.indexOf("  function ownChases("), src.indexOf("  function shortName("))}
     this.names=p=>chaseCards(p).map(x=>x.card.name);`, ctx);
   return packs.map((p) => (ctx.names as (p: Card) => string[])(p));
@@ -80,5 +80,19 @@ describe("slab photo sizes on tiles", () => {
     expect(bar).toContain("slabSizes(u,BAR_ART)");
     expect(bar).toContain("slabSizes(safeImage(c.image),BAR_TILE)");
     expect(src).toContain(".cbi-frenzy img[srcset]'");
+  });
+
+  // Monday Madness (Trevor, Dec 28 2026) draws from every pack: its banner showed a 10,697 card first while the box held
+  // Gold's 40,500 slab. It shows its own biggest hits, and the packs keep theirs.
+  it("Monday Madness shows its real biggest hits, and takes none off the packs", () => {
+    const umbreon = card("Umbreon ex", 40500, { kind: "slab" }), abra = card("Abra", 10697, { kind: "slab" });
+    const [gold, crown, box] = tiles([
+      pack("gold", 3500, [umbreon, card("Charmander", 18250)]),
+      pack("crown", 2500, [abra, card("Espeon V", 22275)]),
+      pack("madness-box", 3500, [umbreon, abra, card("Gumshoos", 6500)], { blend: { sources: ["gold", "crown"] } }),
+    ]);
+    expect(box).toEqual(["Umbreon ex", "Abra", "Gumshoos"]);
+    expect(gold).toEqual(["Umbreon ex", "Charmander"]);
+    expect(crown).toEqual(["Espeon V", "Abra"]);
   });
 });

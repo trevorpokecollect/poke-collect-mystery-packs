@@ -451,6 +451,7 @@
     const pick = ['mystery', 'sapphire', 'pixel', 'booster', 'japanese', 'wildcard'].map(k => can.find(p => slugOf(p) === k && wrapperOf(p))).filter(Boolean).slice(0, 3);
     return pick.length < 3 ? '' : '<span class="cbw-fan" aria-hidden="true">' + [1, 0, 2].map(i => '<img alt="" width="96" height="173" src="' + esc(wrapperOf(pick[i])) + '" decoding="async">').join('') + '</span>';
   }
+  const CHECK_NOTE = 'It’s One Free Pack per Person, so We Look at Some New Accounts First. We’ll Send a Notification to Your Account When It’s Ready. Everything Else on Cardbit Is Open to You Now.';
   function welcomeBanner() {
     const root = store(), s = liveState();
     let old = root?.querySelector('[data-cbw-pack]');
@@ -494,6 +495,18 @@
     if (old?.dataset.cbwPack === 'guest' && !guest) old.remove();
     if (!root || !wp || !shelf || hidden()) { old?.remove(); return; }
     const main = root.querySelector('#cb-stage');
+    // Free pack check (Dec 28 2026): the pack waits for a quick look by staff, so there is nothing to spin yet.
+    if (main && wp.check) {
+      if (old?.dataset.cbwPack === 'check') return;
+      old?.remove();
+      const box = document.createElement('section');
+      box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'check'); box.setAttribute('aria-label', 'Free Welcome Pack');
+      box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">Free Welcome Pack</p><h2>Your Free Pack Is Getting a Quick Check</h2><p>' + CHECK_NOTE + '</p></div>' +
+        '<button type="button" class="cbw-pack-x" data-cbw-hide aria-label="Hide Free Pack Banner" title="Hide">×</button>';
+      main.prepend(box);
+      return;
+    }
+    if (old?.dataset.cbwPack === 'check') { old.remove(); old = null; }
     if (!main || old) return;
     const box = document.createElement('section');
     const fan = packFan(s);
@@ -593,6 +606,7 @@
       (topup ? '' : (FV ? '<p class="cbws-fine cbws-fine-gate">One Free Pack per Person, Picked at Random. Premium Packs Like Gold Are Rare. You Can Unsubscribe Any Time and Keep Your Cards.</p>' : '') + '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>');
     (store() || document.body).append(d);
     gateMode(d, topup ? { email: false, sms: false } : needsOf(s));
+    if (!topup && s.account.welcomePack.check) checkView(d);
     d.addEventListener('cancel', e => { e.preventDefault(); closeSpin(d._done); });
     buildReel(d);
     if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
@@ -607,7 +621,7 @@
     document.documentElement.classList.add('cbws-lock');
     sky(d); kit(d);
     (d.querySelector('[data-cbws-gate] input') || d.querySelector('[data-cbws=spin]'))?.focus({ preventScroll: true });
-    if (!topup && !isSample()) botCheck(d);
+    if (!topup && !isSample() && !d.classList.contains('is-check')) botCheck(d);
   }
 
   /* Trevor, Dec 5 2026 7:25 PM CT: the free pack is locked behind Cardbit email news + text alerts sign-up. The server
@@ -630,6 +644,17 @@
     d.classList.toggle('is-gate', on);
     if (btn) btn.textContent = on ? (n.email && n.sms ? 'Join & Unlock My Spin' : 'Unlock My Spin') : 'Spin';
     if (!on) d.querySelector('[data-cbws-gate]')?.remove();
+  }
+  /** The window while a free pack waits for its check: what happens next, and one button to close. */
+  function checkView(d) {
+    d.classList.add('is-check');
+    const h = d.querySelector('#cbws-title'); if (h) h.innerHTML = '<span>Your Free Pack Is</span><b>Getting a Quick Check</b>';
+    const got = d.querySelector('[data-cbws-got]'); if (got) got.textContent = CHECK_NOTE;
+    const err = d.querySelector('[data-cbws-err]'); if (err) err.textContent = '';
+    d.querySelectorAll('.cbws-fine,[data-cbws-gate],[data-cbws-ts]').forEach(x => x.remove());
+    const btn = d.querySelector('[data-cbws=spin]'), later = d.querySelector('[data-cbws=later]');
+    if (btn) { btn.textContent = 'Got It'; btn.dataset.cbws = 'later'; }
+    if (later && later !== btn) later.hidden = true;
   }
   async function welcomePost(payload) {
     let res, data;
@@ -865,6 +890,12 @@
       d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); botReset(d); d._audio?.stopAll();
       const code = failure?.code || failure?.data?.code;
       err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';
+      if (code === 'welcome_check') {
+        const wp = liveState()?.account?.welcomePack; if (wp) { wp.check = true; wp.ready = false; }
+        checkView(d); requestAnimationFrame(() => placeReel(d)); welcomeBanner();
+        d.querySelector('[data-cbws=later]')?.focus({ preventScroll: true });
+        return;
+      }
       if (code === 'welcome_signup') { // Bug check Dec 5: keep the window open and show the sign-up step instead of closing silently.
         const ls = liveState(), known = needsOf(ls), n = known.email || known.sms ? known : { email: true, sms: true };
         if (ls?.account?.welcomePack) ls.account.welcomePack.needs = n;
@@ -986,7 +1017,7 @@
     if (topupReady(s)) { let seen = false; try { seen = !!sessionStorage.getItem(topupSeenKey()); } catch {} if (!seen) return; }
     // Opened from the account menu's Free Pack link (works even after the banner's X).
     if (/[?&]free-pack=1\b/.test(location.search)) { try { history.replaceState(history.state, '', location.pathname + location.hash); } catch {} if (!document.querySelector('dialog[open]')) { openSpin(); return; } }
-    if (hidden() || isSample()) return;
+    if (hidden() || isSample() || s.account.welcomePack.check) return;
     // Draft site test mode: the window comes back on every page load, even after Not Now.
     try { if (!window.cardbitWelcomeRetest && sessionStorage.getItem(laterKey())) return; } catch {}
     // At most once a day per account on this browser, however it was closed (Trevor, Dec 6 2026: it popped up too often

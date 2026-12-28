@@ -2340,8 +2340,13 @@ export function planBlendBorrow(input: {
   lenderOk: (lender: string, v: number) => boolean;
   take: (lender: string, v: number) => void;
   max: number;
+  /** Values of the pack's fill cards (SITE_BLEND_PACKS |fillNavgM, counted in unionVals). They only pad the pack up to an
+   *  average, and the draw drops them by itself when a bigger card comes in, so they are room for one (Dec 28 2026). */
+  fillers?: number[];
 }) {
   const { pack, band, rules, mix } = input;
+  const fillers = [...(input.fillers ?? [])].sort((a, b) => a - b);
+  const padded = fillers.length > 0;
   const tierOf = (v: number) => tierFor(v, rules) ?? rules[0]?.name ?? "";
   const pctOf = new Map(mix.map((m) => [m.name, m.pct]));
   const have = new Map<string, number>();
@@ -2353,7 +2358,9 @@ export function planBlendBorrow(input: {
   const ev0 = evPct(retail, cards, pack);
   const out = { adds: [] as BlendBorrowCand[], removes: [] as BlendBorrowOwn[], evBefore: ev0, evAfter: ev0, gap: false };
   if (ev0 == null || !cards) return out;
-  const gapMode = () => shortOf(LEGENDARY) >= BLEND_TIER_GAP;
+  // The tier under Legendary counts too in a pack with fill cards: they hold its EV in band, so it never borrows for EV.
+  const under = rules[(rank.get(LEGENDARY) ?? 0) - 1]?.name;
+  const gapMode = () => shortOf(LEGENDARY) >= BLEND_TIER_GAP || (padded && !!under && shortOf(under) >= BLEND_TIER_GAP);
   out.gap = gapMode();
   const startedLow = ev0 < band.lo;
   if (!startedLow && !out.gap) return out;
@@ -2392,6 +2399,7 @@ export function planBlendBorrow(input: {
     let bestKey: number[] | null = null;
     for (const x of input.cands) {
       if (used.has(x.id)) continue;
+      if (padded && !low && (rank.get(tierOf(x.v)) ?? 0) < (rank.get(LEGENDARY) ?? 0) - 1) continue;
       if ((input.count.get(x.key) ?? 0) < (x.retired ? 1 : 2) || (ownKeys.get(x.printingKey) ?? 0) >= 1) continue;
       const t = tierOf(x.v);
       const short = shortOf(t) > 0;
@@ -2409,6 +2417,13 @@ export function planBlendBorrow(input: {
     let room: BlendBorrowOwn[] = [];
     // Over the top (or, while filling an in-band tier gap, past the aim): make room from the pack's own over-share cards.
     const ceiling = low ? band.hi : band.aim;
+    // Fill cards step aside first, exactly as the draw does it.
+    const aside: number[] = [];
+    while (after > ceiling && fillers.length) {
+      aside.push(fillers.pop()!);
+      after = evPct(retail + best.v - aside.reduce((a, v) => a + v, 0), cards + 1 - aside.length, pack)!;
+    }
+    if (after > ceiling && aside.length) { fillers.push(...aside.splice(0).reverse()); after = evPct(retail + best.v, cards + 1, pack)!; }
     if (after > ceiling) {
       const target = (ceiling * (cards + 1) * pack.priceBits) / 100 / pack.cardsPerPack;
       const r = roomFor(retail + best.v - target);
@@ -2421,6 +2436,7 @@ export function planBlendBorrow(input: {
     input.count.set(best.key, (input.count.get(best.key) ?? 0) - 1);
     ownKeys.set(best.printingKey, 1);
     shift(best.v, 1);
+    for (const v of aside) shift(v, -1);
     for (const c of room) {
       gone.add(c.id);
       shift(c.v, -1);
@@ -2463,8 +2479,11 @@ async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {
     const lo = Math.max(p.minValueBits ?? 0, 1);
     const hi = p.topTierMin ?? Infinity;
     const sources = new Set(blendSources(p.id));
+    // A pack with fill cards never draws its sources' bigger cards, so for those a source lends like any other pack.
+    const fill = blendRules(p.id);
+    const fillFrom = fill.fillMaxBits && fill.lendMaxBits ? fill.lendMaxBits : null;
     const lenders = packs.filter(
-      (l) => l.id !== p.id && l.id !== "booster-box" && !sources.has(l.id) && !isBlend(l.id) && !isPrizePool(l) && l.cardsPerPack === 1 && l.kind === "pack",
+      (l) => l.id !== p.id && l.id !== "booster-box" && (fillFrom != null || !sources.has(l.id)) && !isBlend(l.id) && !isPrizePool(l) && l.cardsPerPack === 1 && l.kind === "pack",
     );
     if (!lenders.length) continue;
     const copies = await db.siteCopy.findMany({ where: { packId: { in: lenders.map((l) => l.id) }, status: "POOLED", restockId: null, ownerId: null, demo: false, kind: "card" } });
@@ -2501,7 +2520,7 @@ async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {
     };
     const cands: BlendBorrowCand[] = copies
       .map((c, i) => ({ c, v: vals[i] ?? 0 }))
-      .filter((x) => x.v >= lo && x.v < hi && blendMythicFits(p.id, x.c) && chaseAppeal(x.c) > 0 && !ruleBreak(p, x.c, x.v))
+      .filter((x) => x.v >= lo && x.v < hi && (!sources.has(x.c.packId!) || x.v >= (fill.fillMaxBits ?? Infinity)) && blendMythicFits(p.id, x.c) && chaseAppeal(x.c) > 0 && !ruleBreak(p, x.c, x.v))
       .map((x) => ({
         id: x.c.id, v: x.v, lender: x.c.packId!, key: `${x.c.packId}|${x.c.printingKey}|${x.c.condition}`, printingKey: x.c.printingKey,
         // Off the shelf (Collector, Bit after Dec 18): its cards only ride in other packs.
@@ -2511,6 +2530,7 @@ async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {
       pack: p, band, fillTo: blendFillTo(band), rules: tierRules(p.tierRules), mix: tierMix(p.tierMix), unionVals,
       own: own.map((c, i) => ({ id: c.id, v: ownVals[i] ?? 0, printingKey: c.printingKey })).filter((c) => !mythicOnlyByRefill(p, c.v)),
       cands, count, max: BLEND_BORROW_MAX,
+      fillers: fillFrom != null ? lentVals.map((v) => v ?? 0).filter((v) => v >= fillFrom) : [],
       lenderOk: (id, v) => {
         // Every lender stays inside its own band, an off-shelf one too (Collector's pool still feeds Crown).
         const lender = byId.get(id)!;

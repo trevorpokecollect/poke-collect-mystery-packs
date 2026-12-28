@@ -1771,6 +1771,20 @@ model SiteOpening {
   @@index([revealedAt])
 }
 
+/// A free Welcome Pack waiting for a staff check (Dec 28 2026, app/site/promos/signup-watch.server.ts). One row per account.
+model SiteFreePackHold {
+  customerId String    @id
+  status     String // watch (recorded only) | waiting | released | declined | preview (staff looking at the customer's screen)
+  groupKey   String // same sign-up method and browser = same group on the staff page
+  browser    String // e.g. "Chrome 159 on Windows"
+  reasons    Json      @default("[]") // [{ code, detail }]
+  createdAt  DateTime  @default(now())
+  decidedAt  DateTime?
+  decidedBy  String?
+
+  @@index([status, createdAt])
+}
+
 // Current price per printing (retail and buyback offer, in Cardbits). Staff-set or fed by Card Broker.
 model SitePrice {
   printingKey String   @id
