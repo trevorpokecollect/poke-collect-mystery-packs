@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { madnessMode, madnessWindow } from "./madness";
+import { madnessMode, madnessTeaser, madnessWindow } from "./madness";
 
 const FROM = { SITE_MADNESS: "on", SITE_MADNESS_FROM: "2026-12-28T16:00:00-06:00" };
 const at = (s: string) => new Date(s);
@@ -26,6 +26,19 @@ describe("Monday Madness box Mondays", () => {
     expect([summer.id, summer.start.toISOString(), summer.end.toISOString()]).toEqual(["2027-03-15", "2027-03-15T05:00:00.000Z", "2027-03-16T05:00:00.000Z"]);
     const sundayNight = madnessWindow(at("2027-03-14T23:30:00-05:00"), FROM);
     expect(sundayNight.id).toBe("2027-03-15");
+  });
+  it("the dark countdown runs only in the day before the first opening, and waits a few minutes for the box", () => {
+    const teaser = (t: string, shown = false, env: Record<string, string> = FROM) => madnessTeaser(shown, at(t), env);
+    const four = { at: "2026-12-28T22:00:00.000Z" };
+    expect(teaser("2026-12-27T15:59:00-06:00")).toBeNull();
+    expect(teaser("2026-12-28T13:00:00-06:00")).toEqual(four);
+    expect(teaser("2026-12-28T15:59:59-06:00", true)).toEqual(four); // staff see it too, above the box
+    expect(teaser("2026-12-28T16:00:10-06:00")).toEqual(four); // the box is not on the shelf yet
+    expect(teaser("2026-12-28T16:00:10-06:00", true)).toBeNull();
+    expect(teaser("2026-12-28T16:05:00-06:00")).toBeNull();
+    expect(teaser("2027-01-03T20:00:00-06:00")).toBeNull(); // later Mondays have no countdown
+    expect(teaser("2026-12-28T13:00:00-06:00", false, { ...FROM, SITE_MADNESS: "staff" })).toBeNull();
+    expect(teaser("2026-12-28T13:00:00-06:00", false, { SITE_MADNESS: "on" })).toBeNull();
   });
   it("off unless switched on; staff any day", () => {
     expect(madnessMode(at("2026-12-28T18:00:00-06:00"), {})).toBe("off");

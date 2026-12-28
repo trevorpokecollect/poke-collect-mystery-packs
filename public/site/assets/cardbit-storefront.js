@@ -626,8 +626,69 @@
     const mad = madnessBox(), rest = mad ? list.filter(p => p !== mad) : list, tiles = rest.map(packTile);
     const fb = featureBox();
     if (fb) tiles.splice(rest[0] && rest[0] !== featuredBox() ? 1 : 0, 0, fb);
-    return (mad ? featureBox(mad) : '')+tiles.join('');
+    return lurkTile()+(mad ? featureBox(mad) : '')+tiles.join('');
   }
+  /* SITE: the dark countdown (Trevor, Dec 28 2026: "a little ominous countdown timer on the website where monday madness will
+     show up later", "it should pique your interest ... and look very ominous"). Before the first opening a shut box sits in
+     the dark in that spot: light leaks from under its lid, something looks out, and the time glows on its front. No words on it
+     ("Just remove the text entirely"). The last hour, ten minutes and minute each get worse (data-stage). A knock shakes it.
+     When the time is up it shakes until the store has the real box (state.packs), which then takes its place without a reload.
+     state.lurk = {at}, from madnessTeaser on the server; null at any other time. */
+  const lurkNow = () => window.CardbitEvents?.now?.() ?? Date.now();
+  const lurkStage = ms => ms <= 0 ? 4 : ms <= 60000 ? 3 : ms <= 600000 ? 2 : ms <= 3600000 ? 1 : 0;
+  const lurkDigits = ms => [Math.floor(ms/3600000), Math.floor(ms%3600000/60000), Math.floor(ms%60000/1000)].map(n => String(n).padStart(2,'0')).join('');
+  function lurkTile() {
+    const at = Date.parse(state?.lurk?.at || ''), ms = at - lurkNow();
+    if (!site() || !Number.isFinite(at) || window.CardbitBarsPaused || (ms <= 0 && madnessBox())) return '';
+    const d = lurkDigits(Math.max(0, ms)), pic = (name, w, h, cls) => '<img class="'+cls+'" src="/site/img/lurk/'+name+'-v1.webp" alt="" width="'+w+'" height="'+h+'" decoding="async">';
+    const hour = new Date(at).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Chicago'}).replace(':00','')+' CT';
+    const pair = (i, word) => '<span><b>'+d[i]+'</b><b>'+d[i+1]+'</b><small>'+word+'</small></span>';
+    return '<section class="cb-lurk" data-lurk="'+at+'" data-stage="'+lurkStage(ms)+'" aria-label="Countdown to '+esc(hour)+'">'+
+      '<div class="cb-lurk-scene" aria-hidden="true">'+pic('scene',1536,1024,'cb-lurk-room')+'<i class="cb-lurk-leak"></i><i class="cb-lurk-leak"></i>'+
+        '<span class="cb-lurk-eyes">'+pic('eyes',364,48,'')+'</span>'+pic('lid',694,137,'cb-lurk-lid')+'</div><span class="cb-lurk-fog" aria-hidden="true"><i></i></span>'+
+      '<button type="button" class="cb-lurk-knock" data-lurk-knock aria-label="Knock on the Box"></button>'+
+      '<div class="cb-lurk-clock" role="timer" aria-label="Time Left">'+pair(0,'Hrs')+'<em aria-hidden="true">:</em>'+pair(2,'Min')+'<em aria-hidden="true">:</em>'+pair(4,'Sec')+'</div></section>';
+  }
+  let lurkTry = 0, lurkBusy = false;
+  function lurkTick() {
+    const el = root?.querySelector('.cb-lurk'); if (!el) return;
+    if (window.CardbitBarsPaused) { el.remove(); return; } // Pause Bars staff switch
+    const ms = Number(el.dataset.lurk) - lurkNow(), d = lurkDigits(Math.max(0, ms)), stage = String(lurkStage(ms));
+    el.querySelectorAll('.cb-lurk-clock b').forEach((b,i) => { if (b.textContent !== d[i]) b.textContent = d[i]; });
+    if (el.dataset.stage !== stage) el.dataset.stage = stage;
+    if (ms > 0) return;
+    if (madnessBox()) { lurkOut(el); return; }
+    if (ms < -300000) { el.remove(); return; }
+    /* The store puts the box on sale within about 25 seconds of the hour. Open pages ask at their own moment, not all at once. */
+    if (!lurkTry) lurkTry = Date.now() + Math.max(0, 14000 + ms) + Math.random()*14000;
+    if (Date.now() < lurkTry || lurkBusy || document.hidden || working || dialog) return;
+    lurkBusy = true;
+    window.CardbitStore.state().then(next => {
+      if (working || dialog || !(next.packs || []).some(p => p.id === MADNESS)) return;
+      state = next; const now = root?.querySelector('.cb-lurk'); if (now) lurkOut(now);
+    }).catch(() => {}).finally(() => { lurkBusy = false; lurkTry = Date.now() + 9000 + Math.random()*9000; });
+  }
+  /* It got out: a flash, then the real box in the same place (staff already have it right below, so theirs just goes). */
+  function lurkOut(el) {
+    if (el.classList.contains('is-out')) return;
+    el.classList.add('is-out');
+    setTimeout(() => {
+      const mad = madnessBox(), box = !mad || root?.querySelector('.cb-feature-madness') ? null : document.createRange().createContextualFragment(featureBox(mad)).firstElementChild;
+      if (box) { box.classList.add('cb-lurk-freed'); el.replaceWith(box); } else el.remove();
+    }, 520);
+  }
+  setInterval(lurkTick, 1000);
+  document.addEventListener('click', event => {
+    const el = event.target.closest?.('[data-lurk-knock]')?.closest('.cb-lurk'); if (!el) return;
+    el.classList.remove('is-knocked'); void el.offsetWidth; el.classList.add('is-knocked');
+    clearTimeout(el.lurkTimer); el.lurkTimer = setTimeout(() => el.classList.remove('is-knocked'), 1900);
+  });
+  /* Its eyes follow the pointer on computers. */
+  document.addEventListener('pointermove', event => {
+    const el = event.pointerType === 'mouse' && root?.querySelector('.cb-lurk'); if (!el) return;
+    const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
+    el.style.setProperty('--look', Math.max(-1, Math.min(1, (event.clientX - r.left - r.width/2) / (r.width/2))).toFixed(2));
+  }, {passive:true});
 
   function packTile(pack) {
     const art = '<div class="cb-niche" style="--foil:'+skin(pack.id).hue+'"><span class="cb-niche-line"></span>'+
@@ -918,14 +979,15 @@
   function mountShelf() {
     const controller = new AbortController();
     const signal = controller.signal;
-    const panels = [...root.querySelectorAll('[data-edition-info]')];
+    /* Read each time: Monday Madness can take its place on an open page when it opens (Dec 28 2026). */
+    const panels = () => [...root.querySelectorAll('[data-edition-info]')];
     const signatures = new Map();
     const updateFeed = mountSampleFeed(root.querySelector('[data-feed-items]'),signal);
     mountTicker(signal);
     mountHero(signal);
     /* SITE */ if (site()) mountReel(signal);
     function signature(pack) {
-      return JSON.stringify([pack.priceBits, pack.remaining === 0, chaseCards(pack, /* SITE */ pack === featuredBox() ? 5 : 3).map(({key,value,card}) => [key,value,card.tier,cardBuyback(card).label])]);
+      return JSON.stringify([pack.priceBits, pack.remaining === 0, chaseCards(pack, /* SITE */ pack === featuredBox() || pack.id === MADNESS ? 5 : 3).map(({key,value,card}) => [key,value,card.tier,cardBuyback(card).label])]);
     }
     /* SITE: the box has two panels now (banner + shelf card), so each kind keeps its own signature. */
     const sigKey = panel => panel.dataset.editionInfo + (panel.classList.contains('cb-feature-box') ? ':banner' : '');
@@ -938,7 +1000,7 @@
         state = next;
         updateFeed(next.packs || []);
         /* SITE */ if (site()) refreshReel();
-        for (const panel of panels) {
+        for (const panel of panels()) {
           const pack = known(next.packs, panel.dataset.editionInfo);
           const key = pack ? signature(pack) : null;
           if (signatures.get(sigKey(panel)) === key) continue;
@@ -946,7 +1008,8 @@
           const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.cbRoute : null;
           /* SITE (Dec 13 2026): the featured box banner redraws as a banner (its own layout + Top 5 Packs), never as a shelf tile. */
           if (panel.classList.contains('cb-feature-box')) {
-            const fb = pack && pack === featuredBox() ? document.createRange().createContextualFragment(featureBox()) : null;
+            if (!pack && panel.classList.contains('cb-feature-madness')) { panel.remove(); continue; } // its Monday is over
+            const fb = pack && (pack === featuredBox() || pack.id === MADNESS) ? document.createRange().createContextualFragment(featureBox(pack)) : null;
             const top = panel.querySelector('.cb-feature-top'), fresh = fb?.querySelector('.cb-feature-top');
             if (fresh && top) top.replaceWith(fresh); else if (fresh) panel.append(fresh); else top?.remove();
             const buy = panel.querySelector('.cb-feature-actions'), freshBuy = fb?.querySelector('.cb-feature-actions');
@@ -960,7 +1023,7 @@
       } catch {
         if (signal.aborted) return;
         updateFeed(null);
-        for (const panel of panels) {
+        for (const panel of panels()) {
           /* SITE */ if (panel.classList.contains('cb-feature-box')) { panel.querySelector('.cb-feature-top')?.remove(); continue; }
           panel.querySelector('.cb-chase-list')?.remove();
           const heading=panel.querySelector('.cb-chase-heading');
