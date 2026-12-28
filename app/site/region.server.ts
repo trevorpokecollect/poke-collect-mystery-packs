@@ -44,6 +44,9 @@ export function zipStateMismatch(typed: string, carrier: string) {
   return new RegionBlocked("UNKNOWN_STATE", "shipping", `That ZIP code is in ${carrier}, not ${typed}. Check the state and ZIP code.`);
 }
 
+/** Asked only when the connection is in an excluded state: true = this account has proved it is elsewhere (region-proof.server.ts). */
+export type RegionProof = (ipState: string) => Promise<boolean>;
+
 export type RegionResult = { ipChecked: boolean; ipRegion: string | null };
 
 const norm = (v?: string | null) => (v ?? "").trim().toUpperCase();
@@ -68,8 +71,9 @@ function checkAddress(source: "billing" | "shipping", addr: { country?: string |
  * callers get ipChecked=false so the fraud guard can log it.
  * Top-ups (and Club, which uses "topup") also refuse VPN, proxy and Tor connections (Trevor 2026-11-25),
  * because a VPN shows its own state instead of the customer's.
+ * `proof` can let a connection in an excluded state through for an account with a delivered order; nothing else is skipped.
  */
-export async function assertAllowedRegion(input: RegionInput, geo?: GeoLookup | null): Promise<RegionResult> {
+export async function assertAllowedRegion(input: RegionInput, geo?: GeoLookup | null, proof?: RegionProof): Promise<RegionResult> {
   if (!input.billing) throw new RegionBlocked("UNKNOWN_STATE", "billing", "Enter your billing address.");
   checkAddress("billing", input.billing);
   if (input.action === "shipping") {
@@ -104,7 +108,7 @@ export async function assertAllowedRegion(input: RegionInput, geo?: GeoLookup | 
   }
   if (norm(found.country) !== "US") throw new RegionBlocked("IP_NOT_US", "ip", customerMessage);
   const region = norm(found.region);
-  if ((EXCLUDED_STATES as readonly string[]).includes(region))
+  if ((EXCLUDED_STATES as readonly string[]).includes(region) && !(proof && (await proof(region))))
     throw new RegionBlocked(
       "IP_EXCLUDED_STATE",
       "ip",

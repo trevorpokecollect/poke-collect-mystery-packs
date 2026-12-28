@@ -9,6 +9,7 @@ import { clientIp, currentCustomer, siteOrigin } from "../site/core/auth.server"
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { SITE_PAY_V, appNavTags, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
+import { regionProofFor } from "../site/region-proof.server";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError, coinflowConfigured, createCheckoutLink } from "../site/payments/coinflow.server";
 import { createStripeCheckout, embeddedCheckout, siteStripe, siteStripeConfig, syncStripeTopup, topupProvider } from "../site/payments/stripe-site.server";
@@ -428,7 +429,7 @@ export async function action({ request }: ActionFunctionArgs) {
     await assertTopupAllowed(db, customer, gift.cents);
     await assertRate(customer.id, "topup");
     // Excluded states and VPN/proxy: the BUYER's billing state and connection, same as a top-up.
-    region = await assertAllowedRegion({ action: "topup", billing: { country: "US", state }, ip }, geoLookupFor(customer.email));
+    region = await assertAllowedRegion({ action: "topup", billing: { country: "US", state }, ip }, geoLookupFor(customer.email), regionProofFor(db, customer.id));
   } catch (e) {
     if (e instanceof PlayPaused || e instanceof LimitReached) return fail(`${e.message} Manage them on the Limits & Breaks page (/account/limits).`, 403);
     if (e instanceof GuardRefused) return fail(e.message, e.status);

@@ -11,6 +11,7 @@ import { TERMS_VERSION, clientIp, currentCustomer, siteOrigin } from "../site/co
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import { appNavTags, passTag } from "../site/shell.server";
 import { siteChromeHead, siteFooter, siteHeader, walletScript } from "../site/pages.server";
+import { regionProofFor } from "../site/region-proof.server";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError } from "../site/payments/coinflow.server";
 import { createSubscriptionLink } from "../site/payments/coinflow-subscriptions.server";
@@ -425,7 +426,7 @@ export async function action({ request }: ActionFunctionArgs) {
       const state = String(fd.get("state") || "").trim().toUpperCase();
       const zip = String(fd.get("zip") || "").trim();
       if (!/^[0-9]{5}$/.test(zip)) return fail("Enter a 5-digit billing ZIP code.");
-      await assertAllowedRegion({ action: "topup", billing: { country: "US", state }, ip }, geoLookupFor(customer.email));
+      await assertAllowedRegion({ action: "topup", billing: { country: "US", state }, ip }, geoLookupFor(customer.email), regionProofFor(db, customer.id));
       // Proof of the customer's auto-renewal consent (state automatic-renewal laws).
       await db.sitePlayEvent.create({ data: { customerId: customer.id, kind: "plan_consent", detail: { tier: tier.id, cents: tier.cents, termsVersion: TERMS_VERSION, consent: RENEW_CONSENT_TEXT, ip, state, at: new Date().toISOString() } } });
       if (passProvider() === "stripe") {
