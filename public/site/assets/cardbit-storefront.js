@@ -1267,7 +1267,7 @@
     const h=every&&!back&&!same?'A Free Pack for Every $'+fmin+' Topped Up':same?'Free Pack &amp; '+tp+'% Bonus on $'+tmin+'+':fp&&back?'Free Pack on $'+Number(n.freePackMin)+'+ &amp; '+Number(n.backPct)+'% Back':fp?'Free Pack on $'+Number(n.freePackMin)+'+ Top-Ups':Number(n.backPct)+'% Back on Every Pack';
     const parts=[];
     if (same) parts.push('Top Up $'+tmin+' or More: Get <b>'+tp+'% Bonus Cardbits</b> + a <b>Free Pack</b> (Random Pack, One per Account)');
-    else if (every) parts.push('No Limit: Every <b>$'+fmin+'</b> You Top Up Tonight = <b>1 Free Pack</b> ($'+fmin*2+' = 2, $'+fmin*10+' = 10). Random Pack From the Packs on Sale');
+    else if (every) parts.push('No Limit: Every <b>$'+fmin+'</b> You Top Up '+(n.allDay?'Today':'Tonight')+' = <b>1 Free Pack</b> ($'+fmin*2+' = 2, $'+fmin*10+' = 10). Random Pack From the Packs on Sale');
     else if (fp) parts.push('Get a <b>Free Pack</b> (Random Pack) With Your First $'+Number(n.freePackMin)+'+ Top-Up');
     if (back) parts.push((fp?'Plus ':'Get ')+'<b>'+Number(n.backPct)+'% Back</b> in Bonus Cardbits on Every Pack'+cap);
     // "Instead of the cardbit logo it should be an animation that changes packs" (Trevor, Dec 19 2026): the wrappers of
@@ -1275,8 +1275,8 @@
     const pk=(state.packs||[]).filter(p=>p.freeSpin!==false&&!p.staffTest&&Number(p.priceBits)>0).slice(0,6);
     const art=pk.length?'<span class="cbd-cycle" style="--n:'+pk.length+'">'+pk.map((p,i)=>'<img alt="" src="'+esc(wrapperThumb(p))+'" style="--i:'+i+'" decoding="async"'+(i?' loading="lazy"':'')+'>').join('')+'</span><span class="cbt-pct">FREE</span>'
       :'<span class="cbi-stack"><img alt="" src="/site/fast/brand-emblem.webp" width="109" height="128" decoding="async"></span><span class="cbt-pct">FREE</span>';
-    return '<section class="cbi-bar cbi-topup cbi-deals" aria-label="Tonight\'s Bonuses"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
-      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>'+h+'</h2>'+
+    return '<section class="cbi-bar cbi-topup cbi-deals" aria-label="'+(n.allDay?'Today':'Tonight')+'\'s Bonuses"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(n.allDay?'Today':'Tonight')+' Only · Ends at Midnight CT</p><h2>'+h+'</h2>'+
       '<p class="cbi-text">'+parts.join('. ')+'.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(n.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';

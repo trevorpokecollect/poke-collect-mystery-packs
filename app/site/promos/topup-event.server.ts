@@ -10,7 +10,7 @@
 // ledger BONUS row (idempotency topup:<id>:event, note "Top-Up Bonus Event (+N%)"), separate from the package/promo
 // bonus row, so promotional credit stays identifiable.
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { liveEvent } from "../engage/events.server";
+import { liveEvent, longEvent } from "../engage/events.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -69,6 +69,7 @@ export async function nightDealsView(db: Db, now = new Date()) {
     freePackEvery: spin ? /\bevery\b/i.test(spin.title) : false, // unlimited Free Packs (Dec 21 2026)
     backPct: b ? Math.round(b.multiplier) : null,
     backCap: b?.capBits ?? null,
+    allDay: [spin, b].every((e) => !e || longEvent(e)), // "Today" instead of "Tonight" (Trevor, Dec 27 2026: the $35 one runs all day)
     endsAt: new Date(Math.min(...ends)).toISOString(),
   };
 }

@@ -291,6 +291,12 @@ export async function pendingMythicRestocks(db: PrismaClient, since: Date, now =
   return out;
 }
 
+/** Events that start in the middle of the night and are announced in the morning instead (event id -> first post time). */
+const EVENT_POST_FROM: Record<string, string> = {
+  evt_topup_spin_20261228: "2026-12-28T15:05:00Z", // the all-day $35 Free Pack (Trevor, Dec 27 2026): 9:05 AM CT
+};
+const heldUntilMorning = (id: string, now: Date) => id in EVENT_POST_FROM && now < new Date(EVENT_POST_FROM[id]);
+
 /** One pass: new live packs, new Mythic restocks, events that just started. */
 export async function runDropsDiscord(db: PrismaClient, fetcher: typeof fetch = fetch, env: Env = process.env, now = new Date()) {
   if (!dropsDiscordConfigured(env)) return { state: "off", posted: 0 };
@@ -322,7 +328,7 @@ export async function runDropsDiscord(db: PrismaClient, fetcher: typeof fetch = 
   const events = await db.siteEvent.findMany({ where: { startsAt: { lte: now, gt: new Date(now.getTime() - 24 * 60 * 60_000) }, endsAt: { gt: now } }, orderBy: { startsAt: "asc" } });
   const seenEvents = new Set((await db.appValue.findMany({ where: { key: { in: events.map((e) => KEY + "event:" + e.id) } }, select: { key: true } })).map((r) => r.key));
   const packTitles = new Map((await db.sitePack.findMany({ where: { id: { in: events.map((e) => e.packId).filter((x): x is string => !!x) } }, select: { id: true, title: true } })).map((p) => [p.id, p.title]));
-  for (const e of events.filter((x) => !seenEvents.has(KEY + "event:" + x.id)).slice(0, 3)) {
+  for (const e of events.filter((x) => !seenEvents.has(KEY + "event:" + x.id) && !heldUntilMorning(x.id, now)).slice(0, 3)) {
     if (await postOnce(db, fetcher, url, "event:" + e.id, eventMessage({ title: e.title, endsAt: e.endsAt, packTitle: e.packId ? packTitles.get(e.packId) : null }, origin, role), now)) posted++;
   }
   return { state: "ran", posted };

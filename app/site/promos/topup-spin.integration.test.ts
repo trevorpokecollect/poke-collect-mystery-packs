@@ -7,6 +7,8 @@ import { balanceOf, postLedger } from "../core/ledger.server";
 import { priceKey, receiveSiteIntake } from "../core/stock.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
+import { clearEventCache } from "../engage/events.server";
+import { nightDealsView } from "./topup-event.server";
 import { topupSpinFor } from "./topup-spin.server";
 import { welcomeBlock } from "./welcome-pack.server";
 
@@ -124,7 +126,7 @@ describe.skipIf(!url)("Free Pack Spin on a $20+ top-up", () => {
     try {
       await db.siteEvent.create({ data: { id: EV, kind: "topup_spin", title: "Free Pack for Every $35 Topped Up", multiplier: 35, capBits: 500, startsAt: new Date(now - H), endsAt: new Date(now + H) } });
       const a = await newCustomer();
-      expect((await topupSpinFor(db, a.id)).offer).toMatchObject({ minDollars: 35, every: true });
+      expect((await topupSpinFor(db, a.id)).offer).toMatchObject({ minDollars: 35, every: true, allDay: false });
       for (const cents of [3400, 2500]) await topUp(a.id, cents); // $59 in two top-ups: neither has a full $35
       expect((await topupSpinFor(db, a.id)).ready).toBeNull();
       for (const cents of [3500, 6900, 7000]) await topUp(a.id, cents); // 1 + 1 + 2
@@ -134,6 +136,23 @@ describe.skipIf(!url)("Free Pack Spin on a $20+ top-up", () => {
     } finally {
       await db.sitePack.update({ where: { id: "prism" }, data: { active: false } });
     }
+  });
+
+  it("Monday Dec 28 2026: the $35 promo runs all day, right after Sunday's 10% bonus, and says Today", async () => {
+    const id = "evt_topup_spin_20261228";
+    const e = await db.siteEvent.findUniqueOrThrow({ where: { id } }); // from its migration
+    expect([e.startsAt.toISOString(), e.endsAt.toISOString()]).toEqual(["2026-12-28T06:00:00.000Z", "2026-12-29T06:00:00.000Z"]); // midnight to midnight CT
+    const a = await newCustomer();
+    const at = (iso: string) => { clearEventCache(); return new Date(iso); };
+    for (const iso of ["2026-12-28T05:59:59Z", "2026-12-29T06:00:00Z"]) {
+      expect((await topupSpinFor(db, a.id, at(iso))).offer).toBeNull();
+      expect(await nightDealsView(db, at(iso))).toBeNull();
+    }
+    for (const iso of ["2026-12-28T06:00:00Z", "2026-12-28T15:00:00Z", "2026-12-29T05:59:00Z"]) {
+      expect((await topupSpinFor(db, a.id, at(iso))).offer).toMatchObject({ eventId: id, minDollars: 35, every: true, allDay: true });
+      expect(await nightDealsView(db, at(iso))).toMatchObject({ freePackMin: 35, freePackEvery: true, allDay: true });
+    }
+    clearEventCache();
   });
 
   it("two spins at once give one pack", async () => {

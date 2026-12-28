@@ -157,4 +157,21 @@ describe.skipIf(!url)("discord giveaway + drops posts", () => {
     expect(third[0].body.content).toContain("Mythic restock");
     expect(third[0].body.embeds[0].title).toBe("1 New Mythic Card in the DD Grail Pack");
   });
+
+  it("drops: the all-day $35 Free Pack starts at midnight and is announced at 9:05 AM CT, once", async () => {
+    const id = "evt_topup_spin_20261228"; // from its migration
+    const key = { where: { key: { endsWith: "event:" + id } } };
+    await db.appValue.deleteMany(key);
+    const about = async (iso: string) => {
+      const r = recorder();
+      await runDropsDiscord(db, r.f, env, new Date(iso));
+      return r.sent.filter((s) => JSON.stringify(s.body).includes("Free Pack for Every $35")).length;
+    };
+    await about("2026-12-28T05:00:00Z"); // the first run only remembers what is live
+    expect(await about("2026-12-28T06:25:00Z")).toBe(0);
+    expect(await about("2026-12-28T15:04:00Z")).toBe(0);
+    expect(await about("2026-12-28T15:05:00Z")).toBe(1);
+    expect(await about("2026-12-28T15:07:00Z")).toBe(0);
+    await db.appValue.deleteMany(key);
+  });
 });

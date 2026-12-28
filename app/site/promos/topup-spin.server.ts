@@ -12,6 +12,7 @@
 // so it never counts as the Welcome Pack (one per person, 7-day auto Sell Back) and earns no XP, Sparks or mission
 // progress (paid openings only). One per account per event is enforced under a per-account lock in the store action.
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { longEvent } from "../engage/events.server";
 import { stockingFreeReady } from "./stocking.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -63,7 +64,7 @@ export async function topupSpinFor(db: Db, customerId: string, now = new Date(),
     (await db.siteOpening.findMany({ where: { customerId, promo: { in: evs.map((e) => spinPromo(e.id)) } }, select: { promo: true } })).map((o) => o.promo),
   );
   let ready: { eventId: string; title: string; target: number; minDollars: number; endsAt: string; source?: "stocking"; left?: number } | null = null;
-  let offer: { eventId: string; minDollars: number; target: number; endsAt: string; every?: boolean } | null = null;
+  let offer: { eventId: string; minDollars: number; target: number; endsAt: string; allDay: boolean; every?: boolean } | null = null;
   for (const e of evs) {
     if (unlimitedSpin(e)) {
       const from = earliest && earliest < e.startsAt ? earliest : e.startsAt;
@@ -71,7 +72,7 @@ export async function topupSpinFor(db: Db, customerId: string, now = new Date(),
       const earnedN = tops.reduce((n, t) => n + Math.floor(t.cents / minCents(e)), 0);
       const usedN = await db.siteOpening.count({ where: { customerId, promo: { startsWith: spinPromo(e.id) + "#" } } });
       if (earnedN > usedN && !ready) ready = { eventId: `${e.id}#${usedN + 1}`, title: e.title, target: targetOf(e), minDollars: minCents(e) / 100, endsAt: e.endsAt.toISOString(), left: earnedN - usedN };
-      if (!offer && e.endsAt > now) offer = { eventId: e.id, minDollars: minCents(e) / 100, target: targetOf(e), endsAt: e.endsAt.toISOString(), every: true };
+      if (!offer && e.endsAt > now) offer = { eventId: e.id, minDollars: minCents(e) / 100, target: targetOf(e), endsAt: e.endsAt.toISOString(), allDay: longEvent(e), every: true };
       continue;
     }
     if (used.has(spinPromo(e.id))) continue;
@@ -80,7 +81,7 @@ export async function topupSpinFor(db: Db, customerId: string, now = new Date(),
       select: { id: true },
     });
     if (earned && !ready) ready = { eventId: e.id, title: e.title, target: targetOf(e), minDollars: minCents(e) / 100, endsAt: e.endsAt.toISOString() };
-    if (!earned && !offer && e.endsAt > now) offer = { eventId: e.id, minDollars: minCents(e) / 100, target: targetOf(e), endsAt: e.endsAt.toISOString() };
+    if (!earned && !offer && e.endsAt > now) offer = { eventId: e.id, minDollars: minCents(e) / 100, target: targetOf(e), endsAt: e.endsAt.toISOString(), allDay: longEvent(e) };
   }
   return { ready: ready ?? (await stocking()), offer };
 }
