@@ -104,17 +104,25 @@ const TCG = /^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//;
 /** A booster box's TCGplayer picture, served cut out (other pictures unchanged). */
 export const isBoosterBox = (kind: string | null | undefined, sealedType: string | null | undefined, name?: string | null) =>
   kind === "sealed" && /booster[\s_-]*box/i.test(`${sealedType ?? ""} ${name ?? ""}`);
+/** Any whole sealed box a Box Hunt can hide: booster boxes, Elite Trainer Boxes and Ultra-Premium Collections (Trevor, Dec 28
+ *  2026: a Prismatic Evolutions Pokemon Center ETB and the two 30th UPCs join the hunt). */
+export const isWholeBox = (kind: string | null | undefined, sealedType: string | null | undefined, name?: string | null) =>
+  isBoosterBox(kind, sealedType, name) || (kind === "sealed" && /elite trainer box|ultra[\s-]*premium/i.test(`${sealedType ?? ""} ${name ?? ""}`));
+
+/** Boxes with white artwork that runs to the edge of TCGplayer's white square: the automatic cut eats it, so these have a
+ *  picture cut out by hand in public/site/img/sealed, by TCGplayer product id. */
+export const HAND_CUT = new Set(["593324", "704190", "704191"]);
+const cutUrl = (image: string) =>
+  // v=2 on the hand-cut ones: browsers and the CDN may hold the automatic cut for a week under the old address.
+  `/api/card-image?cut=box${HAND_CUT.has(tcgProductId(image) ?? "") ? "&v=2" : ""}&u=` + encodeURIComponent(image.replace(/\/fit-in\/\d+x\d+\//, "/fit-in/1000x1000/"));
+
 export const boxPicture = (image: string | null, kind: string | null | undefined, sealedType: string | null | undefined, name?: string | null) =>
-  image && isBoosterBox(kind, sealedType, name) && TCG.test(image)
-    ? "/api/card-image?cut=box&u=" + encodeURIComponent(image.replace(/\/fit-in\/\d+x\d+\//, "/fit-in/1000x1000/"))
-    : image;
+  image && isWholeBox(kind, sealedType, name) && TCG.test(image) ? cutUrl(image) : image;
 
 /** Pack Chase bar (Dec 18 2026): a sealed booster PACK shown on the dark event bar, cut out of its white square the same
  *  way (the cut works on any TCGplayer product shot; other pictures unchanged). */
 export const sealedCutPicture = (image: string | null, kind: string | null | undefined) =>
-  image && kind === "sealed" && TCG.test(image)
-    ? "/api/card-image?cut=box&u=" + encodeURIComponent(image.replace(/\/fit-in\/\d+x\d+\//, "/fit-in/1000x1000/"))
-    : image;
+  image && kind === "sealed" && TCG.test(image) ? cutUrl(image) : image;
 
 /** A copy's picture for a list (profile Best Pulls, Vault): a sealed product's own photo first, and a booster box cut out
  *  of its white square (Trevor, Dec 16 2026: "make sure booster boxes show up cropped everywhere on the site"). */

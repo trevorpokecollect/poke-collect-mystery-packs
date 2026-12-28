@@ -289,7 +289,9 @@
   const packTitle = p => skin(p.id).name;
   /* SITE Box Hunt (Trevor, Dec 15 2026: boxes "should have a special border like the slabs but remain in the tiers they
      would qualify for based on value"): a whole sealed booster box gets the pink box border everywhere it's listed. */
-  const isBigBox = c => !!c && c.kind === 'sealed' && /booster box/i.test(String(c.sealedType || c.name || ''));
+  const isBigBox = c => !!c && c.kind === 'sealed' && /booster box|elite trainer box|ultra[\s-]*premium/i.test((c.sealedType || '')+' '+(c.name || ''));
+  // An ETB or UPC gets the same border, but its pill can't say "Booster Box".
+  const otherBox = c => /booster box/i.test((c.sealedType || '')+' '+(c.name || '')) ? '' : ' is-other-box';
   const demoOpeningLabel = 'Demo Opening';
   const isDemoShopper = () => window.CardbitStore?.mode === 'shopper-test';
   /* SITE */ const site = () => window.CardbitStore?.site === true;
@@ -1270,14 +1272,20 @@
     if (!ms) return '';
     const seen=new Set(), pics=h.boxes.filter(b=>safeImage(b.image)&&!seen.has(b.image)&&seen.add(b.image)).slice(0,3); // one of each product
     const order=pics.length===3?[1,0,2]:pics.map((_,i)=>i); // biggest box in the middle, in front
-    const art=order.map((k,slot)=>pics[k]?'<img class="cbi-slab cbi-box cbi-box-'+(pics.length===3?slot:(pics.length===1?1:slot*2))+'" alt="" src="'+esc(safeImage(pics[k].image))+'" decoding="async">':'').join('');
+    const art=order.map((k,slot)=>pics[k]?'<img class="cbi-slab cbi-box cbi-box-'+(pics.length===3?slot:(pics.length===1?1:slot*2))+(/ultra[\s-]*premium/i.test(String(pics[k].name||''))?' cbi-wide':'')+'" alt="" src="'+esc(safeImage(pics[k].image))+'" decoding="async">':'').join('');
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     const word=n===1?'A Sealed Booster Box':'Sealed Booster Boxes'; /* Trevor 6:03 PM CT Dec 15: no box count */
     const odds=''; /* Trevor 6:32 PM CT Dec 15: odds are on the pack page; no "1 in N" here */
     /* Pack Chase (Trevor, Dec 18 2026: "a base set booster pack chase in the Booster Mystery Box"): same bar, a sealed
        booster PACK instead of whole boxes, titled with the event's own name. */
     const chase=h.allBoxes===false, title=chase?String(h.label||'Pack Chase'):'Box Hunt', item=String(h.boxes[0].name||'').replace(/\s*\[[^\]]*\]\s*/g,' ').trim();
-    const text=chase?'<b>A Sealed '+esc(item)+'</b> Is Hiding in the '+esc(packTitle(p))+'. Pull It and It\u2019s Yours.':'<b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds);
+    /* ETBs and UPCs in the hunt are named first (Trevor, Dec 28 2026: "Change the banners for those too"). */
+    const others=new Map(); for (const b of h.boxes) if (!/booster box/i.test(String(b.name||''))) {
+      const s=String(b.name||'').replace(/\s*[\[(][^\])]*[\])]/g,'').replace(/Pokemon/g,'Pok\u00e9mon').replace(/Elite Trainer Box/i,'ETB').replace(/Ultra[\s-]*Premium Collection/i,'UPC').replace(/\s+/g,' ').trim();
+      others.set(s,(others.get(s)||0)+1);
+    }
+    const parts=[...others].slice(0,3).map(([s,k])=>'<b>'+esc(s)+(k>1?'s':'')+'</b>'); if (h.boxes.some(b=>/booster box/i.test(String(b.name||'')))) parts.push('<b>Sealed Booster Boxes</b>');
+    const text=!chase&&others.size?'Chase the '+(parts.length>1?parts.slice(0,-1).join(', ')+(parts.length>2?',':'')+' and '+parts[parts.length-1]:parts[0])+' in the '+esc(packTitle(p))+'. Pull One and It\u2019s Yours.':chase?'<b>A Sealed '+esc(item)+'</b> Is Hiding in the '+esc(packTitle(p))+'. Pull It and It\u2019s Yours.':'<b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds);
     return '<section class="cbi-bar cbi-hunt'+(chase?' cbi-chase':'')+'" aria-label="'+esc(title)+'">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>'+esc(title)+'</h2>'+
       '<p class="cbi-text">'+text+'</p></div>'+
@@ -2246,7 +2254,7 @@
       // A slab opens its own Card Details (its render, front and back), not the raw card's printing page (Dec 8 2026).
       productCard(card,{tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:'cb-pcard-slab',
         attrs:'role="button" tabindex="0" data-cb-do="slab-detail" data-pack="'+esc(pack.id)+'" data-id="'+esc(card.id)+'" aria-label="'+esc(cardName(card))+', Slab Details"'}) :
-      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:isBigBox(card)?'cb-pcard-box':'',
+      productCard(card,{route:printingRoute(card),tier:true,value:poolValue(card),sellBack:cardBuyback(card).amount,odds:odds && !hideOdds ? oddsValue(odds.card?.(card)) : '',cls:isBigBox(card)?'cb-pcard-box'+otherBox(card):'',
       attrs:pack ? 'data-card-from="packs/'+esc(enc(pack.id))+'" data-card-from-label="'+esc(packTitle(pack))+'"' : ''})).join('');
     return cards.map(card => {
       const details = [cardSet(card), card.number, card.printing].filter(Boolean).join(' · ');
@@ -2848,7 +2856,7 @@
     const style = color ? ' style="--tc:' + color + '"' : '';
     /* SITE: a slab opens its Slab Details, not the raw card's page (Dec 8 2026). */
     if (top.kind === 'slab') return '<button type="button" class="cb-topchase is-slab" data-cb-do="slab-detail" data-pack="' + esc(pack.id) + '" data-id="' + esc(top.id) + '" aria-label="' + label + '"' + style + '>' + inner + '</button>';
-    return link(printingRoute(top), inner, 'cb-topchase'+(isBigBox(top)?' is-box':''), ('aria-label="' + label + '"' + style).trim());
+    return link(printingRoute(top), inner, 'cb-topchase'+(isBigBox(top)?' is-box'+otherBox(top):''), ('aria-label="' + label + '"' + style).trim());
   }
   /* SITE */ // Condition Guide (Trevor, Nov 30 2026): closed dropdown in the pool area of every pack page. Shows what each grade means and which ones this pack takes.
   const CONDITION_GUIDE = [

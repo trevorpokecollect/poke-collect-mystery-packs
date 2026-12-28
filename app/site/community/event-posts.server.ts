@@ -47,6 +47,8 @@ export type EventPost = {
 
 const during = (e: { startsAt: string; endsAt: string } | null | undefined, now: Date) => Boolean(e) && now.getTime() >= Date.parse(e!.startsAt) && now.getTime() < Date.parse(e!.endsAt);
 
+const tuesdayHunt = (env: Env, now: Date) => during(spotlightEvents(env).find((e) => e.id.startsWith("box-hunt-2026-12-29")), now);
+
 export const EVENT_POSTS: readonly EventPost[] = [
   {
     id: "2026-12-24-golden-tickets",
@@ -182,6 +184,40 @@ export const EVENT_POSTS: readonly EventPost[] = [
     live: (env, now) => madnessMode(now, env) === "on",
     pack: MADNESS_ID,
     event: "topup_spin",
+  },
+  // 15% on every top-up and a Box Hunt (Trevor, Dec 28 2026: "Go ahead and setup tomorrow for 15% all day, box hunt at 4pm CT").
+  {
+    id: "2026-12-29-morning",
+    at: "2026-12-29T15:05:00Z",
+    until: "2026-12-29T21:00:00Z",
+    body: "+15% Bonus Cardbits on every top-up today, until midnight CT. $100 gets you 11,500.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-29T22:05:00Z", link: "/cardbits", label: "Buy Cardbits" },
+    event: "topup_bonus",
+  },
+  {
+    id: "2026-12-29-box-hunt",
+    at: "2026-12-29T22:05:00Z",
+    until: "2026-12-30T01:00:00Z",
+    body: "Box Hunt is live! A Prismatic Evolutions Pokémon Center ETB, the Day and Night 30th Celebration UPCs and sealed booster boxes are hidden in the Booster Mystery Box. Every top-up also gets +15% Bonus Cardbits. Both end at midnight CT. cardbit.com",
+    art: ["tue-box-hunt.jpg"],
+    pin: { until: "2026-12-30T04:00:00Z", link: "/packs/booster-box", label: "Open the Box" },
+    live: tuesdayHunt,
+    event: "topup_bonus",
+  },
+  {
+    id: "2026-12-29-last-call",
+    at: "2026-12-30T04:00:00Z",
+    until: "2026-12-30T05:45:00Z",
+    body: "Last call: the Box Hunt and +15% on every top-up both end at midnight CT.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-30T06:00:00Z", link: "/packs/booster-box", label: "Open the Box" },
+    live: tuesdayHunt,
+    event: "topup_bonus",
   },
 ];
 

@@ -328,7 +328,7 @@
   // Spotlights whose item is a whole sealed box, grouped by pack: a glowing "Box Hunt" line with the time left, never
   // how many boxes there are (Trevor, Dec 15 and Dec 25 2026), on the pack's banner and desktop tile (art tag) and on
   // its pack page (above the odds).
-  const isBox = sp => sp && sp.card && sp.card.kind === 'sealed' && /\bbox\b/i.test(sp.card.sealedType || sp.card.name || '');
+  const isBox = sp => sp && sp.card && sp.card.kind === 'sealed' && /\bbox\b|ultra[\s-]*premium/i.test((sp.card.sealedType || '') + ' ' + (sp.card.name || ''));
   // Pack Chase (Trevor, Dec 18 2026: "a base set booster pack chase in the Booster Mystery Box ... 2 hour window"): the same
   // line for one sealed booster PACK, titled with the event's own label ("Base Set Chase"), no count.
   const isChase = sp => sp && sp.card && sp.card.kind === 'sealed' && !isBox(sp);
@@ -383,7 +383,8 @@
       const chase = sps.every(isChase), title = chase ? String(sps[0].label || 'Pack Chase') : 'Box Hunt';
       // The printing matters on a chase (Trevor, Dec 21 2026: the 1st Edition Team Rocket pack), so 1st Edition stays in the name.
       const full = String(sps[0].card.name || ''), item = (/\[1st Edition\]/i.test(full) ? '1st Edition ' : '') + full.replace(/\s*\[[^\]]*\]\s*/g, ' ').trim();
-      const what = chase ? item + ' Inside' : 'Sealed Booster Boxes Inside';
+      const etb = !chase && sps.some(sp => !/booster box/i.test((sp.card.sealedType || '') + ' ' + (sp.card.name || '')));
+      const what = etb ? 'Sealed Boxes Inside' : chase ? item + ' Inside' : 'Sealed Booster Boxes Inside';
       const label = title + ': ' + what + ', ends in ' + txt;
       const put = (host, cls, where, html) => {
         if (!host) return;
@@ -394,7 +395,7 @@
         const c = el.querySelector('[data-cbsp-hunt-clock]'); if (c && c.textContent !== txt) c.textContent = txt;
       };
       const line = '<span class="cbsp-hunt-dot" aria-hidden="true"></span><b>' + esc(title) + '</b><span class="cbsp-hunt-clock" data-cbsp-hunt-clock></span>';
-      const sub = chase ? 'A factory sealed ' + item + ' can take one of the five spots until the timer ends or it is pulled.' : 'A whole factory sealed booster box can take one of the five spots until the timer ends.';
+      const sub = chase ? 'A factory sealed ' + item + ' can take one of the five spots until the timer ends or it is pulled.' : 'A whole factory sealed ' + (etb ? 'box' : 'booster box') + ' can take one of the five spots until the timer ends.';
       // Featured banner (Home + Packs) and the pack page header copy.
       document.querySelectorAll('.cb-feature-box[data-edition-info="' + slug + '"] .cb-feature-copy').forEach(h => put(h, 'cbsp-hunt', 'prepend', line));
       if (location.pathname.replace(/\/+$/, '') === '/packs/' + slug) {

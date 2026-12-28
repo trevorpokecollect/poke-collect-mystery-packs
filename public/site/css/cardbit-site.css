@@ -2496,3 +2496,16 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
 .cb-demos-note b{font:800 16px/1.2 'Cardbit Outfit','Outfit',system-ui,sans-serif;color:#f6faf9}.cb-demos-note p{margin:3px 0 0;font-size:13.5px;line-height:1.4;color:#b6c4c5}
 #cardbit-store .cb-demos-note>button{flex:none;white-space:nowrap}
 @media (max-width:640px){#cardbit-store .cb-section-head:has(>.cb-demos-link){flex-wrap:wrap;row-gap:2px}#cardbit-store .cb-section-head>.cb-demos-link{order:3;flex-basis:100%;min-height:36px;justify-content:flex-start;font-size:15px}.cb-demos{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cb-demos-pack img{height:84px}.cb-demos-note{flex-wrap:wrap}#cardbit-store .cb-demos-note>button{width:100%;justify-content:center}}
+/* Box Hunt with Ultra-Premium Collections (Trevor, Dec 28 2026): a UPC is almost twice as wide as it is tall, so the side ones
+   sit high and behind, and the box in the middle stays small enough to leave them showing. */
+#cardbit-store .cbi-hunt .cbi-art:has(.cbi-wide){--cbi-gap:0px}
+#cardbit-store .cbi-hunt .cbi-art .cbi-wide{width:60%;height:auto;bottom:auto;top:0;transform:none;opacity:1}
+#cardbit-store .cbi-hunt .cbi-art .cbi-wide.cbi-box-0{left:0}
+#cardbit-store .cbi-hunt .cbi-art .cbi-wide.cbi-box-2{left:auto;right:0}
+#cardbit-store .cbi-hunt .cbi-art .cbi-wide.cbi-box-1{left:20%;top:16%;animation:none}
+#cardbit-store .cbi-hunt .cbi-art:has(.cbi-wide) .cbi-box-1:not(.cbi-wide){height:72%}
+#cardbit-store .cbi-half.cbi-hunt .cbi-art:has(.cbi-wide){width:140px;height:80px}
+@media (max-width:760px){
+  #cardbit-store .cbi-half.cbi-hunt:has(.cbi-wide){grid-template-columns:96px minmax(0,1fr)}
+  #cardbit-store .cbi-half.cbi-hunt .cbi-art:has(.cbi-wide){width:96px;height:68px}
+}

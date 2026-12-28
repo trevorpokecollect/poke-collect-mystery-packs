@@ -114,7 +114,7 @@ async function pricesFor(db: PrismaClient | Tx, keys: string[]): Promise<Prices>
 export { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { DEFAULT_TIERS, tierFor, tierRules, type TierRule } from "./tiers";
 import { cardImage } from "../core/card-image";
-import { boxPicture, isBoosterBox, sealedCutPicture } from "../core/box-cutout.server";
+import { boxPicture, isWholeBox, sealedCutPicture } from "../core/box-cutout.server";
 // Slab render stills as WebP (Dec 14 2026: the PNGs were ~530 KB each); old PNG links still work.
 const webpStill = (u: string | null | undefined) => (u ? u.replace(/\/(still(?:-back)?)\.png$/, "/$1.webp") : u ?? null);
 import { slabKey, slabSpins, type SlabSpin } from "../slabs/renders.server";
@@ -331,7 +331,7 @@ async function loadShopCatalog(db: PrismaClient) {
           label: live[0].label,
           // Chase shown on the product only, no bar above the packs (Dec 21 2026).
           ...(live.every((h) => noBarIds.has(h.id)) ? { bar: false } : {}),
-          allBoxes: live.every((h) => isBoosterBox(h.card.kind ?? null, h.card.sealedType ?? null, h.card.name)),
+          allBoxes: live.every((h) => isWholeBox(h.card.kind ?? null, h.card.sealedType ?? null, h.card.name)),
         };
       })(),
       // Allowed conditions (Nov 29 2026): null = this pool may include played cards (Gold, Wildcard).
@@ -445,8 +445,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
       if (!c) continue;
       packViews[i] = { ...packViews[i], boxHunt: {
         endsAt: e.endsAt, chance: 0, label: e.label, preview: true, startsAt: e.startsAt, ...(e.bar === false ? { bar: false } : {}),
-        allBoxes: isBoosterBox(c.kind, c.sealedType, c.name),
-        boxes: [{ name: c.name, set: c.setName, image: c.kind === "sealed" ? (isBoosterBox(c.kind, c.sealedType, c.name) ? boxPicture(c.image, c.kind, c.sealedType, c.name) : sealedCutPicture(c.image, c.kind)) : c.image, valueBits: c.retailBits ?? 0 }],
+        allBoxes: isWholeBox(c.kind, c.sealedType, c.name),
+        boxes: [{ name: c.name, set: c.setName, image: c.kind === "sealed" ? (isWholeBox(c.kind, c.sealedType, c.name) ? boxPicture(c.image, c.kind, c.sealedType, c.name) : sealedCutPicture(c.image, c.kind)) : c.image, valueBits: c.retailBits ?? 0 }],
       } } as unknown as (typeof packViews)[number];
     }
   }

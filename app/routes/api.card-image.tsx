@@ -6,7 +6,7 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { siteOn } from "../site/store/http.server";
 import db from "../db.server";
-import { boxCutoutCached, mayCut, productKind, tcgProductId } from "../site/core/box-cutout.server";
+import { HAND_CUT, boxCutoutCached, mayCut, productKind, tcgProductId } from "../site/core/box-cutout.server";
 
 const ALLOWED: Array<[string, RegExp]> = [
   ["product-images.tcgplayer.com", /^\/fit-in\/\d{2,4}x\d{2,4}\/\d{1,10}\.jpg$/],
@@ -72,6 +72,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const kind = id ? await productKind(db, id).catch(() => null) : null;
     cut = mayCut(kind, auto);
     if (!cut && auto) return new Response(null, { status: 204, headers: { "Cache-Control": "public, max-age=600" } });
+    if (cut && id && HAND_CUT.has(id)) return new Response(null, { status: 302, headers: { Location: `/site/img/sealed/${id}.webp`, "Cache-Control": "public, max-age=3600" } });
   }
   try {
     const upstream = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(8000) });

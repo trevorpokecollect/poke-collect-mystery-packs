@@ -1,5 +1,6 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { boxPicture, copyPicture, keyEdgeWhite, mayCut, productKind, tcgProductId } from "./box-cutout.server";
+import { HAND_CUT, boxPicture, copyPicture, isWholeBox, keyEdgeWhite, mayCut, productKind, tcgProductId } from "./box-cutout.server";
 
 describe("booster box cutout", () => {
   it("clears edge white, keeps white inside the box, trims to the box", () => {
@@ -22,6 +23,14 @@ describe("booster box cutout", () => {
     expect(boxPicture(u, "sealed", "Booster Pack")).toBe(u);
     expect(boxPicture(u, "card", null)).toBe(u);
     expect(boxPicture("https://example.com/x.jpg", "sealed", "Booster Box")).toBe("https://example.com/x.jpg");
+  });
+  it("treats ETBs and UPCs as whole boxes, with a hand-cut picture where the automatic cut eats white artwork", () => {
+    const etb = "Prismatic Evolutions Pokemon Center Elite Trainer Box (Exclusive)", upc = "30th Celebration Ultra-Premium Collection [Day]";
+    expect([etb, upc, "Delta Reign Booster Box"].map((n) => isWholeBox("sealed", null, n))).toEqual([true, true, true]);
+    expect([isWholeBox("sealed", null, "Delta Reign Booster Pack"), isWholeBox("card", null, etb)]).toEqual([false, false]);
+    const u = "https://product-images.tcgplayer.com/fit-in/1000x1000/593324.jpg";
+    expect(boxPicture(u, "sealed", null, etb)).toBe("/api/card-image?cut=box&v=2&u=" + encodeURIComponent(u));
+    for (const id of HAND_CUT) expect(existsSync(new URL(`../../../public/site/img/sealed/${id}.webp`, import.meta.url)), id).toBe(true);
   });
   it("copyPicture: a pulled box in lists (profile, trades, binders) is cut out; cards unchanged", () => {
     const u = "https://tcgplayer-cdn.tcgplayer.com/product/624679_in_1000x1000.jpg";

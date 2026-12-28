@@ -916,7 +916,7 @@
       // Dec 17 2026 (Trevor: the "Graded Slab" text at the end "doesn't look good and blocks other stuff"): a slab gets no
       // "… SLAB" banner; the reveal itself says it. Epic+ slabs get the same banner as cards.
       if (slabPull && rk < 3) vib(60);
-      else if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = /* Box Hunt (Dec 15 2026): a whole booster box says so */ (c.kind === 'sealed' && /booster box/i.test(String(c.sealedType || c.name || '')) && rk >= 3) ? (c.mythic ? 'MYTHIC BOX' : rk === 4 ? 'LEGENDARY BOX' : 'EPIC BOX') : rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner' + (c.mythic ? ' is-mythic' : '') + (slabPull ? ' is-slab' : ''); banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
+      else if (rk >= 3) { vib(rk === 4 ? [60, 40, 120] : 60); const bt = /* Box Hunt (Dec 15 2026): a whole booster box says so */ (c.kind === 'sealed' && /booster box|elite trainer box|ultra[\s-]*premium/i.test((c.sealedType || '') + ' ' + (c.name || '')) && rk >= 3) ? (c.mythic ? 'MYTHIC BOX' : rk === 4 ? 'LEGENDARY BOX' : 'EPIC BOX') : rk === 4 ? (c.mythic ? 'MYTHIC PULL' : 'LEGENDARY PULL') : 'EPIC PULL'; banner.style.setProperty('--tc', col); banner.style.setProperty('--chars', bt.length); banner.className = 'cbd-banner' + (c.mythic ? ' is-mythic' : '') + (slabPull ? ' is-slab' : ''); banner.textContent = bt; void banner.offsetWidth; banner.classList.add('on'); scramble(banner, bt, 480); }
       readout((c.tier || 'CARD').toUpperCase() + ' · DECODED');
       const chip = n.querySelector('.cbd-bits');
       if (chip) setTimeout(() => { if (S.destroyed || !chip.isConnected) return; chip.classList.add('on'); countUp(chip, 0, bitsOf(c), [520, 650, 800, 1100, 1400][rk], rk).then(() => { if (!S.reduced && chip.isConnected) { const p = center(chip); sparks(p.x, p.y, col, [6, 8, 12, 20, 32][rk], .6, .02); } }); }, S.reduced ? 0 : 420);
@@ -976,7 +976,7 @@
       const order = cards.map((c, i) => i).sort((a, b) => (cards[b].mythic ? 1 : 0) - (cards[a].mythic ? 1 : 0) || a - b);
       order.forEach((i, pos) => {
         const c = cards[i];
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (c.kind === 'sealed' ? ' is-sealed' + (/booster box/i.test(String(c.sealedType || c.name || '')) ? ' is-box' : '') : '') + (isSlab(c) ? ' is-slab' : '') + (c.mythic ? ' is-mythic' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbd-pull' + (c.kind === 'sealed' ? ' is-sealed' + (/booster box|elite trainer box|ultra[\s-]*premium/i.test((c.sealedType || '') + ' ' + (c.name || '')) ? ' is-box' : '') : '') + (isSlab(c) ? ' is-slab' : '') + (c.mythic ? ' is-mythic' : ''); b.style.setProperty('--tc', tc(c.tier || 'Common'));
         const v = bitsOf(c);
         // A slab's picture sits in its own slab-shaped box, so the platinum edge follows the slab (cardbit-polish.css).
         const pic = c.image ? '<img alt="" src="' + esc(c.image) + '">' : '<span class="cbd-noimg"></span>';
