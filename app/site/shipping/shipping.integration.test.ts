@@ -544,6 +544,26 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     expect(shipment.status).not.toBe("FAILED");
   });
 
+  it("ships for an account with a delivered order when the connection looks like an excluded state (SITE_REGION_PROOF)", async () => {
+    const c = await db.siteCustomer.create({ data: { email: "ship-proof@cardbit.test" } });
+    await db.siteCopy.updateMany({ where: { id: { in: ["c1", "c2"] } }, data: { ownerId: c.id } });
+    balances.set(c.id, 1000);
+    const geoDeps = { ...deps, geo: async () => ({ country: "US", region: "WA" }) };
+    const req = base({ customerId: c.id, ip: "8.8.8.8", idempotencyKey: "proof-1" });
+    process.env.SITE_REGION_PROOF = "on";
+    try {
+      await expect(createShipment(geoDeps, req)).rejects.toThrow(/looks like it's in WA/);
+      await db.siteTopup.create({ data: { customerId: c.id, status: "CREDITED", cents: 1000, baseBits: 1000, bonusBits: 0, provider: "stripe", billingState: "TX", billingZip: "" } as never });
+      await db.siteShipment.create({ data: { customerId: c.id, status: "DELIVERED", toName: "A", toAddress: toAddr, addressValidated: true, cardCount: 1, feeKind: "FREE", idempotencyKey: "proof-0", processBy: new Date(), deliveredAt: new Date() } });
+      const { shipment } = await createShipment(geoDeps, req);
+      expect(shipment.status).toBe("PAID");
+    } finally {
+      delete process.env.SITE_REGION_PROOF;
+      await db.siteTopup.deleteMany({ where: { customerId: c.id } });
+      await db.siteCustomer.delete({ where: { id: c.id } });
+    }
+  });
+
   it("desk system check: ship-from + rates, test email; billing defaults to the delivery address", async () => {
     const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
     let to = await deskAction(deps, form({ intent: "selftest-address" }), "staff:t");

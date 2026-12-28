@@ -8,6 +8,7 @@ import type { Prisma, PrismaClient, SiteShipment } from "@prisma/client";
 import type { FreeShip } from "../play/pass-perks.server";
 import type { FirstShip } from "../promos/first-ship.server";
 import type { HolidayShip } from "../promos/holiday-ship.server";
+import { regionProofFor } from "../region-proof.server";
 import { assertAllowedRegion, US_STATES, zipStateMismatch, type GeoLookup } from "../region.server";
 import {
   cardsUntilFree,
@@ -256,6 +257,7 @@ export async function createShipment(deps: ShippingDeps, input: CreateShipmentIn
     // the Madison, AL office. The delivery address must still be a real address outside the excluded states.
     // Paid postage: the connection was checked before the payment, and the payment confirmation has none of its own.
     input.staffTest || input.postage ? null : deps.geo,
+    regionProofFor(db, input.customerId),
   );
 
   // Carrier address validation. Without a provider (local dev) we keep the typed address unvalidated.

@@ -15,6 +15,7 @@ import { advisoryLock } from "../core/lock-wait.server";
 import { GuardRefused, assertShipAllowed, takeToken, threeDSecureFor } from "../core/guard.server";
 import { addNotice } from "../engage/notices.server";
 import { SITE_PAYMENT_METHODS, type SiteStripeConfig } from "../payments/stripe-site.server";
+import { regionProofFor } from "../region-proof.server";
 import { RegionBlocked, assertAllowedRegion, zipStateMismatch } from "../region.server";
 import { PackageError, planParcel } from "./packages.server";
 import { ShippingError, contentsOf, createShipment, resolveFee, type ShippingDeps } from "./service.server";
@@ -70,7 +71,7 @@ export async function quotePostage(
   if (fee.kind === "FREE" && !look) return { free: true };
 
   const region = (a: Address, geo: ShippingDeps["geo"]) =>
-    assertAllowedRegion({ action: "shipping", billing: { country: a.country, state: a.state }, shipping: { country: a.country, state: a.state }, ip: input.ip }, geo);
+    assertAllowedRegion({ action: "shipping", billing: { country: a.country, state: a.state }, shipping: { country: a.country, state: a.state }, ip: input.ip }, geo, regionProofFor(db, customer.id));
   await region(input.address, input.staffTest ? null : deps.geo);
   const check = await deps.provider.validateAddress(input.address);
   if (!check.valid)

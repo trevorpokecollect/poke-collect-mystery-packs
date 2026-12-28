@@ -7,6 +7,7 @@ import db from "../db.server";
 import { clientIp, currentCustomer, safeReturn, siteOrigin } from "../site/core/auth.server";
 import { loadStaffPreviewStarts, staffPreviewAt } from "../site/engage/staff-preview.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
+import { regionProofFor } from "../site/region-proof.server";
 import { EXCLUDED_STATES, RegionBlocked, US_STATES, assertAllowedRegion, geoLookupFor } from "../site/region.server";
 import { CoinflowError, coinflowConfigured, createCheckoutLink, topupPackage } from "../site/payments/coinflow.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits } from "../site/play/limits.server";
@@ -147,6 +148,9 @@ async function startCheckout({ request }: ActionFunctionArgs) {
     const found = geo && ipNow ? await geo(ipNow).catch(() => null) : null;
     const region = found?.country === "US" ? String(found.region || "").toUpperCase() : "";
     if (!US_STATES.has(region)) return json({ error: "Choose Your Billing State.", code: "state" }, 400);
+    // A proven account on a connection placed in an excluded state picks its billing state instead of being refused for the guess.
+    if ((EXCLUDED_STATES as readonly string[]).includes(region) && (await regionProofFor(db, g.customer.id)?.(region)))
+      return json({ error: "Choose Your Billing State.", code: "state" }, 400);
     state = region;
     stateFromIp = true;
   }
@@ -167,7 +171,7 @@ async function startCheckout({ request }: ActionFunctionArgs) {
   const ip = clientIp(request);
   let region;
   try {
-    region = await assertAllowedRegion({ action: "topup", billing: { country: "US", state }, ip }, geoLookupFor(g.customer.email));
+    region = await assertAllowedRegion({ action: "topup", billing: { country: "US", state }, ip }, geoLookupFor(g.customer.email), regionProofFor(db, g.customer.id));
   } catch (e) {
     if (e instanceof RegionBlocked) { console.warn(`[topup-region] refused ${e.code} source=${e.source} state=${state}`); return again(e.message, 403); }
     throw e;
