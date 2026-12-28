@@ -30,6 +30,12 @@
     const id = String(card.tcgplayerId || card.catalogId || '');
     if (!id) return key;
 
+    // Every sealed item has the number "Sealed", so two boxes from one set (the Day and Night 30th Celebration UPCs), or a
+    // booster box and its own booster packs, would count as one printing and hide each other. Whole boxes keep their
+    // product id. The same test as isWholeBox in app/site/core/box-cutout.server.ts.
+    if (card.kind === 'sealed' && /booster[\s_-]*box|elite trainer box|ultra[\s-]*premium/i.test((card.sealedType || '') + ' ' + (card.name || '')))
+      return JSON.stringify([...JSON.parse(key), id]);
+
     // Some Japanese foil patterns have the same collector number and finish.
     // Retain the existing link and want-list entry for the original result.
     const catalog = root.CardbitStock?.cards;

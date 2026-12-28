@@ -10,6 +10,7 @@
 // Env: DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET (the existing Cardbit app, shared with Discord sign-in),
 // DISCORD_BOT_TOKEN (only to register the metadata schema, once, at boot), DISCORD_PULLS_WEBHOOK_URL,
 // DISCORD_PULLS_TIERS (default "Mythic,Legendary,Epic"). Kill switches: SITE_DISCORD_ROLES=off, SITE_DISCORD_PULLS=off.
+import { isWholeBox } from "../core/box-cutout.server";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { testCustomerIds } from "../core/test-accounts.server";
 import type { PrismaClient } from "@prisma/client";
@@ -280,7 +281,10 @@ export async function registerRoleMetadata(fetcher: typeof fetch = fetch, env: E
 }
 
 // ---- Live pulls feed ------------------------------------------------------------------------------
-type FeedPull = { copyId: string; customerId: string; openingId: string; discordUserId: string; name: string; setName: string; tier: string; image: string | null; packTitle: string };
+type FeedPull = { copyId: string; customerId: string; openingId: string; discordUserId: string; name: string; setName: string; tier: string; image: string | null; packTitle: string; kind?: string | null; sealedType?: string | null };
+
+/** A sealed item isn't a card: "just pulled a Mythic sealed box" for an ETB, UPC or booster box (Box Hunt, Dec 29 2026). */
+const pullNoun = (p: FeedPull) => (isWholeBox(p.kind, p.sealedType, p.name) ? "sealed box" : p.kind === "sealed" ? "sealed pack" : "card");
 
 /** The webhook message for one pull. Mentions show the member's name without pinging them. No card values. */
 export function pullMessage(p: FeedPull) {
@@ -293,7 +297,7 @@ export function pullMessage(p: FeedPull) {
   if (p.image && /^https:\/\//.test(p.image)) embed.image = { url: p.image };
   return {
     username: "Cardbit Pulls",
-    content: `<@${p.discordUserId}> just pulled a **${p.tier}** card on cardbit.com!`,
+    content: `<@${p.discordUserId}> just pulled a **${p.tier}** ${pullNoun(p)} on cardbit.com!`,
     embeds: [embed],
     allowed_mentions: { parse: [] as string[] },
   };
@@ -316,7 +320,7 @@ export async function pendingFeedPulls(db: PrismaClient, env: Env = process.env,
   const [copies, packs] = await Promise.all([
     db.siteCopy.findMany({
       where: { openingId: { in: fresh.map((o) => o.id) }, pulledTier: { in: tiers }, demo: false },
-      select: { id: true, openingId: true, name: true, setName: true, pulledTier: true, image: true },
+      select: { id: true, openingId: true, name: true, setName: true, pulledTier: true, image: true, kind: true, sealedType: true },
     }),
     db.sitePack.findMany({ where: { id: { in: [...new Set(fresh.map((o) => o.packId))] } }, select: { id: true, title: true } }),
   ]);
@@ -330,7 +334,7 @@ export async function pendingFeedPulls(db: PrismaClient, env: Env = process.env,
       const o = byOpening.get(c.openingId!)!;
       return {
         copyId: c.id, customerId: o.customerId, openingId: o.id, discordUserId: optedAt.get(o.customerId)!.discordUserId,
-        name: c.name, setName: c.setName, tier: c.pulledTier!, image: c.image, packTitle: packTitle.get(o.packId) ?? "a Cardbit pack",
+        name: c.name, setName: c.setName, tier: c.pulledTier!, image: c.image, kind: c.kind, sealedType: c.sealedType, packTitle: packTitle.get(o.packId) ?? "a Cardbit pack",
       };
     });
 }

@@ -38,6 +38,14 @@ describe("top chases on pack tiles", () => {
     expect(tiles([pack("mystery", 1000, [low, card("A", 3000), card("A", 2500, { id: "a2" }), card("B", 2000), card("C", 1000)])])[0]).toEqual(["A", "B", "C"]);
     expect(tiles([pack("mystery", 1000, [low, card("A", 3000)])])[0]).toEqual(["A", "Raichu BREAK"]);
   });
+
+  it("shows two sealed boxes from one set, and a box next to its own packs (Box Hunt, Dec 29 2026)", () => {
+    const sealed = (name: string, bits: number, catalogId: string, set: string) => card(name, bits, { kind: "sealed", number: "Sealed", printing: "Sealed", set, catalogId });
+    expect(tiles([pack("booster-box", 3750, [
+      sealed("30th Celebration Ultra-Premium Collection [Day]", 33795, "704190", "ME: 30th Celebration"), sealed("30th Celebration Ultra-Premium Collection [Night]", 37795, "704191", "ME: 30th Celebration"),
+      sealed("Aura Seeker Booster Box", 7395, "735156", "M7: Aura Seeker"), sealed("Aura Seeker Booster Pack", 695, "735157", "M7: Aura Seeker"),
+    ])])[0]).toEqual(["30th Celebration Ultra-Premium Collection [Night]", "30th Celebration Ultra-Premium Collection [Day]", "Aura Seeker Booster Box"]);
+  });
 });
 
 // Slab photos on small tiles (Trevor, Dec 24 2026: "its loading images slowly" while scrolling).

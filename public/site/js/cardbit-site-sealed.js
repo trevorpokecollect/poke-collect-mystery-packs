@@ -28,8 +28,15 @@
   // the pack is ever keyed out. mode 'trim' = the pack alone (static product view); otherwise centered in a card frame.
   // Booster boxes come already cut out by the server (/api/card-image?cut=box, Dec 15 2026): never reframed as a pack.
   const isCut = src => /[?&]cut=box(&|$)/.test(String(src || ''));
+  // Boxes with white artwork, cut out by hand on the server (HAND_CUT in core/box-cutout.server.ts; Dec 28 2026: Prismatic
+  // Evolutions Pokemon Center ETB, 30th Celebration UPC Day and Night). Their raw shots are never trimmed as a pack or
+  // turned upright; any page that still has the raw picture gets the cut-out.
+  const HAND = /(?:\/|%2F)(593324|704190|704191)(?:_in_\d+x\d+)?\.jpg/i;
+  const isHand = src => HAND.test(String(src || ''));
+  // The whole box as it is, never trimmed, keyed or turned (cut out already, or about to be).
+  const isBox = im => { const src = im?.currentSrc || im?.src; return isCut(src) || isHand(src); };
   function frame(im, mode) {
-    if (isCut(im.currentSrc || im.src)) return null;
+    if (isBox(im)) return null;
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
     if (!isTall(w, h)) return null;
     const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -136,7 +143,9 @@
     boxIds.add(id);
     try { localStorage.setItem(BOX_KEY, JSON.stringify([...boxIds].slice(-300))); } catch { /* storage full or off */ }
   }
-  const cutUrl = src => '/api/card-image?cut=box&auto=1&u=' + encodeURIComponent(big(src));
+  const cutUrl = src => '/api/card-image?cut=box' + (isHand(src) ? '&v=2' : '&auto=1') + '&u=' + encodeURIComponent(big(src));
+  // the TCGplayer address inside a same-origin copy (/api/card-image?u=...), else the address itself
+  const origin0 = src => { try { return /\/api\/card-image\?/.test(src) ? new URL(src, location.href).searchParams.get('u') || src : src; } catch { return src; } };
   // true = a sealed product, cut out; false = not one (204), keep the picture; null = couldn't ask, try again next time
   const askBox = src => fetch(cutUrl(src)).then(r => r.status === 204 ? false : r.ok && /webp/.test(r.headers.get('content-type') || '') ? true : null, () => null);
   // square picture with a real white background touching its edges (flood fill from the border, like the server's cut)
@@ -175,6 +184,7 @@
     const key = (mode || 'card') + '|' + src;
     if (!cache.has(key)) cache.set(key, (async () => {
       try {
+        if (isHand(src)) return cutUrl(origin0(src));
         if (TCG.test(src) && boxIds.has(idOf(src))) return cutUrl(src);
         if (TCG.test(src) && nope.has(idOf(src))) return '';
         const hit = await fromCache(mode, src);
@@ -201,8 +211,8 @@
   async function fix(img) {
     if (done.has(img) || img.dataset.cbSealed) return;
     // any tall or square TCGplayer product picture (Top Chases, pools, Vault, opening, chat); square ones may be booster boxes
-    if (!(img.naturalWidth > 0 && img.naturalHeight > 0 && img.naturalWidth / img.naturalHeight <= 1.15)) return;
     const src = img.currentSrc || img.src;
+    if (!(img.naturalWidth > 0 && img.naturalHeight > 0 && (img.naturalWidth / img.naturalHeight <= 1.15 || isHand(src)))) return;
     if (isCut(src)) return;
     if (!TCG.test(src) && !/\/api\/card-image\?/.test(src)) return; // only product pictures, never site art
     done.add(img);
@@ -434,5 +444,5 @@
     .observe(document.documentElement, { childList: true, subtree: true });
   queueMythic();
 
-  window.CardbitSealed = Object.freeze({ frame, isTall });
+  window.CardbitSealed = Object.freeze({ frame, isTall, isBox });
 })();

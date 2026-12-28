@@ -11,6 +11,9 @@
   const done = new WeakSet();
   const cache = new Map(); // original src -> Promise<rotated blob URL | ''>
 
+  // A wide sealed box (30th Celebration UPC, Dec 28 2026) is wide on purpose: only card scans are turned. The ids are the
+  // raw pictures of the hand-cut boxes in cardbit-site-sealed.js.
+  const isBox = src => /[?&]cut=box(&|$)/.test(String(src || '')) || /(?:\/|%2F)(593324|704190|704191)(?:_in_\d+x\d+)?\.jpg/i.test(String(src || ''));
   const isLandscape = (w, h) => w > 0 && h > 0 && w / h > LANDSCAPE;
   // Where card pictures live. Anything else (logos, banners, pack art) is left alone.
   const CARD = '.cb-scan-face,.cb-mini-scan,.cb-card-image,.cbd-face,.cbd-slot,.cbd-pull,.cbx-hit,.cbx-spot,.cb-chat-pull,[data-card-image]';
@@ -21,7 +24,7 @@
 
   // Rotated copy for canvas drawing. Drawing never needs CORS, so this always works.
   function image(im) {
-    if (!im || !isLandscape(im.naturalWidth || im.width, im.naturalHeight || im.height)) return im;
+    if (!im || isBox(im.currentSrc || im.src) || !isLandscape(im.naturalWidth || im.width, im.naturalHeight || im.height)) return im;
     const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
     const c = document.createElement('canvas'); c.width = h; c.height = w;
     const g = c.getContext('2d'); g.translate(h, 0); g.rotate(Math.PI / 2); g.drawImage(im, 0, 0, w, h);
@@ -73,7 +76,7 @@
     if (done.has(img) || img.dataset.cbUpright) return;
     const w = img.naturalWidth, h = img.naturalHeight;
     if (!isLandscape(w, h)) return;
-    if (!isCard(img)) return;
+    if (isBox(img.currentSrc || img.src) || !isCard(img)) return;
     done.add(img);
     const src = img.currentSrc || img.src;
     if (!/^https?:|^blob:/.test(src)) return;

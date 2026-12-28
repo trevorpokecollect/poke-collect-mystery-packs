@@ -246,6 +246,8 @@
 :is(#cardbit-store,html) .cbd-summary.cbd-fit .cbd-cell>.cbd-pull+.cbd-sell{margin-top:clamp(5px,calc(var(--cbd-cw) * .046),9px)}
 /* Small cards: two-line names, and "Sell" over the amount so big offers still fit inside the button. */
 :is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-pull>span:last-child{-webkit-line-clamp:2;min-height:2.4em}
+/* A whole sealed box's name says which one it is only at the end ("... Collection [Day]"), so it gets the room on wide screens. */
+@media (min-width:601px){:is(#cardbit-store,html) .cbd-summary.cbd-fit:not(.cbd-tight) .cbd-pull:has(img[src*="cut=box"])>span:last-child{-webkit-line-clamp:5}}
 :is(#cardbit-store,html) .cbd-summary.cbd-tight .cbd-cell .cbd-sell{flex-direction:column;gap:2px;line-height:1.05;padding:5px 2px}
 /* Total + Sell All + rewards on one row */
 .cbd-dock{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px;max-width:100%}

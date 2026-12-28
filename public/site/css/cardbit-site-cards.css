@@ -189,6 +189,8 @@
 #cardbit-store .sv-tile > .sv-sell { flex-wrap: wrap; column-gap: 8px; row-gap: 2px; }
 /* Equal-height cards per row: names and set lines reserve two lines; Vault Sell Back sits on the card's bottom edge. */
 #cardbit-store .cb-pcard .cb-pcard-name { min-height: 2.4em; }
+/* Whole sealed boxes have long names that differ only at the end ("... Collection [Day]" and "... [Night]"), so show all of it. */
+#cardbit-store .cb-pcard:has(img[src*="cut=box"]) .cb-pcard-name { -webkit-line-clamp: 5; }
 #cardbit-store .sv-tile > .cb-pcard { display: flex; }
 #cardbit-store .sv-tile > :is(.sv-sell, .sv-sell-off) { margin-top: auto; }
 #cardbit-store .sv-passnote { margin: 4px 0 10px; font-size: .9rem; color: var(--cb-accent, #5fe3ff); }

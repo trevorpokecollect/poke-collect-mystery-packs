@@ -204,6 +204,14 @@ describe.skipIf(!url)("Discord linked roles and pulls feed", () => {
     expect(m.embeds[0]).not.toHaveProperty("image");
   });
 
+  it("calls a sealed box a box and a sealed pack a pack", () => {
+    const says = (name: string, kind: string, sealedType: string | null) => pullMessage({ copyId: "c", customerId: "x", openingId: "o", discordUserId: "1", name, setName: "S", tier: "Mythic", image: null, packTitle: "Booster Mystery Box", kind, sealedType }).content;
+    expect(says("30th Celebration Ultra-Premium Collection [Night]", "sealed", null)).toContain("**Mythic** sealed box on");
+    expect(says("Prismatic Evolutions Pokemon Center Elite Trainer Box (Exclusive)", "sealed", null)).toContain("sealed box on");
+    expect(says("Aura Seeker Booster Pack", "sealed", "Booster Pack")).toContain("sealed pack on");
+    expect(says("Mew", "card", null)).toContain("card on");
+  });
+
   it("sends a clearly marked staff test post and reports Discord's answer", async () => {
     const calls: string[] = [];
     const ok = (async (u: RequestInfo | URL, init?: RequestInit) => { calls.push(String(u) + " " + String(init?.body)); return new Response("{}", { status: 200 }); }) as typeof fetch;

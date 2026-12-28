@@ -125,6 +125,7 @@
         q.beginPath(); if (q.roundRect) q.roundRect(0, 0, w, h, w * .046); else q.rect(0, 0, w, h); q.clip(); q.drawImage(im, 0, 0); return o;
       }
     }
+    if (window.CardbitSealed?.isBox?.(im)) return im; // a whole box, already cut out: the white key would eat its white artwork
     return window.CardbitSealed?.frame(im, 'trim') || keyWhite(im);
   }
   function loadPieces(theme) {
@@ -187,7 +188,7 @@
       if (/^https:\/\/(product-images|tcgplayer-cdn)\.tcgplayer\.com\//.test(u)) u = '/api/card-image?u=' + encodeURIComponent(u);
       const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous';
       const slot = { img: im };
-      im.onload = () => { try { slot.img = keyWhite(im); } catch {} };
+      im.onload = () => { try { slot.img = window.CardbitSealed?.isBox?.(im) ? im : keyWhite(im); } catch {} };
       im.onerror = () => { if (im.hasAttribute('crossorigin')) { im.removeAttribute('crossorigin'); im.src = u; } };
       im.src = u; return slot;
     }) : [];
