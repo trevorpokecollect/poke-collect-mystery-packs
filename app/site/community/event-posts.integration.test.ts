@@ -164,11 +164,18 @@ describe.skipIf(!url)("event posts", () => {
     await sale(wasActive);
   });
 
-  it("pins Monday morning's note only while the countdown and the Mew giveaway are open", async () => {
+  it("pins Monday morning's note only while the free pack promo, the countdown and the Mew giveaway are on", async () => {
     const p = EVENT_POSTS.find((x) => x.id === "2026-12-28-morning")!, f = ok();
-    expect((await runEventPosts(db, f, { ...env, SITE_NEW_YEAR: "on", SITE_MEW: "off" }, at(p.at)))[0]).toContain("waiting");
-    expect(await runEventPosts(db, f, { ...env, SITE_NEW_YEAR: "on", SITE_MEW: "on" }, at(p.at))).toEqual([`${p.id}: pinned`]);
+    const on = { ...env, SITE_NEW_YEAR: "on", SITE_MEW: "on" }, event = { id: "evt_topup_spin_20261228" };
+    const { startsAt } = await db.siteEvent.findUniqueOrThrow({ where: event });
+    await db.siteEvent.update({ where: event, data: { startsAt: at("2026-12-28T22:00:00Z") } });
+    expect((await runEventPosts(db, f, on, at(p.at)))[0]).toContain("waiting");
+    await db.siteEvent.update({ where: event, data: { startsAt: at("2026-12-28T06:00:00Z") } });
+    expect((await runEventPosts(db, f, { ...on, SITE_MEW: "off" }, at(p.at)))[0]).toContain("waiting");
+    expect(await runEventPosts(db, f, on, at(p.at))).toEqual([`${p.id}: pinned`]);
+    expect((await pins()).at(-1)?.link).toBe("/cardbits?cb_buy=3500");
     expect(sent(f)).toHaveLength(0);
+    await db.siteEvent.update({ where: event, data: { startsAt } });
   });
 
   it("tries again after Discord refuses, without pinning twice", async () => {
