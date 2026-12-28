@@ -80,6 +80,28 @@ describe("planBlendBorrow (Dec 20 2026)", () => {
     const plan = planBlendBorrow({ pack, band, rules, mix, unionVals: [...src, ...own.map((o) => o.v)], own, cands, count: new Map(cands.map((c) => [c.key, 1])), lenderOk: () => true, take: () => {}, max: 12 });
     expect(plan.adds.length).toBe(0);
   });
+
+  // Dec 28 2026 (Trevor: "What happened to sapphire? It has only one legendary"): fill cards held the EV just over the aim,
+  // so nothing bigger could come in. They step aside now, for Legendaries first and then Epics, never past the shares.
+  it("a pack padded with fill cards: Legendaries, then Epics, come in and the fill cards step aside", () => {
+    const base = Array.from({ length: 280 }, (_, i) => [120, 200, 280][i % 3]);
+    const fillers = Array.from({ length: 235 }, (_, i) => [400, 510, 620][i % 3]);
+    const own = [{ id: "L0", v: 2600, printingKey: "L0" }];
+    const cands = [...lenderCands(20, 1000, true), ...lenderCands(20, 2500, true)];
+    const run = (max: number, fill?: number[]) => planBlendBorrow({ pack, band, rules, mix, unionVals: [...base, ...fillers, ...own.map((o) => o.v)], own, cands, count: new Map(cands.map((c) => [c.key, 1])), lenderOk: () => true, take: () => {}, max, fillers: fill });
+    expect(ev([...base, ...fillers, 2600])).toBeGreaterThan(band.aim);
+    expect(run(12).adds.length).toBe(0); // as it was
+    const plan = run(60, fillers);
+    const L = plan.adds.filter((a) => a.v >= 2500).length, E = plan.adds.length - L;
+    expect(plan.adds[0].v).toBeGreaterThanOrEqual(2500);
+    expect(L).toBeGreaterThanOrEqual(5);
+    expect(L + 1).toBeLessThanOrEqual(10); // 1.8% of the pack
+    expect(E).toBeGreaterThanOrEqual(12);
+    expect(E).toBeLessThanOrEqual(21); // 4%
+    expect(plan.removes.length).toBe(0);
+    expect(plan.evAfter!).toBeGreaterThanOrEqual(band.lo);
+    expect(plan.evAfter!).toBeLessThanOrEqual(band.hi);
+  });
 });
 
 describe("blendReshufflePlan (Dec 20 2026)", () => {
