@@ -8,7 +8,7 @@ import { esc } from "../site/core/simple-page";
 import { notFound, sameOrigin, staffUser } from "../site/shipping/staff.server";
 import { SocialError } from "../site/engage/social/friends.server";
 import { feedStats, sendTestPost } from "../site/community/discord.server";
-import { staffLookup, staffResetUsername, staffTrades, staffUndoTrade, staffUnlockUsername } from "../site/engage/social/staff-desk.server";
+import { staffDecideTrade, staffLookup, staffResetUsername, staffTrades, staffUndoTrade, staffUnlockUsername } from "../site/engage/social/staff-desk.server";
 import { FAVICON_TAGS } from "../site/core/favicon";
 import { SEASON, isSeasonMode, loadSeasonMode, seasonActive, setSeasonMode } from "../site/core/season.server";
 
@@ -24,7 +24,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
   const msg = url.searchParams.get("msg");
   const q = (url.searchParams.get("q") || "").slice(0, 120);
-  const [who, trades, feed, seasonMode] = await Promise.all([q ? staffLookup(prisma, q) : null, staffTrades(prisma, { q, limit: 100 }), feedStats(prisma), loadSeasonMode(prisma)]);
+  const [who, trades, waiting, feed, seasonMode] = await Promise.all([q ? staffLookup(prisma, q) : null, staffTrades(prisma, { q, limit: 100 }), staffTrades(prisma, { status: "review", limit: 100 }), feedStats(prisma), loadSeasonMode(prisma)]);
   const form = (fields: Record<string, string>, label: string, cls = "", extra = "") =>
     `<form method="post">${Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join("")}${extra}<button class="${cls}">${label}</button></form>`;
   const person = who
@@ -35,6 +35,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
     : q ? `<p class="msg">No collector matches “${esc(q)}”. Trades below are filtered by it.</p>` : "";
   const cards = (list: { title: string; status: string }[]) => list.map((c) => `${esc(c.title)} <small>(${esc(c.status)})</small>`).join("<br>");
   const rows = trades.map((t) => `<tr><td>${ct(t.createdAt)}<br><small>${esc(t.id)}</small></td><td><b>${esc(t.from.username ?? "")}</b><br><small>${esc(t.from.email ?? "")}</small><br>${cards(t.from.cards)}</td><td><b>${esc(t.to.username ?? "")}</b><br><small>${esc(t.to.email ?? "")}</small><br>${cards(t.to.cards)}</td><td><span class="tag">${esc(t.status)}</span>${t.reason ? `<br><small>${esc(t.reason)}</small>` : ""}${t.decidedAt ? `<br><small>${ct(t.decidedAt)}</small>` : ""}</td><td>${t.status === "completed" ? form({ intent: "undo", id: t.id, q }, "Undo Trade", "danger", '<input name="reason" placeholder="Reason" required maxlength="200">') : ""}</td></tr>`).join("");
+  const waitRows = waiting.map((t) => `<tr><td>${ct(t.decidedAt ?? t.createdAt)}<br><small>${esc(t.reason ?? "")}</small></td><td><b>${esc(t.from.username ?? "")}</b><br><small>${esc(t.from.email ?? "")}</small><br>${cards(t.from.cards)}</td><td><b>${esc(t.to.username ?? "")}</b><br><small>${esc(t.to.email ?? "")}</small><br>${cards(t.to.cards)}</td><td>${form({ intent: "trade_approve", id: t.id, q }, "Approve Trade")}${form({ intent: "trade_decline", id: t.id, q }, "Decline", "danger", '<input name="reason" placeholder="Reason (staff only)" aria-label="Reason" maxlength="200">')}</td></tr>`).join("");
+  const mode = process.env.SITE_TRADE_CHECK;
+  const tradeCheck = `<section id="trade-check"><h2>Trades Waiting For You${waiting.length ? ` (${waiting.length})` : ""}</h2>
+<p>${mode === "on" ? '<span class="tag">On</span>' : mode === "staff" ? '<span class="tag">Staff Preview</span>' : '<span class="tag red">Off</span>'} When a collector keeps getting far more cards than they give, from many different people, the next trade like that waits here. No card has moved yet. Approve swaps the cards now; Decline leaves everything where it is. Both collectors are told either way. To act on an account, use <a href="/staff/review">Fraud Review</a>.</p>
+<table><thead><tr><th>Accepted (CT)</th><th>Offered By (Gives)</th><th>Accepted By (Gives)</th><th></th></tr></thead><tbody>${waitRows || '<tr><td colspan="4" class="empty">Nothing is waiting.</td></tr>'}</tbody></table></section>`;
   const discord = `<section class="card" id="discord-feed"><h2>Discord Pulls Feed</h2>
 <p>${feed.configured ? '<span class="tag">On</span>' : '<span class="tag red">Off</span>'} Posts ${esc(feed.tiers.join(" and "))} pulls from paid openings to #pulls-showcase, only for collectors who linked Discord and chose Share My Big Pulls. Demo openings never post.</p>
 <p>Linked Discord: <b>${feed.linked}</b> · Sharing pulls: <b>${feed.sharing}</b> · Posted: <b>${feed.posted}</b>${feed.lastPostAt ? ` (last ${ct(feed.lastPostAt.toISOString())})` : ""} · Failed: <b>${feed.failed}</b>${feed.lastFail ? ` (last ${ct(feed.lastFail.at.toISOString())}: ${esc(feed.lastFail.error ?? "")})` : ""}</p>
@@ -54,6 +59,7 @@ ${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ""}
 <p>Clear a username that breaks the rules (the collector goes back to their “Collector XXXX” name; Lock stops them picking a new one). Undo a trade for fraud or a mistake: the cards go back to their original vaults, but only while every card is still in its new owner’s vault. Customers are notified.</p>
 <form method="get"><input name="q" value="${esc(q)}" placeholder="Email or username" aria-label="Email or username"> <button>Look Up</button></form>
 ${person}
+${tradeCheck}
 ${season}
 ${discord}
 <h2>Trades${q ? " for “" + esc(q) + "”" : ""}</h2><table><thead><tr><th>When (CT)</th><th>Offered By (Gives)</th><th>Accepted By (Gives)</th><th>Status</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">No trades yet.</td></tr>'}</tbody></table>
@@ -82,6 +88,10 @@ export async function action({ request }: ActionFunctionArgs) {
       return back(`${SEASON.name} Theme set to ${mode === "auto" ? "Auto" : mode === "on" ? "On" : "Off"} (${r.on ? "showing" : "hidden"}).`, q);
     }
     if (intent === "discord_test") { const r = await sendTestPost(); return back(r.detail, q); }
+    if (intent === "trade_approve" || intent === "trade_decline") {
+      const r = await staffDecideTrade(prisma, staff.email, id, intent === "trade_approve" ? "approve" : "decline", fd.get("reason"));
+      return back(r.status === "completed" ? "Trade approved. The cards have swapped and both collectors were notified." : "Trade declined. No cards moved and both collectors were notified.", q);
+    }
     if (intent === "undo") { await staffUndoTrade(prisma, staff.email, id, fd.get("reason")); return back("Trade undone. Both collectors were notified.", q); }
   } catch (e) {
     if (e instanceof SocialError) return back(e.message, q);

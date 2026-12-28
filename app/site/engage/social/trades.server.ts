@@ -18,9 +18,11 @@
 //   becomes "countered" in the same transaction as the counter is created; the counter may ask for any card the
 //   original offered (even outside an Open To Trades binder, since they put it on the table). Offers and counters form a
 //   thread (threadId = first offer) and both sides can chat on it (trade chat below).
+// - One-sided trade check (Dec 28 2026, trade-check.server.ts): an accepted trade can wait for staff as "review". No card
+//   moves until staff approve it on the Community Desk; either side can still cancel it, and the cards are checked again then.
 // - History: every trade row stays (completed, declined, cancelled, expired, failed, reversed), and each moved card
 //   gets a SiteCopyEvent. Staff can undo a completed trade while every card is still in its new owner's vault.
-import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
+import type { Prisma, PrismaClient, SiteCopy, SiteTrade } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { EXCLUDED_STATES, type GeoLookup } from "../../region.server";
 import { addNotice } from "../notices.server";
@@ -29,6 +31,7 @@ import { blockedBetween, otherOf, SocialError } from "./friends.server";
 import { alias } from "./usernames.server";
 import { openTradeCardIds, paidCollector } from "./binders.server";
 import { assertTrader } from "./trade-eligibility.server";
+import { alertTradeCheck, tradeCheck } from "./trade-check.server";
 import { sellBackOffers } from "./sellback-ref.server";
 import { ChatError, chatAccess, cleanBody } from "../../play/chat.server";
 import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
@@ -254,13 +257,15 @@ export async function acceptTrade(db: Db, v: TradeViewer, tradeId: unknown, opts
   const now = opts.now ?? new Date();
   if (typeof tradeId !== "string" || tradeId.length > 64) throw new SocialError("bad_id", "Choose a trade.");
   await assertIp(opts.ip, opts.geo);
+  let held: string | null = null;
   try {
-    return await db.$transaction(
+    const done = await db.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "SiteTrade" WHERE id = ${tradeId} FOR UPDATE`;
         const t = await tx.siteTrade.findUnique({ where: { id: tradeId } });
         if (!t || t.toId !== v.id) throw new SocialError("not_found", "That offer is gone.", 404);
         if (t.status === "completed") return { status: "completed" as const, replay: true };
+        if (t.status === "review") return { status: "review" as const, replay: true };
         if (t.status !== "pending") throw new SocialError("closed", "That offer is no longer open.", 409);
         if (t.expiresAt <= now) {
           await tx.siteTrade.update({ where: { id: t.id }, data: { status: "expired", decidedAt: now } });
@@ -270,32 +275,54 @@ export async function acceptTrade(db: Db, v: TradeViewer, tradeId: unknown, opts
         await assertTrader(tx, t.fromId, "them");
         if (t.friendId.startsWith("open:")) await openParty(tx, v.id, t.fromId);
         else await friendship(tx, v.id, t.friendId);
-        const all = [...t.fromCopyIds, ...t.toCopyIds].sort();
-        // Lock every card row in a fixed order (no deadlocks with another trade on the same cards).
-        await tx.$queryRaw`SELECT id FROM "SiteCopy" WHERE id = ANY(${all}::text[]) ORDER BY id FOR UPDATE`;
-        const [give, get] = await Promise.all([cardsOf(tx, t.fromId, now, env, t.fromCopyIds), cardsOf(tx, t.toId, now, env, t.toCopyIds)]);
-        const missing = t.fromCopyIds.some((id) => !give.some((c) => c.id === id && c.tradable)) || t.toCopyIds.some((id) => !get.some((c) => c.id === id && c.tradable));
-        if (missing) throw new TradeFailed("unavailable", "A card in this offer is no longer available, so the trade can't happen.", 409);
-        await moveCards(tx, t.fromCopyIds, t.fromId, t.toId, `trade ${t.id}`);
-        await moveCards(tx, t.toCopyIds, t.toId, t.fromId, `trade ${t.id}`);
-        await tx.siteTrade.update({ where: { id: t.id }, data: { status: "completed", decidedAt: now } });
-        // Any other open offer that used one of these cards can't happen any more.
-        await tx.siteTrade.updateMany({ where: { status: "pending", id: { not: t.id }, OR: [{ fromCopyIds: { hasSome: all } }, { toCopyIds: { hasSome: all } }] }, data: { status: "cancelled", reason: "card_traded", decidedAt: now } });
-        const movedIn = await tx.siteCopy.findMany({ where: { id: { in: all } }, select: { id: true, name: true, ownerId: true } });
-        await registerCopies(tx, t.fromId, movedIn.filter((c) => c.ownerId === t.fromId));
-        await registerCopies(tx, t.toId, movedIn.filter((c) => c.ownerId === t.toId));
         const name = (await tx.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } }))?.username ?? alias(v.id);
+        // Lock both people first (fixed order), so two lopsided trades accepted at once can't each miss the other.
+        await tx.$queryRaw`SELECT id FROM "SiteCustomer" WHERE id = ANY(${[t.fromId, t.toId]}::text[]) ORDER BY id FOR NO KEY UPDATE`;
+        held = await tradeCheck(tx, t, env, now);
+        if (held) {
+          await assertCards(tx, t, now, env);
+          await tx.siteTrade.update({ where: { id: t.id }, data: { status: "review", reason: held.slice(0, 300), decidedAt: now } });
+          await addNotice(tx, t.fromId, { kind: "trade", title: "Trade Being Checked", body: `${name} accepted your trade. Cardbit checks some trades before the cards move, and we'll let you know when it's done.`, href: "/friends?tab=trades", dedupeKey: "trade-check:" + t.id });
+          return { status: "review" as const, replay: false };
+        }
+        await swapCards(tx, t, now, env);
         await addNotice(tx, t.fromId, { kind: "trade", title: "Trade Complete", body: `${name} accepted your trade. The cards are in your vault.`, href: "/friends?tab=trades", dedupeKey: "trade-done:" + t.id });
         return { status: "completed" as const, replay: false };
       },
       { timeout: 15_000 },
     );
+    if (held && done.status === "review" && !done.replay) void alertTradeCheck(held, env);
+    return done;
   } catch (e) {
     if (e instanceof TradeFailed) {
       await db.siteTrade.updateMany({ where: { id: tradeId, status: "pending" }, data: { status: "failed", reason: e.code, decidedAt: now } });
     }
     throw e;
   }
+}
+
+/** Lock every card in the trade and make sure each is still there and tradable. */
+async function assertCards(tx: Tx, t: SiteTrade, now: Date, env: NodeJS.ProcessEnv) {
+  const all = [...t.fromCopyIds, ...t.toCopyIds].sort();
+  // Lock every card row in a fixed order (no deadlocks with another trade on the same cards).
+  await tx.$queryRaw`SELECT id FROM "SiteCopy" WHERE id = ANY(${all}::text[]) ORDER BY id FOR UPDATE`;
+  const [give, get] = await Promise.all([cardsOf(tx, t.fromId, now, env, t.fromCopyIds), cardsOf(tx, t.toId, now, env, t.toCopyIds)]);
+  const missing = t.fromCopyIds.some((id) => !give.some((c) => c.id === id && c.tradable)) || t.toCopyIds.some((id) => !get.some((c) => c.id === id && c.tradable));
+  if (missing) throw new TradeFailed("unavailable", "A card in this offer is no longer available, so the trade can't happen.", 409);
+  return all;
+}
+
+/** The swap itself: every card moves, the trade completes, and other open offers on these cards close. */
+async function swapCards(tx: Tx, t: SiteTrade, now: Date, env: NodeJS.ProcessEnv) {
+  const all = await assertCards(tx, t, now, env);
+  await moveCards(tx, t.fromCopyIds, t.fromId, t.toId, `trade ${t.id}`);
+  await moveCards(tx, t.toCopyIds, t.toId, t.fromId, `trade ${t.id}`);
+  await tx.siteTrade.update({ where: { id: t.id }, data: { status: "completed", decidedAt: now } });
+  // Any other open offer that used one of these cards can't happen any more.
+  await tx.siteTrade.updateMany({ where: { status: { in: ["pending", "review"] }, id: { not: t.id }, OR: [{ fromCopyIds: { hasSome: all } }, { toCopyIds: { hasSome: all } }] }, data: { status: "cancelled", reason: "card_traded", decidedAt: now } });
+  const movedIn = await tx.siteCopy.findMany({ where: { id: { in: all } }, select: { id: true, name: true, ownerId: true } });
+  await registerCopies(tx, t.fromId, movedIn.filter((c) => c.ownerId === t.fromId));
+  await registerCopies(tx, t.toId, movedIn.filter((c) => c.ownerId === t.toId));
 }
 
 async function moveCards(tx: Tx, ids: string[], from: string, to: string, reason: string) {
@@ -308,14 +335,18 @@ async function moveCards(tx: Tx, ids: string[], from: string, to: string, reason
 
 export async function closeTrade(db: Db, v: TradeViewer, tradeId: unknown, action: "decline" | "cancel", now = new Date()) {
   if (typeof tradeId !== "string" || tradeId.length > 64) throw new SocialError("bad_id", "Choose a trade.");
-  const where = action === "decline" ? { id: tradeId, toId: v.id, status: "pending" } : { id: tradeId, fromId: v.id, status: "pending" };
+  // While staff check an accepted trade, either side can still call it off.
+  const where = action === "decline" ? { id: tradeId, toId: v.id, status: "pending" } : { id: tradeId, OR: [{ fromId: v.id, status: { in: ["pending", "review"] } }, { toId: v.id, status: "review" }] };
   const t = await db.siteTrade.findFirst({ where });
   if (!t) throw new SocialError("closed", "That offer is no longer open.", 409);
-  const n = await db.siteTrade.updateMany({ where, data: { status: action === "decline" ? "declined" : "cancelled", decidedAt: now } });
+  const n = await db.siteTrade.updateMany({ where, data: { status: action === "decline" ? "declined" : "cancelled", reason: null, decidedAt: now } });
   if (!n.count) throw new SocialError("closed", "That offer is no longer open.", 409);
   if (action === "decline") {
     const name = (await db.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } }))?.username ?? alias(v.id);
     await addNotice(db, t.fromId, { kind: "trade", title: "Trade Declined", body: `${name} declined your trade offer.`, href: "/friends?tab=trades", dedupeKey: "trade-declined:" + t.id });
+  } else if (t.status === "review") {
+    const name = (await db.siteCustomer.findUnique({ where: { id: v.id }, select: { username: true } }))?.username ?? alias(v.id);
+    await addNotice(db, t.fromId === v.id ? t.toId : t.fromId, { kind: "trade", title: "Trade Cancelled", body: `${name} cancelled the trade. Your cards never left your vault.`, href: "/friends?tab=trades", dedupeKey: "trade-cancelled:" + t.id });
   }
   return { status: action === "decline" ? "declined" : "cancelled" };
 }
@@ -328,7 +359,7 @@ export async function expireTrades(db: Db | Tx, now = new Date()) {
 
 // ---------- Lists ----------
 
-const STATUS_LABEL: Record<string, string> = { countered: "Countered", pending: "Waiting", completed: "Completed", declined: "Declined", cancelled: "Cancelled", expired: "Expired", failed: "Couldn't Complete", reversed: "Reversed by Cardbit" };
+const STATUS_LABEL: Record<string, string> = { countered: "Countered", pending: "Waiting", review: "Being Checked", completed: "Completed", declined: "Declined", cancelled: "Cancelled", expired: "Expired", failed: "Couldn't Complete", reversed: "Reversed by Cardbit" };
 
 /** The customer's trades: incoming and outgoing offers plus history (newest first), with current Sell Back offers. */
 export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
@@ -359,7 +390,7 @@ export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
   const list = rows.map((t) => {
     const mineSent = t.fromId === v.id;
     const other = mineSent ? t.toId : t.fromId;
-    const pending = t.status === "pending";
+    const pending = t.status === "pending" || t.status === "review";
     return {
       id: t.id,
       direction: mineSent ? "sent" : "received",
@@ -382,8 +413,8 @@ export async function tradesView(db: Db, v: TradeViewer, now = new Date()) {
   });
   return {
     incoming: list.filter((t) => t.status === "pending" && t.direction === "received"),
-    outgoing: list.filter((t) => t.status === "pending" && t.direction === "sent"),
-    history: list.filter((t) => t.status !== "pending"),
+    outgoing: list.filter((t) => t.status === "review" || (t.status === "pending" && t.direction === "sent")),
+    history: list.filter((t) => t.status !== "pending" && t.status !== "review"),
   };
 }
 
@@ -516,6 +547,35 @@ export async function staffTrades(db: Db, opts: { q?: string; status?: string; l
     from: { id: t.fromId, email: who.get(t.fromId)?.email ?? null, username: who.get(t.fromId)?.username ?? null, cards: t.fromCopyIds.map(card) },
     to: { id: t.toId, email: who.get(t.toId)?.email ?? null, username: who.get(t.toId)?.username ?? null, cards: t.toCopyIds.map(card) },
   }));
+}
+
+/** Staff: approve (the cards swap now) or decline a trade that is waiting for a check. */
+export async function staffDecideTrade(db: Db, actor: string, tradeId: unknown, decision: "approve" | "decline", reason?: unknown, opts: { env?: NodeJS.ProcessEnv; now?: Date } = {}) {
+  const env = opts.env ?? process.env;
+  const now = opts.now ?? new Date();
+  if (typeof tradeId !== "string" || tradeId.length > 64) throw new SocialError("bad_id", "Choose a trade.");
+  const why = String(reason ?? "").trim().slice(0, 200);
+  return db.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "SiteTrade" WHERE id = ${tradeId} FOR UPDATE`;
+      const t = await tx.siteTrade.findUnique({ where: { id: tradeId } });
+      if (!t) throw new SocialError("not_found", "No such trade.", 404);
+      if (t.status !== "review") throw new SocialError("closed", "This trade isn't waiting for a check any more.", 409);
+      const note = `${decision === "approve" ? "approved" : "declined"} by staff ${actor}${why ? ": " + why : ""}`.slice(0, 300);
+      if (decision === "approve") {
+        await assertTrader(tx, t.fromId, "them");
+        await assertTrader(tx, t.toId, "them");
+        await swapCards(tx, t, now, env);
+      }
+      await tx.siteTrade.update({ where: { id: t.id }, data: { status: decision === "approve" ? "completed" : "declined", reason: note, decidedAt: now } });
+      for (const id of [t.fromId, t.toId])
+        await addNotice(tx, id, decision === "approve"
+          ? { kind: "trade", title: "Trade Complete", body: "Your trade has been checked and the cards are in your vault.", href: "/friends?tab=trades", dedupeKey: "trade-checked:" + t.id }
+          : { kind: "trade", title: "Trade Not Approved", body: "Cardbit didn't approve one of your trades. Your cards never left your vault. Questions? Email Support@cardbit.com.", href: "/friends?tab=trades", dedupeKey: "trade-checked:" + t.id });
+      return { status: decision === "approve" ? "completed" as const : "declined" as const };
+    },
+    { timeout: 15_000 },
+  );
 }
 
 /** Staff: undo a completed trade (cards go back to who gave them). Only while every card is still VAULTED with its new owner. */

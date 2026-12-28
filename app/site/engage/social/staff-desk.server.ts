@@ -2,7 +2,7 @@
 // and by Card Broker over /internal/site-social (pairing secret). Every action is logged with the staff email.
 import type { PrismaClient } from "@prisma/client";
 import { staffResetUsername, staffUnlockUsername, alias } from "./usernames.server";
-import { staffTrades, staffUndoTrade } from "./trades.server";
+import { staffDecideTrade, staffTrades, staffUndoTrade } from "./trades.server";
 
 /** A customer by email or username: username state, friend counts, recent username changes. */
 export async function staffLookup(db: PrismaClient, q: string) {
@@ -34,4 +34,4 @@ export async function staffLookup(db: PrismaClient, q: string) {
   };
 }
 
-export { staffTrades, staffUndoTrade, staffResetUsername, staffUnlockUsername };
+export { staffDecideTrade, staffTrades, staffUndoTrade, staffResetUsername, staffUnlockUsername };

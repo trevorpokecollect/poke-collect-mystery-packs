@@ -122,6 +122,8 @@
 .cbfr-offer header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .cbfr-offer header b{font:800 17px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
 .cbfr-tag{padding:3px 10px;border-radius:999px;background:#ffffff10;color:var(--fr-muted);font-size:13px;font-weight:700}
+.cbfr-offer.is-review{border-color:#00e6e155}
+#cardbit-store .cbfr-offer .cbfr-checking{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#00e6e114;line-height:1.45}
 .cbfr-offer.is-completed .cbfr-tag{background:#0f2e26;color:#8ff0c8}
 .cbfr-offer.is-reversed .cbfr-tag,.cbfr-offer.is-failed .cbfr-tag{background:#3a1f14;color:#ffc89a}
 .cbfr-sides{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:start}

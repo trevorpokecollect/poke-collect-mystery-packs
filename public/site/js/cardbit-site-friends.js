@@ -151,13 +151,13 @@
       ? (t.direction === 'received'
         ? '<button type="button" class="cb-primary" data-taccept="' + esc(t.id) + '">Accept Trade</button>' + counterBtn + '<button type="button" class="cb-secondary" data-tdecline="' + esc(t.id) + '">Decline</button>'
         : '<button type="button" class="cb-secondary" data-tcancel="' + esc(t.id) + '">Cancel Offer</button>')
-      : '';
+      : t.status === 'review' ? '<button type="button" class="cb-secondary" data-tcancel="' + esc(t.id) + '">Cancel Trade</button>' : '';
     const ch = CH[t.thread];
     const chatBtn = '<button type="button" class="cb-ghost cbfr-chat-b" data-tchat="' + esc(t.thread) + '" aria-expanded="' + !!(ch && ch.open) + '">' + (ch && ch.open ? 'Hide Messages' : 'Messages' + (t.messages ? ' (' + t.messages + ')' : '')) + (t.unread ? '<span class="cbfr-pip">' + t.unread + '</span>' : '') + '</button>';
     const head = (t.counter ? '<i class="cbfr-ctr">Counter-Offer</i> ' : '') + (t.direction === 'received' ? 'From ' + esc(t.with) : 'To ' + esc(t.with));
-    const meta = t.status === 'pending' ? 'Expires ' + esc(when(t.expiresAt)) : esc(t.label) + (t.decidedAt ? ' · ' + esc(when(t.decidedAt)) : '');
+    const meta = t.status === 'pending' ? 'Expires ' + esc(when(t.expiresAt)) : esc(t.label) + (t.decidedAt && t.status !== 'review' ? ' · ' + esc(when(t.decidedAt)) : '');
     return '<li class="cbfr-offer is-' + esc(t.status) + '"><header><b>' + head + '</b><span class="cbfr-tag">' + meta + '</span></header><div class="cbfr-sides">' + side('You Give', t.youGive) + '<span class="cbfr-swap" aria-hidden="true">⇄</span>' + side('You Get', t.youGet) + '</div>' +
-      (t.status === 'pending' ? fair(t.youGive, t.youGet) + delta(total(t.youGive), total(t.youGet)) : '') + '<div class="cbfr-acts">' + acts + chatBtn + '</div>' + (ch && ch.open ? chatBox(t.thread) : '') + '</li>';
+      (t.status === 'pending' ? fair(t.youGive, t.youGet) + delta(total(t.youGive), total(t.youGet)) : t.status === 'review' ? '<p class="cbfr-checking"><b>Cardbit Is Checking This Trade.</b> We check some trades before the cards move. Your cards stay in your vault, and we’ll let you know when it’s done.</p>' : '') + '<div class="cbfr-acts">' + acts + chatBtn + '</div>' + (ch && ch.open ? chatBox(t.thread) : '') + '</li>';
   }
   // ---------- Trade chat (Dec 13 2026) ----------
   const CH = {}; // thread id -> { open, data, err, draft }
@@ -186,7 +186,7 @@
     const start = fr.length
       ? '<form class="cbfr-new" data-newtrade><label for="cbfr-with"><b>Start a Trade</b><small>Card for card with a friend. No Cardbits or money change hands.</small></label><div><select id="cbfr-with">' + fr.map(f => '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>').join('') + '</select><button class="cb-primary" type="submit">Pick Cards</button></div></form>'
       : '<div class="cbfr-empty"><p>Add a friend to start trading.</p><button type="button" class="cb-primary" data-tab="find">Find Collectors</button></div>';
-    const how = '<details class="cbfr-how"><summary>How Trading Works</summary><ul><li>Trades are cards for cards between friends. Nobody can buy, sell or pay for cards with other collectors.</li><li>You confirm by sending an offer. Your friend confirms by accepting. The cards swap vaults instantly and both of you get them at the same moment.</li><li>Trading unlocks after your first top-up, for you and your friend.</li><li>Each card shows its current Cardbits sell-back value, with a total for each side, so you can see whether a trade raises or lowers your sell-back value. These amounts are for reference only and change with the market.</li><li>If a card is sold back, shipped or traded before the offer is accepted, the offer can’t complete and nothing moves.</li><li>Offers expire after 3 days. Completed trades are final, except that Cardbit support can reverse a trade for fraud or a mistake.</li></ul></details>';
+    const how = '<details class="cbfr-how"><summary>How Trading Works</summary><ul><li>Trades are cards for cards between friends. Nobody can buy, sell or pay for cards with other collectors.</li><li>You confirm by sending an offer. Your friend confirms by accepting. The cards swap vaults instantly and both of you get them at the same moment.</li><li>Trading unlocks after your first top-up, for you and your friend.</li><li>Each card shows its current Cardbits sell-back value, with a total for each side, so you can see whether a trade raises or lowers your sell-back value. These amounts are for reference only and change with the market.</li><li>If a card is sold back, shipped or traded before the offer is accepted, the offer can’t complete and nothing moves.</li><li>Cardbit checks some trades before the cards move. If yours is one of them, we’ll let you know when it’s done.</li><li>Offers expire after 3 days. Completed trades are final, except that Cardbit support can reverse a trade for fraud or a mistake.</li></ul></details>';
     const sec = (title, list, empty) => '<h2>' + title + '</h2>' + (list.length ? '<ul class="cbfr-offers">' + list.map(offer).join('') + '</ul>' : '<p class="cbfr-muted">' + empty + '</p>');
     return start + how + sec('Offers for You', T.incoming, 'No offers right now.') + sec('Your Offers', T.outgoing, 'You have no open offers.') + sec('Trade History', T.history, 'No trades yet.');
   }
@@ -537,9 +537,9 @@
         else { confirmOpen = false; draw(); }
         return;
       }
-      const ta = t.closest('[data-taccept]'); if (ta) { if (await act({ action: 'accept', id: ta.dataset.taccept }, 'Trade complete! The cards are in your vault.', '/api/trades')) { S.trades.open = T.incoming.length; draw(); } return; }
+      const ta = t.closest('[data-taccept]'); if (ta) { const d = await act({ action: 'accept', id: ta.dataset.taccept }, 'Trade complete! The cards are in your vault.', '/api/trades'); if (d) { if (d.status === 'review') status('Trade accepted. Cardbit is checking it before the cards move.'); S.trades.open = T.incoming.length; draw(); } return; }
       const td = t.closest('[data-tdecline]'); if (td) { if (await act({ action: 'decline', id: td.dataset.tdecline }, 'Offer declined.', '/api/trades')) { S.trades.open = T.incoming.length; draw(); } return; }
-      const tc = t.closest('[data-tcancel]'); if (tc) return act({ action: 'cancel', id: tc.dataset.tcancel }, 'Offer canceled.', '/api/trades');
+      const tc = t.closest('[data-tcancel]'); if (tc) return act({ action: 'cancel', id: tc.dataset.tcancel }, 'Canceled. Your cards are still in your vault.', '/api/trades');
       const tk = t.closest('[data-tcounter]');
       if (tk && T) {
         const o = T.incoming.find(x => x.id === tk.dataset.tcounter); if (!o || !o.handle) return;
