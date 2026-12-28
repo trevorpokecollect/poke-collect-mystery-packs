@@ -51,7 +51,7 @@ html.cb-app-immersive .cbrv-card { display:none; }
 #cardbit-store .cbrv-hit-copy b { font:800 14px/1.15 'Cardbit Outfit','Cardbit Outfit Fallback','Outfit',system-ui,sans-serif; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #cardbit-store .cbrv-hit-copy small { font-size:12px; line-height:1.3; color:#9fb3b7; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 #cardbit-store .cbrv-strip-tp { display:flex; justify-content:flex-end; }
-#cardbit-store .cbrv-strip-tp:empty { display:none; }
+#cardbit-store .cbrv-strip-tp:empty:not([data-cb-rate]) { display:none; }
 #cardbit-store .cbrv-strip-tplink { display:inline-flex; align-items:center; gap:7px; min-height:32px; padding:4px 2px; color:#9fb3b7 !important; font-size:12.5px; text-decoration:none !important; }
 #cardbit-store .cbrv-strip-tplink:hover { color:#fff !important; }
 #cardbit-store .cbrv-strip-tplink img { display:block; height:21px; width:auto; }
@@ -78,3 +78,15 @@ html.cb-app-immersive .cbrv-card { display:none; }
 #cardbit-store .cbrv-strip.is-top .cbrv-strip-in { width:auto; max-width:none; margin:0; padding:0; }
 #cardbit-store .cbrv-strip.is-top .cbrv-strip-tp { display:none; }
 html.cb-app-immersive .cbrv-strip { display:none; }
+/* Live Trustpilot rating (Dec 28 2026): slots stay closed until this visitor may see it (html.cb-tp-rate), then keep their height. */
+.cbrv-rating { flex:none; overflow:hidden; font-size:0; }
+.cbrv-rating, .cbrv-rating iframe { color-scheme:normal; }
+.cbrv-rating > a { opacity:0; }
+.cbfp-tp .cbrv-strip-tplink { display:inline-flex; align-items:center; gap:7px; color:#c5d5d8; font-size:13px; text-decoration:none; }
+.cbfp-tp .cbrv-strip-tplink img { display:block; height:21px; width:auto; }
+#cardbit-store .cbrv-rate { display:none; }
+html.cb-tp-rate #cardbit-store .cb-detail-copy > .cb-actions > .cbrv-rate { grid-column:1 / -1; display:flex; align-items:center; justify-content:center; min-height:0; height:24px; padding:0; }
+#cardbit-store .cbrv-rate .cbrv-strip-tplink { min-height:0; padding:0; }
+#cardbit-store .cbrv-strip-tp[data-cb-rate] { padding-top:4px; min-height:32px; align-items:center; }
+@media (min-width:701px) { #cardbit-store .cbrv-strip-tp .cbrv-rating { margin-right:-26px; } } /* the widget centers itself; line its end up with the column */
+@media (max-width:700px) { #cardbit-store .cbrv-strip-tp[data-cb-rate] { min-height:48px; } }

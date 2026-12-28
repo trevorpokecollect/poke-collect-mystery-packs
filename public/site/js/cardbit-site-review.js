@@ -8,6 +8,8 @@
  *   (Trevor, Dec 5 2026); never ask for a positive or 5-star review, and never word it as "if you're happy".
  * - Footer: a "Review Us On Trustpilot" link for every visitor (Help & Trust column).
  * - Widget: a Trustpilot Micro Review Count in the footer only when the server sends widget (TRUSTPILOT_WIDGET=on).
+ * - Rating (Dec 28 2026): Trustpilot's live rating in every [data-cb-rate] slot (free pack page, under Buy on a pack page) and
+ *   above the footer, when the server sends rating (SITE_TP_RATING, app/site/engage/tp-rating.server.ts).
  * Styles: public/site/css/cardbit-site-review.css. Loaded with the app nav on every page that has the site header.
  */
 (function () {
@@ -23,6 +25,75 @@
     return fetch('/api/review-ask', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, action }) }).catch(() => null);
   }
 
+  // ---- Trustpilot widgets (TrustBox) ----------------------------------------------------------------
+  // The script loads once, only when a widget is about to be seen. `fail` runs when it can't load or draws nothing in 8 seconds.
+  function tpWidget(o) {
+    const w = document.createElement('div');
+    w.className = 'trustpilot-widget ' + o.cls;
+    w.dataset.locale = 'en-US';
+    w.dataset.templateId = o.template;
+    w.dataset.businessunitId = o.unit;
+    w.dataset.styleHeight = o.height;
+    w.dataset.styleWidth = o.width || '100%';
+    w.dataset.theme = 'dark';
+    w.innerHTML = '<a href="' + esc((data && data.profileUrl) || TP_PROFILE) + '" target="_blank" rel="noopener">Trustpilot</a>';
+    return w;
+  }
+  function tpLoad(w, fail) {
+    let over = false;
+    const no = () => { if (!over && w.isConnected && !w.querySelector('iframe')) { over = true; if (fail) fail(); } };
+    const go = () => { if (window.Trustpilot) window.Trustpilot.loadFromElement(w, true); };
+    if (fail) setTimeout(no, 8000);
+    if (window.Trustpilot) return go();
+    let s = document.querySelector('script[data-cbrv-tp]');
+    if (s && s.dataset.failed) return no();
+    if (!s) {
+      s = document.createElement('script');
+      s.src = 'https://widget.trustpilot.com/bootstrap/v5/tp.widget.bootstrap.min.js'; s.async = true; s.dataset.cbrvTp = '1';
+      s.addEventListener('error', () => { s.dataset.failed = '1'; });
+      document.head.append(s);
+    }
+    s.addEventListener('load', go);
+    s.addEventListener('error', no);
+  }
+  const TP_PROFILE = 'https://www.trustpilot.com/review/cardbit.com';
+  const TP_LOGO = '/site/assets/trustpilot-logo-white.svg';
+  const tpLink = () => '<a class="cbrv-strip-tplink" href="' + esc((data && data.profileUrl) || TP_PROFILE) + '" target="_blank" rel="noopener" aria-label="Read Cardbit reviews on Trustpilot (opens in a new tab)">' +
+    '<span>Read Our Reviews On</span><img src="' + TP_LOGO + '" alt="Trustpilot" width="84" height="21"></a>';
+
+  // ---- live rating slots (Dec 28 2026) ---------------------------------------------------------------
+  // Micro Combo (stars + review count) needs about 430px for one line; narrower, it takes two lines, and Micro Star (stars only) fits one.
+  const RATE = { combo: '5419b6ffb0d04a076446a9af', star: '5419b732fbfb950b10de65e5' };
+  function rateSpec(spot, width) {
+    if (spot !== 'star' && width >= 440) return { t: RATE.combo, w: 440, h: 20 };
+    if (spot === 'foot') return { t: RATE.combo, w: Math.min(width, 343), h: 44 };
+    return { t: RATE.star, w: Math.min(width, 290), h: 24 };
+  }
+  const rateUnit = box => box.dataset.bu || (data && data.rating && data.rating.businessUnitId) || '';
+  function rate(box, again) {
+    const width = box.clientWidth, unit = rateUnit(box);
+    if (!width || !unit) return;
+    const o = rateSpec(box.dataset.cbRate, width), key = o.t + o.w;
+    if (!again && box.dataset.rated === key) return;
+    box.dataset.rated = key;
+    const w = tpWidget({ cls: 'cbrv-rating', template: o.t, unit, height: o.h + 'px', width: o.w + 'px' });
+    w.style.cssText = 'width:' + o.w + 'px;height:' + o.h + 'px';
+    box.replaceChildren(w);
+    tpLoad(w, () => { if (box.contains(w)) box.innerHTML = tpLink(); });
+  }
+  const rateWatch = 'IntersectionObserver' in window
+    ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { rateWatch.unobserve(x.target); rate(x.target); } }), { rootMargin: '400px 0px' }) : null;
+  function rates() {
+    if (data && data.rating) document.documentElement.classList.add('cb-tp-rate');
+    document.querySelectorAll('[data-cb-rate]:not([data-seen])').forEach(box => {
+      if (!rateUnit(box)) return;
+      box.dataset.seen = '1';
+      if (rateWatch && box.getBoundingClientRect().top > innerHeight + 400) rateWatch.observe(box); else rate(box);
+    });
+  }
+  let rateTurn = 0; // a turned phone or a resized window can need the other size
+  addEventListener('resize', () => { clearTimeout(rateTurn); rateTurn = setTimeout(() => document.querySelectorAll('[data-rated]').forEach(b => rate(b)), 250); });
+
   // ---- footer link + widget ------------------------------------------------------------------------
   function footer() {
     if (!data) return;
@@ -36,23 +107,9 @@
     }
     const end = document.querySelector('.cb-footer .cb-foot-end');
     if (data.widget && end && !end.querySelector('.cbrv-widget')) {
-      const w = document.createElement('div');
-      w.className = 'trustpilot-widget cbrv-widget';
-      w.dataset.locale = 'en-US';
-      w.dataset.templateId = '5419b6a8b0d04a076446a9ad'; // Micro Review Count
-      w.dataset.businessunitId = data.widget.businessUnitId;
-      w.dataset.styleHeight = '24px';
-      w.dataset.styleWidth = '100%';
-      w.dataset.theme = 'dark';
-      w.innerHTML = '<a href="' + esc(data.profileUrl) + '" target="_blank" rel="noopener">Trustpilot</a>';
+      const w = tpWidget({ cls: 'cbrv-widget', template: '5419b6a8b0d04a076446a9ad', unit: data.widget.businessUnitId, height: '24px' }); // Micro Review Count
       end.prepend(w);
-      const load = () => window.Trustpilot && window.Trustpilot.loadFromElement(w, true);
-      if (window.Trustpilot) load();
-      else if (!document.querySelector('script[data-cbrv-tp]')) {
-        const s = document.createElement('script');
-        s.src = 'https://widget.trustpilot.com/bootstrap/v5/tp.widget.bootstrap.min.js'; s.async = true; s.dataset.cbrvTp = '1';
-        s.onload = load; document.head.append(s);
-      }
+      tpLoad(w);
     }
   }
 
@@ -60,37 +117,14 @@
   // Server decides who sees it (data.strip; staff preview first). Nothing loads until the footer is near the screen.
   // Looks like the home page's Big Chases bar: one framed bar that rolls slowly, pauses on hover/focus/Pause, and swipes.
   let stripEl = null, stripWatch = null;
-  const TP_LOGO = '/site/assets/trustpilot-logo-white.svg';
   function stripTp(box) {
+    if (data.rating) { box.dataset.cbRate = 'foot'; box.dataset.seen = '1'; rate(box); return; }
     const wd = data.strip && data.strip.widget;
     if (!wd || box.childElementCount) return;
-    if (!wd.templateId) {
-      // Free Trustpilot plan: no rating may be shown (Trustpilot brand rules), so only the official logo + a link.
-      box.innerHTML = '<a class="cbrv-strip-tplink" href="' + esc(data.profileUrl) + '" target="_blank" rel="noopener" aria-label="Read Cardbit reviews on Trustpilot (opens in a new tab)">' +
-        '<span>Read Our Reviews On</span><img src="' + TP_LOGO + '" alt="Trustpilot" width="84" height="21"></a>';
-      return;
-    }
-    const w = document.createElement('div');
-    w.className = 'trustpilot-widget cbrv-strip-widget';
-    w.dataset.locale = 'en-US';
-    w.dataset.templateId = wd.templateId;
-    w.dataset.businessunitId = wd.businessUnitId;
-    w.dataset.styleHeight = wd.height;
-    w.dataset.styleWidth = '100%';
-    w.dataset.theme = 'dark';
-    w.innerHTML = '<a href="' + esc(data.profileUrl) + '" target="_blank" rel="noopener">Trustpilot</a>';
+    if (!wd.templateId) { box.innerHTML = tpLink(); return; } // no rating: only the official logo + a link
+    const w = tpWidget({ cls: 'cbrv-strip-widget', template: wd.templateId, unit: wd.businessUnitId, height: wd.height });
     box.append(w);
-    const go = () => window.Trustpilot && window.Trustpilot.loadFromElement(w, true);
-    if (window.Trustpilot) go();
-    else {
-      let s = document.querySelector('script[data-cbrv-tp]');
-      if (!s) {
-        s = document.createElement('script');
-        s.src = 'https://widget.trustpilot.com/bootstrap/v5/tp.widget.bootstrap.min.js'; s.async = true; s.dataset.cbrvTp = '1';
-        document.head.append(s);
-      }
-      s.addEventListener('load', go);
-    }
+    tpLoad(w);
   }
   function hitTile(h, copy) {
     return '<li class="cbrv-hit"' + (copy ? ' aria-hidden="true"' : '') + '><a href="/hits"' + (copy ? ' tabindex="-1"' : '') +
@@ -209,7 +243,21 @@
     // for everyone else, it stays above the footer.
     const packs = data.strip.top && location.pathname === '/' ? document.getElementById('cb-pack-counter') : null;
     const spot = packs || foot;
-    const place = () => { stripEl.classList.toggle('is-top', !!packs); spot.before(stripEl); };
+    // Moving a widget reloads it, so a rating that was already drawn is drawn again in its new place.
+    const place = () => {
+      stripEl.classList.toggle('is-top', !!packs); spot.before(stripEl);
+      const tp = stripEl.querySelector('.cbrv-strip-tp[data-cb-rate]');
+      if (tp) rate(tp, true);
+    };
+    // With the photos above the packs, the rating still sits above the footer.
+    let low = document.querySelector('.cbrv-rate-foot');
+    if (!packs || !data.rating) { if (low) low.remove(); }
+    else if (!low) {
+      low = document.createElement('div');
+      low.className = 'cbrv-strip cbrv-rate-foot';
+      low.innerHTML = '<div class="cb-wrap cbrv-strip-in"><div class="cbrv-strip-tp" data-cb-rate="foot"></div></div>';
+      foot.before(low);
+    }
     if (stripEl && stripEl.isConnected) { if (stripEl.nextElementSibling !== spot) place(); return; }
     if (!stripEl) {
       const el = document.createElement('section');
@@ -283,6 +331,7 @@
   async function load() {
     if (busy) return;
     busy = true;
+    rates(); // the free pack page carries its own slot, so it doesn't wait for the answer below
     try {
       const r = await fetch('/api/review-ask', { credentials: 'same-origin', cache: 'no-store' });
       if (r.ok) data = await r.json();
@@ -291,6 +340,7 @@
     if (!data) return;
     footer();
     strip();
+    rates();
     if (data.ask) setTimeout(() => show(data.ask), 2500);
   }
 
@@ -308,7 +358,7 @@
   new MutationObserver(() => {
     if (!data || queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; footer(); strip(); });
+    requestAnimationFrame(() => { queued = false; footer(); strip(); rates(); });
   }).observe(document.body || document.documentElement, { childList: true, subtree: true });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();

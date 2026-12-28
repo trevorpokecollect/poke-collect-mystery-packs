@@ -6,6 +6,7 @@ import { testCustomerIds } from "../core/test-accounts.server";
 import { packSlug } from "../seo-content.server";
 import { AD_COOKIE, adPackArm, adPackBlock, adPackLanding, adPackPreview, adPackTrying, reelOrder, type AdPackArm } from "./ad-pack";
 import { awayFor } from "./app-chrome";
+import { adPackRating } from "../engage/tp-rating.server";
 import { smsJoined } from "./sms-consent";
 import { freeSpinKind, slabInvasionKinds, welcomePackOn } from "./welcome-pack.server";
 
@@ -27,7 +28,7 @@ export async function adPackFor(db: PrismaClient, request: Request) {
   const { search } = new URL(request.url), cookie = request.headers.get("cookie"), trying = adPackTrying(search), preview = !trying && adPackPreview(cookie);
   if (!trying && !preview && adPackArm(search, cookie) !== "page") return null;
   const to = awayFor(request, trying);
-  return adPackBlock(await reelPacks(db).catch(() => packs?.slugs ?? []), search, preview, to && { to, origin: siteOrigin() });
+  return adPackBlock(await reelPacks(db).catch(() => packs?.slugs ?? []), search, preview, to && { to, origin: siteOrigin() }, adPackRating(preview));
 }
 
 export const adPackCookie = (on: boolean, seconds: number) => `${AD_COOKIE}=${on ? 1 : ""}; Path=/; Max-Age=${on ? seconds : 0}; SameSite=Lax; Secure`;

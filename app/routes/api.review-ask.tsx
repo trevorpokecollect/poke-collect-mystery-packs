@@ -1,5 +1,5 @@
 // GET/POST /api/review-ask: the Trustpilot review prompt (app/site/engage/review-ask.server.ts).
-// GET -> {ask, widget, profileUrl, strip}. POST {key, action: "shown" | "clicked" | "dismissed"} records it.
+// GET -> {ask, widget, profileUrl, strip, rating}. POST {key, action: "shown" | "clicked" | "dismissed"} records it.
 // Never rewards anything and never asks how the customer feels first; see the rules in review-ask.server.ts.
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -7,6 +7,7 @@ import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { stripFor, stripWidget } from "../site/engage/bottom-strip.server";
+import { ratingFor } from "../site/engage/tp-rating.server";
 import { hasOffer, offerMode, offerPreview } from "../site/promos/buyer-offers";
 import { hasFirstPurchase } from "../site/promos/promos.server";
 import { isTestEmail } from "../site/core/test-accounts.server";
@@ -28,8 +29,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const customer = await currentCustomer(db, request);
   // Strip above the footer (Mail Day photos + Trustpilot TrustBox); staff-only preview unless SITE_BOTTOM_STRIP=on.
   const strip = stripFor(customer?.email ?? null) ? { widget: stripWidget(), top: await hitsFirst(request, customer) } : null;
-  if (!customer) return json({ ...base, strip, ask: null });
-  return json({ ...base, strip, ask: await reviewAskFor(db, customer.id) });
+  const rating = ratingFor(customer?.email ?? null); // live Trustpilot rating (tp-rating.server.ts)
+  if (!customer) return json({ ...base, strip, rating, ask: null });
+  return json({ ...base, strip, rating, ask: await reviewAskFor(db, customer.id) });
 }
 
 export async function action({ request }: ActionFunctionArgs) {

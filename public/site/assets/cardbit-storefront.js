@@ -2805,7 +2805,7 @@
     /* SITE (Trevor, Dec 11 2026: phone pack page): the price rides on the Buy button (phones only, via CSS); the
        quantity picker keeps it equal to the order total. */
     if (site() && available && !readRequest('open', pack.id) && Number(pack.priceBits) > 0) checkout = checkout.replace(/(<svg[^]*<\/svg>)?<\/button>$/, '<span class="cb-buy-total" data-cb-buy-total' + (onSale(pack) ? ' data-was-unit="' + Number(pack.listPriceBits) + '"><s class="cb-buy-was"><span class="cb-sr-only">Normally </span>' + number(pack.listPriceBits) + '</s>' : '>') + money(pack.priceBits) + '</span>$1</button>');
-    const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
+    const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + /* SITE: live Trustpilot rating under Buy (Dec 28 2026); hidden unless cardbit-site-review.js may show it */ (site() && available && !walkthrough ? '<div class="cbrv-rate" data-cb-rate="pack"></div>' : '') + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = [isBox ? 'Box Size' : 'Pack Size','Pool Size','Price'];
     /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */
     const lowStock = site() && pack.id !== MADNESS /* no box counts (Trevor, Dec 25 2026) */ && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;

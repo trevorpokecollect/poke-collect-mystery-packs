@@ -69,7 +69,8 @@ export type EmailData = {
     trackingNumber: string;
     trackingUrl: string | null;
   };
-  shipment_delivered: { shipmentId: string; cardCount: number; trackingUrl: string | null };
+  /** review: false leaves out the Trustpilot box (engage/review-invite.server.ts). */
+  shipment_delivered: { shipmentId: string; cardCount: number; trackingUrl: string | null; review?: boolean };
   /** Monthly plan: first payment (first=true) or a renewal. Doubles as the auto-renewal acknowledgment. */
   plan_payment: {
     paymentId: string;
@@ -692,7 +693,8 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
     }
     case "shipment_delivered": {
       const d = data as EmailData["shipment_delivered"];
-      const preheader = "Your cards made it home. Tell other collectors how it went.";
+      const asks = d.review !== false;
+      const preheader = asks ? "Your cards made it home. Tell other collectors how it went." : "Your cards made it home. We hope they look even better in person.";
       const review = trustpilotConfig(env).reviewUrl;
       const cards = `${d.cardCount} card${d.cardCount === 1 ? "" : "s"}`;
       // Same ask for every delivery, no reward, no "how was it?" gate first, never asks for a good or 5-star review
@@ -709,13 +711,15 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           heading: "Your Cards Made It Home!",
           headingHtml: `Your Cards ${accent("Made It Home!")}`,
           intro: `Tracking shows your ${cards} arrived. We hope they look even better in person.`,
-          review: {
-            title: "Share Your Experience",
-            sub: "Your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!",
-            caption: "Tap the stars to review us on Trustpilot",
-            cta: "Write A Review",
-            href: review,
-          },
+          review: asks
+            ? {
+                title: "Share Your Experience",
+                sub: "Your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!",
+                caption: "Tap the stars to review us on Trustpilot",
+                cta: "Write A Review",
+                href: review,
+              }
+            : undefined,
           cta2: d.trackingUrl ? { label: "See Tracking", href: d.trackingUrl } : undefined,
           panels: [
             {
@@ -729,7 +733,7 @@ export function renderEmail<K extends EmailKind>(kind: K, data: EmailData[K], en
           ],
           footnote: "Package missing or damaged? File a claim with the carrier, and write to us if you need help.",
         }),
-        text: `Your cards made it home!\n\nTracking shows your ${cards} arrived. We hope they look even better in person.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}\n\nShare your experience: your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!\nWrite a review on Trustpilot: ${review}\n\nReady for your next rip? ${base}/packs${tf}`,
+        text: `Your cards made it home!\n\nTracking shows your ${cards} arrived. We hope they look even better in person.${d.trackingUrl ? `\n${d.trackingUrl}` : ""}${asks ? `\n\nShare your experience: your review helps other collectors discover Cardbit, and our team reads every single one. It only takes a minute!\nWrite a review on Trustpilot: ${review}` : ""}\n\nReady for your next rip? ${base}/packs${tf}`,
       };
     }
     case "plan_payment": {

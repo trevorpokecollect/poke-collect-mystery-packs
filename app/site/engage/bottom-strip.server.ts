@@ -15,6 +15,7 @@
  * SITE_BOTTOM_STRIP: "staff" (default: staff and company test accounts only, the staff preview), "on" (everyone),
  * "off" (no one).
  */
+import { CARDBIT_TP_BUSINESS_UNIT } from "./tp-rating.server";
 import type { PrismaClient } from "@prisma/client";
 import { isTestEmail } from "../core/test-accounts.server";
 import { loadHitTiles } from "../promos/hits.server";
@@ -22,8 +23,7 @@ import { hitImage } from "../promos/hits";
 
 type Env = NodeJS.ProcessEnv;
 
-/** Cardbit's public Trustpilot business unit (shown on trustpilot.com/review/cardbit.com). */
-export const CARDBIT_TP_BUSINESS_UNIT = "6b0f9bbd886ba2aea746a2f7";
+export { CARDBIT_TP_BUSINESS_UNIT };
 export const TP_TEMPLATES = {
   reviewCollector: "56278e9abfbbba0bdcd568bc",
   microCombo: "5419b6ffb0d04a076446a9af",

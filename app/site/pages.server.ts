@@ -2,6 +2,7 @@
  * Cardbit standalone site: standalone (non-storefront) pages, ported from the theme.
  */
 import policies from "./partials/policies.html?raw";
+import { inviteAddress, inviteMode } from "./engage/review-ask.server";
 import { withTaxCopy } from "./payments/sales-tax.server";
 import { robotsTags } from "./seo.server";
 import { SPARK_RATE_PERCENT } from "../lib/cardbit-sparks";
@@ -55,12 +56,16 @@ export function page(title: string, description: string, body: string, styles: s
 </html>`;
 }
 
+/** The Trustpilot invitation line shows once those emails are on for customers (engage/review-invite.server.ts). */
+export const withInviteCopy = (html: string, env: NodeJS.ProcessEnv = process.env) =>
+  inviteMode(env) === "on" && inviteAddress(env) ? html : html.replace(/<!--review-invites-->[\s\S]*?<!--\/review-invites-->/g, "");
+
 export function policiesPage(): string {
   return page(
     "Policies",
     "Cardbit Terms of Service, Refund, Shipping and Privacy policies: Cardbits, packs, vault storage, buybacks and shipping.",
     // One footer on every page (U6): the site footer under the policy page's own support box.
-    withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(withPullReactCopy(policies), seasonOn()), subscriptionsReady()))) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
+    withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(withPullReactCopy(withInviteCopy(policies)), seasonOn()), subscriptionsReady()))) + `<div id="cardbit-store" data-mode="site" class="cb-standalone cb-foot-only">${siteFooter()}</div>`,
     ["cardbit-policy-page.css", ...STYLES],
     "/policies",
   );

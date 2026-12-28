@@ -8,6 +8,7 @@
 // SITE_REVIEW_ASK=off hides the on-site prompt. The Trustpilot widget stays hidden until TRUSTPILOT_WIDGET=on and
 // TRUSTPILOT_BUSINESS_UNIT_ID are set (plan: turn it on at ~20 reviews).
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { isTestEmail } from "../core/test-accounts.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Env = NodeJS.ProcessEnv;
@@ -45,16 +46,57 @@ export type ReviewAsk =
   | { reason: "delivered"; key: string; cardCount: number; reviewUrl: string }
   | { reason: "packs"; key: string; packs: number; reviewUrl: string };
 
+// ---- Trustpilot invitations after a delivery (Dec 28 2026; review-invite.server.ts has the rules) ----
+
+export function inviteMode(env: Env = process.env): "off" | "staff" | "on" {
+  const v = String(env.SITE_REVIEW_INVITES ?? "").trim().toLowerCase();
+  return v === "on" || v === "staff" ? v : "off";
+}
+/** Our own Trustpilot address for trigger emails, or null (then invitations stay off). */
+export function inviteAddress(env: Env = process.env): string | null {
+  const v = (env.TRUSTPILOT_AFS_EMAIL || "").trim();
+  return /^[^\s@]+@([\w-]+\.)*trustpilot\.com$/i.test(v) ? v : null;
+}
+/** Whether deliveries to this account lead to an invitation. Staff only in "staff"; everyone but staff in "on". */
+export function invitesFor(email: string | null | undefined, env: Env = process.env): boolean {
+  const mode = inviteMode(env);
+  return mode !== "off" && !!inviteAddress(env) && isTestEmail(email, env) === (mode === "staff");
+}
+
+/**
+ * When this customer was last asked for a review. Before invitations were on, every delivery email asked without a note, so a
+ * delivery from before the switch counts as an ask too. `except`: the shipment being delivered now.
+ */
+export async function lastAskAt(db: Db, customerId: string, env: Env, now: Date, except?: string): Promise<Date | null> {
+  const key = `site-review-invites:since:${inviteMode(env)}`;
+  const since = await db.appValue.upsert({ where: { key }, create: { key, value: now.toISOString() }, update: {} });
+  const state = await readState(db, customerId);
+  const before = await db.siteShipment.findFirst({
+    where: { customerId, deliveredAt: { gte: new Date(now.getTime() - COOLDOWN_DAYS * DAY), lt: new Date(since.value) }, ...(except ? { id: { not: except } } : {}) },
+    orderBy: { deliveredAt: "desc" },
+    select: { deliveredAt: true },
+  });
+  const times = [state.lastAt ? new Date(state.lastAt).getTime() : 0, before?.deliveredAt?.getTime() ?? 0];
+  const last = Math.max(...times);
+  return last ? new Date(last) : null;
+}
+
 /** The one ask this customer should see now, or null. Same rule for every customer. */
 export async function reviewAskFor(db: Db, customerId: string, env: Env = process.env, now = new Date()): Promise<ReviewAsk | null> {
   const cfg = trustpilotConfig(env);
   if (!cfg.askOn) return null;
-  const customer = await db.siteCustomer.findUnique({ where: { id: customerId }, select: { closedAt: true, frozenAt: true, signupMethod: true } });
+  const customer = await db.siteCustomer.findUnique({ where: { id: customerId }, select: { email: true, closedAt: true, frozenAt: true, signupMethod: true } });
   if (!customer || customer.closedAt || customer.frozenAt || customer.signupMethod === "demo") return null;
   const state = await readState(db, customerId);
+  // With invitations on, a delivery is asked about by email, so only the 30th-pack ask is left here.
+  const invites = invitesFor(customer.email, env);
+  if (invites) {
+    const last = await lastAskAt(db, customerId, env, now);
+    if (last && now.getTime() - last.getTime() < COOLDOWN_DAYS * DAY) return null;
+  }
   if (state.lastAt && now.getTime() - new Date(state.lastAt).getTime() < COOLDOWN_DAYS * DAY) return null;
 
-  const delivered = await db.siteShipment.findFirst({
+  const delivered = invites ? null : await db.siteShipment.findFirst({
     where: { customerId, status: "DELIVERED", deliveredAt: { gte: new Date(now.getTime() - DELIVERED_WINDOW_DAYS * DAY) } },
     orderBy: { deliveredAt: "desc" },
     select: { id: true, cardCount: true },

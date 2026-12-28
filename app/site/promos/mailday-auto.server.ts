@@ -28,6 +28,7 @@ import sharp from "sharp";
 import { adjustBalance } from "../core/admin-desk.server";
 import { balanceOf } from "../core/ledger.server";
 import { MAILDAY_BITS, MAILDAY_DAYS } from "./mailday";
+import { mailDayAsked, mailDayAsks } from "../engage/review-invite.server";
 import { SHIPPED_HITS, hitCode, shortCardName, type HitSize } from "./hits";
 
 export const MAILDAY_ACTOR = "support-ai:mailday";
@@ -118,6 +119,8 @@ export async function maildayPrepare(db: PrismaClient, b: Record<string, unknown
     eligible: open.length > 0 && photos.some(Boolean),
     reason: !ships.length ? "no_delivered_shipment" : !open.length ? "all_rewarded" : !photos.some(Boolean) ? "no_readable_photo" : null,
     rewardBits: MAILDAY_BITS,
+    /** false: the reply leaves out the review line, because they were asked in the last 90 days (Dec 28 2026). */
+    askReview: await mailDayAsks(db, acct.customerId, acct.email, process.env, now),
     shipments: ships.map((s) => ({
       shipmentId: s.id,
       slipCode: slipCode(s.id),
@@ -362,6 +365,7 @@ export async function maildaySubmit(db: PrismaClient, b: Record<string, unknown>
   }
   await db.siteMailDayHit.update({ where: { id: hit.id }, data: { ledgerId: "ledgerId" in paid ? (paid.ledgerId ?? null) : null } });
   invalidateMailDayHits();
+  await mailDayAsked(db, acct.customerId, acct.email, shipmentId, process.env, now).catch((e) => console.error("[mailday] review note failed", (e as Error).message));
   return { replay: false, rewarded: true, hitId: hit.id, balance: paid.balance, bits: MAILDAY_BITS, delivered: day(ship.deliveredAt), cards };
 }
 

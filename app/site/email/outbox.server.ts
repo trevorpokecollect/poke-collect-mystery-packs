@@ -6,6 +6,7 @@ import type { PrismaClient, SiteEmail, SiteShipment } from "@prisma/client";
 import type { ShipEmailKind } from "../shipping/service.server";
 import type { Address } from "../shipping/shippo.server";
 import { MailRejected, type Mailer } from "./mailer.server";
+import { deliveryEmailAsks } from "../engage/review-invite.server";
 import { renderEmail, type EmailData, type EmailKind } from "./templates";
 
 const MAX_ATTEMPTS = 6;
@@ -133,7 +134,9 @@ export function shipmentNotifier(deps: EmailDeps) {
         trackingUrl: s.trackingUrl,
       }, s.id);
     } else {
-      await sendEmail(deps, kind, s.toEmail, { shipmentId: s.id, cardCount: s.cardCount, trackingUrl: s.trackingUrl }, s.id);
+      // Asks for a review unless Trustpilot's own invitation does it, or they were asked in the last 90 days (Dec 28 2026).
+      const asks = await deliveryEmailAsks(deps.db, s, deps.env);
+      await sendEmail(deps, kind, s.toEmail, { shipmentId: s.id, cardCount: s.cardCount, trackingUrl: s.trackingUrl, ...(asks ? {} : { review: false }) }, s.id);
     }
   };
 }
