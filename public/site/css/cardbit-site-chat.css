@@ -412,3 +412,19 @@ button.cb-chat-name{min-width:0;padding:0;border:0;background:none;font:inherit;
    animating, and on phones (full-screen chat) the page behind stops painting once the chat has slid in. */
 @media (max-width:1179px){html.cb-chat-open #cardbit-store,html.cb-chat-open #cardbit-store *,html.cb-chat-open #cardbit-store *::before,html.cb-chat-open #cardbit-store *::after{animation-play-state:paused!important}}
 @media (max-width:640px){html.cb-chat-open #cardbit-store{visibility:hidden;transition:visibility 0s .3s}}
+
+/* Staff tools (Trevor, Dec 28 2026): the Moderate sheet, the Muted and Banned list, and the tag on a muted author. */
+.cb-chat-badge-muted{background:#4a1f22;color:#ffc2c2}
+.cb-chat-mod header button{min-width:40px;min-height:40px;margin:-8px -10px -8px 0}
+.cb-chat-mod{max-height:84%}
+.cb-chat-mod .cb-chat-reasons{grid-template-columns:1fr 1fr}
+.cb-chat-mod .cb-chat-reasons button{min-height:44px;text-align:center}
+.cb-chat-mod button:disabled{opacity:.55;cursor:default}
+.cb-chat-mod .cb-chat-reasons .is-danger{border-color:#8a3a3f;background:#4a1f22;color:#ffd6d6}
+.cb-chat-mod .cb-chat-reasons .is-danger:hover,.cb-chat-mod .cb-chat-reasons .is-danger:focus-visible{border-color:#ffa8a8;background:#5c272b}
+.cb-chat-mod>.cb-chat-modstate{margin:4px 0 0;font-size:.88rem;font-weight:700;color:#ffc2c2}
+.cb-chat-mod>.cb-chat-moderr{color:#ffa8a8;font-size:.84rem}
+.cb-chat-mod .cb-chat-hidden span{min-width:0;overflow-wrap:anywhere}
+.cb-chat-mod .cb-chat-hidden small{display:block;color:var(--ch-dim)}
+.cb-chat-mod .cb-chat-hidden button{min-height:40px;padding:3px 14px;font-size:.84rem;color:var(--ch-text)}
+.cb-chat-who-btn.is-danger svg{color:#ffa8a8}

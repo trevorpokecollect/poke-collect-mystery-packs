@@ -3,7 +3,7 @@
 // "Cardbit Staff". Server-to-server only: routes/internal.site-chat.tsx checks the pairing secret, and Card Broker
 // authenticates its own staff and sends their email as the actor (audit).
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { ChatError, HISTORY, MUTE_HOURS, chatOn, cleanBody, isRoom } from "./chat.server";
+import { ChatError, HISTORY, authorMessages, MUTE_HOURS, chatOn, cleanBody, isRoom } from "./chat.server";
 import { AUTO_ACTOR, BAN_UNTIL, type Classifier, aiModel, aiOn, claudeClassify } from "./chat-moderation.server";
 import { filterMessage } from "./chat-filter.server";
 
@@ -105,7 +105,7 @@ export async function chatDeskRestore(db: Db, id: unknown) {
   return { ok: true };
 }
 
-/** Mutes a message's author (or a customer by id) and removes their messages from the last hour. */
+/** Mutes a message's author (or a customer by id) and removes their messages from the last 24 hours. */
 export async function chatDeskMute(db: Db, input: { id?: unknown; customerId?: unknown; hours?: unknown }, actor: string) {
   const h = Number(input.hours);
   if (!(MUTE_HOURS as readonly number[]).includes(h)) throw new ChatError("bad_hours", "Choose how long to mute.");
@@ -119,9 +119,9 @@ export async function chatDeskMute(db: Db, input: { id?: unknown; customerId?: u
   if (isStaffAuthor(customerId)) throw new ChatError("staff", "Staff messages can't be muted.");
   const until = new Date(Date.now() + h * 3_600_000);
   await db.$transaction([
-    db.siteChatMute.upsert({ where: { customerId }, create: { customerId, until, byEmail: actor, reason: "staff" }, update: { until, byEmail: actor } }),
+    db.siteChatMute.upsert({ where: { customerId }, create: { customerId, until, byEmail: actor, reason: "staff" }, update: { until, byEmail: actor, reason: "staff" } }),
     db.siteChatMessage.updateMany({
-      where: { customerId, deletedAt: null, createdAt: { gte: new Date(Date.now() - 3_600_000) } },
+      where: authorMessages(customerId),
       data: { deletedAt: new Date(), deletedBy: actor },
     }),
   ]);
@@ -257,7 +257,7 @@ export async function chatDeskResolve(db: Db, input: { flagIds?: unknown; decisi
   return { ok: true, until: until?.toISOString() ?? null };
 }
 
-/** Bans a customer from chat (they can still read) by message id or customer id. Unban with op "unmute". */
+/** Bans a customer from chat (they can still read) and removes their last 24 hours of messages, by message id or customer id. Unban with op "unmute". */
 export async function chatDeskBan(db: Db, input: { id?: unknown; customerId?: unknown }, actor: string) {
   let customerId: string | null = null;
   if (typeof input.customerId === "string" && input.customerId) {
@@ -267,7 +267,10 @@ export async function chatDeskBan(db: Db, input: { id?: unknown; customerId?: un
   }
   if (!customerId) throw new ChatError("bad_id", "That message or customer is gone.", 404);
   if (isStaffAuthor(customerId)) throw new ChatError("staff", "Staff can't be banned.");
-  await db.siteChatMute.upsert({ where: { customerId }, create: { customerId, until: BAN_UNTIL, byEmail: actor, reason: "ban" }, update: { until: BAN_UNTIL, byEmail: actor, reason: "ban" } });
+  await db.$transaction([
+    db.siteChatMute.upsert({ where: { customerId }, create: { customerId, until: BAN_UNTIL, byEmail: actor, reason: "ban" }, update: { until: BAN_UNTIL, byEmail: actor, reason: "ban" } }),
+    db.siteChatMessage.updateMany({ where: authorMessages(customerId), data: { deletedAt: new Date(), deletedBy: actor } }),
+  ]);
   return { ok: true };
 }
 

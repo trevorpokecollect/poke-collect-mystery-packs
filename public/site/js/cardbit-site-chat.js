@@ -69,6 +69,8 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
   let replyTo = null; // { id, name, body }
   let reportTarget = null; // { id, name, body } while the Report sheet is open
   let notice = ''; // short confirmation under the composer (e.g. after a report)
+  // Staff tools: the message being moderated, the muted list (null = loading), and the last failure's reason.
+  let modTarget = null, mutes = null, modBusy = false, modErr = '', banAsk = false, lastErr = '';
   let pulls = [], pullsAt = 0, pullReacts = {}, potw = null;
   // Emote messages play once when they arrive, then rest. playing: message key -> end time.
   const playing = new Map(), played = new Set();
@@ -146,15 +148,85 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
         : rel && rel.sent ? '<span class="cb-chat-who-btn is-done">' + svg(I.addf, 16) + 'Request Sent</span>'
         : '<button type="button" class="cb-chat-who-btn is-main" data-chat-addf="' + esc(m.id) + '">' + svg(I.addf, 16) + (rel && rel.asked ? 'Accept Friend' : 'Add Friend') + '</button>');
     }
+    if (modable(m)) btns.push('<button type="button" class="cb-chat-who-btn is-danger" data-chat-mod="' + esc(m.id) + '">' + svg(I.block, 16) + 'Moderate</button>');
     const note = !pub && !f ? '<p class="cb-chat-muted">Their profile is private.</p>' : '';
     const lead = !signedIn ? '<p class="cb-chat-muted">Sign in to add friends and trade.</p>' : '';
     return '<div class="cb-chat-pop cb-chat-whopop" role="dialog" aria-label="' + esc(m.name) + '">' +
       '<div class="cb-chat-who-top">' + avatar(m) + '<span><b>' + esc(m.name) + '</b>' + (m.level ? '<small>Level ' + esc(m.level) + (f ? ' · Friend' : '') + '</small>' : f ? '<small>Friend</small>' : '') + '</span></div>' +
       note + lead + (btns.length ? '<div class="cb-chat-who-btns">' + btns.join('') + '</div>' : '') + '</div>';
   }
+  // Staff tools (Trevor, Dec 28 2026: "I need more moderation tools for the website chat"). Moderate on a message, or on
+  // the profile card, opens a sheet: clear their messages, mute, ban, undo. Muted in the footer lists everyone muted.
+  const isMod = () => !!(data && data.access && data.access.staff);
+  const modable = m => !!m.canModerate && !team(m) && !m.mine && !m.announce;
+  const untilText = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const plural = n => n + (n === 1 ? ' message' : ' messages');
+  function modPop() {
+    const t = modTarget;
+    if (!t) return '';
+    const live = (data.messages || []).find(x => x.id === t.id);
+    const muted = live ? live.muted : t.muted;
+    const b = (act, label, cls) => '<button type="button" data-chat-modact="' + act + '"' + (cls ? ' class="' + cls + '"' : '') + (modBusy ? ' disabled' : '') + '>' + label + '</button>';
+    const body = banAsk
+      ? '<p><b>Ban ' + esc(t.name) + ' from chat?</b></p><p class="cb-chat-muted">They can still read chat, but can’t post, react or message anyone until you unban them. Their messages from the last 24 hours are deleted.</p>' +
+        '<div class="cb-chat-reasons">' + b('ban', 'Yes, Ban From Chat', 'is-danger') + b('noban', 'Cancel') + '</div>'
+      : (muted ? '<p class="cb-chat-modstate">' + (muted.banned ? 'Banned from chat.' : 'Muted until ' + esc(untilText(muted.until)) + '.') + '</p><div class="cb-chat-reasons">' + b('unmute', muted.banned ? 'Unban' : 'Unmute') + '</div>' : '') +
+        (muted && muted.banned ? '' : '<h4>Mute</h4><div class="cb-chat-reasons">' + b('1', '1 Hour') + b('24', '24 Hours') + b('168', '7 Days') + b('720', '30 Days') + '</div>' +
+          '<p class="cb-chat-muted">Muting also deletes their messages from the last 24 hours.</p>') +
+        '<h4>More</h4><div class="cb-chat-reasons">' + b('clear', 'Delete Their Messages') + (muted && muted.banned ? '' : b('askban', 'Ban From Chat', 'is-danger')) + '</div>';
+    return '<div class="cb-chat-pop cb-chat-sheet cb-chat-mod" role="dialog" aria-label="Moderate ' + esc(t.name) + '"><header><h3>Moderate ' + esc(t.name) + '</h3><button type="button" data-chat-menu="" aria-label="Close">×</button></header>' +
+      '<p class="cb-chat-quote"><span>' + esc((t.body || 'Emote').slice(0, 120)) + '</span></p>' + body +
+      (modErr ? '<p class="cb-chat-moderr" role="alert">' + esc(modErr) + '</p>' : '') + '</div>';
+  }
+  function mutesPop() {
+    const list = !mutes ? (modErr ? '' : '<p class="cb-chat-muted">Loading…</p>') : mutes.length
+      ? '<ul class="cb-chat-hidden">' + mutes.map(m => '<li><span>' + esc(m.name) + '<small>' + (m.banned ? 'Banned' : 'Until ' + esc(untilText(m.until))) + (m.auto ? ' · Automatic' : '') + '</small></span><button type="button" data-chat-unmute="' + esc(m.key) + '" aria-label="' + (m.banned ? 'Unban ' : 'Unmute ') + esc(m.name) + '"' + (modBusy ? ' disabled' : '') + '>' + (m.banned ? 'Unban' : 'Unmute') + '</button></li>').join('') + '</ul>'
+      : '<p class="cb-chat-muted">Nobody is muted or banned.</p>';
+    return '<div class="cb-chat-pop cb-chat-sheet cb-chat-mod" role="dialog" aria-label="Muted and banned"><header><h3>Muted and Banned</h3><button type="button" data-chat-menu="" aria-label="Close">×</button></header>' + list +
+      (modErr ? '<p class="cb-chat-moderr" role="alert">' + esc(modErr) + '</p>' : '') + '</div>';
+  }
+  // The sheet stays open, with the reason, when a tool fails; it closes only once the server says it's done.
+  async function modPost(body) {
+    if (modBusy) return null;
+    modBusy = true; modErr = ''; paint();
+    const ok = await post(body);
+    modBusy = false;
+    if (!ok) { modErr = lastErr || 'Something went wrong.'; paint(); return null; }
+    return data;
+  }
+  function openMod(id) {
+    const m = data && data.messages.find(x => x.id === id);
+    if (!m) return;
+    modTarget = { id: m.id, name: m.name, body: m.body, muted: m.muted }; modErr = ''; banAsk = false; menu = 'mod'; notice = ''; paint();
+    const b = document.querySelector('.cb-chat-mod [data-chat-modact]'); if (b) b.focus({ preventScroll: true });
+  }
+  async function modAct(act) {
+    const t = modTarget;
+    if (!t) return;
+    if (act === 'askban' || act === 'noban') { banAsk = act === 'askban'; modErr = ''; paint(); const f = document.querySelector('.cb-chat-mod [data-chat-modact]'); if (f) f.focus({ preventScroll: true }); return; }
+    const d = await modPost(act === 'clear' || act === 'unmute' ? { action: act, id: t.id } : { action: 'mute', id: t.id, hours: act === 'ban' ? 'ban' : Number(act) });
+    if (!d) return;
+    const r = d.done || {}, name = r.name || t.name;
+    if (menu === 'mod') menu = null;
+    modTarget = null; banAsk = false;
+    flash(act === 'unmute' ? name + ' can chat again.'
+      : act === 'clear' ? plural(r.removed || 0) + ' from ' + name + ' deleted.'
+      : name + (r.banned ? ' is banned from chat.' : ' is muted until ' + untilText(r.until) + '.') + (r.removed ? ' ' + plural(r.removed) + ' deleted.' : ''));
+  }
+  async function loadMutes() {
+    mutes = null; modErr = ''; paint();
+    try {
+      const r = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'mutes' }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      mutes = d.mutes;
+    } catch (_) { modErr = 'The list didn’t load. Close it and try again.'; }
+    paint();
+  }
   function messageHtml(m) {
     const badge = m.announce ? '<span class="cb-chat-badge cb-chat-badge-announce">Announcement</span>'
       : m.badge && !(PASS_TIERS[m.badge] && window.CardbitPass) ? '<span class="cb-chat-badge cb-chat-badge-' + esc(m.badge) + '">' + esc(BADGE[m.badge] || m.badge) + '</span>' : '';
+    const mutedTag = m.muted ? '<span class="cb-chat-badge cb-chat-badge-muted">' + (m.muted.banned ? 'Banned' : 'Muted') + '</span>' : '';
     const level = m.level ? '<span class="cb-chat-lv" title="Level ' + esc(m.level) + '">' + esc(m.level) + '</span>' : '';
     const quote = m.reply
       ? '<p class="cb-chat-quote">' + svg(I.reply, 12) + '<span>' + (m.reply.removed ? '<i>Message removed</i>' : '<b>' + esc(m.reply.name) + '</b> ' + esc(m.reply.body)) + '</span></p>'
@@ -168,10 +240,10 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       (!team(m) && !m.mine && socialOn() ? '<button type="button" data-chat-block="' + esc(m.id) + '" aria-label="Block ' + esc(m.name) + '" title="Block">' + svg(I.block, 15) + '</button>' : '') +
       (!team(m) && !socialOn() ? '<button type="button" data-chat-hide="' + esc(m.name) + '" aria-label="Hide messages from ' + esc(m.name) + '" title="Hide this user">' + svg(I.hide, 15) + '</button>' : '') +
       (m.canModerate ? '<button type="button" class="cb-chat-danger" data-chat-del="' + esc(m.id) + '" title="Delete for everyone">Delete</button>' +
-        '<button type="button" class="cb-chat-danger" data-chat-mute="' + esc(m.id) + '" title="Mute this author for 24 hours">Mute 24h</button>' : '') +
+        (modable(m) ? '<button type="button" class="cb-chat-danger" data-chat-mod="' + esc(m.id) + '" title="Mute, ban or clear messages">Moderate</button>' : '') : '') +
       '</span>';
     return '<li tabindex="-1" data-k="m:' + esc(m.id) + '" class="cb-chat-msg' + (m.badge === 'staff' ? ' is-staff' : '') + (m.badge === 'bot' ? ' is-tip' : '') + (m.announce ? ' is-announce' : '') + (m.emote ? ' has-emote' : '') + '">' + quote + '<div class="cb-chat-row">' + (whoable(m) ? '<button type="button" class="cb-chat-avbtn" data-chat-menu="who:' + esc(m.id) + '" aria-expanded="' + (menu === 'who:' + m.id) + '" aria-label="' + esc(m.name) + ': profile, trade and friend options">' + avatar(m) + '</button>' : avatar(m)) +
-      '<div class="cb-chat-main"><p class="cb-chat-who">' + (whoable(m) ? '<button type="button" class="cb-chat-name" data-chat-menu="who:' + esc(m.id) + '" aria-expanded="' + (menu === 'who:' + m.id) + '"><b>' + esc(m.name) + '</b></button>' : m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
+      '<div class="cb-chat-main"><p class="cb-chat-who">' + (whoable(m) ? '<button type="button" class="cb-chat-name" data-chat-menu="who:' + esc(m.id) + '" aria-expanded="' + (menu === 'who:' + m.id) + '"><b>' + esc(m.name) + '</b></button>' : m.profile && /^\/collector\/[a-f0-9]+$/.test(m.profile) ? '<a class="cb-chat-name" href="' + esc(m.profile) + '" title="View Profile"><b>' + esc(m.name) + '</b></a>' : '<b>' + esc(m.name) + '</b>') + level + badge + mutedTag + '<time>' + esc(time(m.createdAt)) + '</time></p>' +
       (m.emote ? emoteBody(m) : '<p class="cb-chat-text">' + esc(m.body) + '</p>') + tipCta(m) +
       (EM() ? EM().pillsHtml(m.reactions, 'chat-react', m.id, !canReply) : '') + '</div></div>' + acts +
       (menu === 'react:' + m.id ? reactPop('chat-react', m.id) : '') + (menu === 'who:' + m.id ? whoPop(m) : '') + '</li>';
@@ -391,7 +463,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       const form = dmLocked()
         ? '<div class="cbx-lock-note"><span><b>Friend Messages Unlock With Your First Top-Up.</b></span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
         : a.mutedUntil
-        ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted in chat for now.</p>'
+        ? '<p class="cb-chat-note cb-chat-foot-note">' + (a.banned ? 'You’re banned from chat.' : 'You’re muted in chat for now.') + '</p>'
         : '<form class="cb-chat-form" data-chat-dmform><label class="cb-chat-sr" for="cb-chat-input">Message ' + esc(f.name) + '</label>' +
           '<input id="cb-chat-input" name="body" maxlength="280" autocomplete="off" placeholder="Message ' + esc(f.name) + '…" required>' +
           '<button type="button" class="cb-chat-emo-btn" data-chat-menu="emoji" aria-label="Add emoji" aria-expanded="' + (menu === 'emoji') + '">' + svg(I.smile, 20) + '</button>' +
@@ -483,7 +555,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       const form = chatLocked()
         ? '<div class="cbx-lock-note"><span><b>Chat Unlocks With Your First Top-Up.</b> You Can Read Along Now.</span><button type="button" class="cbx-lock-buy" data-cb-buy-cardbits>Buy Cardbits</button></div>'
         : a.mutedUntil
-        ? '<p class="cb-chat-note cb-chat-foot-note">You’re muted until ' + esc(new Date(a.mutedUntil).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '.</p>'
+        ? '<p class="cb-chat-note cb-chat-foot-note">' + (a.banned ? 'You’re banned from chat. Questions? Email Support@cardbit.com.' : 'You’re muted until ' + esc(untilText(a.mutedUntil)) + '.') + '</p>'
         : socialOn() && !data.social.username && !(store.get('uname-later', 0) > Date.now())
         ? usernameForm('Pick a username before you chat. It shows on your messages, Live Pulls and the Leaderboard.') + '<button type="button" class="cb-chat-later" data-chat-later>Not Now</button>'
         : reply + (a.gapSeconds ? '<p class="cb-chat-pace">One Message Every ' + Number(a.gapSeconds) + ' Seconds Until Your First Top-Up</p>' : '') +
@@ -500,10 +572,11 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
         '<button type="button" class="cb-chat-jump"' + (unseenBelow ? '' : ' hidden') + '>' + svg(I.down, 14) + (unseenBelow > 0 ? unseenBelow + ' New' : 'Latest') + '</button>' +
         '<p class="cb-chat-err" role="alert" hidden></p>' + (notice ? '<p class="cb-chat-note cb-chat-ok" role="status">' + esc(notice) + '</p>' : '') + form;
     }
-    const pop = menu === 'rules' ? rulesPop() : menu === 'settings' ? settingsPop() : menu === 'report' ? reportPop() : menu === 'here' ? herePop() : '';
+    const pop = menu === 'rules' ? rulesPop() : menu === 'settings' ? settingsPop() : menu === 'report' ? reportPop() : menu === 'here' ? herePop() : menu === 'mod' ? modPop() : menu === 'mutes' ? mutesPop() : '';
     const tools = '<footer class="cb-chat-tools">' +
       '<button type="button" data-chat-menu="rules" aria-expanded="' + (menu === 'rules') + '" title="Chat rules">' + svg(I.rules, 16) + 'Rules</button>' +
-      '<button type="button" data-chat-menu="settings" aria-expanded="' + (menu === 'settings') + '" title="Chat settings">' + svg(I.gear, 16) + 'Settings</button></footer>';
+      '<button type="button" data-chat-menu="settings" aria-expanded="' + (menu === 'settings') + '" title="Chat settings">' + svg(I.gear, 16) + 'Settings</button>' +
+      (isMod() ? '<button type="button" data-chat-menu="mutes" aria-expanded="' + (menu === 'mutes') + '" title="Muted and banned (staff)">' + svg(I.block, 16) + 'Muted</button>' : '') + '</footer>';
     return head + '<div class="cb-chat-body">' + body + '</div>' + pop + tools;
   }
 
@@ -683,7 +756,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
     } catch (_) { /* try again next tick */ }
   }
   async function post(body) {
-    busy = true;
+    busy = true; lastErr = '';
     try {
       const r = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ room, ...body }) });
       const d = await r.json().catch(() => ({}));
@@ -693,6 +766,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       track(prev);
       return true;
     } catch (err) {
+      lastErr = err.message;
       showError(err.message);
       return false;
     } finally { busy = false; }
@@ -860,6 +934,7 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       if (m) {
         const v = m.dataset.chatMenu || null; menu = menu === v ? null : v; popBelow = false; paint();
         if (menu && /^p?react:/.test(menu)) placePop();
+        if (menu === 'mutes') return loadMutes();
         if (menu === 'here' && data?.here?.everyone) load(); // the whole list, only while it's open
         if (menu && menu.startsWith('who:')) {
           const pop = root.querySelector('.cb-chat-whopop'); if (pop) pop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -927,8 +1002,12 @@ window.CardbitChatCovers = () => document.documentElement.classList.contains('cb
       if (un) { hidden = hidden.filter(n => n !== un.dataset.chatUnhide); store.set('hidden', hidden); return paint(); }
       const del = t.closest('[data-chat-del]');
       if (del) { if (await post({ action: 'delete', id: del.dataset.chatDel })) paint(); return; }
-      const mute = t.closest('[data-chat-mute]');
-      if (mute) { if (await post({ action: 'mute', id: mute.dataset.chatMute, hours: 24 })) paint(); return; }
+      const mod = t.closest('[data-chat-mod]');
+      if (mod) return openMod(mod.dataset.chatMod);
+      const ma = t.closest('[data-chat-modact]');
+      if (ma) return modAct(ma.dataset.chatModact);
+      const um = t.closest('[data-chat-unmute]');
+      if (um) { const d = await modPost({ action: 'unmute', key: um.dataset.chatUnmute }); if (d) { mutes = d.mutes || []; flash(((d.done && d.done.name) || 'They') + ' can chat again.'); } return; }
       if (menu && !t.closest('.cb-chat-pop')) { menu = null; paint(); }
     });
     root.addEventListener('submit', async e => {

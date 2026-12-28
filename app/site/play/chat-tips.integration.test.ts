@@ -58,7 +58,7 @@ describe.skipIf(!url)("Cardbit Tips in chat", () => {
     const t = Date.now() - 60_000;
     await say("hello", t - 1000);
     await postTipIfDue(db, env, t);
-    const access = { canRead: true as const, staff: false, club: false, tier: null, mutedUntil: null };
+    const access = { canRead: true as const, staff: false, club: false, tier: null, mutedUntil: null, banned: false };
     const msgs = await listMessages(db, access, "main", "viewer-1");
     const tip = msgs.find((m) => m.badge === "bot")!;
     expect(tip.name).toBe("Latch");
