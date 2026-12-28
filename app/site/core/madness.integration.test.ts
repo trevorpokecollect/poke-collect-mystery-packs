@@ -308,7 +308,7 @@ describe.skipIf(!url)("Monday Madness box", () => {
     expect([a, b, ...more].filter((c) => ids.has(c.id)).length).toBeGreaterThan(3);
     expect([mythic, held].map((c) => ids.has(c.id))).toEqual([false, false]);
     expect(await db.siteCopy.count({ where: { id: { in: [a.id, b.id] }, packId: "cobalt", status: "POOLED" } })).toBe(2);
-    expect(await db.siteCopy.count({ where: { kind: "slab", status: "DRAFT", retailBits: { gte: 1500, lt: 5000 } } })).toBe(3);
+    expect(await db.siteCopy.count({ where: { kind: "slab", status: "DRAFT", retailBits: { gte: 1500, lt: 4000 } } })).toBe(3);
     // A sold-back slab waits until there are a few, then they all join together.
     const back = (k: number) => db.siteCopy.createMany({ data: Array.from({ length: k }, (_, i) => row(3000 + i, { ...slab, packId: null, status: "DRAFT", autoRestock: true })) });
     await back(2);

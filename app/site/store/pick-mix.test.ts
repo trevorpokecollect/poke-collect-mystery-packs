@@ -28,16 +28,16 @@ describe("Monday Madness box picker", () => {
     expect(Math.abs(r.evPct! - 102)).toBeLessThan(1.1);
     expect(exact(list)).toBeCloseTo(r.evPct!, 1); // the same number the draw's own odds give
     expect(Math.min(...list.map((c) => c.v))).toBeGreaterThanOrEqual(100);
-    expect(Math.max(...list.filter((c) => c.kind !== "slab").map((c) => c.v))).toBeLessThanOrEqual(21_000);
-    expect(Math.max(...list.map((c) => c.v))).toBeLessThanOrEqual(41_000);
+    expect(Math.max(...list.filter((c) => c.kind !== "slab").map((c) => c.v))).toBeLessThanOrEqual(15_000);
+    expect(Math.max(...list.map((c) => c.v))).toBeLessThanOrEqual(15_000);
     expect(r.kinds.card).toBeGreaterThan(400);
     expect(r.kinds.sealed).toBeGreaterThan(100);
     expect(r.kinds.slab).toBeGreaterThan(35);
     expect(new Set(list.map((c) => c.key)).size).toBeGreaterThan(400);
     expect(new Set(r.ids).size).toBe(r.ids.length);
-    // What the wins leave goes to big hits: one from the top range, more than one in all over $50.
-    expect(list.filter((c) => c.v >= 20_000).length).toBeGreaterThanOrEqual(1);
-    expect(list.filter((c) => c.v >= 5000).length).toBeGreaterThanOrEqual(2);
+    // What the wins leave goes to Mythics: one over $100, and several in all (Trevor, Dec 28 2026: "more mythics at lower price points").
+    expect(list.filter((c) => c.v >= 10_000).length).toBeGreaterThanOrEqual(1);
+    expect(list.filter((c) => c.v >= 7000).length).toBeGreaterThanOrEqual(4);
     // Nearly every box is over the minimum the first time it's picked.
     expect(mixOdds(list, 3500, 5, 3, 1225)!.pass).toBeGreaterThan(0.95);
   });
@@ -132,7 +132,7 @@ describe("Monday Madness box picker", () => {
 
   it("slabs that come in after the first list take the top places; hits already on it stay after that", () => {
     const cards = stock(), first = pick(cards.filter((c) => c.kind !== "slab")), next = pick(cards, first.ids, first.dial);
-    const top = (r: typeof next) => rows(cards, r.ids).filter((c) => c.v >= 20_000);
+    const top = (r: typeof next) => rows(cards, r.ids).filter((c) => c.v >= 10_000);
     expect(top(next).length).toBeGreaterThan(0);
     expect(top(next).every((c) => c.kind === "slab")).toBe(true);
     expect(top(pick(cards, next.ids, next.dial)).map((c) => c.id)).toEqual(top(next).map((c) => c.id));

@@ -144,7 +144,7 @@ export const LIST_RULES: Record<string, ListRule> = {
   // 92% of its price (95% with Pack Pass Ultimate), and never 100%, even where openings pause (hiPct + stopOver).
   // Which days it runs: core/madness.ts, not SITE_LIST_PACKS.
   [MADNESS_ID]: {
-    size: 1000, aimPct: 102, loPct: 100, hiPct: 104, minBits: 100, maxBits: 41_000, singleMaxBits: 21_000,
+    size: 1000, aimPct: 102, loPct: 100, hiPct: 104, minBits: 100, maxBits: 15_000, singleMaxBits: 15_000,
     tiers: [
       { name: "Common", pct: 40, min: 0 },
       { name: "Uncommon", pct: 29, min: 455 },
@@ -158,20 +158,22 @@ export const LIST_RULES: Record<string, ListRule> = {
     mix: {
       items: 5, maxJapanese: 3, minBox: 1225, stopOver: 3,
       // Trevor, Dec 27 2026, after his test: "I do want more slabs in the box overall, and more booster packs", with "break even
-      // or better to be 1/4 or 1/5 at the most". Slabs come first among the wins, up to 5,000: about 1 box in 3 has one. More
+      // or better to be 1/4 or 1/5 at the most". Slabs come first among the wins, up to 4,000 now: about 1 box in 3 has one. More
       // copies of each booster pack and one of each single: two booster packs and more in the average box.
-      // Dec 28 2026: "there are a lot of slabs but not a lot of higher end singles". The slabs and singles up to 7,000 now share
+      // Dec 28 2026: "there are a lot of slabs but not a lot of higher end singles". The slabs and singles up to 5,000 now share
       // the wins, 3 slabs to 2 singles: about 1 box in 5 has a slab, 1 in 7 a single worth 1,750 or more.
       bulk: { below: 770, english: 220, japanese: 120, sealedEach: 40, cardEach: 1 },
-      wins: { lo: 1500, hi: 2310, boxes: 0.3, sealedEach: 20, cardEach: 2, slabs: { hi: 5000, count: 60, stock: 90 }, singles: { lo: 1750, hi: 7000, count: 40 } },
+      wins: { lo: 1500, hi: 2310, boxes: 0.3, sealedEach: 20, cardEach: 2, slabs: { hi: 4000, count: 60, stock: 90 }, singles: { lo: 1750, hi: 5000, count: 40 } },
       bands: [
         { kind: "card", lo: 770, hi: 1500, each: 1 },
         { kind: "sealed", lo: 770, hi: 1500, each: 15 },
       ],
       hits: [
-        { lo: 20_000, hi: 41_001, share: 0.7, stock: 8, singles: true },
-        { lo: 10_000, hi: 20_000, share: 0.2, stock: 8, singles: true },
-        { lo: 5000, hi: 10_000, share: 0.1, stock: 20, singles: true },
+        // Trevor, Dec 28 2026, on a 40,500 Umbreon taking most of it: "it might make sense to have more mythics at lower price
+        // points". So 7 or 8 of them, none over 15,000: about 1 box in 32 has one (it was 1 in 65).
+        { lo: 13_000, hi: 15_001, share: 0.25, stock: 4, singles: true },
+        { lo: 11_000, hi: 13_000, share: 0.25, stock: 4, singles: true },
+        { lo: 7000, hi: 11_000, share: 0.5, stock: 20, singles: true },
       ],
       spare: { below: 300, share: 0.15 },
     },
