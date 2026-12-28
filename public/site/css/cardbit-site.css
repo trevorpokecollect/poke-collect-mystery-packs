@@ -1320,11 +1320,11 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 /* The hits' places while the box's items load. */
 #cardbit-store .cb-feature-wait li i{display:block;aspect-ratio:5/7;border-radius:6px;background:rgba(168,85,255,.14);border:1px solid rgba(168,85,255,.28)}
 #cardbit-store .cb-feature-wait li::after{content:'';display:block;height:17px;margin-top:5px}
-/* The dark countdown on the pack shelf (Trevor, Dec 28 2026: "a little ominous countdown timer", "it should pique your interest ... and
+/* The dark countdown above the packs (Trevor, Dec 28 2026: "a little ominous countdown timer", "it should pique your interest ... and
    look very ominous"). A shut box in the dark: its lid, the eyes and the light under it move by themselves over one painted scene
-   (img/lurk/, 1536 x 1024; the places below are that picture's). As tall as the box banner that takes its place. */
-#cardbit-store .cb-shelf > .cb-lurk{grid-column:1/-1;margin:0}
-#cardbit-store .cb-lurk{--w:614px;--up:-60px;--beat:9s;--lift:-1.6%;--open:1.25;position:relative;isolation:isolate;overflow:hidden;height:300px;border-radius:14px;border:1px solid rgba(150,70,235,.42);background:#000;box-shadow:0 0 26px rgba(140,50,235,.2),0 18px 40px rgba(0,0,0,.45);text-align:center}
+   (img/lurk/, 1536 x 1024; the places below are that picture's). Exactly as tall as the Monday Madness banner that takes its place. */
+#cardbit-store .cbi-bars > :is(.cb-lurk,.cbi-madness) + .cbi-bar{margin-top:10px}
+#cardbit-store .cb-lurk{--w:560px;--up:-97px;--beat:9s;--lift:-1.6%;--open:1.25;position:relative;isolation:isolate;overflow:hidden;height:164px;border-radius:16px;border:1px solid rgba(150,70,235,.42);background:#000;box-shadow:0 0 26px rgba(140,50,235,.2),0 18px 40px rgba(0,0,0,.45);text-align:center}
 #cardbit-store .cb-lurk[data-stage="1"]{--beat:6s;--lift:-2.4%;--open:1.4}
 #cardbit-store .cb-lurk[data-stage="2"]{--beat:3.4s;--lift:-3.4%;--open:1.6}
 #cardbit-store .cb-lurk:is([data-stage="3"],[data-stage="4"]){--beat:.9s;--lift:-4.6%;--open:1.85}
@@ -1342,7 +1342,7 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-lurk-knock{position:absolute;z-index:2;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:inherit;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #cardbit-store .cb-lurk-knock:focus-visible{outline:3px solid #c58bff;outline-offset:-5px}
 #cardbit-store .cb-lurk .cb-lurk-clock{position:absolute;z-index:3;left:0;right:0;margin:0;pointer-events:none;font-family:'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;font-weight:800}
-#cardbit-store .cb-lurk-clock{top:129px;display:flex;justify-content:center;align-items:flex-start;color:#d9b0ff;font-size:54px;line-height:1;filter:drop-shadow(0 0 5px rgba(178,84,255,.9)) drop-shadow(0 0 22px rgba(140,40,255,.85))}
+#cardbit-store .cb-lurk-clock{top:71px;display:flex;justify-content:center;align-items:flex-start;color:#d9b0ff;font-size:52px;line-height:1;filter:drop-shadow(0 0 5px rgba(178,84,255,.9)) drop-shadow(0 0 22px rgba(140,40,255,.85))}
 #cardbit-store .cb-lurk-clock span{display:grid;grid-template-columns:.62em .62em}
 #cardbit-store .cb-lurk-clock b{font:inherit;text-align:center;color:transparent;background:linear-gradient(180deg,#fff 12%,#e0bcff 42%,#9d43ff 74%,#4c0fa0 96%);-webkit-background-clip:text;background-clip:text;animation:cb-lurk-flick 6.1s linear infinite}
 #cardbit-store .cb-lurk-clock span:nth-of-type(2) b:first-child{animation-duration:8.3s;animation-delay:-3.1s}
@@ -1365,14 +1365,10 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 @keyframes cb-lurk-knock{0%,100%{transform:none}14%{transform:translate(-5px,1px) rotate(-.5deg)}30%{transform:translate(5px,-2px) rotate(.5deg)}46%{transform:translate(-4px,0)}62%{transform:translate(3px,1px) rotate(.3deg)}80%{transform:translate(-2px,0)}}
 @keyframes cb-lurk-pound{0%{transform:scale(1.09)}45%,100%{transform:none}}
 @keyframes cb-lurk-freed{0%{filter:brightness(3.4) saturate(.6);transform:scale(1.03)}100%{filter:none;transform:none}}
-/* Computers: one low row, like the box banner. The box in the middle with the time on its front. */
+/* Computers: a low banner. The box in the middle with the time on its front. */
 @media (min-width:761px){
-  #cardbit-store .cb-lurk{--w:676px;--up:-68px;height:218px;border-radius:18px}
-  #cardbit-store .cb-lurk-clock{top:101px;font-size:60px}
-}
-@media (min-width:1340px){
-  #cardbit-store .cb-lurk{--w:740px;--up:-75px;height:236px}
-  #cardbit-store .cb-lurk-clock{top:109px;font-size:66px}
+  #cardbit-store .cb-lurk{--w:600px;--up:-99px;height:156px;border-radius:18px}
+  #cardbit-store .cb-lurk-clock{top:75px;font-size:52px}
 }
 @media (prefers-reduced-motion:reduce){
   #cardbit-store .cb-lurk,#cardbit-store .cb-lurk *,#cardbit-store .cb-lurk-freed{animation:none!important;transition:none!important}
@@ -1391,8 +1387,6 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
 #cardbit-store .cb-mad-kinds li b{margin-top:2px;color:#a6ff2e;font:800 22px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
 #cardbit-store .cb-mad-kinds > p{margin:16px 0 0;color:#c5d2d4;font-size:14px;line-height:1.4}
 @media (max-width:760px){
-  #cardbit-store .cb-feature-madness .cb-mad-tags{gap:5px;margin:2px 0 0}
-  #cardbit-store .cb-feature-madness .cb-mad-tags li{padding:4px 8px;font-size:min(11.5px,3.05vw)}
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-tags{grid-column:2;order:0;margin:0 0 4px}
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-tags li{padding:4px 9px;font-size:13px}
   #cardbit-store [data-fixture-odds] > .cb-detail-with-odds > .cb-detail-copy > .cb-mad-kinds{order:2;margin:14px 0 4px;padding:16px 12px}
@@ -1400,6 +1394,81 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cb-mad-kinds li span{font-size:14px}
   #cardbit-store .cb-mad-kinds li b{font-size:19px}
 }
+/* The Monday Madness banner above the packs (Trevor, Dec 28 2026: "create a banner that goes live at 4pm CT for this"): the box in the
+   countdown's room, lid off. Its background was made in ChatGPT (img/lurk/burst-v1.webp). */
+#cardbit-store .cbi-bar.cbi-madness{grid-template-columns:232px minmax(0,1fr) auto;gap:14px;height:156px;padding:0 26px 0 18px;border:1px solid rgba(178,116,255,.72);border-radius:18px;background:linear-gradient(90deg,transparent 210px,rgba(2,1,5,.72) 330px),#020105 url(/site/img/lurk/burst-v1.webp) -325px 50%/1640px auto no-repeat;box-shadow:0 0 26px rgba(140,50,235,.32),0 18px 40px rgba(0,0,0,.4)}
+#cardbit-store .cbi-madness::after{background:linear-gradient(115deg,transparent 40%,rgba(226,196,255,.13) 48%,rgba(166,255,46,.05) 53%,transparent 60%);background-size:280% 100%}
+#cardbit-store .cbi-madness .cbi-art{z-index:1;width:232px;height:156px;display:grid;place-items:center}
+#cardbit-store .cbi-madness .cbi-art img{height:150px;width:auto;max-width:none;aspect-ratio:842/940;object-fit:cover;object-position:50% 46.5%;filter:drop-shadow(0 0 16px rgba(168,85,255,.75));animation:cbi-float 3.2s ease-in-out infinite}
+#cardbit-store .cbi-madness .cbi-kicker{color:#a6ff2e;letter-spacing:.12em}
+#cardbit-store .cbi-madness .cbi-copy h2{font-size:clamp(30px,3.3vw,44px);line-height:1;color:#fff;text-shadow:0 0 18px rgba(168,85,255,.95),0 2px 10px #000;filter:none;background:none}
+#cardbit-store .cbi-madness .cbi-copy h2 em{font-style:inherit;color:#a6ff2e;text-shadow:0 0 18px rgba(140,255,40,.5),0 2px 10px #000}
+#cardbit-store .cbi-madness .cb-mad-tags{margin-top:10px}
+#cardbit-store .cbi-madness .cb-mad-tags li{background:rgba(30,12,58,.82)}
+#cardbit-store .cbi-madness .cbi-u{background:rgba(12,5,24,.88);border-color:rgba(178,116,255,.6)}
+#cardbit-store .cbi-madness .cbi-u small{color:#b794e6}
+#cardbit-store .cbi-madness .cbi-go{background:#a6ff2e;border-color:#a6ff2e;color:#0d1503;box-shadow:0 0 18px rgba(166,255,46,.32)}
+@media (min-width:761px) and (max-width:899px){
+  #cardbit-store .cbi-bar.cbi-madness{grid-template-columns:160px minmax(0,1fr) auto;gap:10px;padding:0 16px 0 8px;background:linear-gradient(90deg,transparent 140px,rgba(2,1,5,.72) 230px),#020105 url(/site/img/lurk/burst-v1.webp) -371px 50%/1640px auto no-repeat}
+  #cardbit-store .cbi-madness .cbi-art{width:160px}
+}
+@media (max-width:760px){
+  #cardbit-store .cbi-bar.cbi-madness{grid-template-columns:118px minmax(0,1fr);grid-template-rows:auto auto;align-content:center;justify-items:stretch;gap:9px 10px;height:164px;padding:0 12px 0 6px;border-radius:16px;text-align:left;background:linear-gradient(90deg,transparent 104px,rgba(2,1,5,.62) 150px),#020105 url(/site/img/lurk/burst-v1.webp) -61px 50%/450px auto no-repeat}
+  #cardbit-store .cbi-madness .cbi-art{grid-row:1/3;width:118px;height:164px;margin:0}
+  #cardbit-store .cbi-madness .cbi-art img{height:132px}
+  #cardbit-store .cbi-madness .cbi-copy{align-self:end;max-width:none;text-align:left}
+  #cardbit-store .cbi-madness .cbi-kicker{margin-bottom:3px;font-size:min(10px,2.6vw);letter-spacing:.05em;white-space:nowrap}
+  #cardbit-store .cbi-madness .cbi-copy h2{font-size:min(25px,6.3vw);letter-spacing:-.01em;white-space:nowrap}
+  #cardbit-store .cbi-madness .cb-mad-tags{flex-wrap:nowrap;gap:5px;margin-top:7px}
+  #cardbit-store .cbi-madness .cb-mad-tags li{padding:3px 8px;font-size:min(11.5px,3vw)}
+  #cardbit-store .cbi-madness .cbi-side{align-self:start;gap:6px}
+  #cardbit-store .cbi-madness .cbi-u{min-width:32px;padding:4px 2px 3px;border-radius:8px}
+  #cardbit-store .cbi-madness .cbi-u b{font-size:15px}
+  #cardbit-store .cbi-madness .cbi-u small{font-size:8px;letter-spacing:.06em}
+  #cardbit-store .cbi-madness .cbi-go{min-width:0;min-height:38px;padding:6px 8px;font-size:min(13.5px,3.5vw)}
+  #cardbit-store .cbi-madness .cbi-go svg{display:none}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbi-madness .cbi-art img{animation:none}}
+/* Both mystery box cards on phones are a third lower (Trevor, Dec 28 2026: "make both mystery box product cards thinner", "Just on
+   mobile"): a smaller box, one line of tags, Buy, and the five hits as one small row. */
+#cardbit-store .cb-mad-n{display:none}
+@media (max-width:760px){
+  #cardbit-store .cb-feature-box,#cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:112px minmax(0,1fr);gap:4px 12px;padding:8px 12px 8px 8px}
+  #cardbit-store .cb-feature-box .cb-niche{height:112px}
+  #cardbit-store .cb-feature-box .cb-niche-line{display:none}
+  #cardbit-store .cb-feature-box .cb-niche .cb-shelf-wrapper:has(img){height:112px;max-width:none}
+  #cardbit-store .cb-feature-box .cb-feature-kicker{margin-bottom:2px}
+  #cardbit-store .cb-feature-box .cb-count-line{margin-top:5px;padding:3px 8px}
+  #cardbit-store .cb-feature-madness .cb-count-line{display:none}
+  #cardbit-store .cb-feature-madness .cb-mad-n{display:block}
+  #cardbit-store .cb-feature-madness .cb-mad-tags{flex-wrap:nowrap;gap:4px;margin:5px 0 0}
+  #cardbit-store .cb-feature-madness .cb-mad-tags li{padding:3px 7px;font-size:min(11px,2.85vw)}
+  #cardbit-store .cb-feature-madness .cb-mad-tags .cb-mad-n{background:rgba(255,255,255,.08);border-color:rgba(233,246,248,.32);color:#fff}
+  #cardbit-store .cb-feature-box .cb-feature-actions,#cardbit-store[data-chase-style] .cb-feature-box .cb-feature-actions.cb-edition-name{flex-wrap:nowrap;gap:6px;margin-top:8px}
+  #cardbit-store .cb-feature-box .cb-feature-actions .cbs-stockchip{padding:4px 7px;font-size:11px}
+  #cardbit-store .cb-feature-box .cb-feature-actions .cbs-stockchip .cbe-x{display:none}
+  #cardbit-store .cb-feature-top .cb-feature-chases > li{display:grid;justify-items:center}
+  #cardbit-store .cb-feature-top .cb-chase-link{gap:3px;width:48px}
+  #cardbit-store .cb-feature-wait li i{width:48px}
+  #cardbit-store .cb-feature-wait li::after{height:12px;margin-top:3px}
+}
+@media (max-width:389px){
+  #cardbit-store .cb-feature-box,#cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:100px minmax(0,1fr)}
+  #cardbit-store .cb-feature-madness .cb-mad-tags{gap:4px}
+  #cardbit-store .cb-feature-madness .cb-mad-tags li{padding:3px 6px}
+}
+@media (max-width:359px){
+  #cardbit-store .cb-feature-box,#cardbit-store .cb-feature-box.cb-feature-madness{grid-template-columns:86px minmax(0,1fr);gap:4px 8px;padding-right:8px}
+  #cardbit-store .cb-feature-box .cb-niche .cb-shelf-wrapper:has(img){height:98px}
+  #cardbit-store .cb-feature-madness .cb-mad-tags{gap:3px}
+  #cardbit-store .cb-feature-madness .cb-mad-tags li{padding:3px 4px}
+  #cardbit-store .cb-feature-top .cb-chase-link,#cardbit-store .cb-feature-wait li i{width:44px}
+  #cardbit-store .cbi-bar.cbi-madness{grid-template-columns:92px minmax(0,1fr);padding:0 8px 0 2px;gap:8px 6px;background-position:0 0,-78px 50%}
+  #cardbit-store .cbi-madness .cbi-art{width:92px}
+  #cardbit-store .cbi-madness .cbi-art img{height:104px}
+  #cardbit-store .cbi-madness .cbi-u{min-width:26px}
+}
+/* end of the Monday Madness banner */
 @media (max-width:360px){#cardbit-store .cb-feature-madness .cb-feature-kicker{font-size:11px;letter-spacing:.02em}}
 @media (min-width:761px){
   #cardbit-store [data-fixture-odds] .cb-detail-copy > .cb-mad-tags{order:1;margin:0 0 4px}
@@ -2138,7 +2207,7 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
 #cardbit-store .cbi-bar.cbi-half{gap:16px;padding:8px 18px;min-height:0}
 #cardbit-store .cbi-bar.cbi-half + .cbi-bar{margin-top:10px}
 #cardbit-store .cbi-bars{display:block;min-width:0}
-#cardbit-store .cbi-bars:not(:has(.cbi-bar:not(.is-over))),html.cb-bars-paused #cardbit-store .cbi-bars{display:none}
+#cardbit-store .cbi-bars:not(:has(:is(.cbi-bar:not(.is-over),.cb-lurk))),html.cb-bars-paused #cardbit-store .cbi-bars{display:none}
 #cardbit-store .cb-page-shelf + .cbi-bars,#cardbit-store .cbi-bars + .cb-feature-box{margin-top:16px}
 #cardbit-store .cb-pack-page-head + .cbi-bars{margin-bottom:18px}
 #cardbit-store .cbi-half .cbi-art{width:100px;height:74px}
