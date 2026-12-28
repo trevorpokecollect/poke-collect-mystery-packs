@@ -591,7 +591,7 @@
   const madnessTags = '<ul class="cb-mad-tags" aria-label="What Can Be Inside"><li>Slabs</li><li>Sealed</li><li>Singles</li></ul>';
   const madnessBox = () => site() ? (state.packs || []).find(p => p.id === MADNESS) || null : null;
   const BOX_COPY = {
-    [MADNESS]: {kicker:'Mystery Box', tags:madnessTags, top:' Hits In The Box', short:t => t},
+    [MADNESS]: {kicker:'Mystery Box', tags:madnessTags, /* phones: "5 Items" joins the tags, so the card is lower */ first:t => t.replace(/ In .*$/, ''), top:' Hits In The Box', short:t => t},
     '': {kicker:'Mystery Box', lead:'Five different booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.', top:'', short:t => t.replace(/ Booster Packs /, ' Packs ')}
   };
   function featureBox(pack = featuredBox()) {
@@ -612,7 +612,7 @@
       '<h2 id="'+titleId+'">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
       /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
       '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(copy.short(countText(pack, true)))+'</span></p>'+
-      (copy.tags || '<p class="cb-feature-lead">'+esc(copy.lead)+'</p>')+
+      (copy.tags ? copy.tags.replace('<li>', '<li class="cb-mad-n">'+esc(copy.first(countText(pack, true)))+'</li><li>') : '<p class="cb-feature-lead">'+esc(copy.lead)+'</p>')+
       '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), '<span>View Box<span class="cb-feature-odds-word"> &amp; Odds</span></span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
       /* SITE (Trevor, Dec 28 2026: "it needs to be condensed"): the hits sit beside the copy on computers, and keep their places while the box's items are still loading. */
       (!chases.length && pack.id === MADNESS && !(pack.cards || []).length && pack.remaining > 0 ? '<div class="cb-feature-top cb-feature-wait" aria-hidden="true"><p class="cb-chase-heading">Top <span class="cb-feature-n">5</span>'+copy.top+'</p><ul class="cb-chase-list cb-feature-chases">'+'<li><i></i></li>'.repeat(5)+'</ul></div>' : '')+
@@ -626,20 +626,20 @@
     const mad = madnessBox(), rest = mad ? list.filter(p => p !== mad) : list, tiles = rest.map(packTile);
     const fb = featureBox();
     if (fb) tiles.splice(rest[0] && rest[0] !== featuredBox() ? 1 : 0, 0, fb);
-    return lurkTile()+(mad ? featureBox(mad) : '')+tiles.join('');
+    return (mad ? featureBox(mad) : '')+tiles.join('');
   }
-  /* SITE: the dark countdown (Trevor, Dec 28 2026: "a little ominous countdown timer on the website where monday madness will
-     show up later", "it should pique your interest ... and look very ominous"). Before the first opening a shut box sits in
-     the dark in that spot: light leaks from under its lid, something looks out, and the time glows on its front. No words on it
+  /* SITE: the dark countdown (Trevor, Dec 28 2026: "a little ominous countdown timer", "it should pique your interest ... and look
+     very ominous", then "move the timer to the banner area"). Before the first opening a shut box sits in the dark in the banner
+     row above the packs: light leaks from under its lid, something looks out, and the time glows on its front. No words on it
      ("Just remove the text entirely"). The last hour, ten minutes and minute each get worse (data-stage). A knock shakes it.
-     When the time is up it shakes until the store has the real box (state.packs), which then takes its place without a reload.
-     state.lurk = {at}, from madnessTeaser on the server; null at any other time. */
+     When the time is up it shakes until the store has the real box (state.packs); then the Monday Madness banner takes its place
+     and the box joins the shelf, without a reload. state.lurk = {at}, from madnessTeaser on the server; null at any other time. */
   const lurkNow = () => window.CardbitEvents?.now?.() ?? Date.now();
   const lurkStage = ms => ms <= 0 ? 4 : ms <= 60000 ? 3 : ms <= 600000 ? 2 : ms <= 3600000 ? 1 : 0;
   const lurkDigits = ms => [Math.floor(ms/3600000), Math.floor(ms%3600000/60000), Math.floor(ms%60000/1000)].map(n => String(n).padStart(2,'0')).join('');
-  function lurkTile() {
+  function lurkBar() {
     const at = Date.parse(state?.lurk?.at || ''), ms = at - lurkNow();
-    if (!site() || !Number.isFinite(at) || window.CardbitBarsPaused || (ms <= 0 && madnessBox())) return '';
+    if (!site() || !Number.isFinite(at) || window.CardbitBarsPaused || (madnessBox() && ((ms <= 0 && madnessOnSale()) || madnessPreview()))) return '';
     const d = lurkDigits(Math.max(0, ms)), pic = (name, w, h, cls) => '<img class="'+cls+'" src="/site/img/lurk/'+name+'-v1.webp" alt="" width="'+w+'" height="'+h+'" decoding="async">';
     const hour = new Date(at).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Chicago'}).replace(':00','')+' CT';
     const pair = (i, word) => '<span><b>'+d[i]+'</b><b>'+d[i+1]+'</b><small>'+word+'</small></span>';
@@ -657,25 +657,42 @@
     el.querySelectorAll('.cb-lurk-clock b').forEach((b,i) => { if (b.textContent !== d[i]) b.textContent = d[i]; });
     if (el.dataset.stage !== stage) el.dataset.stage = stage;
     if (ms > 0) return;
-    if (madnessBox()) { lurkOut(el); return; }
+    if (madnessOnSale()) { lurkOut(el); return; }
     if (ms < -300000) { el.remove(); return; }
     /* The store puts the box on sale within about 25 seconds of the hour. Open pages ask at their own moment, not all at once. */
     if (!lurkTry) lurkTry = Date.now() + Math.max(0, 14000 + ms) + Math.random()*14000;
     if (Date.now() < lurkTry || lurkBusy || document.hidden || working || dialog) return;
     lurkBusy = true;
     window.CardbitStore.state().then(next => {
-      if (working || dialog || !(next.packs || []).some(p => p.id === MADNESS)) return;
+      if (working || dialog || !(next.packs || []).some(p => p.id === MADNESS && !p.staffTest)) return;
       state = next; const now = root?.querySelector('.cb-lurk'); if (now) lurkOut(now);
     }).catch(() => {}).finally(() => { lurkBusy = false; lurkTry = Date.now() + 9000 + Math.random()*9000; });
   }
-  /* It got out: a flash, then the real box in the same place (staff already have it right below, so theirs just goes). */
+  /* It got out: a flash, then the box's banner in the same place, and the box on the shelf (staff have it there already, as a test). */
   function lurkOut(el) {
     if (el.classList.contains('is-out')) return;
     el.classList.add('is-out');
     setTimeout(() => {
-      const mad = madnessBox(), box = !mad || root?.querySelector('.cb-feature-madness') ? null : document.createRange().createContextualFragment(featureBox(mad)).firstElementChild;
-      if (box) { box.classList.add('cb-lurk-freed'); el.replaceWith(box); } else el.remove();
+      const mad = madnessBox(), make = html => document.createRange().createContextualFragment(html).firstElementChild;
+      const bar = mad && make(madnessBar()), tile = root?.querySelector('.cb-feature-madness'), shelf = root?.querySelector('.cb-shelf');
+      if (mad && tile) tile.replaceWith(make(featureBox(mad))); else if (mad && shelf) shelf.prepend(make(featureBox(mad)));
+      if (bar) { bar.classList.add('cb-lurk-freed'); el.replaceWith(bar); } else el.remove();
     }, 520);
+  }
+  /* SITE: the Monday Madness banner (Trevor, Dec 28 2026: "create a banner that goes live at 4pm CT for this"): in the banner row
+     above the packs for as long as the box is on sale, every Monday. It comes and goes with the box itself (state.packs), so it
+     can never show without it, and hides itself at midnight. Before the box opens, staff can look at it with ?banner=madness. */
+  const madnessOnSale = () => { const p = madnessBox(); return !!p && !p.staffTest; };
+  const madnessPreview = () => /[?&]banner=madness\b/.test(location.search);
+  function madnessBar() {
+    const p = madnessBox(); if (!p || window.CardbitBarsPaused || (p.staffTest && !madnessPreview())) return '';
+    const to = p.limited?.until, ms = Date.parse(to || '') - lurkNow(), v = lurkDigits(Math.max(0, ms || 0));
+    if (to && !(ms > 0)) return '';
+    const unit = (i, word) => '<span class="cbi-u"><b>'+v.slice(i, i+2)+'</b><small>'+word+'</small></span>', href = 'packs/'+enc(p.id);
+    return '<section class="cbi-madness cbi-bar" aria-label="Monday Madness">'+link(href, '<img alt="" src="'+esc(wrapperThumb(p))+'" width="480" height="536" decoding="async">', 'cbi-art', 'tabindex="-1" aria-hidden="true"')+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(p.staffTest ? 'Staff Preview' : 'Live Now · Until Midnight CT')+'</p><h2>Monday <em>Madness</em></h2>'+madnessTags+'</div>'+
+      '<div class="cbi-side">'+(to ? '<div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(to)+'">'+unit(0,'Hrs')+unit(2,'Min')+unit(4,'Sec')+'</div>' : '')+
+      link(href, 'Open the Box'+icon('arrow',16), 'cb-primary cbi-go')+'</div></section>';
   }
   setInterval(lurkTick, 1000);
   document.addEventListener('click', event => {
@@ -1600,7 +1617,10 @@
     // Pack Pass first month off (Dec 21 2026): Trevor asked for its own bar tonight, on top of the others.
     const pb=passOffBar(); if (pb) show=show.concat([['passoff',pb]]);
     const hb=holidayBar(); if (hb) show=show.concat([['holiday',hb]]);
-    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:half(b[1])).join('')+'</div>':'';
+    // Monday Madness (Dec 28 2026): the countdown to it, then its own banner. First in the row, never counted toward the two, so no
+    // other bar steps aside for it.
+    const mb=lurkBar()||madnessBar(); if (mb) show=[['madness',mb],...show];
+    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='madness'||b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:half(b[1])).join('')+'</div>':'';
   }
   const heroLitePhone = (() => {
     let full = false;
