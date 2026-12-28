@@ -35,6 +35,8 @@ export type ListRule = {
   /** The Mythic, a single or a Slab Invasion slab, is one no other pack on sale can draw (Trevor, Dec 27 2026: "Collector
    *  apparently is sharing its mythic"). */
   ownMythic?: boolean;
+  /** The graded slabs that always sit in the pools (Trevor, Dec 21 2026) can be on this list at any time, not only during a Slab Invasion. */
+  slabsAlways?: boolean;
   /**
    * The list follows the stock instead of a set size (Trevor, Dec 26 2026: "Why is it capped at all?"): every different
    * eligible card but reservePct of them, so some can still change each morning, between min and max. `size` is the
@@ -51,7 +53,43 @@ export type ListRule = {
   maxPacks: number;
   /** Singles, booster packs and slabs together, several to a box (pick-mix.ts picks it instead). */
   mix?: MixRule;
+  /** Copies of the same card the list may hold (1 when left out: every card on it is different). */
+  copies?: number;
+  /** On the shared ladder below: cutoffs follow the pack price, one Mythic per LADDER_MYTHIC_EVERY cards. */
+  ladder?: { fromX: number };
 };
+
+// One tier ladder for every one-card pack (Trevor, Dec 26 2026: "Each pack should have a consistent slope of tier values
+// and percentages"; tapped "Yes, one ladder for every pack"). Each tier starts at the same multiple of the pack price and
+// has the same share, so a price change moves the cutoffs with it.
+export const LADDER = [
+  { name: "Common", x: 0, pct: 40 },
+  { name: "Uncommon", x: 0.65, pct: 29 },
+  { name: "Rare", x: 1, pct: 18 },
+  { name: "Epic", x: 1.5, pct: 9 },
+  { name: "Legendary", x: 2.5, pct: 3.7 },
+  { name: MYTHIC, x: 10, pct: 0.3 },
+];
+/** No card on a ladder list is worth more than this many times the pack price. */
+export const LADDER_TOP_X = 20;
+/** One Mythic for this many cards on the list, at least one. */
+export const LADDER_MYTHIC_EVERY = 300;
+/** The Mythics together stay under this share (%) of the list's value. The first one may always be up to 1.5x the Mythic cutoff (Trevor, Dec 17 2026). */
+export const LADDER_MYTHIC_VALUE_PCT = 5;
+const FIRST_MYTHIC_X = 1.5;
+
+/** Cutoff in Cardbits: the multiple of the price, to the nearest 5 (230 for 0.65 x 350). */
+const cutoff = (priceBits: number, x: number) => Math.round((priceBits * x) / 5) * 5;
+export const ladderTiers = (priceBits: number): ListTier[] => LADDER.map(({ name, x, pct }) => ({ name, pct, min: cutoff(priceBits, x) }));
+/** `fromX` = the cheapest card on the list, as a multiple of the price. */
+function ladderRule(priceBits: number, r: { size: number; fromX: number; maxJapanesePct: number; slabsAlways?: boolean }): ListRule {
+  return {
+    size: r.size, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: cutoff(priceBits, r.fromX), maxBits: cutoff(priceBits, LADDER_TOP_X),
+    tiers: ladderTiers(priceBits), maxJapanesePct: r.maxJapanesePct, newPerDayPct: 90, maxPacks: 3, copies: 3, ladder: { fromX: r.fromX }, ...(r.slabsAlways ? { slabsAlways: true } : {}),
+    // As big as the stock allows (Trevor, Dec 26 2026: "I want all pools to be as big as possible") while every tier keeps its share.
+    autoSize: { min: 100, max: 900, reservePct: 10 },
+  };
+}
 
 export const LIST_RULES: Record<string, ListRule> = {
   collector: {
@@ -136,24 +174,69 @@ export const LIST_RULES: Record<string, ListRule> = {
       spare: { below: 300, share: 0.15 },
     },
   },
+  // On the ladder (Trevor, Dec 26 2026). Each one is switched on by itself in SITE_LIST_PACKS, staff first, with his OK.
+  // Sizes are what each pack held that night; the cheapest card and the Japanese limits are the packs' own from before.
+  crown: ladderRule(2500, { size: 660, fromX: 0.36, maxJapanesePct: 40, slabsAlways: true }),
+  ember: ladderRule(1000, { size: 450, fromX: 0.3, maxJapanesePct: 100, slabsAlways: true }),
+  pixel: ladderRule(400, { size: 540, fromX: 0.25, maxJapanesePct: 60 }),
+  sapphire: ladderRule(350, { size: 310, fromX: 100 / 350, maxJapanesePct: 0 }),
+  gold: ladderRule(3500, { size: 540, fromX: 1500 / 3500, maxJapanesePct: 50, slabsAlways: true }),
+  cobalt: ladderRule(1000, { size: 880, fromX: 0.3, maxJapanesePct: 0, slabsAlways: true }),
 };
 
 /** The lowest value of a list's Mythic tier. */
 export const mythicMin = (rule: ListRule) => rule.tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity;
 
-/** Cards a list may take at all: in its value range, a single under singleMaxBits, in fewer than maxPacks other packs. */
+/** Cards a list may take at all: in its value range, a single under singleMaxBits, in fewer than maxPacks other packs, and
+ *  never another pack's Mythic. */
 export const listFits = (rule: ListRule, c: ListCard) =>
   c.v >= rule.minBits && c.v <= (c.slab ? rule.maxBits : Math.min(rule.maxBits, rule.singleMaxBits ?? Infinity)) && c.others < rule.maxPacks &&
-  !(rule.ownMythic && c.others > 0 && c.v >= mythicMin(rule));
+  !c.chaseOf && !(rule.ownMythic && c.others > 0 && c.v >= mythicMin(rule));
 
 /** The list's size from the stock (autoSize), kept at `prev` unless it moved by AUTO_SIZE_STEP or more, so it doesn't churn. */
 export const AUTO_SIZE_STEP = 5;
 export function autoListSize(rule: ListRule, cards: readonly ListCard[], prev?: number | null) {
   const a = rule.autoSize;
   if (!a) return rule.size;
-  const n = new Set(cards.filter((c) => !c.slab && listFits(rule, c)).map((c) => c.key)).size;
+  const fits = cards.filter((c) => !c.slab && listFits(rule, c));
+  const n = rule.ladder ? ladderRoom(rule, fits) : new Set(fits.map((c) => c.key)).size;
   const size = Math.max(a.min, Math.min(a.max, Math.floor((n * (100 - a.reservePct)) / 100)));
   return prev != null && Math.abs(size - prev) < AUTO_SIZE_STEP ? prev : size;
+}
+/** The longest ladder list on which every tier up to Legendary can hold its share, so no tier runs short and the odds stay
+ *  the same in every pack. Copies of one card count up to `copies`, Japanese cards up to their share. */
+function ladderRoom(rule: ListRule, fits: readonly ListCard[]) {
+  const { tiers } = rule;
+  const seen = new Map<string, number>();
+  const en = tiers.map(() => 0), jp = tiers.map(() => 0);
+  for (const c of fits) {
+    const n = (seen.get(c.key) ?? 0) + 1;
+    seen.set(c.key, n);
+    if (n > (rule.copies ?? 1)) continue;
+    let t = 0;
+    for (let i = 1; i < tiers.length; i++) if (c.v >= tiers[i].min) t = i;
+    (c.jp ? jp : en)[t]++;
+  }
+  const share = rule.maxJapanesePct / 100;
+  const room = tiers.map((_, i) => en[i] + (share >= 1 ? jp[i] : Math.min(jp[i], (en[i] * share) / (1 - share))));
+  return Math.min(...tiers.flatMap((t, i) => (t.name === MYTHIC ? [] : [(100 * room[i]) / t.pct])));
+}
+
+/** Names as the shop shows them. */
+export const LIST_PACK_NAMES: Record<string, string> = {
+  collector: "Collector Pack", chase: "Chase Pack", crown: "Crown Pack", ember: "Japanese Pack", pixel: "Pixel Pack", sapphire: "Sapphire Pack", gold: "Gold Pack", cobalt: "Mystery Pack",
+};
+/** What the pack page says about languages: English only, a limit on Japanese cards, or nothing (all Japanese). */
+export const listLanguage = (packId: string) => {
+  const max = LIST_RULES[packId].maxJapanesePct;
+  return { englishOnly: max === 0, maxJapanesePct: max > 0 && max < 100 && !LIST_RULES[packId].mix ? max : null };
+};
+
+/** A pack's rules at today's price: a ladder pack's cutoffs and value range follow it. */
+export function listRule(packId: string, priceBits: number): ListRule {
+  const r = LIST_RULES[packId];
+  if (!r?.ladder || !(priceBits > 0)) return r;
+  return { ...r, tiers: ladderTiers(priceBits), minBits: cutoff(priceBits, r.ladder.fromX), maxBits: cutoff(priceBits, LADDER_TOP_X) };
 }
 
 /** "on" counts from the pack's own return (until then its list stays staff only) to the day the lineup ends it. */
@@ -168,6 +251,10 @@ export function listMode(packId: string | null | undefined, env: Env = process.e
   }
   return "off";
 }
+/** Does the pack sell from a list, or will it when it is back? A ladder pack does only once it is on: until then (rules
+ *  written, staff preview) customers draw its own pool, and a timed Mythic or chase goes in there the usual way. */
+export const isListPack = (packId: string, env: Env = process.env, now = new Date()) =>
+  !!LIST_RULES[packId] && (!LIST_RULES[packId].ladder || listMode(packId, env, now) === "on");
 /** Does this buyer draw the pack from its list? Staff-only packs stay on their own pool for everybody else. */
 export const drawsFromList = (packId: string | null | undefined, staff: boolean, env: Env = process.env) => {
   const m = listMode(packId, env);
@@ -177,8 +264,20 @@ export const drawsFromList = (packId: string | null | undefined, staff: boolean,
 export const listPackIds = (env: Env = process.env) => Object.keys(LIST_RULES).filter((id) => listMode(id, env) !== "off");
 /** Is any pack drawing from a list for everyone? Switches the wording between <!--list:start--> and <!--list:end-->. */
 export const listsLive = (env: Env = process.env) => Object.keys(LIST_RULES).some((id) => listMode(id, env) === "on");
-export const withListCopy = (html: string, on = listsLive()) =>
-  on ? html.replace(/<!--list:(start|end)-->/g, "") : html.replace(/<!--list:start-->[\s\S]*?<!--list:end-->/g, "");
+/** <!--list:packs--> names the packs on a list right now; <!--list:copies--> says how many copies of one card a list holds;
+ *  <!--list:slabs--> which of them can hold graded slabs outside a Slab Invasion. */
+export const withListCopy = (html: string, on = listsLive(), env: Env = process.env) => {
+  if (!on) return html.replace(/<!--list:start-->[\s\S]*?<!--list:end-->/g, "");
+  const live = Object.keys(LIST_PACK_NAMES).filter((id) => listMode(id, env) === "on");
+  // Only the Madness Box is on a list (it has its own How It Works section): nothing to name here.
+  if (!live.length && listsLive(env)) html = html.replace(/<!--list:start-->(?:(?!<!--list:end-->)[\s\S])*?<!--list:packs-->[\s\S]*?<!--list:end-->/g, "");
+  const each = live.filter((id) => (LIST_RULES[id].copies ?? 1) === 1), more = live.filter((id) => !each.includes(id));
+  const copies = !more.length ? "Every card on a list is different" : `${each.length ? `Every card on the list of ${packNames(each)} is different; the other lists hold` : "A list holds"} at most ${Math.max(...more.map((id) => LIST_RULES[id].copies!))} copies of the same card`;
+  const holds = live.filter((id) => LIST_RULES[id].slabsAlways || slabFillsMythic(id, env));
+  const slabs = holds.length ? `${holds.length > 1 ? `The lists of ${packNames(holds)}` : `The ${LIST_PACK_NAMES[holds[0]]}'s list`} can hold a few graded slabs at any time, and more take places on the lists during a Slab Invasion.` : "During a Slab Invasion, graded slabs take some of the places.";
+  return html.replace(/<!--list:packs-->/g, live.length > 1 ? `${packNames(live)} each draw` : `${live.length ? packNames(live) : "a list pack"} draws`).replace(/<!--list:copies-->/g, copies).replace(/<!--list:slabs-->/g, slabs).replace(/<!--list:(start|end)-->/g, "");
+};
+const packNames = (ids: readonly string[]) => new Intl.ListFormat("en-US").format(ids.map((id) => `the ${LIST_PACK_NAMES[id]}`));
 /** List versions live beside the pool versions under their own name, so a home pool keeps its own numbering. */
 export const listVersionId = (packId: string) => `list:${packId}`;
 
@@ -200,6 +299,8 @@ export type ListCard = {
   slab?: boolean;
   /** A slab named in a post or text for this wave: it gets its place before the bigger ones (SITE_SLAB_FIRST). */
   first?: boolean;
+  /** Another pack on sale shows this copy as its Mythic: no list takes it (Trevor, Dec 18 and Dec 27 2026). */
+  chaseOf?: boolean;
 };
 
 export type PickInput = {
@@ -242,20 +343,37 @@ export function pickList(input: PickInput): PickResult {
   const jitter = new Map(fits.map((c) => [c.id, rand()]));
   const maxJp = Math.floor((rule.size * rule.maxJapanesePct) / 100);
 
-  const list = new Map<string, ListCard>(); // printing -> copy
+  const list = new Map<string, ListCard>(); // copy id -> copy
+  const held = new Map<string, number>(); // printing -> its copies on the list
+  const copies = rule.copies ?? 1;
   let jp = 0;
-  const put = (c: ListCard) => { list.set(c.key, c); if (c.jp) jp++; };
-  const drop = (c: ListCard) => { list.delete(c.key); if (c.jp) jp--; };
-  const free = (c: ListCard) => !list.has(c.key) && (!c.jp || jp < maxJp);
+  const holds = (key: string) => held.get(key) ?? 0;
+  const put = (c: ListCard) => { list.set(c.id, c); held.set(c.key, holds(c.key) + 1); if (c.jp) jp++; };
+  const drop = (c: ListCard) => { list.delete(c.id); held.set(c.key, holds(c.key) - 1); if (c.jp) jp--; };
+  const open = (c: ListCard) => !list.has(c.id) && holds(c.key) < copies;
+  const free = (c: ListCard) => open(c) && (!c.jp || jp < maxJp) && mythicFits(c);
   const count = (i: number) => [...list.values()].filter((c) => tierOf(c.v) === i).length;
-  // One Mythic at a time, whatever the size (a list that grows with stock would otherwise reach two at 375 cards).
-  const want = tiers.map((t) => { const n = Math.round((rule.size * t.pct) / 100); return t.name === MYTHIC ? Math.min(1, n) : n; });
+  // One Mythic at a time, whatever the size (a list that grows with stock would otherwise reach two at 375 cards). A ladder
+  // pack keeps one for every 300 cards.
+  const want = tiers.map((t) => { const n = Math.round((rule.size * t.pct) / 100); return t.name !== MYTHIC ? n : rule.ladder ? Math.max(1, Math.round(rule.size / LADDER_MYTHIC_EVERY)) : Math.min(1, n); });
+  // Ladder: the Mythics' share of the list's value has a limit. `out` = the card this one would replace.
+  const top = tiers.length - 1;
+  const mythicFits = (c: ListCard, out?: ListCard) => {
+    if (!rule.ladder || tierOf(c.v) !== top) return true;
+    const others = [...list.values()].filter((x) => x !== out && tierOf(x.v) === top);
+    if (!others.length && c.v <= tiers[top].min * FIRST_MYTHIC_X) return true;
+    return others.reduce((s, x) => s + x.v, c.v) <= (LADDER_MYTHIC_VALUE_PCT / 100) * rule.size * priceBits;
+  };
+  // Trevor, Dec 27 2026 ("Collector apparently is sharing its mythic, so we need to change that"): a card no other pack can
+  // draw is taken first. When only shared ones are left, the other lists give this one up at their next run (chaseOf).
+  const shared = (c: ListCard) => !!rule.ladder && c.others > 0 && tierOf(c.v) === top;
+  const unshared = !!rule.ladder && fits.some((c) => tierOf(c.v) === top && !c.others && mythicFits(c));
   // Slab Invasion: slabs go on first, biggest first, each in a single's place in its own tier, so every tier keeps its
   // share of the list and the single Mythic spot can be a slab (Trevor, Dec 20 2026: "slabs replace the mythics").
   const slabTiers = new Set<number>();
   for (const c of fits.filter((x) => x.slab).sort((a, b) => Number(!!b.first) - Number(!!a.first) || b.v - a.v || (a.id < b.id ? -1 : 1))) {
     const i = tierOf(c.v);
-    if (count(i) >= want[i] || !free(c)) continue;
+    if (count(i) >= want[i] || !free(c) || (unshared && shared(c))) continue;
     put(c);
     slabTiers.add(i);
   }
@@ -283,7 +401,7 @@ export function pickList(input: PickInput): PickResult {
     tiers.forEach((t, i) => {
       const old = [...list.values()].filter((c) => !c.slab && tierOf(c.v) === i && !isNew(c));
       const keep = Math.round((stay * t.pct) / 100);
-      const spare = fits.filter((c) => !c.slab && tierOf(c.v) === i && !list.has(c.key) && isNew(c)).length;
+      const spare = fits.filter((c) => !c.slab && tierOf(c.v) === i && open(c) && isNew(c)).length;
       old.sort((a, b) => jitter.get(a.id)! - jitter.get(b.id)!).slice(0, Math.max(0, Math.min(old.length - keep, spare))).forEach(drop);
     });
   }
@@ -294,12 +412,14 @@ export function pickList(input: PickInput): PickResult {
       const ra = rest(a), rb = rest(b);
       // Anything away for a week counts as new again; the order among those is random, so mornings don't repeat.
       const da = ra >= 168 ? 168 : Math.floor(ra / 6) * 6, db = rb >= 168 ? 168 : Math.floor(rb / 6) * 6;
-      return db - da || jitter.get(a.id)! - jitter.get(b.id)!;
+      return Number(shared(a)) - Number(shared(b)) || db - da || jitter.get(a.id)! - jitter.get(b.id)!;
     }),
   );
   // The list never holds more Mythics than its share, however short another tier runs.
   const full = (i: number) => tiers[i].name === MYTHIC && count(i) >= want[i];
-  const take = (i: number) => { const c = full(i) ? undefined : queues[i].find(free); if (c) put(c); return !!c; };
+  // A card that isn't on the list yet comes before another copy of one that is.
+  const next = (i: number) => (copies > 1 ? queues[i].find((c) => !holds(c.key) && free(c)) : undefined) ?? queues[i].find(free);
+  const take = (i: number) => { const c = full(i) ? undefined : next(i); if (c) put(c); return !!c; };
   for (let i = tiers.length - 1; i >= 0; i--) for (let n = count(i); n < want[i] && list.size < rule.size; n++) if (!take(i)) break;
   const mid = tiers.map((t, i) => (i + 1 < tiers.length ? (Math.max(t.min, rule.minBits) + tiers[i + 1].min) / 2 : t.min * 1.6));
   while (list.size < rule.size) {
@@ -319,7 +439,7 @@ export function pickList(input: PickInput): PickResult {
     if (Math.abs(delta) <= (tol / 100) * priceBits * on.length) break;
     const scale = priceBits;
     let best: { x: ListCard; y: ListCard; score: number } | undefined;
-    const pool = fits.filter((c) => !c.slab && !list.has(c.key));
+    const pool = fits.filter((c) => !c.slab && open(c));
     const noMore = tiers.map((_, i) => full(i));
     // Singles make room for the slabs; a slab only gives its place back when no single can bring the EV in.
     for (const [sameTier, slab] of [[true, false], [false, false], [true, true], [false, true]]) {
@@ -333,6 +453,7 @@ export function pickList(input: PickInput): PickResult {
           const ty = tierOf(y.v);
           if (sameTier ? ty !== tx : Math.abs(ty - tx) !== 1 || noMore[ty]) continue;
           if (y.jp && !x.jp && jp >= maxJp) continue;
+          if (!mythicFits(y, x)) continue;
           const left = Math.abs(delta - dv);
           if (left >= Math.abs(delta)) continue;
           const r = rest(y);

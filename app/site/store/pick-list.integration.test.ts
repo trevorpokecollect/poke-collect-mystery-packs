@@ -240,4 +240,48 @@ describe.skipIf(!url)("list pack", () => {
       expect((fair.poolVersions as { packId: string }[])[0].packId).toBe("list:collector");
     } finally { vi.useRealTimers(); }
   }, 30_000);
+
+  // The tier ladder (Trevor, Dec 26 2026): every pack on the same multiples of its price, one pack at a time, staff first.
+  it("a shared-pool pack on the ladder: staff see the list first, then it is what everyone draws, on cutoffs that follow the list price", async () => {
+    vi.stubEnv("SITE_LIST_PACKS", "crown:staff");
+    await pool("gold", [...spread(60, 900, 1620), ...spread(40, 1630, 2490), ...spread(30, 2500, 3700), ...spread(20, 3750, 6200), ...spread(10, 6300, 9000), 26_000]);
+    await pool("crown", spread(40, 950, 1600));
+    await db.siteCopy.updateMany({ where: { packId: "gold", retailBits: 26_000 }, data: { kind: "slab", grader: "PSA", videoReadyAt: new Date() } });
+    await db.sitePack.update({ where: { id: "gold" }, data: { tierMix: [40, 29, 18, 9, 3.7, 0.3], topTierMin: 35_000 } });
+    await db.sitePack.update({ where: { id: "crown" }, data: { itemKinds: ["card", "slab"] } }); // only packs that take slabs list them
+    const run = (await refreshList(db, "crown"))!;
+    expect(run).toMatchObject({ version: 1, why: "first" });
+    expect(run.evPct!).toBeGreaterThan(95);
+    expect(run.evPct!).toBeLessThan(98.89);
+    for (const [name, pct] of [["Common", 40], ["Uncommon", 29], ["Rare", 18], ["Epic", 9], ["Legendary", 3.7]] as const) expect(Math.abs((100 * (run.tiers[name] ?? 0)) / run.size - pct), name).toBeLessThan(2.5);
+    expect(run.tiers.Mythic).toBe(1); // the graded slab that always sits in Gold's pool
+    const listed = (await readList(db, "crown"))!.ids;
+    const own = await db.siteCopy.findMany({ where: { packId: "crown" }, select: { id: true } });
+    expect(own.some((c) => listed.includes(c.id))).toBe(true); // its own cards count too
+
+    const customer = await buyer("crown@list.test"), staff = await buyer("crown-staff@cardbit.com");
+    const crown = async (c: typeof customer) => { forget(CATALOG_KEY); return (await storeState(db, c)).packs.find((p) => p.id === "crown")!; };
+    const before = await crown(customer);
+    expect([...before.cardIds].sort()).not.toEqual([...listed].sort());
+    expect(before).not.toHaveProperty("listPreview");
+    const preview = await crown(staff);
+    expect([...preview.cardIds].sort()).toEqual([...listed].sort());
+    expect(preview.blend).toMatchObject({ englishOnly: false, maxJapanesePct: 40 });
+
+    // On for everyone: the shop, the odds and the draw all use the list, and it leaves the shared-pool setting.
+    vi.stubEnv("SITE_LIST_PACKS", "crown:on");
+    vi.stubEnv("SITE_BLEND_PACKS", "");
+    await refreshList(db, "crown", { force: true });
+    const live = await crown(customer);
+    expect([...live.cardIds].sort()).toEqual([...(await readList(db, "crown"))!.ids].sort());
+    const res = (await open(customer, "crown")) as { openingId: string };
+    const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: res.openingId } });
+    expect((fair.poolVersions as { packId: string }[])[0].packId).toBe("list:crown");
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "crown" } })).tierRules).toMatchObject([{ min: 0 }, { min: 1625 }, { min: 2500 }, { min: 3750 }, { min: 6250 }, { min: 25_000 }]);
+
+    // A new list price moves every cutoff with it.
+    await db.sitePack.update({ where: { id: "crown" }, data: { priceBits: 2400 } });
+    expect(await refreshList(db, "crown")).toMatchObject({ why: "rules" });
+    expect((await db.sitePack.findUniqueOrThrow({ where: { id: "crown" } })).tierRules).toMatchObject([{ min: 0 }, { min: 1560 }, { min: 2400 }, { min: 3600 }, { min: 6000 }, { min: 24_000 }]);
+  }, 30_000);
 });

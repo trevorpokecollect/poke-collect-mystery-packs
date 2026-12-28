@@ -14,7 +14,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { allowedKinds, ceilingFor, evBand, evBoostPts, exactEvPct, listOnlyPool, mythicOnlyByRefill, publishRestock, refreshEvBoost, retailOf, ruleBreak, SLAB_ALWAYS, stageRestock, unstageRestock } from "../core/restock.server";
 import { isBlend } from "../store/blend";
-import { LIST_RULES, slabFillsMythic } from "../store/pick-list";
+import { listRule, mythicMin, slabFillsMythic } from "../store/pick-list";
 import { MYTHIC } from "../store/tiers";
 import { slabInvasion } from "./events.server";
 import { invasionKeeps, withPermanentMarker } from "./permanent-slabs.server";
@@ -44,7 +44,7 @@ const kindsOf = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String) : 
    outside the Mythic refill, the exact EV at or under the top of the pack's band with the live EV Boost, and the pool
    safety check on publish. Shared-pool packs (Pixel) take no slabs of their own: they draw from the source pools.
    `extraPts` = EV Boost points the dry run adds for a boost that starts with the event (0 when it is already live). */
-type Fit = { id: string; minValueBits: number | null; maxValueBits: number | null; itemKinds: unknown; targetEvPct: number | null; evBandPct: number; tierMix?: unknown; topTierMin?: number | null };
+type Fit = { id: string; priceBits: number; minValueBits: number | null; maxValueBits: number | null; itemKinds: unknown; targetEvPct: number | null; evBandPct: number; tierMix?: unknown; topTierMin?: number | null };
 export function capOf(pack: Fit, extraPts = 0) {
   // A pool that only stocks its pack's list (Chase, over 100% on purpose since Grail's cards moved in): customers draw the
   // list, which keeps its own EV range with the slabs on it, so the pool itself has no limit (Dec 27 2026).
@@ -54,10 +54,13 @@ export function capOf(pack: Fit, extraPts = 0) {
 }
 /** Mythic value in this pack: by its Pool Rules, or by its list's own Mythic tier when the pool only stocks the list. */
 const mythicValue = (pack: Fit, v: number) =>
-  listOnlyPool(pack.id) ? v >= (LIST_RULES[pack.id].tiers.find((t) => t.name === MYTHIC)?.min ?? Infinity) : mythicOnlyByRefill(pack, v);
+  listOnlyPool(pack.id) ? v >= mythicMin(listRule(pack.id, pack.priceBits)) : mythicOnlyByRefill(pack, v);
 function slabFits(pack: Fit, c: unknown, v: number, asMythic = false) {
   if (!asMythic && mythicValue(pack, v)) return false;
-  if (listOnlyPool(pack.id) && (v < LIST_RULES[pack.id].minBits || v > LIST_RULES[pack.id].maxBits)) return false;
+  if (listOnlyPool(pack.id)) {
+    const r = listRule(pack.id, pack.priceBits);
+    if (v < r.minBits || v > r.maxBits) return false;
+  }
   const kinds = kindsOf(pack.itemKinds);
   const asSlabPack = { ...pack, itemKinds: kinds.includes("slab") ? kinds : [...kinds, "slab"] };
   return !ruleBreak(asSlabPack as never, c as never, v);

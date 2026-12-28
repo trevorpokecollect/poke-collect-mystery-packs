@@ -33,7 +33,7 @@ import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolV
 import { packTags } from "../core/pack-tags";
 import { blendLockIds, blendRules, blendState, isBlend, retiredSources } from "./blend";
 import { listedCopies, listedFrom, readList } from "./list-read.server";
-import { drawsFromList, LIST_RULES, listMode, listPackIds, listTierRules, listVersionId } from "./pick-list";
+import { drawsFromList, LIST_RULES, listMode, listLanguage, listRule, listPackIds, listTierRules, listVersionId } from "./pick-list";
 import { activeTier, discountedCents, firstMonthEligible, subscriberBonusForOpening, TIERS } from "../play/subscriptions.server";
 import { SITE_SHOP as SITE_REWARDS_SHOP_KEY } from "../rewards/rewards.server";
 import { awardXp } from "../../lib/cardbit-levels.server";
@@ -268,7 +268,7 @@ async function loadShopCatalog(db: PrismaClient) {
     // Same order as the draw (copy id ascending), so odds and draw count the same packs.
     const pool = list ? listedFrom(lists.get(p.id) ?? null, p.id, pooled) : blend ? blend.pool : pooled.filter((c) => c.packId === p.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const n = pool.length;
-    const rules = list ? listTierRules(LIST_RULES[p.id]) : tierRules(p.tierRules);
+    const rules = list ? listTierRules(listRule(p.id, p.priceBits)) : tierRules(p.tierRules);
     const views = pool.map((c) => cardView(c, prices.get(pk(c)), c.id, rules));
     // A paused blend (EV outside the band with SITE_BLEND_PAUSE=on) shows sold out until restocks bring it back.
     // EV hard stop (Dec 16 2026): a pack over its stop shows "Restocking" (0 left) until restocks bring it back. Same check
@@ -339,7 +339,7 @@ async function loadShopCatalog(db: PrismaClient) {
       // Shared-pool pack: which packs' pools it draws from right now (no EV or values here; display only).
       // A retired pool (Bit and Collector after Dec 18 2026) lends but is no longer sold, so the page doesn't name it.
       // A list pack (Dec 23 2026) names the packs on sale its listed cards also sit in, and its Japanese cap.
-      blend: list ? { sources: [...new Set(pool.map((c) => c.packId!))].filter((id) => id !== p.id && packs.some((x) => x.id === id && x.active && !packEnded(x))).sort(), paused: false, lending: n ? 1 : 0, englishOnly: false, maxJapanesePct: LIST_RULES[p.id].mix ? null : LIST_RULES[p.id].maxJapanesePct } : blend ? { sources: blend.lending.filter((id) => packs.some((x) => x.id === id && x.active && !packEnded(x))), paused: blend.paused, lending: blend.lending.length, ...blendRules(p.id) } : null,
+      blend: list ? { sources: [...new Set(pool.map((c) => c.packId!))].filter((id) => id !== p.id && packs.some((x) => x.id === id && x.active && !packEnded(x))).sort(), paused: false, lending: n ? 1 : 0, ...listLanguage(p.id) } : blend ? { sources: blend.lending.filter((id) => packs.some((x) => x.id === id && x.active && !packEnded(x))), paused: blend.paused, lending: blend.lending.length, ...blendRules(p.id) } : null,
       // Packs that can still be filled with different cards; extra copies of one card wait for a restock.
       remaining,
       // Hard stop (Dec 16 2026): sold out for now because the pool is being restocked, not empty.
@@ -822,7 +822,9 @@ export async function openOnePack(
   }
   const drawn = picks.sort((x, y) => value(x) - value(y));
   // Freeze each pull's tier now: auto tiers re-rank at restocks and daily, a pull's tier never changes.
-  const rulesNow = pack.list ? listTierRules(LIST_RULES[pack.id]) : tierRules((await tx.sitePack.findUnique({ where: { id: pack.id }, select: { tierRules: true } }))?.tierRules);
+  // The list price, not a sale price: a Pack Sale never moves a ladder pack's cutoffs.
+  const packNow = await tx.sitePack.findUnique({ where: { id: pack.id }, select: { tierRules: true, priceBits: true } });
+  const rulesNow = pack.list ? listTierRules(listRule(pack.id, packNow?.priceBits ?? pack.priceBits)) : tierRules(packNow?.tierRules);
   const tierOf = (c: SiteCopy) => tierFor(c.retailBits ?? prices.get(pk(c))?.retailBits ?? prices.get(pk(c))?.buybackBits ?? null, rulesNow);
   for (const [i, c] of drawn.entries()) {
     const n = await tx.siteCopy.updateMany({
