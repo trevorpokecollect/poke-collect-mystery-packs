@@ -117,7 +117,7 @@ describe("list pack rules", () => {
   it("Chase: 250 different cards from 2,400 Cardbits, Rare from its 6,000 price, one Mythic", () => {
     const chase = LIST_RULES.chase;
     expect(chase.tiers.reduce((a, x) => a + x.pct, 0)).toBeCloseTo(100, 6);
-    expect(Object.fromEntries(chase.tiers.map((x) => [x.name, x.min]))).toEqual({ Common: 0, Uncommon: 3825, Rare: 6000, Epic: 10_200, Legendary: 20_000, Mythic: 50_000 });
+    expect(Object.fromEntries(chase.tiers.map((x) => [x.name, x.min]))).toEqual({ Common: 0, Uncommon: 3825, Rare: 6000, Epic: 10_200, Legendary: 20_000, Mythic: 40_000 });
     const values = [...Array.from({ length: 200 }, (_, i) => 2000 + i * 9), ...Array.from({ length: 120 }, (_, i) => 3825 + i * 18), ...Array.from({ length: 80 }, (_, i) => 6000 + i * 50), ...Array.from({ length: 30 }, (_, i) => 10_200 + i * 300), ...Array.from({ length: 10 }, (_, i) => 20_500 + i * 400), 57_500, 61_000];
     const cards = values.map((v, i) => ({ id: `c${i}`, key: `k${i}`, v, jp: i % 3 === 0, others: 1 }));
     const r = pickList({ rule: chase, priceBits: 6000, cards, current: [], seen: new Map(), yesterday: null, now: 0 });

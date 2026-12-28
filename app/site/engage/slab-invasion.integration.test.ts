@@ -236,7 +236,7 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
     vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "");
     try {
       await db.sitePack.create({ data: { id: "chase", title: "Chase Pack", priceBits: 6000, cardsPerPack: 1, active: true, kind: "pack", targetEvPct: null, evBandPct: 2 } });
-      for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 45_000)]) await copy("POOLED", v, { packId: "chase" });
+      for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 39_000)]) await copy("POOLED", v, { packId: "chase" });
       const tooBig = await slab(96_100); // over Chase's top value
       const [first, second] = [await slab(60_100), await slab(50_000)];
       const later = await slab(31_798);
@@ -288,7 +288,7 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
     vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "");
     try {
       await db.sitePack.create({ data: { id: "chase", title: "Chase Pack", priceBits: 6000, cardsPerPack: 1, active: true, kind: "pack", targetEvPct: null, evBandPct: 2 } });
-      for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 45_000)]) await copy("POOLED", v, { packId: "chase" });
+      for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 39_000)]) await copy("POOLED", v, { packId: "chase" });
       const mythic = await slab(60_100), small = await slab(31_798);
       const inChase = () => db.siteCopy.findMany({ where: { packId: "chase", status: "POOLED", kind: "slab" }, select: { id: true } }).then((r) => r.map((x) => x.id));
       const chaseList = async () => (await readList(db, "chase"))!.ids;

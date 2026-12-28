@@ -83,7 +83,8 @@ export const LIST_RULES: Record<string, ListRule> = {
   chase: {
     // Dec 26 2026: cap 60,000 -> 75,000 so the Unlimited Shining Celebi (69,825) can be Chase's Mythic; not higher, so a far bigger card can't slip in.
     // Dec 26 2026 (Trevor: "Is Chase pack too low? Grail had over 300 cards"): 200 -> 250, and a card may sit in 3 packs (Gold + Crown + Chase), since Crown already holds most Gold cards up to 8,000. Mythic 0.4% keeps it to one at a time.
-    size: 250, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 75_000,
+    // Dec 28 2026: Mythic 50,000-75,000 -> 40,000-82,500, so two graded slabs waiting in Drafts can follow the last one in range.
+    size: 250, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 82_500,
     // Trevor Dec 26 2026 (tapped "Yes, grow with stock (about 315 now)"): no set size; every eligible card but 10%.
     autoSize: { min: 250, max: 600, reservePct: 10 },
     tiers: [
@@ -92,7 +93,7 @@ export const LIST_RULES: Record<string, ListRule> = {
       { name: "Rare", pct: 20, min: 6000 },
       { name: "Epic", pct: 5.33, min: 10_200 },
       { name: "Legendary", pct: 3.33, min: 20_000 },
-      { name: MYTHIC, pct: 0.4, min: 50_000 },
+      { name: MYTHIC, pct: 0.4, min: 40_000 },
     ],
     maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 3,
   },
