@@ -42,7 +42,8 @@ export type MixRule = {
   /**
    * The wins (Trevor, Dec 27 2026, on a box worth its price 1 time in 10: "that's too low for a break even odds. How should
    * we fix that?"): as many items from `lo` up to `hi` as it takes for at least `boxes` of the boxes to be worth the price
-   * or more, up to `count` graded slabs (worth up to their own `hi`) first. They come before the big hits, which get what is left.
+   * or more, up to `count` graded slabs (worth up to their own `hi`) and `singles` first. They come before the big hits, which get
+   * what is left.
    */
   wins: {
     lo: number;
@@ -52,6 +53,8 @@ export type MixRule = {
     cardEach: number;
     /** `stock` = slabs of this range kept in the box's own pool to choose from. */
     slabs: { hi: number; count: number; stock: number };
+    /** Singles from `lo` up to `hi` that come in turn with the slabs, up to `count`, one of each printing. */
+    singles?: { lo: number; hi: number; count: number };
   };
   /** The better items the dial adds on top. */
   bands: MixBand[];
@@ -193,8 +196,14 @@ export function pickMix(input: MixInput): MixResult {
   // The wins, on top of the bulk: the fewest that reach their share of boxes.
   const winSlabs: MixCard[] = [], slabKeys = new Set<string>();
   for (const c of order) if (c.kind === "slab" && c.v >= mix.wins.lo && c.v < mix.wins.slabs.hi && winSlabs.length < mix.wins.slabs.count && !slabKeys.has(c.key)) { slabKeys.add(c.key); winSlabs.push(c); }
-  const winPool: MixCard[] = [...winSlabs], winCopies = new Map<string, number>();
+  // Higher singles join right along with them (Trevor, Dec 28 2026: "there are a lot of slabs but not a lot of higher end singles").
+  const winSingles: MixCard[] = [], winCopies = new Map<string, number>(), big = mix.wins.singles;
+  if (big) for (const c of order) if (c.kind === "card" && c.v >= big.lo && c.v < big.hi && winSingles.length < big.count && !winCopies.has(c.key) && !inBulk.has(c.id)) { winCopies.set(c.key, 1); winSingles.push(c); }
+  // Evenly mixed, so when fewer wins are enough both kinds keep their part.
+  const spread = (l: MixCard[]) => l.map((c, i) => ({ c, at: (i + 0.5) / l.length }));
+  const winPool = [...spread(winSlabs), ...spread(winSingles)].sort((x, y) => x.at - y.at).map((x) => x.c), early = new Set(winPool.map((c) => c.id));
   for (const c of order) {
+    if (early.has(c.id)) continue;
     const had = winCopies.get(c.key) ?? 0;
     if (c.kind === "slab" || c.v < mix.wins.lo || c.v >= mix.wins.hi || inBulk.has(c.id) || had >= (c.kind === "sealed" ? mix.wins.sealedEach : mix.wins.cardEach)) continue;
     winCopies.set(c.key, had + 1);
@@ -216,7 +225,7 @@ export function pickMix(input: MixInput): MixResult {
     const usual = (jp: boolean) => { const l = bulk.filter((c) => c.jp === jp); return l.length ? l.reduce((t, c) => t + c.v, 0) / l.length : 0; };
     const stands = { en: usual(false), jp: usual(true) };
     const cost = (c: MixCard) => (c.v - (c.jp ? stands.jp : stands.en)) * (c.jp ? base.oneJp : base.one);
-    const room = Math.max(0, ((rule.aimPct - base.evPct) / 100) * priceBits), used = new Set<string>(slabKeys);
+    const room = Math.max(0, ((rule.aimPct - base.evPct) / 100) * priceBits), used = new Set<string>([...slabKeys, ...winSingles.map((c) => c.key)]);
     let left = 0;
     // Hits on the list stay (below), except the first time there are slabs: those get their pick first.
     const stays = cards.some((c) => c.kind === "slab" && on.has(c.id)) || !cards.some((c) => c.kind === "slab") ? on : new Set<string>();

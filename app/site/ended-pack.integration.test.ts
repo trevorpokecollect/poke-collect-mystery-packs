@@ -36,4 +36,25 @@ describe.skipIf(!url)("ended pack page (Dec 11 2026)", () => {
     expect(await endedPackTitle(db, "ep-unknown", now)).toBeNull();
     expect(await endedPackTitle(db, "../x", now)).toBeNull();
   });
+
+  it("Monday Madness: nothing before its first Monday opens, also after a staff opening; its name between Mondays", async () => {
+    const env = { SITE_MADNESS: process.env.SITE_MADNESS, SITE_MADNESS_FROM: process.env.SITE_MADNESS_FROM };
+    Object.assign(process.env, { SITE_MADNESS: "on", SITE_MADNESS_FROM: "2026-12-28T16:00:00-06:00" });
+    const before = await db.sitePack.findUnique({ where: { id: "madness-box" }, select: { active: true, limitedUntil: true } });
+    try {
+      const data = { active: false, staffTest: false, limitedUntil: new Date("2026-12-29T06:00:00Z") };
+      await db.sitePack.upsert({ where: { id: "madness-box" }, create: { id: "madness-box", title: "Monday Madness", priceBits: 3500, ...data }, update: data });
+      await db.siteOpening.create({ data: { customerId: "ep-c1", packId: "madness-box", priceBits: 3500 } });
+      expect(await endedPackTitle(db, "madness-box", new Date("2026-12-28T18:30:00Z"))).toBeNull();
+      await db.sitePack.update({ where: { id: "madness-box" }, data: { active: true } });
+      expect(await endedPackTitle(db, "madness-box", new Date("2026-12-28T22:30:00Z"))).toBeNull(); // on sale
+      expect(await endedPackTitle(db, "madness-box", new Date("2026-12-29T06:00:05Z"))).toBe("Monday Madness"); // just over, not switched off yet
+      await db.sitePack.update({ where: { id: "madness-box" }, data: { active: false } });
+      expect(await endedPackTitle(db, "madness-box", new Date("2026-12-30T18:00:00Z"))).toBe("Monday Madness");
+    } finally {
+      await db.siteOpening.deleteMany({ where: { packId: "madness-box", customerId: "ep-c1" } });
+      if (before) await db.sitePack.update({ where: { id: "madness-box" }, data: before });
+      for (const [k, v] of Object.entries(env)) if (v == null) delete process.env[k]; else process.env[k] = v;
+    }
+  });
 });

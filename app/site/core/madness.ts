@@ -60,6 +60,14 @@ export const madnessAnnounced = (now = new Date(), env: Env = process.env) => {
   const from = Date.parse(env.SITE_MADNESS_FROM ?? "");
   return madnessSwitch(env) === "on" && !(now.getTime() < from);
 };
+/** The dark countdown in the box's place on the shelf (Trevor, Dec 28 2026: "a little ominous countdown timer on the website
+ *  where monday madness will show up later"): only in the day before the very first opening. It stays a few minutes past the
+ *  hour (`shown` = this visitor can already see the box), so a page loaded in the seconds before the box opens still waits for it. */
+export const madnessTeaser = (shown: boolean, now = new Date(), env: Env = process.env): { at: string } | null => {
+  const from = Date.parse(env.SITE_MADNESS_FROM ?? ""), left = from - now.getTime();
+  if (madnessSwitch(env) !== "on" || !Number.isFinite(from) || left > 24 * 3600_000 || left <= -5 * 60_000) return null;
+  return left > 0 || !shown ? { at: new Date(from).toISOString() } : null;
+};
 /** How It Works / Policies copy between <!--madness:start--> and <!--madness:end--> shows from then on. */
 export const withMadnessCopy = (html: string, on = madnessAnnounced()) =>
   on ? html.replace(/<!--madness:(start|end)-->/g, "") : html.replace(/<!--madness:start-->[\s\S]*?<!--madness:end-->/g, "");
