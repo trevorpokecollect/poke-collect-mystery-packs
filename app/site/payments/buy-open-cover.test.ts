@@ -49,4 +49,21 @@ describe("Buy & Open cover", () => {
       }
     }
   });
+
+  it("says what stays in the balance after the pack, unlocked sign-up Cardbits included, and names boxes as boxes", () => {
+    const run = (o: { need: number; cents: number; signup?: number; sell?: number; two?: number; title?: string; count?: number }) => new Function([
+      "const num = (n) => Number(n).toLocaleString('en-US'), balance = () => 0;",
+      `const twoPackBonus = () => ${o.two ?? 0}, unlockNow = () => ({ signup: ${o.signup ?? 0}, sell: ${o.sell ?? 0} });`,
+      `const addsUpTo = (c) => c + Math.floor(c / 5) + (twoPackBonus() ? twoPackBonus() + unlockNow().signup + unlockNow().sell : 0);`,
+      pick(/const isBox = .*;/), pick(/const packWords = pack => \{[\s\S]*?\n {2}\};/), pick(/function packNote\(pack, cents, need\) \{[\s\S]*?\n {2}\}/),
+      `const p = { title: ${JSON.stringify(o.title ?? "Gold")}, count: ${o.count ?? 1} }; return [packWords(p), packNote(p, ${o.cents}, ${o.need}).replace(/<[^>]+>/g, "")];`,
+    ].join("\n"))() as [string, string];
+    // $30 first top-up: 3,000 + 600 bonus + 500 sign-up - 3,500 for the pack
+    expect(run({ need: 3500, cents: 3000, signup: 500 })).toEqual(["Gold Pack", "Your Pack Opens Right After You Pay. The Other 600 Cardbits Stay in Your Balance."]);
+    expect(run({ need: 3500, cents: 3000, signup: 500, sell: 120, title: "Monday Madness" })).toEqual(["Monday Madness", "Your Box Opens Right After You Pay. The Other 720 Cardbits Stay in Your Balance."]);
+    expect(run({ need: 3500, cents: 3000 })[1]).toContain("The Other 100 Cardbits");
+    expect(run({ need: 2000, cents: 1000, two: 300, signup: 500 })[1]).toBe("Your Pack Opens Right After You Pay."); // already counted once
+    expect([run({ need: 1, cents: 1000, title: "Monday Madness", count: 3 })[0], run({ need: 1, cents: 1000, title: "Booster Mystery Box", count: 2 })[0], run({ need: 1, cents: 1000, title: "Booster Mystery Box" })[0], run({ need: 1, cents: 1000, count: 4 })[0]])
+      .toEqual(["Monday Madness × 3", "2 Booster Mystery Boxes", "Booster Mystery Box", "4 Gold Packs"]);
+  });
 });

@@ -673,8 +673,15 @@
     const more = S.dlg.querySelector('[data-cbs-more]');
     if (more) more.insertAdjacentHTML('beforeend', offerLines(S.pack)); else S.dlg.querySelector('[data-cbs-promo]').insertAdjacentHTML('beforebegin', offerLines(S.pack));
   }
+  // Mystery Boxes aren't packs, and Monday Madness goes by its name alone (Trevor, Dec 27 2026).
+  const isBox = pack => /Box$|^Monday Madness$/.test(pack.title);
+  const packWords = pack => {
+    const many = pack.count > 1;
+    if (pack.title === 'Monday Madness') return pack.title + (many ? ' × ' + num(pack.count) : '');
+    return (many ? num(pack.count) + ' ' : '') + pack.title + (isBox(pack) ? (many ? 'es' : '') : many ? ' Packs' : ' Pack');
+  };
   function packHead(pack, cents, need) {
-    const name = pack.count > 1 ? num(pack.count) + ' ' + pack.title + ' Packs' : pack.title + ' Pack';
+    const name = packWords(pack);
     const fp = firstPack();
     const art = pack.image ? '<img class="cbs-pack-art' + (pack.count > 1 ? ' is-stack' : '') + '" alt="" width="64" height="96" src="' + esc(pack.image) + '">' : '';
     return '<div class="cbs-pack' + (art ? ' has-art' : '') + '">' + art + '<div><p class="cbs-pack-name">' + esc(name) + '</p>' +
@@ -682,9 +689,12 @@
       '</div></div>' + (fp ? '<p class="cbs-pack-guarantee"><b>First Pack Guarantee:</b> Worth Less Than the Pack Price? We Add the Difference Back, Up to ' + num(fp.capBits) + ' Bonus Cardbits.</p>' : '');
   }
   function packNote(pack, cents, need) {
-    const left = addsUpTo(cents) - need;
-    const bal = balance();
-    return (pack.count > 1 ? 'Your Packs Open' : 'Your Pack Opens') + ' Right After You Pay.' + (Number.isFinite(bal) && bal > 0 ? ' Your <b>' + num(bal) + ' Cardbits</b> Cover the Rest.' : '') + (left > 0 ? ' The Other <b>' + num(left) + ' Cardbits</b> Stay in Your Balance.' : '');
+    // The first top-up's unlocked Cardbits stay in the balance too, as in You Get above (Dec 28 2026: it said 100 when 600 stayed).
+    // addsUpTo already has them for the Two-Pack Offer.
+    const un = twoPackBonus(cents) ? { signup: 0, sell: 0 } : unlockNow();
+    const left = addsUpTo(cents) + un.signup + un.sell - need;
+    const bal = balance(), many = pack.count > 1;
+    return (isBox(pack) ? (many ? 'Your Boxes Open' : 'Your Box Opens') : many ? 'Your Packs Open' : 'Your Pack Opens') + ' Right After You Pay.' + (Number.isFinite(bal) && bal > 0 ? ' Your <b>' + num(bal) + ' Cardbits</b> Cover the Rest.' : '') + (left > 0 ? ' The Other <b>' + num(left) + ' Cardbits</b> Stay in Your Balance.' : '');
   }
   // Valid amount for the sheet: $10–max whole dollars, and in Buy & Open enough to cover the pack(s).
   const amountOk = () => !!S && validCustom(S.amount) && (!S.pack || addsUpTo(S.amount) >= S.need);
