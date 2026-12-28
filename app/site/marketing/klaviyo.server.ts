@@ -225,6 +225,20 @@ export async function unsubscribeAddress(deps: KlaviyoDeps, email: string) {
   return { klaviyo: "unsubscribed" as const };
 }
 
+const UNSUB_MAX = 100; // Klaviyo's limit of profiles in one bulk unsubscribe call
+const CLOSED_MAX = 200; // closed accounts queued per pass, so a big batch never holds up new sign-ups
+
+/**
+ * A closed account gets no more marketing (Dec 28 2026: 580 accounts closed that day were still on the lists). Closing doesn't touch the
+ * consent row, so queue the ones whose last sync was before the account closed; the sync below then unsubscribes them.
+ * Runs once per account: the sync moves syncedAt past closedAt. Erased accounts were marked synced after closing.
+ */
+export async function queueClosedAccounts(db: PrismaClient) {
+  return db.$executeRaw`UPDATE "SiteMarketing" SET "syncedAt" = NULL WHERE "customerId" IN (
+    SELECT m."customerId" FROM "SiteMarketing" m JOIN "SiteCustomer" c ON c."id" = m."customerId"
+    WHERE c."closedAt" IS NOT NULL AND m."syncedAt" < c."closedAt" ORDER BY c."closedAt" LIMIT ${CLOSED_MAX})`;
+}
+
 /** Pushes changed consent rows (syncedAt null) to Klaviyo, then marks them synced. */
 export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 500) {
   const now = deps.now?.() ?? new Date();
@@ -261,8 +275,10 @@ export async function syncConsent(deps: KlaviyoDeps, cfg: Config, limit = 500) {
   if (subEmail.length) await call(deps, cfg, "POST", "/profile-subscription-bulk-create-jobs", job("profile-subscription-bulk-create-job", subEmail, cfg.emailListId));
   if (subSms.length) await subscribeBulk(deps, cfg, job("profile-subscription-bulk-create-job", subSms, cfg.smsListId));
   // Opt-outs unsubscribe the channel account-wide (no list), so no Cardbit marketing reaches them.
-  if (unsubEmail.length) await call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubEmail, null));
-  if (unsubSms.length) await bulkJob(deps, cfg, "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubSms, null));
+  for (let i = 0; i < unsubEmail.length; i += UNSUB_MAX)
+    await call(deps, cfg, "POST", "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubEmail.slice(i, i + UNSUB_MAX), null));
+  for (let i = 0; i < unsubSms.length; i += UNSUB_MAX)
+    await bulkJob(deps, cfg, "/profile-subscription-bulk-delete-jobs", job("profile-subscription-bulk-delete-job", unsubSms.slice(i, i + UNSUB_MAX), null));
   // Only rows not changed again while we were sending.
   await deps.db.siteMarketing.updateMany({ where: { customerId: { in: done }, syncedAt: null, updatedAt: { lte: rows.reduce((a, r) => (r.updatedAt > a ? r.updatedAt : a), rows[0].updatedAt) } }, data: { syncedAt: now } });
   return { synced: done.length, subscribed: subEmail.length + subSms.length, unsubscribed: unsubEmail.length + unsubSms.length };
@@ -874,6 +890,7 @@ export async function runKlaviyoSync(deps: KlaviyoDeps) {
   const account = await verifyAccount(deps, cfg);
   if (!account.ok) return { enabled: false as const, reason: "wrong_account", account: account.name };
   const queuedTexts = await queuePendingTexts(deps, cfg);
+  await queueClosedAccounts(deps.db);
   const consent = await syncConsent(deps, cfg);
   const waitlist = await syncWaitlist(deps, cfg);
   const sms = await pollSmsConfirmations(deps, cfg);

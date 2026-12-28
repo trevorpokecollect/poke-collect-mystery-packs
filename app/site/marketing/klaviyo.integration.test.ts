@@ -112,6 +112,40 @@ describe.skipIf(!url)("site Klaviyo sync", () => {
     expect(k2.calls.filter((c) => c.path.startsWith("/profile-subscription"))).toHaveLength(0);
   });
 
+  it("unsubscribes accounts closed after their last sync, 100 per call, once, and leaves open and erased ones alone", async () => {
+    const smsEnv = { ...env, KLAVIYO_SMS_LIST_ID: "TEXT1" } as NodeJS.ProcessEnv;
+    await db.siteSharedValue.create({ data: { key: "klaviyo-sms-backfill", value: {} } });
+    const hour = (n: number) => new Date(Date.now() - n * 3600_000);
+    const people = Array.from({ length: 230 }, (_, i) => ({ id: `kl-closed-${i}`, email: `closed${i}@klaviyo.test`, createdAt: hour(900), closedAt: hour(1) }));
+    await db.siteCustomer.createMany({ data: people });
+    await db.siteMarketing.createMany({
+      data: people.map((p, i) => ({ customerId: p.id, emailOptInAt: hour(20), syncedAt: hour(20), ...(i < 120 ? { smsPhone: `+1205555${String(1000 + i)}`, smsRequestedAt: hour(20), smsConfirmedAt: hour(19) } : {}) })),
+    });
+    // Synced after it closed (an erased account's placeholder address must never be sent), frozen but open, and open.
+    await db.siteCustomer.create({ data: { id: "kl-gone", email: "gone@klaviyo.test", createdAt: hour(900), closedAt: hour(3) } });
+    await db.siteMarketing.create({ data: { customerId: "kl-gone", emailOptInAt: hour(20), emailOptOutAt: hour(2), syncedAt: hour(2) } });
+    await db.siteCustomer.update({ where: { id: quiet.id }, data: { frozenAt: hour(1) } });
+    await db.siteMarketing.create({ data: { customerId: quiet.id, emailOptInAt: hour(20), syncedAt: hour(20) } });
+    await db.siteMarketing.update({ where: { customerId: fan.id }, data: { syncedAt: hour(20) } });
+
+    const sent = { email: [] as string[], sms: [] as string[] };
+    for (let pass = 0; pass < 3; pass++) {
+      const k = fakeKlaviyo();
+      await runKlaviyoSync({ db, env: smsEnv, fetch: k.fetch });
+      expect(k.calls.filter((c) => c.path === "/profile-subscription-bulk-create-jobs")).toHaveLength(0);
+      const unsubs = k.calls.filter((c) => c.path === "/profile-subscription-bulk-delete-jobs");
+      if (pass === 2) expect(unsubs).toHaveLength(0);
+      for (const u of unsubs) {
+        const profiles = u.body.data.attributes.profiles.data as any[];
+        expect(profiles.length).toBeLessThanOrEqual(100);
+        for (const p of profiles) (p.attributes.subscriptions.sms ? sent.sms : sent.email).push(p.attributes.email);
+      }
+    }
+    expect(new Set(sent.email)).toEqual(new Set(people.map((p) => p.email)));
+    expect(sent.email).toHaveLength(230);
+    expect(sent.sms).toHaveLength(120);
+  });
+
   it("sends flow events only for customers with consent, once each", async () => {
     const t = await db.siteTopup.create({ data: { customerId: fan.id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "TN", billingZip: "00000" } });
     await db.siteTopup.create({ data: { customerId: quiet.id, baseBits: 1000, bonusBits: 0, cents: 1000, billingState: "TN", billingZip: "00000" } });
