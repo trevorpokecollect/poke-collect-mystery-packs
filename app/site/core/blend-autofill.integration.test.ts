@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { receiveSiteIntake } from "./stock.server";
-import { runAutoRestock } from "./restock.server";
+import { planListReturn, runAutoRestock } from "./restock.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -88,5 +88,40 @@ describe.skipIf(!url)("Auto Restock fills shared-pool packs (Dec 26 2026)", () =
     await db.sitePack.update({ where: { id: "ba-blend" }, data: { active: false } });
     await runAutoRestock(db, { force: true });
     expect(await db.siteCopy.count({ where: { packId: "ba-blend", status: "POOLED" } })).toBe(0);
+  });
+
+  it("low tiers over their share don't keep cheap sell-backs out; the value band is the limit (Dec 28 2026)", async () => {
+    // Every cheap card is an Uncommon, and the pack's Uncommon share is 0.1%: before, none of them went in after the first.
+    const mix = [["Common", 94.9], ["Uncommon", 0.1], ["Rare", 2], ["Epic", 1], ["Legendary", 1.5], ["Mythic", 0.5]].map(([name, pct], i) => ({ name, pct, ...([0, 150, 380, 800, 1700][i] ? { min: [0, 150, 380, 800, 1700][i] } : {}) }));
+    await db.sitePack.update({ where: { id: "ba-blend" }, data: { tierMix: mix as never, topTierMin: 4000 } });
+    await runAutoRestock(db, { force: true });
+    expect(await db.siteCopy.count({ where: { packId: "ba-blend", status: "POOLED" } })).toBeGreaterThanOrEqual(8);
+    expect(await unionEv()).toBeGreaterThanOrEqual(95.97);
+  });
+
+  it("a card whose pack holds 5 copies already goes to the shared-pool pack instead of waiting forever (Dec 28 2026)", async () => {
+    // The source takes 900-Cardbit cards by its own Target EV, but already has 5 of this one.
+    await db.siteCopy.deleteMany({ where: { name: { startsWith: "Cheap" } } });
+    await db.sitePack.update({ where: { id: "ba-src" }, data: { targetEvPct: 98, evBandPct: 3, autoDrafts: true } });
+    // 20 cheap cards make room for them in the shared-pool pack (union about 96.5%).
+    await put("CheapOwn", 1, 200, { packId: "ba-blend" });
+    for (let i = 0; i < 19; i++) await put(`CheapOwn${i}`, 1, 200, { packId: "ba-blend" });
+    await put("SrcDup", 7, 900);
+    const dup = await db.siteCopy.findMany({ where: { name: "SrcDup" }, orderBy: { id: "asc" } });
+    await db.siteCopy.updateMany({ where: { id: { in: dup.slice(0, 5).map((c) => c.id) } }, data: { status: "POOLED", packId: "ba-src" } });
+    await db.siteCopy.updateMany({ where: { id: { in: dup.slice(5).map((c) => c.id) } }, data: { autoRestock: true } });
+    await runAutoRestock(db, { force: true });
+    expect(await db.siteCopy.count({ where: { name: "SrcDup", packId: "ba-src", status: "POOLED" } })).toBe(5);
+    expect(await db.siteCopy.count({ where: { name: "SrcDup", packId: "ba-blend", status: "POOLED" } })).toBeGreaterThanOrEqual(1);
+  });
+
+  it("a singles shop card goes to a list-only pack that fits it, sold back or not; other Drafts and demo cards don't (Dec 28 2026)", () => {
+    const chase = { id: "chase", active: true, targetEvPct: null, kind: "pack", itemKinds: ["card"] };
+    const states = new Map([["chase", { pack: chase, cards: 0, retail: 0 }]]) as never;
+    const card = (id: string, status: string, x: object = {}) => ({ id, status, kind: "card", autoRestock: false, demo: false, printingKey: id, ...x });
+    const cards = [card("shop", "FOR_SALE"), card("draft", "DRAFT"), card("sold", "DRAFT", { autoRestock: true }), card("demo", "FOR_SALE", { demo: true }), card("mythic", "FOR_SALE")];
+    const values = new Map(cards.map((c) => [c.id, c.id === "mythic" ? 50_000 : 18_725]));
+    const plan = planListReturn(states, new Map(), cards as never, values, new Set(), { SITE_LIST_PACKS: "chase:on" } as never);
+    expect((plan.get("chase") ?? []).map((c) => c.id)).toEqual(["shop", "sold"]);
   });
 });

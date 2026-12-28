@@ -1006,6 +1006,8 @@ export const topTierOf = (rules: TierRule[]) => [...rules].reverse().find((r) =>
  */
 export const MIN_CHASES = 3;
 export const LEGENDARY = "Legendary";
+/** Tiers a shared-pool pack may hold over their share (planBlendFill); its value band is the limit there. */
+const LOW_TIERS = new Set(["Common", "Uncommon", "Rare"]);
 export const chaseKey = (c: { printingKey?: string | null; key?: string; condition?: string | null }) =>
   `${c.printingKey ?? c.key ?? ""}|${conditionName(c.condition) ?? ""}`;
 /** Legendary or Mythic in this pack: by its tier floors when it has a full set, else by its saved tier cutoffs. */
@@ -1083,7 +1085,7 @@ export async function poolStates(db: Db) {
  * Where one card should go: the eligible pack with a target whose EV it moves closest to target (or keeps in
  * band), favouring packs short of their top-tier minimum, then the pack with fewer packs left. null = none.
  */
-export function routeCard(value: number, card: RuleCard, states: Iterable<PoolState>, opts: { build?: boolean } = {}) {
+export function routeCard(value: number, card: RuleCard, states: Iterable<PoolState>, opts: { build?: boolean; lowTiersOpen?: boolean } = {}) {
   let best: { st: PoolState; score: number } | null = null;
   for (const st of states) {
     const p = st.pack;
@@ -1102,7 +1104,8 @@ export function routeCard(value: number, card: RuleCard, states: Iterable<PoolSt
     // Tier-aware (Dec 3 2026): never into a tier already over its share; prefer the pack whose tier is shortest.
     const tier = tierCheck(value, st);
     const chase = fillsChase(st, card, value);
-    if (tier?.full && !chase) continue;
+    // Shared-pool packs (Dec 28 2026): their sources' cards swing the low tiers' shares, so only Epic and up are held to theirs.
+    if (tier?.full && !chase && !(opts.lowTiersOpen && LOW_TIERS.has(tier.name))) continue;
     const need = tier ? Math.max(-5, Math.min(5, tier.need)) : 0;
     if (opts.build) {
       // Build Mode: the band's bottom is ignored; the only EV check is the loop ceiling (EV_CEILING) (a card may go past
@@ -2151,6 +2154,9 @@ export async function runAutoRestock(db: PrismaClient, opts: { force?: boolean; 
   // (never past the EV_CEILING). Removing cards stays a staff Reshuffle. Same 2-hour hold as above.
   // Shared-pool packs take what's left (Trevor, Dec 26 2026: "492 sold back cards waiting for auto restock but wont go
   // into anything"). See planBlendFill.
+  // A card whose pack already holds its 5 copies is dropped here, not only at the end, so a shared-pool pack can take it
+  // (Trevor, Dec 28 2026: "400 cards in the singles shop not going into packs"; the refill kept picking the full pack).
+  if (!build && blendAutoFillOn()) await capPlanCopies(db, plan);
   if (!build && blendAutoFillOn()) await planBlendFill(db, states, base, plan, waiting, valueOf, prizeTaken);
   // Sold-back cards nothing took go back to a list-only pool (Chase) when they fit its list (Trevor, Dec 26 2026). See planListReturn.
   if (!build && listReturnOn()) planListReturn(states, plan, waiting, valueOf, prizeTaken);
@@ -3367,7 +3373,9 @@ export function planListReturn(
   if (!packs.length) return plan;
   const planned = new Set([...plan.values()].flat().map((c) => c.id));
   for (const c of waiting) {
-    if (!c.autoRestock || planned.has(c.id) || skip.has(c.id) || copyKind(c) !== "card") continue;
+    // Cards for sale in the singles shop go back too, sold back or not (Trevor, Dec 28 2026: "Active singles should be the
+    // worse case scenario if it absolutely cannot fit into anything"). Other listed Drafts stay for the packs that route them.
+    if ((!c.autoRestock && (c.status !== "FOR_SALE" || c.demo)) || planned.has(c.id) || skip.has(c.id) || copyKind(c) !== "card") continue;
     const v = valueOf.get(c.id) ?? 0;
     const p = packs.find((p) => {
       const r = listRule(p.id, p.priceBits);
@@ -3403,10 +3411,13 @@ export async function planBlendFill(
   skip: Set<string> = new Set(),
 ) {
   const blends: PoolState[] = [];
+  // Copies of each printing in the pack's own pool: one at the limit must not use up the room of cards that can go in.
+  const copies = new Map<string, number>();
   for (const st of states.values()) {
     const p = st.pack;
     if (!isBlend(p.id) || !p.active || restockEnded(p) || isPrizePool(p)) continue;
     const own = await db.siteCopy.findMany({ where: { packId: p.id, status: "POOLED" }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
+    for (const c of [...own, ...(plan.get(p.id) ?? [])]) copies.set(`${p.id}|${c.printingKey}`, (copies.get(`${p.id}|${c.printingKey}`) ?? 0) + 1);
     const u = await blendUnion(db, p);
     const pool = [...own.filter((c) => u.ownIn.has(c.id)), ...u.lent];
     const vals = await retailOf(db, pool);
@@ -3438,13 +3449,15 @@ export async function planBlendFill(
     // sell-backs doesn't drop the pack under its band; a card that moves EV toward the aim is always fine.
     const room = blends.filter((b) => {
       if (!blendMythicFits(b.pack.id, c)) return false;
+      if ((copies.get(`${b.pack.id}|${c.printingKey}`) ?? 0) >= copyCap(b.pack, v)) return false;
       const { lo, aim } = evBand(b.pack)!;
       const before = evPct(b.retail, b.cards, b.pack);
       const after = evPct(b.retail + v, b.cards + 1, b.pack);
       return after != null && (after >= (lo + aim) / 2 || (before != null && Math.abs(after - aim) < Math.abs(before - aim)));
     });
-    const st = routeCard(v, c, room);
+    const st = routeCard(v, c, room, { lowTiersOpen: true });
     if (!st) continue;
+    copies.set(`${st.pack.id}|${c.printingKey}`, (copies.get(`${st.pack.id}|${c.printingKey}`) ?? 0) + 1);
     st.cards++;
     st.retail += v;
     countTier(st, v);
