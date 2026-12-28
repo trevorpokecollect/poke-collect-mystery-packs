@@ -35,6 +35,7 @@ export async function tradeCheck(db: Db, t: Sides & { id: string }, env: NodeJS.
   const mode = env.SITE_TRADE_CHECK;
   const rule = tradeCheckRule(env);
   if (!rule || (mode !== "on" && mode !== "staff")) return null;
+  if (mode === "staff" && env.SITE_STAFF_PREVIEW === "off") return null; // the switch that ends every staff preview
   const win = aheadIn(t, rule.ratio);
   if (!win) return null;
   if (mode === "staff") {
