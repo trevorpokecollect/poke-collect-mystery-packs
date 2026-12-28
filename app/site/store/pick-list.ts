@@ -160,8 +160,10 @@ export const LIST_RULES: Record<string, ListRule> = {
       // Trevor, Dec 27 2026, after his test: "I do want more slabs in the box overall, and more booster packs", with "break even
       // or better to be 1/4 or 1/5 at the most". Slabs come first among the wins, up to 5,000: about 1 box in 3 has one. More
       // copies of each booster pack and one of each single: two booster packs and more in the average box.
+      // Dec 28 2026: "there are a lot of slabs but not a lot of higher end singles". The slabs and singles up to 7,000 now share
+      // the wins, 3 slabs to 2 singles: about 1 box in 5 has a slab, 1 in 7 a single worth 1,750 or more.
       bulk: { below: 770, english: 220, japanese: 120, sealedEach: 40, cardEach: 1 },
-      wins: { lo: 1500, hi: 2310, boxes: 0.3, sealedEach: 20, cardEach: 2, slabs: { hi: 5000, count: 110, stock: 90 } },
+      wins: { lo: 1500, hi: 2310, boxes: 0.3, sealedEach: 20, cardEach: 2, slabs: { hi: 5000, count: 60, stock: 90 }, singles: { lo: 1750, hi: 7000, count: 40 } },
       bands: [
         { kind: "card", lo: 770, hi: 1500, each: 1 },
         { kind: "sealed", lo: 770, hi: 1500, each: 15 },

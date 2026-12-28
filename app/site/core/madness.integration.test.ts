@@ -300,10 +300,13 @@ describe.skipIf(!url)("Monday Madness box", () => {
     const slab = { kind: "slab", packId: "cobalt", condition: "PSA 9", videoReadyAt: new Date() }, day = { itemKinds: ["card", "slab-always"] };
     await db.sitePack.update({ where: { id: "cobalt" }, data: day });
     const [a, b, mythic, held] = await Promise.all([row(1600, slab), row(2700, slab), row(9500, slab), row(2400, { ...slab, restockId: "event:test" })].map((data) => db.siteCopy.create({ data })));
+    const more = await Promise.all(Array.from({ length: 10 }, (_, i) => db.siteCopy.create({ data: row(1700 + i * 100, slab) })));
     await runMadness(db, PREP);
     await refreshList(db, MADNESS_ID, { now: PREP });
     const ids = new Set((await readList(db, MADNESS_ID))!.ids);
-    expect([a, b, mythic, held].map((c) => ids.has(c.id))).toEqual([true, true, false, false]);
+    // Slabs share the wins with higher singles since Dec 28 2026, so not every one is on the list at once.
+    expect([a, b, ...more].filter((c) => ids.has(c.id)).length).toBeGreaterThan(3);
+    expect([mythic, held].map((c) => ids.has(c.id))).toEqual([false, false]);
     expect(await db.siteCopy.count({ where: { id: { in: [a.id, b.id] }, packId: "cobalt", status: "POOLED" } })).toBe(2);
     expect(await db.siteCopy.count({ where: { kind: "slab", status: "DRAFT", retailBits: { gte: 1500, lt: 5000 } } })).toBe(3);
     // A sold-back slab waits until there are a few, then they all join together.

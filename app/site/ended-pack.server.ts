@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { MADNESS_ID, madnessAnnounced } from "./core/madness";
 
 /**
  * /packs/<id> for a pack that was sold and has since ended or gone off sale (e.g. /packs/chase): the page says
@@ -6,6 +7,8 @@ import type { PrismaClient } from "@prisma/client";
  * A pack counts as ended when it is not on sale now (switched off, or its limited run is over) and it was really
  * sold: its limited run ended, or it has a non-demo opening. Staff Test packs and never-launched drafts stay unknown,
  * so nothing about them shows. Returns the pack's title, or null.
+ * Monday Madness comes back every week, so between Mondays its page says that instead (cardbit-storefront.js), and before its
+ * first Monday opens nothing shows, also when staff have already opened one (Dec 28 2026).
  */
 export async function endedPackTitle(db: Pick<PrismaClient, "sitePack" | "siteOpening">, id: string, now = new Date()): Promise<string | null> {
   if (!/^[a-z0-9-]{1,64}$/.test(id)) return null;
@@ -13,6 +16,7 @@ export async function endedPackTitle(db: Pick<PrismaClient, "sitePack" | "siteOp
   if (!pack || pack.staffTest || pack.kind !== "pack") return null;
   const runOver = !!pack.limitedUntil && pack.limitedUntil.getTime() <= now.getTime();
   if (pack.active && !runOver) return null;
+  if (id === MADNESS_ID) return madnessAnnounced(now) ? pack.title : null;
   if (runOver) return pack.title;
   return (await db.siteOpening.findFirst({ where: { packId: id, demo: false }, select: { id: true } })) ? pack.title : null;
 }

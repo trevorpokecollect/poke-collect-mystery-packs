@@ -2634,12 +2634,38 @@
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const available = availableRows(rows).filter(card => !tier || (tierName(card) || 'Unassigned') === tier);
     const poolPath = path+'/pool';
+    const pg = /* SITE */ poolPageFor(poolPath+'|'+tier, available.length);
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread(path,packTitle(pack)) + '<h1>' +
       esc(tier ? tier+(pack.style === 'box' ? ' Items · ' : ' Cards · ')+packTitle(pack) : packTitle(pack)+(pack.style === 'box' ? ' Contents' : ' Card Pool')) + '</h1>'+
       tierOddsPanel(tierOddsContent(model,poolPath)) + (site() && pack.style === 'box' ? kindOdds(pack) : '') + (tier ? link(poolPath,'All Tiers','cb-textlink') : '')+
-      '<p class="ct-count">'+plural(available.length,'printing')+'</p>'+
-      (available.length ? '<div class="cb-card-grid">'+seriesCardTiles(available,model,/* SITE */ pack)+'</div>' :
+      '<p class="ct-count" id="cb-pool-count" tabindex="-1">'+plural(available.length,'printing')+(pg.pages > 1 ? ' · Page '+pg.no+' of '+pg.pages : '')+'</p>'+
+      (available.length ? '<div class="cb-card-grid">'+seriesCardTiles(available.slice((pg.no - 1) * POOL_PER_PAGE, pg.no * POOL_PER_PAGE),model,/* SITE */ pack)+'</div>' + poolPager(pg) :
         '<p>No cards are available '+(tier ? 'in this tier.' : 'in this pool.')+'</p>')+'</div>';
+  }
+  /* SITE (Trevor, Dec 28 2026: "The pool for the monday madness box is very big so it takes a long time to load, we may need
+     to make pages for large pools"): the full pool page drew every printing at once (Monday Madness: 642 tiles, ~19,000
+     elements, a 0.8 s freeze on a desktop and several seconds on a phone). It now draws one page of POOL_PER_PAGE tiles,
+     highest Cardbits first as before, with the Vault's page buttons under the grid. The page number belongs to one pack and
+     tier: another pool, or another tier, starts on page 1; a refresh of the shop keeps the page (fewer pages = the last one). */
+  const POOL_PER_PAGE = 60;
+  let poolPage = {key:'', no:1};
+  function poolPageFor(key, count) {
+    const pages = Math.max(1, Math.ceil(count / POOL_PER_PAGE));
+    if (poolPage.key !== key) poolPage = {key, no:1};
+    poolPage.no = Math.min(Math.max(1, poolPage.no), pages);
+    return {no:poolPage.no, pages};
+  }
+  function poolPager({no, pages}) {
+    if (pages < 2) return '';
+    const b = (p, label, extra = '') => '<button type="button" class="sv-page" data-cb-do="pool-page" data-page="' + p + '" ' + extra + '>' + label + '</button>';
+    const nums = [];
+    for (let p = 1; p <= pages; p++) {
+      if (p === 1 || p === pages || Math.abs(p - no) <= 1) nums.push(b(p, String(p), p === no ? 'aria-current="page"' : 'aria-label="Page ' + p + '"'));
+      else if (nums[nums.length - 1] !== '…') nums.push('…');
+    }
+    return '<nav class="sv-pager" aria-label="Card Pool Pages">' + b(no - 1, '‹ Previous', no === 1 ? 'disabled' : '') +
+      nums.map(n => n === '…' ? '<span class="sv-gap" aria-hidden="true">…</span>' : n).join('') +
+      b(no + 1, 'Next ›', no === pages ? 'disabled' : '') + '</nav>';
   }
   /* SITE */ const LOW_STOCK = 100;
   /* SITE (Trevor, Dec 6 2026): a Mystery Box shows the chance its item is a graded slab, a sealed product or a single,
@@ -3163,8 +3189,10 @@
       else if(base==='packs'&&id){const p=appSeriesEnabled({id})&&sub!=='walkthrough'?{id}:known(state?.packs,id);
         /* SITE: a pack that was sold and has ended (server sets data-pack-ended, Dec 11 2026) says so, with Shop Packs. */
         const ended=!p&&root.dataset.packEnded&&root.dataset.packEndedId===id?root.dataset.packEnded:'';
-        body=p?packDetail(p,sub==='walkthrough'):ended?empty('This Pack Has Ended',ended+' Is No Longer For Sale. Cards Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):missing();
-        title=p?packTitle(p)+' pack':ended?'This Pack Has Ended':'Unavailable Pack';}
+        /* Monday Madness is back every week (Dec 28 2026). */
+        const back=ended&&id===MADNESS;
+        body=p?packDetail(p,sub==='walkthrough'):back?empty('Back Next Monday',ended+' Is Sold Only on Mondays. Items Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):ended?empty('This Pack Has Ended',ended+' Is No Longer For Sale. Cards Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):missing();
+        title=p?packTitle(p)+' pack':back?'Back Next Monday':ended?'This Pack Has Ended':'Unavailable Pack';}
       else if(base==='demo'&&appSeriesEnabled({id})){
         body='<section class="cb-wrap cb-page" data-series-pool>'+bread('packs/'+id,packTitle({id}))+'<h1>'+esc(packTitle({id}))+' Opening</h1><p class="cb-sub" data-series-source role="status">Loading This Product’s Card Pool…</p><div data-series-opening></div></section>';
         title='Open a '+packTitle({id})+' pack';
@@ -3352,6 +3380,7 @@
       /* SITE: home page Open Pack / Buy buttons never open on the spot (Trevor, Dec 11 2026: stop accidental openings).
          Enough Cardbits (or signed out) goes to the pack page; short opens Buy Cardbits for the difference, nothing opens. */
       /* SITE */ case 'chase-open':homeOpen(el.dataset.id);break;
+      /* SITE: full pool page buttons (Dec 28 2026) */ case 'pool-page':{poolPage.no=Number(el.dataset.page)||1;render();const top=root.querySelector('#cb-pool-count');top?.scrollIntoView({block:'start'});top?.focus({preventScroll:true});break;}
       /* SITE */ case 'slab-detail':{const c=(known(state?.packs,el.dataset.pack)?.cards||[]).find(x=>String(x.id)===el.dataset.id);if(c)slabInspect(c);break;}
       case 'retry': refresh();break;
       /* SITE */ case 'demos': demoPicker();break;
