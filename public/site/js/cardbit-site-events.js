@@ -338,5 +338,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
-  window.CardbitEvents = { reload: load };
+  window.CardbitEvents = { reload: load, now: () => now() }; // now: the server's time, for the storefront's own countdown
 })();

@@ -31,6 +31,7 @@ import { NoDistinctPack, distinctOdds, distinctPacks, drawForOpening, maxDistinc
 import { recentEscapeCopyIds } from "../engage/grail-escape.server";
 import { ESCAPE_LOCK, allowedConditions, allowedKinds, boosterOnly, currentPoolVersion, hasPermanentSlabs, notEscapeLocked, overHardStop, packEnded, restockHistory, spotlightLock } from "../core/restock.server";
 import { packTags } from "../core/pack-tags";
+import { MADNESS_ID, madnessTeaser } from "../core/madness";
 import { blendLockIds, blendRules, blendState, isBlend, retiredSources } from "./blend";
 import { listedCopies, listedFrom, readList } from "./list-read.server";
 import { drawsFromList, LIST_RULES, listMode, listPackIds, listTierRules, listVersionId } from "./pick-list";
@@ -492,8 +493,10 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const slabTierGlow = glowEnv === "on" || (glowEnv !== "off" && !!customer && isTestEmail(customer.email));
   // React button on Live Pulls and Biggest Hits Today (Dec 21 2026): everyone, or staff only (pull-react.server.ts).
   const pullReact = pullReactFor(customer?.email);
+  // The dark countdown in Monday Madness's place before it opens for the first time (Dec 28 2026). It says when, never what.
+  const lurk = madnessTeaser(packViews.some((p) => p.id === MADNESS_ID), now);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, freePackChance, present, xmasEve, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, lurk, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, freePackChance, present, xmasEve, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -601,6 +604,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     account: { id: customer.id, name: customer.name || customer.email.split("@")[0], email: customer.email, bits: balance, frozen: Boolean(customer.frozenAt), level: progress.level, sparks: progress.sparks, play, passFreeShip: holidayShip?.state === "ready" ? { tier: "holiday", left: 1 } : freeShip, holidayShip: holidayShip ? { state: holidayShip.state } : null, firstShipFree: firstShip, passBonus, buybackBonusPct: Math.round(buybackBonus * 100), sellBackBonus: sellPromo ? { title: sellPromo.title, pct: sellPromo.pct, capBits: sellPromo.capBits, endsAt: sellPromo.endsAt, startsAt: sellPromo.startsAt ?? null, packs: sellPromo.packs ? sellPromo.packs.map((x) => x.title) : null } : null, firstPack: firstPack === "used" ? null : { status: firstPack, capBits: firstPackCap() }, firstOpens: LOOP, firstTopup: firstTopup ? { ...firstTopup, lockedBits: signupLocked + sellLocked, signupBits: signupLocked, sellBackBits: sellLocked, ...(!firstTopup.boost && hasOffer("two-pack", customer) ? { twoPackBits: twoPackBits() } : {}), ...(LOOP && hasOffer("buy-loop", customer) ? { loop: LOOP } : {}), ...(hasOffer("quick-buy", customer) ? { quick: true } : {}) } : null, roundTwo, buy25: hasOffer("round-two", customer) || !!roundTwo?.back || (!!dbl && now >= dbl.startsAt) || !!firstTopup?.boost, ...(!isUnlocked && welcomeSet.size && hasOffer("more-demos", customer) ? { moreDemos: true } : {}), ...(hasOffer("pay-ship", customer) && payShipReady() ? { payShip: true } : {}), topupLock: isUnlocked ? null : { sellBackBits: sellLocked, spins: spinLockOn() }, passInvite: passInv, welcomePack: freePackCheck === "preview" || (welcomeReady && freePackCheck === "waiting") ? { ready: false, check: true, needs: { email: false, sms: false }, hidden: !!customer.welcomeHiddenAt } : welcomeReady && !freePackCheck ? { ready: true, needs: welcomeNeed, hidden: !!customer.welcomeHiddenAt } : null, welcomeBuyback: welcomeBuyback && hasOffer("keep-card", customer) ? { ...welcomeBuyback, keep: true } : welcomeBuyback, welcomeShipFee: welcomeShipFee.length ? { copyIds: welcomeShipFee } : null, topupEvent: topupEv, milestoneBoost, topupSpin: topupSpin.ready || topupSpin.offer ? topupSpin : null },
     packs: packViews,
     singles,
+    lurk,
     goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings, { packId: goldRush.packId, startUtc: Date.parse(goldRush.startsAt), endUtc: Date.parse(goldRush.endsAt) })) } : null,
     topupBonus,
     giveawayBoost,
