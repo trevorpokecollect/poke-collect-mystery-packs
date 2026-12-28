@@ -90,8 +90,8 @@
   };
   // Staff-picked pack.tags win; a pack with none (or not loaded) shows its default chips.
   function categoryTags(id, compact=false) {
-    /* SITE: Monday Madness says in a sentence what an item can be (Trevor, Dec 27 2026) */
-    if (site() && id === MADNESS && !compact) return madnessLead;
+    /* SITE: Monday Madness has its own three tags (Trevor, Dec 28 2026) */
+    if (site() && id === MADNESS && !compact) return madnessTags;
     const pack = (state?.packs || []).find(p => p.id === id);
     const picked = Array.isArray(pack?.tags) ? pack.tags.filter(key => categoryDefs[key]) : [];
     const keys = picked.length ? picked : (packCategories[poolKey(id)] || ['pokemon']);
@@ -419,10 +419,12 @@
      in its pools and odds; only which cards are shown as top chases changes. */
   const CHASE_SLOTS = 3;
   let chaseClaims = null;
+  /* SITE (Dec 28 2026): Monday Madness draws from every pack, so it sits outside this rule. Its own five are the box's real
+     biggest hits (Gold held the 40,500 Umbreon ex, so the box led with a 10,697 card), and it never takes one off a pack. */
   function sharedChases() {
-    const packs = state?.packs || [];
+    const all = state?.packs || [], packs = all.filter(p => p.id !== MADNESS);
     const sig = packs.map(p => p.id + ':' + p.remaining + ':' + (p.cards || []).length + ':' + p.priceBits).join('|');
-    if (chaseClaims && chaseClaims.packs === packs && chaseClaims.sig === sig) return chaseClaims.byPack;
+    if (chaseClaims && chaseClaims.packs === all && chaseClaims.sig === sig) return chaseClaims.byPack;
     const lists = new Map(packs.map(p => [p.id, ownChases(p, Infinity)]));
     const ratio = (p, x) => x.value / Math.max(Number(p.priceBits) || 1, 1);
     /* SITE (Trevor, Dec 19 2026: "Wildcard isn't showing its mythic"): a shared-pool pack (Pixel, Sapphire, Crown) draws
@@ -449,7 +451,7 @@
     }
     const picked = new Map(packs.map(p => [p.id, lists.get(p.id).filter(x => !owner.has(x.key) || owner.get(x.key) === p.id).slice(0, CHASE_SLOTS)]));
     const byPack = new Map(packs.map(p => [p.id, {picked: picked.get(p.id), rest: lists.get(p.id).filter(x => !owner.has(x.key))}]));
-    chaseClaims = {packs, sig, byPack};
+    chaseClaims = {packs: all, sig, byPack};
     return byPack;
   }
   function chaseCards(pack, limit = 3) {
@@ -583,11 +585,13 @@
   }
   /* SITE: Monday Madness (Trevor, Dec 27 2026: "Madness pack, only shows up on Monday"; "rename it Monday Madness", "explain what
      the box is better", then "make it cleaner and easier to understand"): while it's on sale it leads the shelf with its own
-     full-width banner, on phones and computers. One short line says what a box holds, the same on the banner and the box page. */
-  const MADNESS = 'madness-box', MADNESS_LINE = 'A Random Mix of Slabs, Singles & Booster Packs';
+     full-width banner, on phones and computers. Three tags say what a box can hold, the same on the banner and the box page
+     (Trevor, Dec 28 2026: 'just be like tags that say "Slabs - Sealed - Singles"'). On computers the banner is one low row. */
+  const MADNESS = 'madness-box';
+  const madnessTags = '<ul class="cb-mad-tags" aria-label="What Can Be Inside"><li>Slabs</li><li>Sealed</li><li>Singles</li></ul>';
   const madnessBox = () => site() ? (state.packs || []).find(p => p.id === MADNESS) || null : null;
   const BOX_COPY = {
-    [MADNESS]: {kicker:'Mystery Box', lead:MADNESS_LINE, top:' Hits In The Box', short:t => t},
+    [MADNESS]: {kicker:'Mystery Box', tags:madnessTags, top:' Hits In The Box', short:t => t},
     '': {kicker:'Mystery Box', lead:'Five different booster packs, factory sealed. Keep them in your Vault, ship them home to open yourself, or sell them back.', top:'', short:t => t.replace(/ Booster Packs /, ' Packs ')}
   };
   function featureBox(pack = featuredBox()) {
@@ -608,9 +612,11 @@
       '<h2 id="'+titleId+'">'+link('packs/'+enc(pack.id), esc(packTitle(pack)), 'cb-feature-title')+'</h2>'+
       /* SITE (Trevor, Dec 13 2026: one line each on phones): phones show the shorter "5 Sealed Packs In Every Box". */
       '<p class="cb-count-line"><span class="cb-count-long">'+esc(countText(pack, true))+'</span><span class="cb-count-short" aria-hidden="true">'+esc(copy.short(countText(pack, true)))+'</span></p>'+
-      '<p class="cb-feature-lead">'+esc(copy.lead)+'</p>'+
-      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), 'View Box<span class="cb-feature-odds-word"> &amp; Odds</span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
-      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="'+titleId+'-top">Top '+chases.length+(copy.top || (chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box')+'</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="'+titleId+'-top">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
+      (copy.tags || '<p class="cb-feature-lead">'+esc(copy.lead)+'</p>')+
+      '<div class="cb-feature-actions cb-edition-name">'+tileBuy(pack, price)+(sale ? '<s class="cb-feature-was"><span class="cb-sr-only">Normally </span>'+number(pack.listPriceBits)+'</s>' : '')+link('packs/'+enc(pack.id), '<span>View Box<span class="cb-feature-odds-word"> &amp; Odds</span></span>'+icon('arrow',15), 'cb-secondary')+'</div></div>'+
+      /* SITE (Trevor, Dec 28 2026: "it needs to be condensed"): the hits sit beside the copy on computers, and keep their places while the box's items are still loading. */
+      (!chases.length && pack.id === MADNESS && !(pack.cards || []).length && pack.remaining > 0 ? '<div class="cb-feature-top cb-feature-wait" aria-hidden="true"><p class="cb-chase-heading">Top <span class="cb-feature-n">5</span>'+copy.top+'</p><ul class="cb-chase-list cb-feature-chases">'+'<li><i></i></li>'.repeat(5)+'</ul></div>' : '')+
+      (chases.length ? '<div class="cb-feature-top"><p class="cb-chase-heading" id="'+titleId+'-top">Top <span class="cb-feature-n">'+chases.length+'</span>'+(copy.top || (chases.some(({card}) => card.kind === 'sealed' && /\bbox\b/i.test(card.sealedType || '')) ? ' Hits' : ' Packs')+' In The Box')+'</p><ul class="cb-chase-list cb-feature-chases" aria-labelledby="'+titleId+'-top">'+chases.map(({card,key}) => '<li>'+pullCardLink(card,key,pack,true)+'</li>').join('')+'</ul></div>' : '')+'</section>';
   }
   /* SITE (Trevor, Dec 15 2026, Pixel Pack): on desktop the Mystery Box joins the pack rows as a normal pack card (two rows
      of 5); on phones it keeps its banner, which sits right under the first pack (Pixel leads the page). Both are drawn and
@@ -2650,12 +2656,11 @@
     return rows.length ? '<div class="cb-kind-odds"><small>' + (many ? 'Chance of at Least One per Box' : 'What\'s In the Box') + '</small><ul>' + rows.join('') + '</ul></div>' : '';
   }
   /* SITE: Monday Madness (Trevor, Dec 27 2026: "explain what the box is better", then "cleaner and easier to understand. It's a lot
-     of text"): one line under the name (in place of the category list), and under the Buy buttons a picture of each kind of item
+     of text"): three tags under the name (in place of the category list), and under the Buy buttons a picture of each kind of item
      with the chance that a box holds at least one. */
-  const madnessLead = '<p class="cb-mad-lead">' + esc(MADNESS_LINE) + '</p>';
   function madnessKinds(pack) {
     const chance = pack.kindChance || {};
-    const kinds = [['slab','Graded Slab'],['card','Single'],['sealed','Booster Pack']].filter(([k]) => (pack.itemKinds || []).includes(k) || chance[k] > 0);
+    const kinds = [['slab','Graded Slab'],['sealed','Booster Pack'],['card','Single']].filter(([k]) => (pack.itemKinds || []).includes(k) || chance[k] > 0);
     return !kinds.length ? '' : '<section class="cb-mad-kinds" aria-labelledby="cb-mad-kinds-title"><h2 id="cb-mad-kinds-title">What Can Be Inside</h2><small>Chance of at Least One in a Box</small><ul>'+
       kinds.map(([k, name]) => '<li><img alt="" src="/site/img/madness-box/kind-'+k+'-v1.webp" height="150" loading="lazy" decoding="async"><span>'+name+'</span><b>'+(chanceText(chance[k] || 0) || '0%')+'</b></li>').join('')+
       '</ul><p>Keep them, ship them home or sell them back.</p></section>';
