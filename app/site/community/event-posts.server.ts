@@ -49,7 +49,9 @@ export type EventPost = {
 const during = (e: { startsAt: string; endsAt: string } | null | undefined, now: Date) => Boolean(e) && now.getTime() >= Date.parse(e!.startsAt) && now.getTime() < Date.parse(e!.endsAt);
 
 const partyOn = (env: Env, now: Date) => during(partyConfig(env), now);
-const tuesdayHunt = (env: Env, now: Date) => during(spotlightEvents(env).find((e) => e.id.startsWith("box-hunt-2026-12-29")), now);
+const hunt = (env: Env, day: string) => spotlightEvents(env).find((e) => e.id.startsWith(`box-hunt-${day}`));
+const tuesdayHunt = (env: Env, now: Date) => during(hunt(env, "2026-12-29"), now);
+const fridayHunt = (env: Env, now: Date) => during(hunt(env, "2027-01-01"), now);
 
 export const EVENT_POSTS: readonly EventPost[] = [
   {
@@ -281,6 +283,41 @@ export const EVENT_POSTS: readonly EventPost[] = [
     art: ["thu-midnight.jpg"],
     pin: { until: "2027-01-01T06:00:00Z", link: "/packs", label: "Open a Pack" },
     live: partyOn,
+  },
+  // 20% on every top-up all day and a Box Hunt from 4 PM (Trevor, Dec 29 2026: "Friday can be a big box hunt and 20% bonus").
+  {
+    id: "2027-01-01-morning",
+    at: "2027-01-01T15:05:00Z",
+    until: "2027-01-01T21:00:00Z",
+    body: "Happy New Year! +20% Bonus Cardbits on every top-up today, until midnight CT. $100 gets you 12,000. The Box Hunt starts at 4 PM.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2027-01-01T22:05:00Z", link: "/cardbits", label: "Buy Cardbits" },
+    live: (env) => Boolean(hunt(env, "2027-01-01")),
+    event: "topup_bonus",
+  },
+  {
+    id: "2027-01-01-box-hunt",
+    at: "2027-01-01T22:05:00Z",
+    until: "2027-01-02T01:00:00Z",
+    body: "The New Year's Box Hunt is live! Sealed booster boxes are hidden in the Booster Mystery Box, and every top-up gets +20% Bonus Cardbits. Both end at midnight CT. cardbit.com",
+    art: ["fri-box-hunt.jpg"],
+    pin: { until: "2027-01-02T04:00:00Z", link: "/packs/booster-box", label: "Open the Box" },
+    live: fridayHunt,
+    event: "topup_bonus",
+  },
+  {
+    id: "2027-01-01-last-call",
+    at: "2027-01-02T04:00:00Z",
+    until: "2027-01-02T05:45:00Z",
+    body: "Last call: the Box Hunt and +20% on every top-up both end at midnight CT.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2027-01-02T06:00:00Z", link: "/packs/booster-box", label: "Open the Box" },
+    live: fridayHunt,
+    event: "topup_bonus",
   },
 ];
 

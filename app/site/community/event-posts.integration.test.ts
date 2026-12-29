@@ -40,7 +40,7 @@ describe("event post copy", () => {
   });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
-    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM", "Tue 9:05 AM", "Tue 4:05 PM", "Tue 10:00 PM", "Wed 9:05 AM", "Wed 4:05 PM", "Wed 10:00 PM", "Thu 9:05 AM", "Thu 4:05 PM", "Thu 11:05 PM"]);
+    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM", "Tue 9:05 AM", "Tue 4:05 PM", "Tue 10:00 PM", "Wed 9:05 AM", "Wed 4:05 PM", "Wed 10:00 PM", "Thu 9:05 AM", "Thu 4:05 PM", "Thu 11:05 PM", "Fri 9:05 AM", "Fri 4:05 PM", "Fri 10:00 PM"]);
   });
   it("pings @everyone at most twice a day (Trevor, Dec 26 2026)", () => {
     const days = new Map<string, number>();
@@ -192,6 +192,22 @@ describe.skipIf(!url)("event posts", () => {
     expect(await run(party.at, on)).toEqual([]);
     expect(await run(last.at, on)).toEqual([`${last.id}: discord posted`, `${last.id}: pinned`]);
     expect(sent(f)).toHaveLength(2);
+  });
+
+  it("posts Friday's Box Hunt once, and only with the hunt and the 20% on", async () => {
+    const [morning, box, last] = ["morning", "box-hunt", "last-call"].map((n) => EVENT_POSTS.find((p) => p.id === `2027-01-01-${n}`)!), f = ok();
+    const SITE_BOX_HUNT = JSON.stringify([{ id: "box-hunt-2027-01-01", packId: "booster-box", copyIds: ["copy-box-1"], startsAt: "2027-01-01T22:00:00.000Z", endsAt: "2027-01-02T06:00:00.000Z", label: "Box Hunt" }]);
+    const on = { ...env, SITE_BOX_HUNT }, run = (p: { at: string }, e: NodeJS.ProcessEnv, min = 1) => runEventPosts(db, f, e, at(p.at, min));
+    expect((await run(box, on))[0]).toContain("waiting");
+    const id = "evt_post_bonus_fri";
+    await db.siteEvent.create({ data: { id, kind: "topup_bonus", title: "20% Bonus", multiplier: 1.2, startsAt: at("2027-01-01T06:00:00Z"), endsAt: at("2027-01-02T06:00:00Z") } });
+    expect((await run(morning, env))[0]).toContain("waiting");
+    expect(await run(morning, on)).toEqual([`${morning.id}: pinned`]);
+    expect((await run(box, env))[0]).toContain("waiting");
+    expect(await run(box, on)).toEqual([`${box.id}: discord posted`, `${box.id}: pinned`]);
+    expect(await run(last, on)).toEqual([`${last.id}: pinned`]);
+    expect(sent(f)).toHaveLength(1);
+    await db.siteEvent.deleteMany({ where: { id } });
   });
 
   it("pins Monday morning's note only while the free pack promo, the countdown and the Mew giveaway are on", async () => {
