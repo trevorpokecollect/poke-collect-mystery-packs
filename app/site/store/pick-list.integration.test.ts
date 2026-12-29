@@ -91,8 +91,8 @@ describe.skipIf(!url)("list pack", () => {
     expect(cards.map((c) => c.id)).toEqual(list.ids);
     expect(new Set(cards.map((c) => c.packId)).size).toBe(3); // cards stay in their home pools
     expect(cards.some((c) => c.packId === "crown")).toBe(false); // a shared-pool pack keeps its own chases
-    // Gold cards the Crown Pack also draws (1,000 to 8,000) are already in two packs.
-    expect(cards.some((c) => c.packId === "gold" && c.retailBits! < 8000)).toBe(false);
+    // Gold cards the Crown Pack also draws (1,000 to 8,000) can be on it too: a card may sit in three packs (Dec 29 2026).
+    expect(cards.some((c) => c.packId === "gold" && c.retailBits! < 8000)).toBe(true);
     // The published version anyone can recheck.
     const v = (await poolVersion(db, "list:collector", 1))!;
     expect(v.poolIds).toEqual(list.ids);

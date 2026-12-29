@@ -182,8 +182,15 @@ describe("list pack rules", () => {
     expect(r.removed.length).toBeGreaterThan(0);
   });
 
-  it("never lists a card two other packs can already draw", () => {
-    const cards = [...stock(120), ...stock(5, 2).map((c) => ({ ...c, id: `x${c.id}`, key: `x${c.key}` }))];
+  it("Collector keeps its tiers when Crown's list holds most of the mid-value cards too (Dec 29 2026: 53% Commons)", () => {
+    const cards = stock(120).map((c) => (c.v >= 900 && c.v < 10_000 ? { ...c, others: 2 } : c));
+    const r = pickList(input(cards));
+    for (const t of rule.tiers) expect(Math.abs((100 * (r.tiers[t.name] ?? 0)) / r.ids.length - t.pct), t.name).toBeLessThan(1);
+    expect(LIST_RULES.collector.maxPacks).toBe(LIST_RULES.crown.maxPacks);
+  });
+
+  it("never lists a card three other packs can already draw", () => {
+    const cards = [...stock(120), ...stock(5, 3).map((c) => ({ ...c, id: `x${c.id}`, key: `x${c.key}` }))];
     expect(pickList(input(cards)).ids.some((id) => id.startsWith("x"))).toBe(false);
   });
 

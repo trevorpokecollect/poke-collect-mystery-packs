@@ -111,7 +111,9 @@ export const LIST_RULES: Record<string, ListRule> = {
     singleMaxBits: 15_000,
     // Trevor Dec 27 2026: "Collector apparently is sharing its mythic, so we need to change that".
     ownMythic: true,
-    maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 2,
+    // Dec 29 2026: 2 -> 3 packs, the same as every other list. When Crown began to draw from a list of about 750 cards, most
+    // cards between 1,000 and 2,300 were then in their own pack and Crown, and Collector filled up with Commons (39% -> 53%).
+    maxJapanesePct: 40, newPerDayPct: 90, maxPacks: 3,
   },
   // Chase (Dec 24 2026): 6,000 Cardbits, worst card 40% of the price as at its launch. Its Dec 11 ladder (Common 40%,
   // Uncommon 31% from 3,825, Rare 20% from the pack price) with one Mythic on top. 150 cards, so most can change every
