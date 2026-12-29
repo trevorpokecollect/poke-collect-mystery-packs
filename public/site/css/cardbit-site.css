@@ -2545,3 +2545,4 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
 @keyframes cbsg-hum { from { transform:scale(.985) rotate(-.6deg); } to { transform:scale(1.015) rotate(.6deg); } }
 @keyframes cbsg-pop { 0% { transform:scale(1.7); } 100% { transform:none; } }
 @keyframes cbsg-ring { 0% { opacity:.9; transform:scale(.7); } 100% { opacity:0; transform:scale(1.5); } }
+@media (max-width: 760px) { .cbd-fit .cbpr-row.has-surge { flex-wrap:wrap; justify-content:center; } .cbd-fit .has-surge > .cbpr-xp { flex:1 1 100%; } .cbd-fit .cbpr-stocking.cbpr-surge { flex:none; padding:5px 8px; gap:5px; } .cbd-fit .cbpr-surge .cbpr-stocking-kicker, .cbd-fit .cbpr-surge .cbpr-surge-what { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; } .cbd-fit .cbpr-stocking.cbpr-surge b { font-size:16px; } }

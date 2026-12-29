@@ -342,7 +342,7 @@
       row.append(sp);
     }
     // Power Surge (Dec 30 2026): the multiplier the server already rolled and paid inside this pack's XP and Sparks.
-    if (srg) { row.append(surgeNode(srg, earnedXp, earnedSparks)); if (first) playSurge(srg, earnedXp, earnedSparks); }
+    if (srg) { row.classList.add('has-surge'); row.append(surgeNode(srg, earnedXp, earnedSparks)); if (first) playSurge(srg, earnedXp, earnedSparks); }
     // Stocking Stuffers (Dec 21 2026): the surprise bonus the server already rolled and paid for this paid pack.
     if (stk) { row.append(stockingNode(stk)); if (first) playStocking(stk); }
     // Pick a Present (Dec 22 2026): three hidden presents; the picker opens by itself the first time.
@@ -429,7 +429,9 @@
     const x = Number(srg.x) || 2, n = el('div', 'cbpr-stocking cbpr-surge is-x' + x);
     const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = '/site/img/events/power-surge.webp';
     const text = el('div');
-    text.append(el('small', 'cbpr-stocking-kicker', 'Power Surge'), el('b', '', x + '× ' + (sparks ? 'XP and Sparks' : 'XP')),
+    // Phones have no room for the words next to the XP bar: there the XP bar gets its own line and the tile is the bolt and "3×".
+    const line = el('b', '', x + '×'); line.append(el('span', 'cbpr-surge-what', ' ' + (sparks ? 'XP and Sparks' : 'XP')));
+    text.append(el('small', 'cbpr-stocking-kicker', 'Power Surge'), line,
       el('small', '', 'Already in the ' + (sparks ? 'XP and Sparks' : 'XP') + ' From This Pack.'));
     n.append(icon, text);
     return n;
