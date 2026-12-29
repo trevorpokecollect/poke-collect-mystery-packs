@@ -1283,7 +1283,7 @@
     const odds=''; /* Trevor 6:32 PM CT Dec 15: odds are on the pack page; no "1 in N" here */
     /* Pack Chase (Trevor, Dec 18 2026: "a base set booster pack chase in the Booster Mystery Box"): same bar, a sealed
        booster PACK instead of whole boxes, titled with the event's own name. */
-    const chase=h.allBoxes===false, title=chase?String(h.label||'Pack Chase'):'Box Hunt', item=String(h.boxes[0].name||'').replace(/\s*\[[^\]]*\]\s*/g,' ').trim();
+    const chase=h.allBoxes===false&&String(h.label||'')!=='Box Hunt', title=chase?String(h.label||'Pack Chase'):'Box Hunt', item=String(h.boxes[0].name||'').replace(/\s*\[[^\]]*\]\s*/g,' ').trim();
     /* ETBs and UPCs in the hunt are named first (Trevor, Dec 28 2026: "Change the banners for those too"). */
     const others=new Map(); for (const b of h.boxes) if (!/booster box/i.test(String(b.name||''))) {
       const s=String(b.name||'').replace(/\s*[\[(][^\])]*[\])]/g,'').replace(/Pokemon/g,'Pok\u00e9mon').replace(/Elite Trainer Box/i,'ETB').replace(/Ultra[\s-]*Premium Collection/i,'UPC').replace(/\s+/g,' ').trim();
@@ -1291,6 +1291,20 @@
     }
     const parts=[...others].slice(0,3).map(([s,k])=>'<b>'+esc(s)+(k>1?'s':'')+'</b>'); if (h.boxes.some(b=>/booster box/i.test(String(b.name||'')))) parts.push('<b>Sealed Booster Boxes</b>');
     const text=!chase&&others.size?'Chase the '+(parts.length>1?parts.slice(0,-1).join(', ')+(parts.length>2?',':'')+' and '+parts[parts.length-1]:parts[0])+' in the '+esc(packTitle(p))+'. Pull One and It\u2019s Yours.':chase?'<b>A Sealed '+esc(item)+'</b> Is Hiding in the '+esc(packTitle(p))+'. Pull It and It\u2019s Yours.':'<b>'+word+'</b> '+(n===1?'Is':'Are')+' Hiding in the '+esc(packTitle(p))+'. Pull One and the Whole Box Is Yours.'+esc(odds);
+    /* Slim Box Hunt (Trevor, Dec 29 2026: "Make the box hunt and restock slimmer, and more appealing"): one row, a lineup of
+       the boxes that are in right now, the kinds of box by name. The Massive Restock bar has the same shape. */
+    if (!chase) {
+      const kind=b=>{const t=String(b.name||'');return /elite trainer/i.test(t)?'etb':/ultra[\s-]*premium/i.test(t)?'upc':/booster box/i.test(t)?'box':'more';};
+      const seenPic=new Set(), all=h.boxes.filter(b=>safeImage(b.image)&&!seenPic.has(b.image)&&seenPic.add(b.image)), of=k=>all.filter(b=>kind(b)===k);
+      const kinds=new Set(h.boxes.map(kind)), said=[kinds.has('etb')&&'ETBs',kinds.has('upc')&&'UPCs',kinds.has('box')&&'Booster Boxes'].filter(Boolean);
+      const what=!said.length?'Sealed Boxes':said.length===1?said[0]+(kinds.has('more')?' & More':''):kinds.has('more')?said.join(', ')+' & More':said.slice(0,-1).join(', ')+' & '+said[said.length-1];
+      const boxes=of('box'), lineup=[of('etb')[0],boxes[0],boxes[1],of('upc')[0],boxes[2],of('etb')[1],...boxes.slice(3),...of('more'),...of('upc').slice(1)].filter(Boolean).slice(0,6);
+      return '<section class="cbi-bar cbi-hunt cbi-slim" aria-label="Box Hunt">'+
+        link('packs/'+enc(p.id),lineup.map((b,k)=>'<img style="--i:'+k+'" alt="" src="'+esc(safeImage(b.image))+'" decoding="async">').join(''),'cbs-art cbs-boxes','tabindex="-1" aria-hidden="true"')+
+        '<div class="cbi-copy"><h2>Box Hunt</h2><p class="cbi-text"><b>'+esc(what)+'</b> <span>Hiding in the '+esc(packTitle(p))+'</span></p></div>'+
+        '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+        link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
+    }
     return '<section class="cbi-bar cbi-hunt'+(chase?' cbi-chase':'')+'" aria-label="'+esc(title)+'">'+link('packs/'+enc(p.id),art,'cbi-art','tabindex="-1" aria-hidden="true"')+
       '<div class="cbi-copy"><p class="cbi-kicker">Limited Event</p><h2>'+esc(title)+'</h2>'+
       '<p class="cbi-text">'+text+'</p></div>'+
@@ -1306,11 +1320,9 @@
     const cards=(r.cards||[]).filter(c=>safeImage(c.image)); if (cards.length<3) return '';
     const label=c=>c.name+(c.grade?' '+c.grade:'');
     const packName=id=>{const p=(state.packs||[]).find(x=>x.id===id);return p?packTitle(p):'';};
-    const strip=cards.map(c=>'<li'+(c.slab?' class="is-slab"':'')+'>'+link('packs/'+enc(c.packId),'<img alt="" src="'+esc(safeImage(c.image))+'" decoding="async">','','aria-label="'+esc(label(c)+(packName(c.packId)?', in the '+packName(c.packId):''))+'" title="'+esc(label(c))+'"')+'</li>').join('');
-    return '<section class="cbi-bar cbi-restock" aria-label="'+esc(r.title||'Massive Restock')+'">'+
-      '<div class="cbi-copy"><p class="cbi-kicker">Just Added</p><h2>'+esc(r.title||'Massive Restock')+'</h2>'+
-      '<p class="cbi-text">New Chase Cards'+(cards.some(c=>c.slab)?' &amp; Slabs':'')+' in Packs Now<span class="cbk-names">: '+cards.slice(0,3).map(c=>'<b>'+esc(label(c))+'</b>').join(', ')+(cards.length>3?' &amp; More':'')+'</span>.</p></div>'+
-      '<ul class="cbk-cards" style="--n:'+cards.length+'">'+strip+'</ul>'+
+    const strip=cards.slice(0,6).map((c,k)=>link('packs/'+enc(c.packId),'<img alt="" src="'+esc(safeImage(c.image))+'" decoding="async">',c.slab?'is-slab':'','style="--i:'+k+'" aria-label="'+esc(label(c)+(packName(c.packId)?', in the '+packName(c.packId):''))+'" title="'+esc(label(c))+'"')).join('');
+    return '<section class="cbi-bar cbi-restock cbi-slim" aria-label="'+esc(r.title||'Massive Restock')+'"><div class="cbs-art cbs-cards">'+strip+'</div>'+
+      '<div class="cbi-copy"><h2>'+esc(r.title||'Massive Restock')+'</h2><p class="cbi-text"><b>New Chase Cards'+(cards.some(c=>c.slab)?' &amp; Slabs':'')+'</b> <span>in Packs Now</span></p></div>'+
       '<div class="cbi-side"><a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }
   /* SITE: Top-Up Bonus bar above the packs (Trevor, Dec 17 2026: "a 15% Top up bonus from 12pm-6pm ... make a big banner
@@ -2125,7 +2137,7 @@
     return '<div class="cbx-gw cbx-gw-mew cbx-gw-two"'+(m.claimed?' data-entered':'')+'><div class="cbx-gw-in">'+
       '<a class="cbx-gw-link" href="/mew" aria-label="RGB Mew Giveaway: '+m.boost+' Times the Entries Today"></a>'+
       '<span class="cbx-gw-stage" aria-hidden="true"><span class="cbx-gw-float"><img src="https://product-images.tcgplayer.com/fit-in/400x400/717608.jpg" alt="" decoding="async" data-item="card"></span></span>'+
-      '<span class="cbx-gw-copy"><em>'+m.boost+'\u00d7 Entries Today on Cardbit Top-Ups<i> \u00b7 Ends at Midnight CT</i></em><strong>Win an RGB Mew</strong><small>Every $1<i> of Cardbits</i> = <b>'+rate+' Entries</b><i> Today (Normally '+m.per100+')</i></small></span>'+
+      '<span class="cbx-gw-copy"><em>Win an RGB Mew<i> \u00b7 Ends at Midnight CT</i><u> \u00b7 Ends in '+ends+'</u></em><strong><b class="cbx-gw-x2">'+m.boost+'\u00d7</b> Entries Today</strong><small>On Cardbit Top-Ups: $1 = <b>'+rate+' Entries</b><i> (Normally '+m.per100+')</i></small></span>'+
       '<span class="cbx-gw-stats"><span class="cbx-gw-stat"><small>Your Entries</small><b>'+(state.account?Number(m.entries).toLocaleString('en-US'):'\u2014')+'</b></span>'+
       '<span class="cbx-gw-stat cbx-gw-clock"><small>'+m.boost+'\u00d7 Ends In</small><b>'+ends+'</b></span></span>'+
       '<span class="cbx-gw-acts"><button type="button" class="cbx-gw-go cbx-gw-buy" data-cb-buy-cardbits>Buy Cardbits</button><a class="cbx-gw-go cbx-gw-free" href="/mew">'+(m.claimed?'\u2713 Free Entry Claimed':'Enter Free')+'</a></span></div></div>';
