@@ -116,11 +116,6 @@ function css(n: number) {
 @media (max-height:625px),(max-width:350px) and (max-height:690px){.cbfp-top~*{order:3}.cbfp .cbfp-k,.cbfp .cbfp-h,.cbfp .cbfp-s{order:0}.cbfp .cbfp-go{order:1;margin-top:12px}.cbfp .cbfp-on{order:1}}
 @media (max-height:500px){.cbfp .cbfp-k,.cbfp .cbfp-s{display:none}.cbfp .cbfp-go{min-height:50px;margin-top:6px}.cbfp .cbfp-on{margin-top:8px}}
 @media (min-width:700px){.cbfp{--ph:clamp(150px,33vh,330px);--ph:clamp(150px,33svh,330px)}.cbfp-top img{width:150px;height:30px}.cbfp-k{font-size:13px}.cbfp-s{max-width:46em}.cbfp-steps li{flex-direction:row;justify-content:center;gap:9px;font-size:15px}}
-/* Trustpilot rating (Dec 28 2026): the reel gives up its height, so the buttons stay where they were. On short screens it goes under them. */
-.cbfp-tp{flex:none;display:flex;align-items:center;justify-content:center;width:100%;height:24px;margin-top:8px}
-@media (max-width:699px) and (min-height:701px){.cbfp.has-tp{--ph:clamp(100px,33vh - 120px,330px);--ph:clamp(100px,33svh - 120px,330px)}}
-@media (min-width:700px){.cbfp.has-tp{--ph:clamp(130px,33vh - 32px,330px);--ph:clamp(130px,33svh - 32px,330px)}}
-@media (max-width:699px) and (max-height:700px){.cbfp .cbfp-tp{order:2;margin-top:14px}.cbfp .cbfp-steps,.cbfp .cbfp-fine{order:3}}
 @keyframes cbfpReel{${reel}}
 @keyframes cbfpPop{0%,${pct(0.64 / n)}{transform:none;opacity:1}${pct(1 / n)},${pct(1 - 0.36 / n)}{transform:scale(.84);opacity:.62}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.cbfp-strip,.cbfp-strip img{animation:none}.cbfp-strip i:nth-child(${SIDE + 1}) img{transform:none;opacity:1}}
@@ -154,9 +149,8 @@ a.dataset.wait="1";var was=a.innerHTML,t0=Date.now();if(a.className)a.textConten
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The block that goes ahead of the store, and its <head> hints. `slugs` = the packs that can come up, in reel order.
- *  `away`: the browser its button opens from inside an app, on the site at `origin`. `rating`: our Trustpilot business unit, when the
- *  live rating shows above the button (engage/tp-rating.server.ts). */
-export function adPackBlock(slugs: string[], search = "", preview = false, away: { to: Away; origin: string } | null = null, rating: string | null = null) {
+ *  `away`: the browser its button opens from inside an app, on the site at `origin`. */
+export function adPackBlock(slugs: string[], search = "", preview = false, away: { to: Away; origin: string } | null = null) {
   const packs = slugs.length ? slugs : REEL_FALLBACK, n = packs.length, wrap = (i: number) => packs[((i % n) + n) % n];
   const srcset = (s: string) => (SMALL.has(s) ? `${fastUrl(`pack-${s}-side.webp`)} 300w, ${fastUrl(`pack-${s}.webp`)} 480w` : "");
   const SIZES = "(min-width: 700px) 180px, 110px";
@@ -177,12 +171,11 @@ export function adPackBlock(slugs: string[], search = "", preview = false, away:
   }
   const html =
     css(n) +
-    `<section class="cbfp${rating ? " has-tp" : ""}" id="cb-first-pack" aria-labelledby="cbfp-h"${preview ? ` data-preview="1"` : ""}>` +
+    `<section class="cbfp" id="cb-first-pack" aria-labelledby="cbfp-h"${preview ? ` data-preview="1"` : ""}>` +
     `<div class="cbfp-top"><img src="${fastUrl("brand-lockup.webp")}" width="400" height="80" alt="cardbit"><a href="${signIn("/")}"><span>Have an Account?</span><b>Sign In</b></a></div>` +
     `<p class="cbfp-k">No Purchase Needed</p><h1 class="cbfp-h" id="cbfp-h"><span>Spin For Your</span><b>Free Pack</b></h1>` +
     `<p class="cbfp-s">Open a Pokémon Pack Online. Keep the Cards, Ship Them Home or Sell Them Back.</p>` +
     `<div class="cbfp-stage" aria-hidden="true"><div class="cbfp-win"><div class="cbfp-strip">${items}</div></div><div class="cbfp-frame"></div></div>` +
-    (rating ? `<div class="cbfp-tp" data-cb-rate="star" data-bu="${esc(rating)}"></div>` : "") +
     `<a class="cbfp-go" ${goes}>Get My Free Pack</a><a class="cbfp-on" href="/" data-on>Continue to Cardbit</a>` +
     `<ol class="cbfp-steps"><li><b>1</b>Sign In</li><li><b>2</b>Join Emails and Texts</li><li><b>3</b>Spin and Open</li></ol>` +
     `<p class="cbfp-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p></section>` +
