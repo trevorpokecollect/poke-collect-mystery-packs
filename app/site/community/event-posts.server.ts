@@ -19,6 +19,7 @@ import { postAnnouncement } from "../play/chat-announce.server";
 import { xmasEveConfig } from "../promos/christmas-eve.server";
 import { mewLive } from "../promos/mew-mode";
 import { newYearLive } from "../promos/new-year-mode";
+import { partyConfig } from "../promos/party-mode";
 
 type Env = NodeJS.ProcessEnv;
 export type EventPost = {
@@ -47,6 +48,7 @@ export type EventPost = {
 
 const during = (e: { startsAt: string; endsAt: string } | null | undefined, now: Date) => Boolean(e) && now.getTime() >= Date.parse(e!.startsAt) && now.getTime() < Date.parse(e!.endsAt);
 
+const partyOn = (env: Env, now: Date) => during(partyConfig(env), now);
 const tuesdayHunt = (env: Env, now: Date) => during(spotlightEvents(env).find((e) => e.id.startsWith("box-hunt-2026-12-29")), now);
 
 export const EVENT_POSTS: readonly EventPost[] = [
@@ -250,6 +252,35 @@ export const EVENT_POSTS: readonly EventPost[] = [
     chatOnly: true,
     pin: { until: "2026-12-31T06:00:00Z", link: "/packs", label: "Open a Pack" },
     event: "power_surge",
+  },
+  {
+    id: "2026-12-31-morning",
+    at: "2026-12-31T15:05:00Z",
+    until: "2026-12-31T21:00:00Z",
+    body: "It's New Year's Eve! Get a free pack for every $35 you top up, all day until midnight CT. The party starts at 4 PM, and every paid pack comes with a party popper.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-31T22:05:00Z", link: "/cardbits?cb_buy=3500", label: "Get Cardbits" },
+    event: "topup_spin",
+  },
+  {
+    id: "2026-12-31-party",
+    at: "2026-12-31T22:05:00Z",
+    until: "2027-01-01T01:00:00Z",
+    body: "The New Year's Eve Party is on until midnight CT! Every paid pack comes with a party popper, and every popper has a prize. A new slab goes in every hour from 6 PM to 11 PM. cardbit.com",
+    art: ["thu-party.jpg", "thu-prizes.jpg"],
+    pin: { until: "2027-01-01T05:05:00Z", link: "/packs", label: "Open a Pack" },
+    live: partyOn,
+  },
+  {
+    id: "2026-12-31-last-hour",
+    at: "2027-01-01T05:05:00Z",
+    until: "2027-01-01T05:45:00Z",
+    body: "Last hour of 2026! If you've bought Cardbits, open a paid pack before midnight CT and a free pack is yours at midnight. The final slab, Umbreon ex Terastal Fest PSA 10, went into the party poppers at 11 PM. cardbit.com",
+    art: ["thu-midnight.jpg"],
+    pin: { until: "2027-01-01T06:00:00Z", link: "/packs", label: "Open a Pack" },
+    live: partyOn,
   },
 ];
 

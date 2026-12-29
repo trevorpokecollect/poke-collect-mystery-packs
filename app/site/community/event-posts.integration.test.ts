@@ -40,7 +40,7 @@ describe("event post copy", () => {
   });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
-    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM", "Tue 9:05 AM", "Tue 4:05 PM", "Tue 10:00 PM", "Wed 9:05 AM", "Wed 4:05 PM", "Wed 10:00 PM"]);
+    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM", "Tue 9:05 AM", "Tue 4:05 PM", "Tue 10:00 PM", "Wed 9:05 AM", "Wed 4:05 PM", "Wed 10:00 PM", "Thu 9:05 AM", "Thu 4:05 PM", "Thu 11:05 PM"]);
   });
   it("pings @everyone at most twice a day (Trevor, Dec 26 2026)", () => {
     const days = new Map<string, number>();
@@ -179,6 +179,19 @@ describe.skipIf(!url)("event posts", () => {
     expect(await run(last.at)).toEqual([`${last.id}: pinned`]);
     expect(sent(f).map((m) => m.allowed_mentions.parse)).toEqual([["everyone"]]);
     await db.siteEvent.deleteMany({ where: ids });
+  });
+
+  it("posts the New Year's Eve party twice, and only while the party is on", async () => {
+    const [party, last] = ["party", "last-hour"].map((n) => EVENT_POSTS.find((p) => p.id === `2026-12-31-${n}`)!), f = ok();
+    const SITE_NYE = JSON.stringify({ id: "nye-2026", startsAt: "2026-12-31T22:00:00Z", endsAt: "2027-01-01T06:00:00Z", big: { bitsPer: 200000, prizes: [] }, sealed: { bitsPer: 80000, copyIds: [] } });
+    const run = (iso: string, e: NodeJS.ProcessEnv) => runEventPosts(db, f, e, at(iso, 1));
+    expect((await run(party.at, env))[0]).toContain("waiting");
+    expect((await run(last.at, env))[0]).toContain("waiting");
+    const on = { ...env, SITE_NYE };
+    expect(await run(party.at, on)).toEqual([`${party.id}: discord posted`, `${party.id}: pinned`]);
+    expect(await run(party.at, on)).toEqual([]);
+    expect(await run(last.at, on)).toEqual([`${last.id}: discord posted`, `${last.id}: pinned`]);
+    expect(sent(f)).toHaveLength(2);
   });
 
   it("pins Monday morning's note only while the free pack promo, the countdown and the Mew giveaway are on", async () => {
