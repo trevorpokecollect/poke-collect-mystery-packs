@@ -2551,7 +2551,12 @@ async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {
         const lBand = evBand(lender);
         const ls = lstate.get(id)!;
         const lAfter = evPct(ls.retail - v, ls.cards - 1, lender);
-        return !lBand || (lAfter != null && lAfter >= lBand.lo);
+        if (!lBand) return true;
+        if (lAfter == null || lAfter < lBand.lo) return false;
+        // Taking a card worth less than the lender's average raises its value; the safety check refuses that over the top
+        // (Dec 29 2026: Gold, so Sapphire got no Legendaries or Epics from the other packs either).
+        const lNow = evPct(ls.retail, ls.cards, lender);
+        return lAfter <= lBand.hi || (lNow != null && lAfter <= lNow);
       },
       take: (id, v) => {
         const ls = lstate.get(id)!;
@@ -2579,8 +2584,9 @@ async function blendBorrowChases(db: PrismaClient, opts: { only?: string[] } = {
         out.push({ packId: p.id, from, copies: cs.length, evBefore: plan.evBefore!, evAfter: plan.evAfter!, ...(first && plan.removes.length ? { returned: plan.removes.length } : {}) });
         first = false;
       } catch (e) {
+        // One lender's refusal doesn't stop the others (Dec 29 2026).
         console.error(`[auto-restock] blend borrow ${from} -> ${p.id} failed`, e);
-        break;
+        continue;
       }
     }
   }

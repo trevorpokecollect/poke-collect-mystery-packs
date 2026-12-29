@@ -182,4 +182,28 @@ describe.skipIf(!url)("Mythic refill for shared-pool packs (Dec 19 2026)", () =>
       process.env.SITE_BLEND_PACKS = "bm-blend=bm-src|en";
     }
   });
+
+  it("a lender at the top of its range is skipped, and the other packs still lend (Dec 29 2026: Gold stopped every Sapphire top-up)", async () => {
+    process.env.SITE_BLEND_PACKS = "bm-blend=bm-src|en|lendmax350|fill700avg340";
+    try {
+      const rules = [["Common", 0], ["Uncommon", 150], ["Rare", 350], ["Epic", 800], ["Legendary", 1700], ["Mythic", 3500]].map(([name, min]) => ({ name, min }));
+      const mix = [["Common", 27], ["Uncommon", 45], ["Rare", 20.1], ["Epic", 4], ["Legendary", 3.5], ["Mythic", 0.4]].map(([name, pct]) => ({ name, pct }));
+      await db.sitePack.update({ where: { id: "bm-src" }, data: { priceBits: 1000 } });
+      await db.sitePack.update({ where: { id: "bm-blend" }, data: { priceBits: 350, tierMix: mix as never, tierRules: rules as never, topTierMin: 3500, minValueBits: 100 } });
+      // Gold's shape: 98.7% of its price against a top of 98.89, so giving up any card under its average takes it over.
+      await db.sitePack.update({ where: { id: "bm-lend" }, data: { targetEvPct: 97, evBandPct: 1.89 } });
+      for (let i = 0; i < 21; i++) await put("bm-lend", `GoldBig${i}`, 4, 3730, "Japanese");
+      for (let i = 0; i < 4; i++) await put("bm-lend", `GoldHit${i}`, 4, 2000);
+      await put("bm-src", "Cheap", 200, 200);
+      await put("bm-src", "Fill", 250, 500);
+      for (let i = 0; i < 8; i++) await put("bm-src", `EpicPair${i}`, 2, 820 + i * 10);
+      await runAutoRestock(db, { force: true });
+      const own = await db.siteCopy.findMany({ where: { packId: "bm-blend", status: "POOLED" } });
+      expect(own.filter((c) => c.name!.startsWith("EpicPair")).length).toBeGreaterThanOrEqual(4);
+      expect(own.some((c) => c.name!.startsWith("GoldHit"))).toBe(false);
+      expect(await db.siteCopy.count({ where: { packId: "bm-lend", status: "POOLED" } })).toBe(100);
+    } finally {
+      process.env.SITE_BLEND_PACKS = "bm-blend=bm-src|en";
+    }
+  });
 });
