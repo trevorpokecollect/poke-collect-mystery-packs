@@ -2071,7 +2071,7 @@
     return '<div class="cbx-gw cbx-gw-mew cbx-gw-two"'+(m.claimed?' data-entered':'')+'><div class="cbx-gw-in">'+
       '<a class="cbx-gw-link" href="/mew" aria-label="RGB Mew Giveaway: '+m.boost+' Times the Entries Today"></a>'+
       '<span class="cbx-gw-stage" aria-hidden="true"><span class="cbx-gw-float"><img src="https://product-images.tcgplayer.com/fit-in/400x400/717608.jpg" alt="" decoding="async" data-item="card"></span></span>'+
-      '<span class="cbx-gw-copy"><em>'+m.boost+'\u00d7 Entries Today<i> \u00b7 Ends at Midnight CT</i></em><strong>Win an RGB Mew</strong><small>Every $1<i> of Cardbits</i> = <b>'+rate+' Entries</b><i> (Normally '+m.per100+')</i></small></span>'+
+      '<span class="cbx-gw-copy"><em>'+m.boost+'\u00d7 Entries Today on Cardbit Top-Ups<i> \u00b7 Ends at Midnight CT</i></em><strong>Win an RGB Mew</strong><small>Every $1<i> of Cardbits</i> = <b>'+rate+' Entries</b><i> Today (Normally '+m.per100+')</i></small></span>'+
       '<span class="cbx-gw-stats"><span class="cbx-gw-stat"><small>Your Entries</small><b>'+(state.account?Number(m.entries).toLocaleString('en-US'):'\u2014')+'</b></span>'+
       '<span class="cbx-gw-stat cbx-gw-clock"><small>'+m.boost+'\u00d7 Ends In</small><b>'+ends+'</b></span></span>'+
       '<span class="cbx-gw-acts"><button type="button" class="cbx-gw-go cbx-gw-buy" data-cb-buy-cardbits>Buy Cardbits</button><a class="cbx-gw-go cbx-gw-free" href="/mew">'+(m.claimed?'\u2713 Free Entry Claimed':'Enter Free')+'</a></span></div></div>';
