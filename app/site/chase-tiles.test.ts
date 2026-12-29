@@ -39,6 +39,17 @@ describe("top chases on pack tiles", () => {
     expect(tiles([pack("mystery", 1000, [low, card("A", 3000)])])[0]).toEqual(["A", "Raichu BREAK"]);
   });
 
+  it("shows a shared card on the pack where it is the higher tier, even when it lives in the other pack (Crown and Chase, Dec 29 2026)", () => {
+    const own = (id: string, bits: number, tier: string) => card(id, bits, { tier });
+    const chase = pack("chase", 6000, [own("Gastly", 50000, "Mythic"), own("Pikachu ex", 30925, "Legendary"), own("Charizard EX", 25050, "Legendary"), own("Leafeon ex", 23550, "Legendary"), own("Charizard V", 23200, "Legendary")], { blend: { sources: ["gold"] } });
+    const gold = pack("gold", 3500, [own("Umbreon ex", 40500, "Mythic"), own("Magmortar", 17886, "Legendary"), own("Eevee ex", 14500, "Legendary"), own("Gardevoir", 13925, "Legendary")]);
+    const crown = pack("crown", 2500, [own("Umbreon ex", 40500, "Mythic"), own("Pikachu ex", 30925, "Mythic"), own("Charizard EX", 25050, "Mythic"), own("Magmortar", 17886, "Legendary"), own("Snorlax", 13750, "Legendary")], { blend: { sources: ["chase", "gold"] } });
+    for (const order of [[chase, gold, crown], [crown, gold, chase]]) {
+      const shown = Object.fromEntries(tiles(order).map((names, i) => [order[i].id, names]));
+      expect(shown).toEqual({ chase: ["Gastly", "Leafeon ex", "Charizard V"], gold: ["Umbreon ex", "Magmortar", "Eevee ex"], crown: ["Pikachu ex", "Charizard EX", "Snorlax"] });
+    }
+  });
+
   it("shows two sealed boxes from one set, and a box next to its own packs (Box Hunt, Dec 29 2026)", () => {
     const sealed = (name: string, bits: number, catalogId: string, set: string) => card(name, bits, { kind: "sealed", number: "Sealed", printing: "Sealed", set, catalogId });
     expect(tiles([pack("booster-box", 3750, [
