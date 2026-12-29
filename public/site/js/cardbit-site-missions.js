@@ -208,6 +208,7 @@
           const v = (Number(String(n.textContent).replace(/[^0-9]/g, '')) || 0) + res.sparks;
           n.textContent = v.toLocaleString('en-US'); n.closest('.cb-sparks-link')?.setAttribute('aria-label', 'Sparks, Balance ' + v.toLocaleString('en-US'));
         }
+        window.CardbitSparks?.sync();
         // Unlock animation (Dec 4 2026): the same celebration toast as everywhere else on the site.
         if (!res.already) {
           const m = (j.missions || []).find(x => x.id === id), p = !m && j.period ? j.period.missions.find(x => x.id === id) : null;
@@ -362,7 +363,7 @@
       else if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
       else {
         if (j.potw) { data.potw = j.potw; note = 'Vote Saved.'; }
-        if (j.goals) { data.goals = j.goals; note = j.goalClaim && j.goalClaim.sparks ? 'Community Goal Claimed · +' + fmt(j.goalClaim.sparks) + ' Sparks' : 'Already Claimed.';
+        if (j.goals) { window.CardbitSparks?.sync(); data.goals = j.goals; note = j.goalClaim && j.goalClaim.sparks ? 'Community Goal Claimed · +' + fmt(j.goalClaim.sparks) + ' Sparks' : 'Already Claimed.';
           if (j.goalClaim && j.goalClaim.sparks && !j.goalClaim.already) for (const n of document.querySelectorAll('[data-sparks-balance]')) { const v = (Number(String(n.textContent).replace(/[^0-9]/g, '')) || 0) + j.goalClaim.sparks; n.textContent = v.toLocaleString('en-US'); } }
       }
     } catch (e) { note = 'Something Went Wrong. Try Again.'; }

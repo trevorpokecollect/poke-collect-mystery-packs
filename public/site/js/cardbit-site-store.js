@@ -167,6 +167,7 @@
         window.__cbStateAt = Date.now();
         keepSnap(body);
         window.CardbitStoreContext?.setState?.(shape(body)); // no redraw under the collector; the next page draws it
+        setBalances(body);
       } catch (e) { /* the next page load reads it */ }
     }, wait);
   }
@@ -507,7 +508,7 @@
   function setBalances(state) {
     const a = state?.account; if (!a) return;
     if (a.bits != null) for (const n of document.querySelectorAll('[data-wallet-balance]')) n.textContent = fmt(a.bits);
-    if (a.sparks != null && heldSparks == null) {
+    if (a.sparks != null && !heldNow()) {
       const v = fmt(a.sparks);
       for (const n of document.querySelectorAll('[data-sparks-balance]')) n.textContent = v;
       for (const x of document.querySelectorAll('.cb-sparks-link')) x.setAttribute('aria-label', 'Sparks, Balance ' + v);
@@ -947,7 +948,25 @@
   }
   // While a just-opened pack is still face down, the header keeps the old Sparks balance so it can't
   // hint at the pull (Sparks only come when the pull is under the pack price).
-  let heldSparks = null;
+  // `holding` = the packs from the newest purchase still face down. A pack left early (Dec 29 2026: "sparks balance
+  // seems stuck") stops counting once the collector leaves the opening or buys again; before, it kept the header one
+  // pack behind until a reload. A card page keeps the hold, because Back returns to the rest of the packs.
+  let heldSparks = null, holdSeen = false;
+  const holding = new Set();
+  const OPENING_PATH = /^\/(openings\/[^/]+\/reveal|rip\/)/, CARD_PATH = /^\/binder\/[^/]+/;
+  function holdSparks(ids, before) {
+    if (before?.sparks == null) return;
+    holding.clear();
+    for (const id of ids) holding.add(String(id));
+    heldSparks = before.sparks; holdSeen = false;
+  }
+  function letGo() { holding.clear(); heldSparks = null; holdSeen = false; }
+  function heldNow() {
+    if (heldSparks == null) return false;
+    if (OPENING_PATH.test(location.pathname)) holdSeen = true;
+    else if (holdSeen && !CARD_PATH.test(location.pathname)) letGo();
+    return heldSparks != null;
+  }
   // Packs whose cards this browser has shown (newest 120): unlock toasts wait for the others (cardbit-site-unlocks.js).
   function markShown(ids) {
     try {
@@ -965,22 +984,33 @@
       const acct = lastAccount;
       if (!opening || !acct) return null;
       const box = rewardsNode(opening.id, opening.rewards, acct.level || null, acct.sparks != null, opening.free === true && !opening.welcome);
-      if (!fresh.size && heldSparks != null) {
-        heldSparks = null;
+      holding.delete(String(opening.id));
+      if (!holding.size && heldSparks != null) {
+        letGo();
         const v = fmt(acct.sparks);
         for (const n of document.querySelectorAll('[data-sparks-balance]')) n.textContent = v;
         for (const a of document.querySelectorAll('.cb-sparks-link')) a.setAttribute('aria-label', 'Sparks, Balance ' + v);
       }
       return box;
     },
-    shownSparks: n => (heldSparks != null && fresh.size ? heldSparks : n),
+    shownSparks: n => (heldNow() ? heldSparks : n),
+    // For CardbitSparks.sync() (cardbit-site-appnav.js). It takes a ticket before it asks the server; an answer that crossed
+    // a purchase returns null (ask again later). Otherwise the page keeps the new balance and gets the number to show.
+    sparksTicket: () => actionSeq,
+    sparksNow(n, ticket) {
+      if (buys > 0 || ticket !== actionSeq) return null;
+      const own = window.CardbitStoreContext?.state?.()?.account;
+      if (lastAccount) lastAccount.sparks = n;
+      if (own) own.sparks = n;
+      return heldNow() ? heldSparks : n;
+    },
     // Skip All / combined summary: everything is face up, so stop holding the header Sparks balance.
     release(shownIds = []) {
       markShown(shownIds);
       fresh.clear();
       try { window.dispatchEvent(new CustomEvent('cardbit:opening-done')); } catch (e) { /* old browser */ } // unlock toasts after the combined summary
       if (heldSparks == null || !lastAccount) return;
-      heldSparks = null;
+      letGo();
       const v = fmt(lastAccount.sparks);
       for (const n of document.querySelectorAll('[data-sparks-balance]')) n.textContent = v;
       for (const a of document.querySelectorAll('.cb-sparks-link')) a.setAttribute('aria-label', 'Sparks, Balance ' + v);
@@ -1008,14 +1038,14 @@
       actionSeq++;
       forget();
       if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards && (body.rewards.xp || body.rewards.sparks))
-      { fresh.set(body.openingId, { level: before?.level || null }); if (before?.sparks != null) heldSparks = before.sparks; }
+      { fresh.set(body.openingId, { level: before?.level || null }); holdSparks([body.openingId], before); }
       else if ((input.action === 'open' || input.action === 'reveal') && body.openingId && (body.rewards?.stocking || body.rewards?.present || body.rewards?.xmas)) fresh.set(body.openingId, { level: before?.level || null });
       // Multi-pack buy: each pack animates its own XP and Sparks when its results show (the level bar starts from
       // the level before the whole order, which is what the collector saw last).
       if (input.action === 'open-many' && Array.isArray(body.openings) && !body.sealed) {
         let any = false;
         for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking || o.rewards.present || o.rewards.xmas)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
-        if (any && before?.sparks != null) heldSparks = before.sparks;
+        if (any) holdSparks(body.openings.filter(o => o && o.openingId && fresh.has(o.openingId)).map(o => o.openingId), before);
       }
       // Christmas Eve wins: remember them until their window has been shown once (results or the back-to-back summary).
       if (body.rewards?.xmas && body.openingId) xmAdd(body.openingId);

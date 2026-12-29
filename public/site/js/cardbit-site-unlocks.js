@@ -225,6 +225,7 @@
       const r = await fetch('/api/missions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'claim', id: m.id }) });
       j = await r.json().catch(() => ({})); ok = r.ok;
     } catch (e) { ok = false; }
+    if (ok) window.CardbitSparks?.sync();
     if (!el.isConnected) return;
     if (!ok) { btn.disabled = false; btn.textContent = 'Try Again'; const s = el.querySelector('.cbu-sub') || el.querySelector('.cbu-title'); s.insertAdjacentHTML('afterend', '<p class="cbu-err">' + esc((j && j.error) || 'Something Went Wrong.') + '</p>'); ctl.resume(); return; }
     const res = (j && j.result) || {};

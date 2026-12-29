@@ -16,6 +16,33 @@
 (function () {
   'use strict';
   if (window.CardbitAppNav) return;
+  // The Sparks number in the header, in real time (Trevor, Dec 29 2026: "If it doesn't update in real time we need to fix").
+  // Anything that earns or spends Sparks without a page load calls CardbitSparks.sync(): it reads the balance from the server
+  // and writes it in the header. While a just opened pack is face down the store script keeps the old number (no spoilers).
+  // Coming back to the tab, or with the Back button, asks too.
+  window.CardbitSparks = (() => {
+    let timer = 0, last = 0;
+    async function read(tries) {
+      const R = window.CardbitRevealRewards, ticket = R?.sparksTicket?.();
+      last = Date.now();
+      try {
+        const r = await fetch('/api/store/state?lite=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+        const n = r.ok ? (await r.json())?.account?.sparks : null;
+        if (!Number.isFinite(n)) return;
+        const shown = R?.sparksNow ? R.sparksNow(n, ticket) : n;
+        if (shown == null) { if (tries < 5) sync(2000, tries + 1); return; }
+        const v = shown.toLocaleString('en-US');
+        for (const el of document.querySelectorAll('[data-sparks-balance]')) el.textContent = v;
+        for (const el of document.querySelectorAll('.cb-sparks-link')) el.setAttribute('aria-label', 'Sparks, Balance ' + v);
+      } catch (e) { /* offline: the next page load reads it */ }
+    }
+    function sync(wait = 0, tries = 0) { clearTimeout(timer); timer = setTimeout(() => read(tries), wait); }
+    const back = () => { if (!document.hidden && document.documentElement.classList.contains('cb-member') && Date.now() - last > 20000) sync(); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', e => { if (e.persisted) { last = 0; back(); } });
+    document.addEventListener('cardbit:topup-credited', () => sync()); // a first top-up unlocks waiting Sparks
+    return Object.freeze({ sync: () => sync() });
+  })();
   const PHONE = window.matchMedia('(max-width: 640px)');
   const html = document.documentElement;
 

@@ -144,6 +144,7 @@
       cl.disabled = true; note.textContent = 'Claiming…';
       try {
         const r = await post('/api/missions', { action: 'claim', id: cl.dataset.claim });
+        window.CardbitSparks?.sync();
         setMissions(r);
         rw = (await get('/api/rewards')) || rw;
         paint(); detail(openId, byId[openId].name + ' Unlocked! Tap Equip to Wear It.');

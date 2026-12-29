@@ -138,6 +138,7 @@
         if (r.ok && j.result) { n++; if (!j.result.already) { xp += j.result.xp || 0; sparks += j.result.sparks || 0; } } else failed++;
       } catch (e) { failed++; }
     }
+    if (sparks) window.CardbitSparks?.sync();
     if (!dlg) return;
     const card = dlg.querySelector('.cbuw-rewards');
     card.classList.add('is-claimed');

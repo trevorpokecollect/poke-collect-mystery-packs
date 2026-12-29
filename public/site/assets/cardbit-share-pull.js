@@ -175,6 +175,7 @@
         const r=await fetch('/api/share-reward',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'claim'})});
         const out=r.ok?await r.json():null;
         if(out&&reward&&dialog.isConnected){reward.textContent=out.already?'Daily Share Reward Earned Today. Come Back Tomorrow.':'Daily Share Reward: '+what(out)+' Added.';reward.classList.add('is-earned');}
+        if(out&&!out.already)root.CardbitSparks?.sync();
         if(out&&!out.already)root.CardbitStore?.state?.().catch?.(()=>{});
       }catch{rewardOpen=true;}
     }

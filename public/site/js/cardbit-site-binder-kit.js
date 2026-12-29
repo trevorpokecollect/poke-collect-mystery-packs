@@ -194,7 +194,7 @@
     const reward = () => {
       if (!window.CardbitSiteSession?.signedIn && !document.documentElement.classList.contains('cb-member')) return;
       fetch('/api/share-reward', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'claim' }) })
-        .then(r => (r.ok ? r.json() : null)).then(r => { if (r && !r.already && !r.off && open === o) note.textContent = 'Daily Share Reward Added.'; }).catch(() => {});
+        .then(r => (r.ok ? r.json() : null)).then(r => { if (r && !r.already && !r.off) window.CardbitSparks?.sync(); if (r && !r.already && !r.off && open === o) note.textContent = 'Daily Share Reward Added.'; }).catch(() => {});
     };
     send.onclick = async () => {
       try {
