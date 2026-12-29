@@ -1297,6 +1297,22 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
+  /* SITE: Massive Restock banner above the packs (Trevor, Dec 29 2026: "Let's make a banner on the website for massive
+     restocks"). state.bigRestock lists the best new cards and slabs that are in a pack right now, so a pulled card drops
+     off by itself. Each card opens the pack it is in. No countdown: the cards don't leave when the banner does. */
+  function restockBar() {
+    if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
+    const r=state.bigRestock; if (!r||!(Date.parse(r.endsAt)>Date.now())) return '';
+    const cards=(r.cards||[]).filter(c=>safeImage(c.image)); if (cards.length<3) return '';
+    const label=c=>c.name+(c.grade?' '+c.grade:'');
+    const packName=id=>{const p=(state.packs||[]).find(x=>x.id===id);return p?packTitle(p):'';};
+    const strip=cards.map(c=>'<li'+(c.slab?' class="is-slab"':'')+'>'+link('packs/'+enc(c.packId),'<img alt="" src="'+esc(safeImage(c.image))+'" decoding="async">','','aria-label="'+esc(label(c)+(packName(c.packId)?', in the '+packName(c.packId):''))+'" title="'+esc(label(c))+'"')+'</li>').join('');
+    return '<section class="cbi-bar cbi-restock" aria-label="'+esc(r.title||'Massive Restock')+'">'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Just Added</p><h2>'+esc(r.title||'Massive Restock')+'</h2>'+
+      '<p class="cbi-text">New Chase Cards'+(cards.some(c=>c.slab)?' &amp; Slabs':'')+' in Packs: '+cards.slice(0,3).map(c=>'<b>'+esc(label(c))+'</b>').join(', ')+(cards.length>3?' &amp; More':'')+'.</p></div>'+
+      '<ul class="cbk-cards" style="--n:'+cards.length+'">'+strip+'</ul>'+
+      '<div class="cbi-side"><a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
+  }
   /* SITE: Top-Up Bonus bar above the packs (Trevor, Dec 17 2026: "a 15% Top up bonus from 12pm-6pm ... make a big banner
      for it like the other events ... with a countdown"). Same bar as Slab Invasion, in its cyan: the Cardbits emblem with
      the bonus percent, what it is, a countdown and a Buy Cardbits button. state.topupBonus comes from the live SiteEvent. */
@@ -1628,6 +1644,8 @@
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.
     // Pack Pass first month off (Dec 21 2026): Trevor asked for its own bar tonight, on top of the others.
+    // Massive Restock (Trevor, Dec 29 2026: "So it will have 3 tonight"): on top of the two, closest to the packs.
+    const rb=restockBar(); if (rb) show=show.concat([['restock',rb]]);
     const pb=passOffBar(); if (pb) show=show.concat([['passoff',pb]]);
     const hb=holidayBar(); if (hb) show=show.concat([['holiday',hb]]);
     // Monday Madness (Dec 28 2026): the countdown to it, then its own banner. First in the row, never counted toward the two, so no
@@ -3461,7 +3479,7 @@
     if(anchor&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&e.button===0){e.preventDefault();if(working)return;navigate(anchor.dataset.cbRoute);return;}
     const jump = e.target.closest('a[href="#cb-pack-counter"]');
     if (jump && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-      e.preventDefault();const section = root.querySelector('#cb-pack-counter');
+      e.preventDefault();const section = root.querySelector('#cb-pack-counter') || root.querySelector('.cb-page-shelf'); /* Shop Packs page has no counter section */
       section?.focus({preventScroll:true});section?.scrollIntoView({block:'start'});return;
     }
     const el=e.target.closest('[data-cb-do]');if(!el||working)return;

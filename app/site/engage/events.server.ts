@@ -66,6 +66,11 @@
 //   Cardbits + monthly bonus; the usual first-month bonus Cardbits are skipped for it. Renewals are full price.
 //   app/site/payments/stripe-subscriptions.server.ts + app/site/play/subscriptions.server.ts.
 //
+// Massive Restock (Trevor, Dec 29 2026: "a banner on the website for massive restocks"):
+// - big_restock: only a banner above the packs with the best newly listed cards still in packs. multiplier = hours before
+//   the start that a listing still counts as new. It has its own state field, so eventsView leaves it out (the site bar
+//   and older open pages would not know it). app/site/promos/big-restock.server.ts
+//
 // EV Boost (Trevor, Dec 17 2026: "a 2% EV boost on everything except the booster mystery box", tonight):
 // - ev_boost: multiplier = EV points added to each listed pack's Target EV, band and loop ceiling while it runs; packId
 //   lists the packs ("grail,gold,..."). The automatic Reshuffle (every 10 minutes) then moves each pool up into the
@@ -110,6 +115,7 @@ export const EVENT_KINDS = {
   pack_present: "Pick a Present",
   free_pack_chance: "Free Pack Chance",
   pass_discount: "Pack Pass First Month Off",
+  big_restock: "Massive Restock",
 } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 export const TWELVE_DAYS = "12days-2026";
@@ -141,6 +147,8 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   free_pack_chance: { min: 5, max: 100, label: "Thousand Cardbits of packs per Free Pack" },
   // Pack Pass first month off (Dec 21 2026): percent off an account's first paid month at Stripe checkout.
   pass_discount: { min: 5, max: 50, label: "Percent off first month" },
+  // Massive Restock (Dec 29 2026): a banner only. How far back a listing still counts as new (app/site/promos/big-restock.server.ts).
+  big_restock: { min: 1, max: 72, label: "Hours of new listings before it starts" },
 };
 
 type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
@@ -200,7 +208,7 @@ const viewOf = (r: Row, now: Date) => ({ id: r.id, kind: r.kind, title: r.title,
 export async function eventsView(db: Db, now = new Date()) {
   const rows = await upcoming(db, now);
   // EV Boost is internal (pack EV is never public): not sent to the site.
-  return rows.filter((r) => r.kind !== "ev_boost").map((r) => viewOf(r, now));
+  return rows.filter((r) => r.kind !== "ev_boost" && r.kind !== "big_restock").map((r) => viewOf(r, now));
 }
 
 /** Every deal in a series (12 Days of Cardbit), in order, for the holiday page. */
@@ -253,6 +261,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   const packIds = b.packId ? [...new Set(String(b.packId).split(",").map((x) => x.trim()).filter(Boolean))] : [];
   if (kind !== "sellback_bonus" && kind !== "slab_invasion" && kind !== "ev_boost" && packIds.length > 1) throw new EventError("Pick one pack.");
   if (kind === "free_pack_chance" && (packIds.length || !Number.isInteger(multiplier) || (capBits != null && (!Number.isInteger(capBits) || capBits < 100 || capBits > 3000)))) throw new EventError("Free Pack Chance covers every pack, needs a whole number (5 to 100), and its Free Pack average is 100 to 3,000 Cardbits.");
+  if (kind === "big_restock" && packIds.length) throw new EventError("Massive Restock covers every pack.");
   if (kind === "slab_invasion" && !packIds.length) throw new EventError("Pick the packs the slabs go into.");
   if (kind === "ev_boost" && !packIds.length) throw new EventError("Pick the packs that get the EV Boost.");
   if (kind === "pack_sale" && packIds.length !== 1) throw new EventError("Pick the pack that goes on sale.");
@@ -265,7 +274,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) throw new EventError("Set a start and an end after it.");
   if (endsAt.getTime() - startsAt.getTime() > MAX_DAYS * 86_400_000) throw new EventError(`Events last at most ${MAX_DAYS} days.`);
   if (endsAt <= new Date()) throw new EventError("That end time has already passed.");
-  const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : kind === "giveaway_entries" ? (multiplier === 3 ? "Triple Giveaway Entries" : EVENT_KINDS[kind]) : kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" ? EVENT_KINDS[kind] : kind === "pass_discount" ? `${multiplier}% Off Your First Pack Pass Month` : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
+  const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : kind === "giveaway_entries" ? (multiplier === 3 ? "Triple Giveaway Entries" : EVENT_KINDS[kind]) : kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" ? EVENT_KINDS[kind] : kind === "big_restock" ? EVENT_KINDS[kind] : kind === "pass_discount" ? `${multiplier}% Off Your First Pack Pass Month` : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
   const row = await db.siteEvent.create({ data: { kind, title, multiplier, capBits: kind === "bits_back" || kind === "sellback_bonus" || kind === "topup_bonus" || kind === "topup_spin" || kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" ? capBits : null, packId, series, startsAt, endsAt, createdBy: actor.slice(0, 120) } });
   clearEventCache();
   return row;

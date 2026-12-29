@@ -2509,3 +2509,33 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
   #cardbit-store .cbi-half.cbi-hunt:has(.cbi-wide){grid-template-columns:96px minmax(0,1fr)}
   #cardbit-store .cbi-half.cbi-hunt .cbi-art:has(.cbi-wide){width:96px;height:68px}
 }
+
+/* Massive Restock banner above the packs (Trevor, Dec 29 2026): the title, up to six new cards that are in packs right
+   now, and a button. Brand cyan, so it reads apart from the gold Top-Up Bonus and the pink Box Hunt. */
+#cardbit-store .cbi-bar.cbi-restock.cbi-half{grid-template-columns:minmax(0,1fr) auto auto;gap:22px;padding:12px 18px 12px 22px;border-color:#5cf5eecc;background:radial-gradient(48% 170% at 66% 50%,rgba(4,221,214,.42),transparent 70%),linear-gradient(100deg,#062326,#061a1d 55%,#07292b);box-shadow:0 0 0 5px #04ddd622,0 0 34px #04ddd655,inset 0 0 40px rgba(4,221,214,.12)}
+#cardbit-store .cbi-restock.cbi-half .cbi-copy h2{font-size:clamp(24px,2.9vw,38px);line-height:1;letter-spacing:-.01em;padding:2px 4px 3px 0;background:linear-gradient(180deg,#fff 22%,#5cf5ee 68%,#04ddd6);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 12px #04ddd688)}
+#cardbit-store .cbi-restock .cbi-text b{color:#7ff7f1;font-weight:700}
+#cardbit-store .cbk-cards{position:relative;z-index:1;display:flex;align-items:center;gap:8px;margin:0;padding:0;list-style:none}
+#cardbit-store .cbk-cards li{margin:0;animation:cbi-float 3.6s ease-in-out infinite}
+#cardbit-store .cbk-cards li:nth-child(2n){animation-delay:-1.2s}
+#cardbit-store .cbk-cards li:nth-child(3n){animation-delay:-2.4s}
+#cardbit-store .cbk-cards a{display:block;border-radius:5px;transition:transform .18s ease}
+#cardbit-store .cbk-cards a:hover{transform:scale(1.08)}
+#cardbit-store .cbk-cards a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#cardbit-store .cbk-cards img{display:block;width:68px;height:95px;object-fit:cover;border-radius:4.5px;filter:drop-shadow(0 5px 10px #000a) drop-shadow(0 0 8px #04ddd666)}
+#cardbit-store .cbk-cards .is-slab img{width:auto;height:108px;object-fit:contain;border-radius:0}
+@media (max-width:1100px) and (min-width:761px){
+  #cardbit-store .cbi-bar.cbi-restock.cbi-half{gap:14px}
+  #cardbit-store .cbk-cards li:nth-child(n+5){display:none}
+}
+@media (max-width:760px){
+  #cardbit-store .cbi-bar.cbi-restock.cbi-half{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px;background:radial-gradient(90% 60% at 50% 58%,rgba(4,221,214,.4),transparent 72%),linear-gradient(180deg,#07292b,#061a1d 75%,#062326)}
+  #cardbit-store .cbi-restock.cbi-half .cbi-copy{text-align:center}
+  #cardbit-store .cbi-restock.cbi-half .cbi-copy h2{font-size:min(31px,8.2vw);padding:1px 4px 3px}
+  #cardbit-store .cbk-cards{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px;align-items:center}
+  #cardbit-store .cbk-cards img,#cardbit-store .cbk-cards .is-slab img{width:100%;height:auto;max-width:72px;margin:0 auto}
+  #cardbit-store .cbk-cards img{aspect-ratio:63/88}
+  #cardbit-store .cbk-cards .is-slab img{aspect-ratio:auto}
+  #cardbit-store .cbi-restock.cbi-half .cbi-go{width:100%}
+}
+@media (prefers-reduced-motion:reduce){#cardbit-store .cbk-cards li{animation:none}#cardbit-store .cbk-cards a{transition:none}}
