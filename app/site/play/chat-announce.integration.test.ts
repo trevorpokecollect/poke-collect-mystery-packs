@@ -15,7 +15,7 @@ import {
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
-const reader = { canRead: true, staff: false, club: true, tier: null, mutedUntil: null } as const;
+const reader = { canRead: true, staff: false, club: true, tier: null, mutedUntil: null, banned: false } as const;
 
 describe("announcement text and button rules", () => {
   it("keeps staff text plain, allows cardbit.com mentions, and limits length", () => {

@@ -5,7 +5,7 @@ import { confirmAge } from "../../lib/cardbit-age.server";
 import { SITE_SHOP } from "../rewards/rewards.server";
 import { startCoolOff } from "./limits.server";
 import { startSubscription, creditSubscriptionPayment } from "./subscriptions.server";
-import { ChatError, chatAccess, cleanBody, deleteMessage, listMessages, markSeen, muteAuthor, onlineCounts, onlineIn, onlineSet, resetPresenceCache, sendMessage } from "./chat.server";
+import { ChatError, chatAccess, cleanBody, clearMessages, deleteMessage, listMessages, markSeen, muteAuthor, mutedList, onlineCounts, onlineIn, onlineSet, resetPresenceCache, sendMessage, unmuteAuthor } from "./chat.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -142,6 +142,50 @@ describe.skipIf(!url)("live chat", () => {
     expect(await chatAccess(db, b, env)).toMatchObject({ canRead: false, reason: "paused" });
     await sendMessage(db, staff, "main", "Be kind, everyone.", env);
     expect((await listMessages(db, await chatAccess(db, staff, env), "main"))[0]).toMatchObject({ name: "Cardbit Staff", badge: "staff" });
+  });
+
+  it("a staff mute clears messages from hours ago, says what it did, and can be lifted from the list", async () => {
+    // Dec 28 2026: Trevor muted someone whose messages were 5 hours old; nothing visibly happened.
+    const old = await db.siteChatMessage.create({ data: { room: "main", customerId: a.id, name: "A", body: "five hours ago", createdAt: new Date(Date.now() - 5 * 3_600_000) } });
+    await db.siteChatMessage.create({ data: { room: "club", customerId: a.id, name: "A", body: "other room", createdAt: new Date(Date.now() - 3 * 3_600_000) } });
+    const ancient = await db.siteChatMessage.create({ data: { room: "main", customerId: a.id, name: "A", body: "two days ago", createdAt: new Date(Date.now() - 48 * 3_600_000) } });
+    expect(await muteAuthor(db, staff, old.id, 24, env)).toMatchObject({ banned: false, removed: 2 });
+    const seen = await listMessages(db, await chatAccess(db, staff, env), "main");
+    expect(seen.map((m) => m.id)).toEqual([ancient.id]);
+    expect(seen[0]).toMatchObject({ muted: { banned: false } });
+    expect(JSON.stringify(await listMessages(db, await chatAccess(db, b, env), "main"))).not.toContain('"muted"'); // staff only
+    const mine = (await mutedList(db, staff, env)).filter((m) => !m.banned);
+    expect(JSON.stringify(mine)).not.toContain(a.id);
+    await expect(mutedList(db, b, env)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(unmuteAuthor(db, b, { id: old.id }, env)).rejects.toMatchObject({ code: "forbidden" });
+    const row = await db.siteChatMute.findUniqueOrThrow({ where: { customerId: a.id } });
+    await unmuteAuthor(db, staff, { key: mine.find((m) => m.until === row.until.toISOString())!.key }, env);
+    await sendMessage(db, a, "main", "back again", env);
+  });
+
+  it("staff ban from chat: can read, can't post, until unbanned; staff can't be banned", async () => {
+    await sendMessage(db, a, "main", "rude", env);
+    const id = (await db.siteChatMessage.findFirstOrThrow({ where: { customerId: a.id } })).id;
+    await expect(muteAuthor(db, b, id, "ban", env)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(clearMessages(db, b, id, env)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(muteAuthor(db, staff, id, 5, env)).rejects.toMatchObject({ code: "bad_hours" });
+    expect(await muteAuthor(db, staff, id, "ban", env)).toMatchObject({ banned: true, removed: 1 });
+    expect(await chatAccess(db, a, env)).toMatchObject({ canRead: true, banned: true });
+    await expect(sendMessage(db, a, "main", "still here", env)).rejects.toThrow(/banned/);
+    await unmuteAuthor(db, staff, { id }, env);
+    expect(await chatAccess(db, a, env)).toMatchObject({ mutedUntil: null, banned: false });
+    const other = await make("staff2@chat.test");
+    const env2 = { SITE_STAFF_EMAILS: "staff@chat.test,staff2@chat.test" } as NodeJS.ProcessEnv;
+    await sendMessage(db, other, "main", "hello from staff", env2);
+    const sid = (await db.siteChatMessage.findFirstOrThrow({ where: { customerId: other.id } })).id;
+    await expect(muteAuthor(db, staff, sid, "ban", env2)).rejects.toMatchObject({ code: "staff" });
+  });
+
+  it("clears an author's messages without muting them", async () => {
+    await sendMessage(db, a, "main", "oops", env);
+    const id = (await db.siteChatMessage.findFirstOrThrow({ where: { customerId: a.id } })).id;
+    expect(await clearMessages(db, staff, id, env)).toMatchObject({ removed: 1 });
+    expect(await chatAccess(db, a, env)).toMatchObject({ mutedUntil: null });
   });
 
   it("quotes replies, stamps levels, and hides a quote once staff remove the original", async () => {

@@ -3,7 +3,10 @@
 //   GET ?room=main|club            -> { access, messages, announcement }
 //   POST {action:"send", room, body, replyTo?}   (replyTo = a message id in the same room)
 //   POST {action:"delete", id}               (staff)
-//   POST {action:"mute", id, hours}          (staff; mutes the message's author)
+//   POST {action:"mute", id, hours}          (staff; mutes the message's author, hours "ban" = ban; clears their last 24 h)
+//   POST {action:"clear", id}                (staff; clears the author's last 24 h of messages, no mute)
+//   POST {action:"unmute", key | id}         (staff; lifts a mute or ban)
+//   POST {action:"mutes"}                    (staff) -> { mutes }
 //   POST {action:"report", id, reason}       (any reader, someone else's message; see chat-moderation.server.ts)
 //   POST {action:"emote", room, emote}       (send an emote reaction message; Dec 1 2026)
 //   POST {action:"react", room, id, emote}   (react to a message; emote null clears your reaction)
@@ -15,7 +18,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
-import { ChatError, MUTE_HOURS, chatAccess, chatOn, deleteMessage, isRoom, listMessages, markSeen, muteAuthor, onlineCounts, reactToMessage, sendEmote, sendMessage } from "../site/play/chat.server";
+import { ChatError, MUTE_HOURS, chatAccess, chatOn, deleteMessage, clearMessages, isRoom, listMessages, markSeen, muteAuthor, mutedList, unmuteAuthor, onlineCounts, reactToMessage, sendEmote, sendMessage } from "../site/play/chat.server";
 import { emoteView } from "../site/play/emotes.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { ReportError, reportMessage } from "../site/play/chat-moderation.server";
@@ -76,7 +79,7 @@ async function view(customer: Awaited<ReturnType<typeof currentCustomer>>, room:
     here,
     social,
     access: access.canRead
-      ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, muteHours: access.staff ? MUTE_HOURS : undefined, topupLocked: community === "locked", ...(community === "free" ? { gapSeconds: FREE_CHAT_GAP_MS / 1000 } : {}) }
+      ? { canRead: true, staff: access.staff, club: access.club, mutedUntil: access.mutedUntil?.toISOString() ?? null, ...(access.banned ? { banned: true } : {}), muteHours: access.staff ? MUTE_HOURS : undefined, topupLocked: community === "locked", ...(community === "free" ? { gapSeconds: FREE_CHAT_GAP_MS / 1000 } : {}) }
       : access,
     messages,
   };
@@ -96,7 +99,7 @@ export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST" || !sameOriginJson(request)) return json({ error: "Method not allowed." }, 405);
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to chat.", code: "sign_in" }, 401);
-  const input = (await request.json().catch(() => null)) as { action?: unknown; room?: unknown; body?: unknown; id?: unknown; hours?: unknown; replyTo?: unknown; reason?: unknown; emote?: unknown; pin?: unknown } | null;
+  const input = (await request.json().catch(() => null)) as { action?: unknown; room?: unknown; body?: unknown; id?: unknown; hours?: unknown; replyTo?: unknown; reason?: unknown; emote?: unknown; pin?: unknown; key?: unknown } | null;
   const preview = previewsFreeChat(request, customer);
   let gapMs: number | undefined;
   if (input?.action === "send" || input?.action === "emote" || input?.action === "react") {
@@ -129,8 +132,19 @@ export async function action({ request }: ActionFunctionArgs) {
       return json(await view(customer, input.room, preview));
     }
     if (input?.action === "mute") {
-      await muteAuthor(db, customer, input.id, input.hours);
-      return json(await view(customer, input.room, preview));
+      const done = await muteAuthor(db, customer, input.id, input.hours);
+      return json({ ...(await view(customer, input.room, preview)), done });
+    }
+    if (input?.action === "clear") {
+      const done = await clearMessages(db, customer, input.id);
+      return json({ ...(await view(customer, input.room, preview)), done });
+    }
+    if (input?.action === "unmute") {
+      const done = await unmuteAuthor(db, customer, input);
+      return json({ ...(await view(customer, input.room, preview)), done, mutes: await mutedList(db, customer) });
+    }
+    if (input?.action === "mutes") {
+      return json({ mutes: await mutedList(db, customer) });
     }
     if (input?.action === "report") {
       const access = await chatAccess(db, customer);
