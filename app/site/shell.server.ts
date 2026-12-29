@@ -48,7 +48,7 @@ import siteSpinCssSource from "../../public/site/css/cardbit-site-spin.css?raw";
 import siteSeasonSource from "../../public/site/js/cardbit-site-season.js?raw";
 import sitePartySource from "../../public/site/js/cardbit-site-party.js?raw";
 import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server";
-import { partyPage } from "./promos/party-poppers.server";
+import { partyPage } from "./promos/party-mode";
 import { welcomePackOn, withWelcomeCopy } from "./promos/welcome-pack.server";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";

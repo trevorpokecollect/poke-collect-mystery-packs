@@ -7,6 +7,7 @@ import { siteFacts } from "../help/facts.server";
 import { knowledge } from "../help/knowledge.server";
 import { homePromos } from "./strip";
 import { NEW_YEAR_EVENT, NewYearError, ensureNewYearNotice, launchRocket, newYearView } from "./new-year.server";
+import { withPartyCopy } from "./party-mode";
 import { NEW_YEAR_END_UTC, NEW_YEAR_START_UTC, daysTo2027, newYearLive, newYearMode, previewDay, withNewYearCopy } from "./new-year-mode";
 import { ROCKETS, countdownHtml, previewRockets, rewardText } from "./new-year-page";
 
@@ -33,7 +34,8 @@ describe("New Year Countdown switch, dates and copy", () => {
   it("keeps every mention off customer pages, the promo strip and Ask Latch until it starts", () => {
     for (const f of ["how-it-works", "policies"]) {
       const html = readFileSync(new URL(`../partials/${f}.html`, import.meta.url), "utf8");
-      expect(withNewYearCopy(html, false)).not.toMatch(/new.?year|2027 rocket/i);
+      expect(withPartyCopy(withNewYearCopy(html, false), false)).not.toMatch(/new.?year|2027 rocket/i);
+      expect(withPartyCopy(html, true)).toContain('id="party-poppers"'); // the New Year\'s Eve party has its own switch (SITE_NYE)
       expect(withNewYearCopy(html, true)).toMatch(/New Year Countdown/);
       expect(withNewYearCopy(html, true)).not.toContain("newyear:");
     }
