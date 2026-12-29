@@ -4,14 +4,15 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { drawWinners, snapshotHash, type Ticket } from "../../giveaway/draw";
 import { sha } from "../../giveaway/entries.server";
+import { cardbitDay } from "../../lib/cardbit-levels";
 import { selfExclude } from "../play/limits.server";
 import { logMailIn } from "./mail-in.server";
 import { outboundTarget } from "../analytics/track.server";
 import { siteFacts } from "../help/facts.server";
 import { knowledge } from "../help/knowledge.server";
 import { MEW_PREVIEWS, mewHtml, previewMew, type MewPreview } from "./mew-page";
-import { MEW_ARV_BITS, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FRIEND, MEW_FRIEND_MAX, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WHATNOT, MEW_WHATNOT_PLACE, mewBoost, mewBoostEnds, mewLive, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewPushMode, mewWhatnotOn, withMewCopy } from "./mew-mode";
-import { MEW_EVENT, MEW_SHOP, awardMew, claimMew, claimMewOnce, claimMewWhatnot, ensureMewNotice, holdMewEntrant, mewBar, mewFriendEntries, mewFundEntries, mewMine, mewStats, mewTopupEntries, mewView, mewWhatnot, nextMewWinner, settleMew, voidMewFundEntries } from "./mew.server";
+import { MEW_ARV_BITS, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FRIEND, MEW_FRIEND_MAX, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WHATNOT, MEW_WHATNOT_PLACE, mewBoost, mewBoostEnds, mewLive, mewMailBoost, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewPushMode, mewWhatnotOn, withMewCopy } from "./mew-mode";
+import { MEW_EVENT, MEW_SHOP, awardMew, claimMew, claimMewOnce, claimMewWhatnot, ensureMewNotice, holdMewEntrant, mewBar, mewDoubleCatchUp, mewFriendEntries, mewFundEntries, mewMine, mewStats, mewTopupEntries, mewView, mewWhatnot, nextMewWinner, settleMew, voidMewFundEntries } from "./mew.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -246,6 +247,24 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
     await db.$transaction((tx) => voidMewFundEntries(tx, "t2"));
     await db.$transaction((tx) => voidMewFundEntries(tx, "none"));
     expect(await entries(a)).toBe(100);
+  });
+
+  it("doubles only from 4 PM to midnight CT on Dec 29 2026, and tops up purchases an older copy credited, once", async () => {
+    const at = (iso: string) => new Date(iso), from = at("2026-12-29T22:00:00Z"), to = at("2026-12-30T06:00:00Z"), before = (d: Date) => new Date(d.getTime() - 1);
+    expect([before(from), from, before(to), to].map((d) => mewBoost(cardbitDay(d), d.getTime()))).toEqual([1, 2, 2, 1]);
+    expect(mewBoostEnds("2026-12-29", from.getTime())).toBe(to.toISOString());
+    expect(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-26"].map(mewMailBoost)).toEqual([1, 2, 1, 2]);
+    await fund(a, "early", 1000, before(from));
+    await fund(a, "new", 1000, from);
+    expect(await entries(a)).toBe(300);
+    await fund(a, "old", 1000, before(from));
+    const set = (key: string, postedAt: Date) => db.cardbitGiveawayEvent.updateMany({ where: { key: "fund:" + key }, data: { postedAt } });
+    await set("early", before(from)); await set("new", from); await set("old", at("2026-12-29T22:10:00Z"));
+    expect(await mewDoubleCatchUp(db, before(from))).toBe(0);
+    expect(await Promise.all([mewDoubleCatchUp(db, at("2026-12-29T22:30:00Z")), mewDoubleCatchUp(db, at("2026-12-29T22:30:00Z"))]).then((r) => r.sort())).toEqual([0, 1]);
+    expect(await entries(a)).toBe(500);
+    await db.$transaction((tx) => voidMewFundEntries(tx, "old"));
+    expect(await entries(a)).toBe(300);
   });
 
   it("tells the bar and the Buy window what $1 adds today, with the bigger message for staff accounts only until it's on", async () => {

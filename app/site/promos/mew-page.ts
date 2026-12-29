@@ -296,7 +296,7 @@ export function previewMew(view: MewPreview): Omit<MewPage, "path" | "card" | "b
   const drawn = view === "won" || view === "drawn", real = Date.now(), now = drawn ? MEW_DRAW_UTC + 3_600_000 : Date.parse(day + "T06:00:00Z") + Math.min((real - 6 * 3_600_000) % 86_400_000, view === "closed" ? 19 * 3_600_000 : 86_399_000);
   const fresh = view === "enter" || view === "guest", claims = fresh ? 0 : view === "claimed" ? 6 : 5, wnDone = view === "whatnot-done";
   return {
-    phase: drawn ? "draw" : view === "closed" ? "closed" : "open", boost: mewBoost(day), now, skew: now - real, signedIn: view !== "guest",
+    phase: drawn ? "draw" : view === "closed" ? "closed" : "open", boost: mewBoost(day, now), now, skew: now - real, signedIn: view !== "guest",
     entries: fresh ? 0 : claims * MEW_DAILY + 1200 + MEW_FRIEND + MEW_ONCE + (wnDone ? MEW_WHATNOT : 0), claimed: view === "claimed" || view === "pack" || view.startsWith("whatnot"), freePack: view === "pack" ? "signup" : null, guestPack: view === "guest",
     whatnot: view === "whatnot-back" ? { state: "name", name: null } : view === "whatnot-ready" ? { state: "ready", name: "yourname" } : { state: wnDone ? "claimed" : "join", name: null }, needsDetails: fresh, held: false,
     claims, friends: fresh ? 0 : 1, texts: fresh ? "join" : "claimed", discord: fresh ? "join" : "ready", invite: view === "guest" ? null : "SAMPLE1",

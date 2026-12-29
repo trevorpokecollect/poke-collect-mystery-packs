@@ -41,10 +41,18 @@ export const MEW_ONCE = 100; // text alerts and a linked Discord account, once e
  *  (Trevor, Dec 23 2026: "don't show the double entry days"): the dates are in the Official Rules, which have to state how
  *  entries are earned, and the site shows one only on the day itself. */
 export const MEW_DOUBLE_DAYS: readonly string[] = ["2026-12-26", "2027-01-15", "2027-01-28"];
-/** Entry multiplier for purchases made and postcards received on one Central day. */
-export const mewBoost = (day: string) => (MEW_DOUBLE_DAYS.includes(day) ? 2 : 1);
+/** Double entries for part of a day (Trevor, Dec 29 2026: "let's do double giveaway entries from 4pm to midnight on cardbit top ups",
+ *  "for the RGB mew giveaway"). Purchases count twice inside the hours; a postcard received at any time that day does too. */
+export const MEW_DOUBLE_HOURS: readonly { day: string; from: number; to: number }[] = [
+  { day: "2026-12-29", from: Date.UTC(2026, 11, 29, 22), to: Date.UTC(2026, 11, 30, 6) }, // 4 PM to midnight CT
+];
+const doubleHours = (at?: number) => (at === undefined ? undefined : MEW_DOUBLE_HOURS.find((w) => at >= w.from && at < w.to));
+/** Entry multiplier for a purchase credited on one Central day, at one moment of it. */
+export const mewBoost = (day: string, at?: number) => (MEW_DOUBLE_DAYS.includes(day) || doubleHours(at) ? 2 : 1);
+/** Entry multiplier for a postcard received on one Central day. */
+export const mewMailBoost = (day: string) => (MEW_DOUBLE_DAYS.includes(day) || MEW_DOUBLE_HOURS.some((w) => w.day === day) ? 2 : 1);
 /** When a Double Entry Day ends (midnight Central; all of them fall in standard time), so a page left open stops saying 2×. */
-export const mewBoostEnds = (day: string) => (mewBoost(day) > 1 ? new Date(Date.parse(`${day}T06:00:00Z`) + 86_400_000).toISOString() : null);
+export const mewBoostEnds = (day: string, at?: number) => (mewBoost(day, at) > 1 ? new Date(Date.parse(`${day}T06:00:00Z`) + 86_400_000).toISOString() : null);
 export const MEW_BACKUPS = 5;
 /** Approximate retail value in Cardbits (Official Rules G), the Card Shop price on Dec 23 2026. */
 export const MEW_ARV_BITS = 264_600;
