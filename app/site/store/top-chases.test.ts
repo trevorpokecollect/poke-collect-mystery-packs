@@ -27,8 +27,8 @@ describe("top chases outside the storefront", () => {
     for (let round = 0; round < 60; round++) {
       const packs: ChasePack[] = Array.from({ length: 6 }, (_, p) => ({
         id: p === 5 ? "madness-box" : `p${p}`, priceBits: [350, 1000, 2500, 3500, 6500][rnd(5)], remaining: rnd(9) ? 5 : 0,
-        blend: p === 4 ? { sources: ["p0", "p1"] } : p === 5 ? { sources: ["p0", "p1", "p2", "p3", "p4"] } : null,
-        cards: Array.from({ length: 2 + rnd(12) }, (_, i) => { const n = rnd(18); return card(`${p}-${i}`, n, 200 + n * 250 + rnd(3) * 100, { appeal: n % 7 === 0 ? 0 : 1 + (n % 2), kind: n % 5 === 0 ? "slab" : "card", remaining: rnd(10) ? 1 : 0 }); }),
+        blend: p === 4 ? { sources: ["p0", "p1"] } : p === 3 ? { sources: ["p2", "p4"] } : p === 2 ? { sources: ["p3"] } : p === 5 ? { sources: ["p0", "p1", "p2", "p3", "p4"] } : null,
+        cards: Array.from({ length: 2 + rnd(12) }, (_, i) => { const n = rnd(18); return card(`${p}-${i}`, n, 200 + n * 250 + rnd(3) * 100, { appeal: n % 7 === 0 ? 0 : 1 + (n % 2), tier: ["Epic", "Legendary", "Mythic"][rnd(3)], kind: n % 5 === 0 ? "slab" : "card", remaining: rnd(10) ? 1 : 0 }); }),
       }));
       const mine = topChases(packs);
       expect(packs.map((p) => mine.get(p.id)!.map((c) => c.id))).toEqual(tiles(packs));

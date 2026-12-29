@@ -434,16 +434,21 @@
        show the same card, the pack the card lives in keeps it; the shared-pool pack shows its next chase. */
     const byId = new Map(packs.map(p => [p.id, p]));
     const lendsTo = (a, b) => !!a && !!b && Array.isArray(b.blend?.sources) && b.blend.sources.includes(a.id);
-    const homeFirst = (p, otherId) => { const o = byId.get(otherId); return lendsTo(p, o) ? 1 : lendsTo(o, p) ? -1 : 0; };
+    const homeFirst = (p, otherId) => { const o = byId.get(otherId); return Number(lendsTo(p, o)) - Number(lendsTo(o, p)); };
+    /* SITE (Trevor, Dec 29 2026: Crown's Mythics and Legendaries "not displaying correctly, and it's because of the chase
+       pack"): the pack where the card is the higher tier shows it, before the home rule above. Pikachu ex 132/106 is a
+       Mythic in Crown and a Legendary in Chase, so Crown shows it and Chase shows its next chase. */
+    const tierOf = x => ['Common','Uncommon','Rare','Epic','Legendary','Mythic'].indexOf(x.card.tier);
+    const beats = (p, x, b) => (tierOf(x) - b.t || homeFirst(p, b.id) || ratio(p, x) - b.r || (p.id < b.id ? 1 : -1)) > 0;
     // Settle which pack shows each shared card: each pack shows its first CHASE_SLOTS cards that no other pack owns;
-    // a card two packs would both show goes to the higher card-to-pack-price ratio; repeat until nothing changes.
+    // a card two packs would both show goes to one of them (beats); repeat until nothing changes.
     let owner = new Map(), shown = new Map();
     for (let pass = 0; pass < 12; pass++) {
       shown = new Map(packs.map(p => [p.id, lists.get(p.id).filter(x => !owner.has(x.key) || owner.get(x.key) === p.id).slice(0, CHASE_SLOTS)]));
       const best = new Map();
       for (const p of packs) for (const x of shown.get(p.id)) {
         const b = best.get(x.key);
-        if (!b || homeFirst(p, b.id) > 0 || (homeFirst(p, b.id) === 0 && (ratio(p, x) > b.r || (ratio(p, x) === b.r && p.id < b.id)))) best.set(x.key, {id: p.id, r: ratio(p, x)});
+        if (!b || beats(p, x, b)) best.set(x.key, {id: p.id, r: ratio(p, x), t: tierOf(x)});
       }
       const nextOwner = new Map([...owner].filter(([k, id]) => best.get(k)?.id === id || !best.has(k) && [...shown.get(id) || []].some(x => x.key === k)));
       for (const [k, b] of best) nextOwner.set(k, b.id);
