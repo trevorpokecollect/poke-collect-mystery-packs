@@ -56,6 +56,7 @@ import { firstTopupOffer } from "../promos/first-topup.server";
 import { doubleOffer } from "../promos/first-double.server";
 import { firstCodes } from "../promos/first-code.server";
 import { roundTwoOffer } from "../promos/round-two.server";
+import { bigRestockView } from "../promos/big-restock.server";
 import { doubleDayView, nightDealsView, topupEventView } from "../promos/topup-event.server";
 import { roundPrize } from "../promos/giveaway-prizes.server";
 import { drawWindow } from "../../giveaway/rules";
@@ -466,6 +467,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   const giveawayBoost = boost ? { ...boost, prize: prize?.kind === "card" && prize.image ? { image: prize.image, item: prize.item ?? "card" } : null } : null;
   // Free Pack + 5% Back banner above the packs (Dec 19 2026).
   const nightDeals = await nightDealsView(db, now).catch(() => null);
+  // Massive Restock banner above the packs (Dec 29 2026): new cards that are in a pack right now.
+  const bigRestock = await bigRestockView(db, packViews, now).catch((e) => { console.error("[big-restock] view", (e as Error).message); return null; });
   // Stocking Stuffers bar above the packs (Dec 21 2026); staff preview sees tonight's event early.
   const stocking = (preview ? await stockingView(db, preview).catch(() => null) : null) ?? (await stockingView(db, now).catch(() => null));
   // Power Surge bar above the packs (Dec 30 2026); staff preview sees it early.
@@ -504,7 +507,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // The dark countdown in Monday Madness's place before it opens for the first time (Dec 28 2026). It says when, never what.
   const lurk = madnessTeaser(packViews.some((p) => p.id === MADNESS_ID), now);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, lurk, goldRush, topupBonus, giveawayBoost, nightDeals, stocking, surge, doubleDay, freePackChance, present, xmasEve, party, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, lurk, goldRush, topupBonus, giveawayBoost, nightDeals, bigRestock, stocking, surge, doubleDay, freePackChance, present, xmasEve, party, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -617,6 +620,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     topupBonus,
     giveawayBoost,
     nightDeals,
+    bigRestock,
     stocking,
     surge,
     doubleDay,
