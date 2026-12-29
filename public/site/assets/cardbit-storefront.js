@@ -1473,6 +1473,25 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(d.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="/pass">Join Pack Pass'+icon('arrow',16)+'</a></div></section>';
   }
+  /* SITE: New Year's Eve Party Poppers bar (Dec 31 2026). state.party comes from partyView: the prizes, who holds what and
+     the odds are exactly what the server rolls. */
+  function partyBar() {
+    if (window.CardbitBarsPaused) return '';
+    const p=state.party; if (!p) return '';
+    const live=!!p.live, to=live?p.endsAt:p.startsAt, ms=Math.max(0,Date.parse(to)-Date.now()), two=v=>String(v).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    const hour=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',timeZone:'America/Chicago'});
+    const prizes=p.prizes||[], ins=prizes.filter(x=>x.state==='in'), next=prizes.find(x=>x.state==='next'), show=ins.length?ins:next?[next]:[];
+    const chip=show.slice(0,2).map(x=>'<span class="cbpb-prize'+(x.state==='in'?' is-in':'')+'">'+(x.image?'<img alt="" src="'+esc(x.image)+'" loading="lazy" decoding="async">':'')+'<span><small>'+(x.state==='in'?'In Now':'Next at '+hour(x.at))+'</small><b>'+esc(x.title)+'</b></span></span>').join('')+(ins.length>2?'<span class="cbpb-more">+'+(ins.length-2)+' More In</span>':'');
+    const done=prizes.length&&!show.length?'<span class="cbpb-more"><b>Every Big Prize Was Found.</b> Poppers Go Until Midnight.</span>':'';
+    const odds='<details class="cbx-odds"><summary>Odds</summary><p>'+(p.odds||[]).map(o=>'<span><b>'+esc(o.name)+':</b> '+esc(o.text)+'</span>').join('<br>')+'</p><p>Each Popper Holds One Thing, Picked Once by Our Server. A Big Prize That Isn\'t Found Stays In With the Next One.</p></details>';
+    return '<section class="cbi-bar cbi-topup cbi-party" aria-label="New Year\'s Eve Party Poppers"><div class="cbi-art" aria-hidden="true"><span class="cbt-burst cbt-popper"><img alt="" src="/site/img/events/popped.webp" width="512" height="512" decoding="async"></span></div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">New Year\'s Eve · '+(live?'Ends at Midnight CT':'Starts at '+hour(p.startsAt)+' CT')+'</p><h2>Party Poppers</h2>'+
+      '<p class="cbi-text">Every Paid Pack Comes With a <b>Party Popper</b>'+(show.length?', and a <b>Big Prize</b> Goes In Every Hour':'')+'.</p><div class="cbpb-row">'+chip+done+odds+'</div></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
+  }
   /* SITE: Christmas Eve bar above the packs (Trevor, Dec 22 2026: Golden Ticket "we can display 5 prizes, and the golden
      ticket can be used to pick any slab"; Sealed Pack Drop on every pack; both weighted by the pack's price).
      state.xmasEve comes from xmasView: what's left and each pack's odds are exactly what the server rolls. */
@@ -1632,13 +1651,13 @@
      "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['xmas',xmasBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['surge',surgeBar()],['freepack',freePackBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    const bars=[['xmas',xmasBar()],['party',partyBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['surge',surgeBar()],['freepack',freePackBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
     // Trevor, Dec 20 2026 10:23 AM CT: "make sure that either bar replaces the double giveaway bar while they're live":
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['xmas','frenzy','rush','hunt','freepack','present','stock','surge','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['xmas','party','frenzy','rush','hunt','freepack','present','stock','surge','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // Double XP + Double Sparks (Dec 27 2026): Trevor asked for its own bar, so it doesn't count toward the two either.
     const db=doubleBar(); if (db) { const i=show.findIndex(b=>b[0]==='topup'); show=[...show.slice(0,i+1),['double',db],...show.slice(i+1)]; }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a

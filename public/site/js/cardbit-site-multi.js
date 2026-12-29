@@ -363,6 +363,7 @@
       '<div class="cbm-stats">' + stat(one?.style === 'box' ? 'Boxes' : 'Packs', fmt(openings.length)) + stat(unit, fmt(cards.length)) + stat('Total Cardbit Value', bitsHtml(value)) +
       (xp ? stat('XP Earned', '+' + fmt(xp)) : '') + (sparks ? stat('Sparks Earned', '+' + fmt(sparks)) : '') + (surge ? stat('Best Power Surge', surge + '×') : '') + '</div>' +
       '<div data-cbm-xmas></div>' +
+      '<div data-cbm-poppers></div>' +
       '<div data-cbm-freepacks></div>' +
       '<div data-cbm-presents></div>' +
       (sealed.length ? '<p class="cbm-note">' + sealed.length + ' ' + (sealed.length === 1 ? 'Pack Is' : 'Packs Are') + ' Still Sealed. ' + ctx.link('account/openings', 'Open Them From My Packs', 'cb-textlink') + '</p>' : '') +
@@ -376,6 +377,7 @@
       ctx.link(one ? 'packs/' + encodeURIComponent(one.id) : 'packs', one ? 'Back to ' + esc(name) : 'Browse Packs', 'cb-secondary') + '</div></section>';
     // Christmas Eve (Dec 24 2026): Golden Tickets and sealed packs these packs won, first.
     window.CardbitXmas?.summary?.(host.querySelector('[data-cbm-xmas]'), openings.map(o => o.id));
+    window.CardbitParty?.summary?.(host.querySelector('[data-cbm-poppers]'), openings.map(o => o.id));
     window.CardbitFreePacks?.summary?.(host.querySelector('[data-cbm-freepacks]'), openings.map(o => o.id));
     window.CardbitPresents?.summary?.(host.querySelector('[data-cbm-presents]'), openings.map(o => o.id));
     // Round Two Bonus (Dec 23 2026): one card when the balance can't cover this pack again (cardbit-site-auth.js).
@@ -472,7 +474,7 @@
       const box = document.createElement('section');
       box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.dataset.free = at; box.setAttribute('aria-label', 'Free Pack');
       box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">' + freeKicker(tr) + '</p><h2>' + (Number(tr.left) > 1 ? 'Your ' + Number(tr.left) + ' Free Packs Are Ready' : 'Your Free Pack Is Ready') + '</h2>' +
-        '<p>' + (tr.source === 'chance' ? 'You Won It With a Pack You Opened. ' + (Number(tr.left) > 1 ? 'Each One Is' : 'It&rsquo;s') + ' Picked at Random From the Packs on Sale.' : tr.source === 'present' ? 'Your Present Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Go Straight to Your Vault.</p></div>' +
+        '<p>' + (tr.source === 'chance' ? 'You Won It With a Pack You Opened. ' + (Number(tr.left) > 1 ? 'Each One Is' : 'It&rsquo;s') + ' Picked at Random From the Packs on Sale.' : tr.source === 'present' ? 'Your Present Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'popper' ? 'Your Party Popper Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'midnight' ? 'Happy New Year! One Free Pack on Us, Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Go Straight to Your Vault.</p></div>' +
         '<button type="button" class="cb-primary" data-cbw-open="topup">Get My Free Pack</button>';
       main.prepend(box);
       return;
@@ -542,7 +544,7 @@
   const hidden = () => { if (window.cardbitWelcomeRetest) return false; if (liveState()?.account?.welcomePack?.hidden) return true; try { return !!localStorage.getItem(hideKey()); } catch { return false; } };
   let spinDlg = null;
   // Where a waiting Free Pack came from (server: topupSpin.ready.source; none = a top-up).
-  const freeKicker = tr => ({ chance: 'Free Pack Win', present: 'Pick a Present', stocking: 'Stocking Stuffer' })[tr.source] || 'Top-Up Bonus';
+  const freeKicker = tr => ({ chance: 'Free Pack Win', present: 'Pick a Present', stocking: 'Stocking Stuffer', popper: 'Party Popper', midnight: 'Happy New Year' })[tr.source] || 'Top-Up Bonus';
 
   // Trevor, Dec 8 2026: after winning the free pack his phone stayed zoomed in and he had to pinch out to re-centre the
   // site. If the page is zoomed when the window lands or closes, snap it back: iPhone Safari resets to 1x when the
@@ -604,6 +606,7 @@
       (topup && topupReady(s).source === 'chance' ? '<p class="cbws-fine">You Won This Free Pack With a Pack You Opened. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && topupReady(s).source === 'present' ? '<p class="cbws-fine">Your Present Held a Free Pack. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && topupReady(s).source === 'stocking' ? '<p class="cbws-fine">You Found a Free Pack in Your Stocking. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
+      (topup && /^(popper|midnight)$/.test(topupReady(s).source || '') ? '<p class="cbws-fine">' + (topupReady(s).source === 'popper' ? 'Your Party Popper Held a Free Pack.' : 'Happy New Year From Cardbit.') + ' The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && !topupReady(s).source ? '<p class="cbws-fine">' + (/\bevery\b/i.test(topupReady(s).title || '') ? 'One Free Pack for Every $' + esc(Number(topupReady(s).minDollars) || 50) + ' Topped Up During the Event.' : 'One Free Pack per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event.') + ' The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup ? '' : (FV ? '<p class="cbws-fine cbws-fine-gate">One Free Pack per Person, Picked at Random. Premium Packs Like Gold Are Rare. You Can Unsubscribe Any Time and Keep Your Cards.</p>' : '') + '<p class="cbws-fine">One Free Pack per Person. Needs Cardbit Email News and Text Alerts (You Can Unsubscribe Any Time and Keep Your Cards). The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault: Keep, Ship or Sell Back.</p>');
     (store() || document.body).append(d);

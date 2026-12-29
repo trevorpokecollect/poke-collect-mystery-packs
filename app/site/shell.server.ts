@@ -46,7 +46,9 @@ import siteStageSource from "../../public/site/js/cardbit-site-stage.js?raw";
 import siteSpinSource from "../../public/site/js/cardbit-site-spin.js?raw";
 import siteSpinCssSource from "../../public/site/css/cardbit-site-spin.css?raw";
 import siteSeasonSource from "../../public/site/js/cardbit-site-season.js?raw";
+import sitePartySource from "../../public/site/js/cardbit-site-party.js?raw";
 import { seasonClientJson, seasonOn, withSeasonCopy } from "./core/season.server";
+import { partyPage } from "./promos/party-poppers.server";
 import { welcomePackOn, withWelcomeCopy } from "./promos/welcome-pack.server";
 import siteDecodeCssSource from "../../public/site/css/cardbit-site-decode.css?raw";
 import siteUprightSource from "../../public/site/js/cardbit-site-upright.js?raw";
@@ -134,12 +136,19 @@ const SITE_EMOTES_V = version(siteEmotesSource);
  *  Loads before the scripts that draw avatars, chat and the pack results. */
 export const passTag = () =>
   seasonTag() +
+  partyTag() +
   `<script>window.cardbitPass=${passClientJson(seasonOn())}</script><script src="/site/js/cardbit-site-pass.js?v=${SITE_PASS_V}" defer></script>` +
   `<script src="/site/js/cardbit-site-emotes.js?v=${SITE_EMOTES_V}" defer></script>`;
 /** Seasonal theme (Dec 5 2026): window.cardbitSeason + home banner snowfall, only while the theme is on (season.server.ts). */
 const SITE_SEASON_V = version(siteSeasonSource);
 export const seasonTag = () =>
   seasonOn() ? `<script>window.cardbitSeason=${seasonClientJson()}</script><script src="/site/js/cardbit-site-season.js?v=${SITE_SEASON_V}" defer></script>` : "";
+/** New Year's Eve Party Poppers (Dec 31 2026): only around the event (SITE_NYE, promos/party-poppers.server.ts). */
+const SITE_PARTY_V = version(sitePartySource);
+export const partyTag = () => {
+  const p = partyPage();
+  return p ? `<script>window.cardbitParty=${JSON.stringify(p)}</script><script src="/site/js/cardbit-site-party.js?v=${SITE_PARTY_V}" defer></script>` : "";
+};
 const SITE_LIVE_PULLS_V = version(siteLivePullsSource);
 const SITE_LIVE_PULLS_CSS_V = version(siteLivePullsCssSource);
 const SITE_PULL_CARD_V = version(sitePullCardSource);

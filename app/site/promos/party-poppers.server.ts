@@ -188,6 +188,8 @@ export async function popperForOpening(tx: Tx, customerId: string, openingId: st
 }
 
 const shown = ({ kind, amount, title, image, preview }: Stored): Popper => ({ kind, amount, ...(title ? { title, image: image ?? null } : {}), ...(preview ? { preview } : {}) });
+/** A slab's grade is part of its name here ("PSA 10"). */
+const named = (c: SiteCopy) => (c.kind === "slab" && c.condition && !c.title.includes(c.condition) ? `${c.title}, ${c.condition}` : c.title);
 const SAMPLE = { at: "", amount: 1, preview: true as const };
 
 async function giveCopy(tx: Tx, copy: SiteCopy, lock: string, customerId: string, openingId: string, what: string) {
@@ -201,7 +203,7 @@ async function takeBig(tx: Tx, c: PartyConfig, customerId: string, openingId: st
   if (staff) { // a preview of the prize that is in, or of the first one before the event
     const s = (await readState(tx, c)) ?? EMPTY, p = inNow(c, s, now.getTime())[0] ?? c.big.prizes[0];
     const copy = p && (await tx.siteCopy.findUnique({ where: { id: p.copyId } }));
-    return copy ? { ...SAMPLE, at: now.toISOString(), kind: "big", title: copy.title, image: prizePicture(copy) } : null;
+    return copy ? { ...SAMPLE, at: now.toISOString(), kind: "big", title: named(copy), image: prizePicture(copy) } : null;
   }
   const s = await lockState(tx, c);
   if (!s) return null;
@@ -209,7 +211,7 @@ async function takeBig(tx: Tx, c: PartyConfig, customerId: string, openingId: st
     const copy = await tx.siteCopy.findUnique({ where: { id: p.copyId } });
     if (!copy || !(await giveCopy(tx, copy, bigLock(c), customerId, openingId, "big prize"))) continue;
     await writeState(tx, c, { ...s, found: [...s.found, { copyId: copy.id, customerId, openingId, at: now.toISOString() }] });
-    return { kind: "big", amount: 1, title: copy.title, image: prizePicture(copy), at: now.toISOString(), copyId: copy.id };
+    return { kind: "big", amount: 1, title: named(copy), image: prizePicture(copy), at: now.toISOString(), copyId: copy.id };
   }
   return null;
 }
@@ -223,7 +225,7 @@ async function takeSealed(tx: Tx, c: PartyConfig, customerId: string, openingId:
   const copy = free.length ? await tx.siteCopy.findUnique({ where: { id: free[randomInt(0, free.length)].id } }) : null;
   if (!copy || !(await giveCopy(tx, copy, sealedLock(c), customerId, openingId, "sealed pack"))) return null;
   await writeState(tx, c, { ...s, dropped: s.dropped + 1 });
-  return { kind: "sealed", amount: 1, title: copy.title, image: prizePicture(copy), at, copyId: copy.id };
+  return { kind: "sealed", amount: 1, title: named(copy), image: prizePicture(copy), at, copyId: copy.id };
 }
 
 /** The poppers of these openings (read-only, for results and replays). */
@@ -257,6 +259,14 @@ export async function reversePopperForOpening(tx: Tx, openingId: string, custome
 // ---------- The bar, the "found" news and midnight ----------
 
 export type PartyPrize = { at: string; title: string; image: string | null; state: "next" | "in" | "found"; by?: string; foundAt?: string };
+/** The odds as the bar states them. Chances grow with the price, so they are given for a 1,000 Cardbit pack. */
+const oddsLines = (c: PartyConfig, sealed: boolean, big: boolean) => [
+  ...(big ? [{ name: "Big Prize", text: `1 in ${oneIn(c.big.bitsPer, 1000)} for a 1,000 Cardbit pack while one is in` }] : []),
+  ...(sealed ? [{ name: "Sealed Booster Pack", text: `1 in ${oneIn(c.sealed.bitsPer, 1000)} for a 1,000 Cardbit pack, while they last` }] : []),
+  { name: "Free Pack", text: `1 in ${oneIn(FREE_BITS_PER, 1000)} for a 1,000 Cardbit pack` },
+  { name: "All Others", text: "Bonus Sparks 60%, Bonus Cardbits 33%, Big Bonus Cardbits 7%" },
+  { name: "Bigger Packs", text: "chances grow with the price, so a 6,000 Cardbit pack has 6 times the chance" },
+];
 /** Everything a page shows about tonight, the same for everyone. Prizes still to come are named, so people can plan. */
 async function publicView(db: Db, c: PartyConfig, now: Date) {
   const s = (await readState(db, c)) ?? EMPTY, t = now.getTime();
@@ -267,9 +277,9 @@ async function publicView(db: Db, c: PartyConfig, now: Date) {
     const copy = copies.get(p.copyId), f = s.found.find((x) => x.copyId === p.copyId);
     // A prize that isn't held (sold, damaged) is never shown once the lock has run.
     if (!copy || (s.locked.length && !s.locked.includes(p.copyId))) continue;
-    prizes.push({ at: p.at, title: copy.title, image: prizePicture(copy), state: f ? "found" : Date.parse(p.at) <= t ? "in" : "next", ...(f ? { by: names.get(f.customerId) ?? "A Collector", foundAt: f.at } : {}) });
+    prizes.push({ at: p.at, title: named(copy), image: prizePicture(copy), state: f ? "found" : Date.parse(p.at) <= t ? "in" : "next", ...(f ? { by: names.get(f.customerId) ?? "A Collector", foundAt: f.at } : {}) });
   }
-  return { id: c.id, startsAt: c.startsAt, endsAt: c.endsAt, prizes, sealedLeft: s.locked.length || s.sealed ? s.sealed > s.dropped : c.sealed.copyIds.length > 0 };
+  return { id: c.id, startsAt: c.startsAt, endsAt: c.endsAt, prizes, odds: oddsLines(c, s.locked.length || s.sealed ? s.sealed > s.dropped : c.sealed.copyIds.length > 0, prizes.some((p) => p.state !== "found")) };
 }
 export type PartyView = Awaited<ReturnType<typeof publicView>> & { live: boolean; preview?: true };
 
@@ -295,7 +305,7 @@ export function partyPage(now = Date.now(), env: Env = process.env) {
   const c = partyConfig(env);
   if (!c) return null;
   const from = Math.min(Date.parse(c.startsAt) - STAFF_BEFORE_MS, c.staffFrom ? Date.parse(c.staffFrom) : Infinity);
-  return now >= from && now < Date.parse(c.endsAt) + 14 * 86_400_000 ? { startsAt: c.startsAt, endsAt: c.endsAt } : null;
+  return now >= from && now < Date.parse(c.endsAt) + 14 * 86_400_000 ? { startsAt: c.startsAt, endsAt: c.endsAt, now: new Date(now).toISOString() } : null;
 }
 
 export type Midnight = "given" | "not_paid" | "no_pack" | "closed";

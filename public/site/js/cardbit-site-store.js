@@ -268,8 +268,9 @@
     const pres = rewards?.present || null;
     const xm = rewards?.xmas || null;
     const srg = rewards?.surge || null;
+    const ppr = window.CardbitParty && rewards?.popper || null;
     const fpk = rewards?.freePack || null, more = !fpk && freeOpening ? freeWaiting() : 0;
-    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk && !srg && !pres && !xm && !fpk && !more) return null;
+    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk && !srg && !ppr && !pres && !xm && !fpk && !more) return null;
     const first = fresh.get(openingId);
     fresh.delete(openingId);
     const box = el('section', 'cbpr-rewards' + (first ? ' is-fresh' : ''));
@@ -345,6 +346,8 @@
     if (srg) { row.classList.add('has-surge'); row.append(surgeNode(srg, earnedXp, earnedSparks)); if (first) playSurge(srg, earnedXp, earnedSparks); }
     // Stocking Stuffers (Dec 21 2026): the surprise bonus the server already rolled and paid for this paid pack.
     if (stk) { row.append(stockingNode(stk)); if (first) playStocking(stk); }
+    // New Year's Eve Party Poppers (Dec 31 2026): what this pack's popper held (cardbit-site-party.js).
+    if (ppr) { row.append(window.CardbitParty.node(ppr)); if (window.CardbitParty.take(openingId)) window.CardbitParty.play(ppr); }
     // Pick a Present (Dec 22 2026): three hidden presents; the picker opens by itself the first time.
     if (pres) { row.append(presentNode(openingId, pres)); if (first) playPresent(openingId, pres, true); }
     // Christmas Eve (Dec 24 2026): a Golden Ticket and/or a Sealed Pack Drop this pack won (rolled once on the server).
@@ -1081,19 +1084,22 @@
       forget();
       if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards && (body.rewards.xp || body.rewards.sparks))
       { fresh.set(body.openingId, { level: before?.level || null }); if (before?.sparks != null) heldSparks = before.sparks; }
-      else if ((input.action === 'open' || input.action === 'reveal') && body.openingId && (body.rewards?.stocking || body.rewards?.surge || body.rewards?.present || body.rewards?.xmas)) fresh.set(body.openingId, { level: before?.level || null });
+      else if ((input.action === 'open' || input.action === 'reveal') && body.openingId && (body.rewards?.stocking || body.rewards?.surge || body.rewards?.popper || body.rewards?.present || body.rewards?.xmas)) fresh.set(body.openingId, { level: before?.level || null });
       // Multi-pack buy: each pack animates its own XP and Sparks when its results show (the level bar starts from
       // the level before the whole order, which is what the collector saw last).
       if (input.action === 'open-many' && Array.isArray(body.openings) && !body.sealed) {
         let any = false;
-        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking || o.rewards.surge || o.rewards.present || o.rewards.xmas)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
+        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking || o.rewards.surge || o.rewards.popper || o.rewards.present || o.rewards.xmas)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
         if (any && before?.sparks != null) heldSparks = before.sparks;
       }
       // Christmas Eve wins: remember them until their window has been shown once (results or the back-to-back summary).
       if (body.rewards?.xmas && body.openingId) xmAdd(body.openingId);
       for (const o of Array.isArray(body.openings) ? body.openings : []) if (o?.openingId && o.rewards?.xmas) xmAdd(o.openingId);
       // Free Pack Chance: the same, for its window.
-      for (const o of [body, ...(Array.isArray(body.openings) ? body.openings : [])]) if (o?.openingId && o.rewards?.freePack) fpkAdd(o.openingId);
+      for (const o of [body, ...(Array.isArray(body.openings) ? body.openings : [])]) {
+        if (o?.openingId && o.rewards?.freePack) fpkAdd(o.openingId);
+        if (o?.openingId && o.rewards?.popper) window.CardbitParty?.add(o.openingId, o.rewards.popper);
+      }
       keepSnap(body.state);
       return { ...body, state: shape(body.state) };
     } catch (error) {

@@ -85,7 +85,7 @@ describe.skipIf(!url)("party poppers", () => {
       expect((await poppersFor(db, [o.id], env)).get(o.id)).toEqual(r);
       got.push(r!.kind + ":" + (r!.title ?? ""));
     }
-    expect(got).toEqual(["big:" + p1.title, "big:" + p2.title, "sparks:"]); // the third prize's hour hasn't come
+    expect(got).toEqual(["big:" + p1.title + ", PSA 10", "big:" + p2.title + ", PSA 10", "sparks:"]); // the third prize's hour hasn't come
     expect((await db.siteCopy.findUnique({ where: { id: p1.id } }))).toMatchObject({ status: "VAULTED", ownerId: a, restockId: null });
     const v = await partyView(db, at, false, env);
     expect(v?.prizes.map((p) => p.state)).toEqual(["found", "found", "next"]);
