@@ -2665,6 +2665,9 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
   #cardbit-store .cbi-slim .cbs-boxes img:nth-child(1){order:2;height:58px;max-width:62px!important;margin-left:-16px;z-index:5}
   #cardbit-store .cbi-slim .cbs-boxes img:nth-child(2){order:1;margin-left:0}
   #cardbit-store .cbs-boxes img:nth-child(3){order:3}
+  /* No booster box in the hunt: wide UPC and Special Box pictures stay in their column (Dec 29 2026). */
+  #cardbit-store .cbi-slim .cbs-boxes{overflow:hidden}
+  #cardbit-store .cbi-slim .cbs-boxes img{max-width:56px!important}
   #cardbit-store .cbs-cards a{margin-left:-20px;transform:rotate(calc((var(--i) - 1)*9deg)) translateY(calc((var(--i) - 1)*(var(--i) - 1)*4px))}
   #cardbit-store .cbs-cards a:first-child{margin-left:0}
   #cardbit-store .cbs-cards img{height:74px}
