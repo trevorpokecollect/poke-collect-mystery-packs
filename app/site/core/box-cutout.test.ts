@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { HAND_CUT, boxPicture, copyPicture, isWholeBox, keyEdgeWhite, mayCut, productKind, tcgProductId } from "./box-cutout.server";
+import { HAND_CUT, boxPicture, copyPicture, isHuntBox, isWholeBox, keyEdgeWhite, mayCut, productKind, tcgProductId } from "./box-cutout.server";
 
 describe("booster box cutout", () => {
   it("clears edge white, keeps white inside the box, trims to the box", () => {
@@ -38,6 +38,11 @@ describe("booster box cutout", () => {
     expect(boxPicture(u, "sealed", "Booster Pack")).toBe(u);
     expect(boxPicture(u, "card", null)).toBe(u);
     expect(boxPicture("https://example.com/x.jpg", "sealed", "Booster Box")).toBe("https://example.com/x.jpg");
+  });
+  it("keeps the Box Hunt bar for bundles, collections and special boxes, and the chase bar for a single pack", () => {
+    const names = ["Pokemon Center Fukuoka Special Box", "30th Celebration Poster Collection", "Delta Reign Booster Bundle", "Delta Reign Elite Trainer Box", "Delta Reign Booster Box"];
+    expect(names.map((n) => isHuntBox("sealed", null, n))).toEqual(names.map(() => true));
+    expect([isHuntBox("sealed", "Booster Pack", "Base Set Unlimited"), isHuntBox("sealed", null, "Trick or Trade Collection Booster Pack"), isHuntBox("slab", null, "Charizard Box Topper")]).toEqual([false, false, false]);
   });
   it("treats ETBs and UPCs as whole boxes, with a hand-cut picture where the automatic cut eats white artwork", () => {
     const etb = "Prismatic Evolutions Pokemon Center Elite Trainer Box (Exclusive)", upc = "30th Celebration Ultra-Premium Collection [Day]";

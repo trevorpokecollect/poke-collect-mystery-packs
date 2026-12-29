@@ -167,6 +167,13 @@ export const isBoosterBox = (kind: string | null | undefined, sealedType: string
 export const isWholeBox = (kind: string | null | undefined, sealedType: string | null | undefined, name?: string | null) =>
   isBoosterBox(kind, sealedType, name) || (kind === "sealed" && /elite trainer box|ultra[\s-]*premium/i.test(`${sealedType ?? ""} ${name ?? ""}`));
 
+/** Anything a Box Hunt can hide that keeps the "Box Hunt" bar: whole boxes, and bundles, collections, special boxes and tins
+ *  (Trevor, Dec 29 2026, lists more kinds for Friday's hunt). A single booster pack isn't one: that is a Pack Chase. */
+export const isHuntBox = (kind: string | null | undefined, sealedType: string | null | undefined, name?: string | null) => {
+  const text = `${sealedType ?? ""} ${name ?? ""}`;
+  return isWholeBox(kind, sealedType, name) || (kind === "sealed" && !isBoosterPackType(sealedType) && !/booster\s*pack\b/i.test(text) && /\b(box|bundle|collection|tin|blister|display)\b/i.test(text));
+};
+
 /** Boxes with white artwork that runs to the edge of TCGplayer's white square: the automatic cut eats it, so these have a
  *  picture cut out by hand in public/site/img/sealed, by TCGplayer product id. */
 export const HAND_CUT = new Set(["593324", "704190", "704191"]);
