@@ -190,6 +190,31 @@ describe.skipIf(!url)("Spotlight Mythic (Dec 13 2026)", () => {
     }
   });
 
+  it("Box Hunt timed drops: a list of entries, each big item waits in Drafts until its own time (Friday Jan 1 2027)", async () => {
+    await db.sitePack.update({ where: { id: "booster-box" }, data: { targetEvPct: 98, evBandPct: 2 } });
+    const h = "bd-" + n;
+    for (let i = 0; i < 60; i++) await copy("POOLED", i % 3 ? 820 : 1_500, { packId: "booster-box", kind: "sealed", sealedType: "Booster Pack" });
+    const box = (name: string, v = 8_000) => copy("DRAFT", v, { kind: "sealed", sealedType: "Booster Box", name: name + " Booster Box", number: "" });
+    const small = [await box("Delta Reign", 3_000), await box("Delta Reign", 3_000), await box("Aura Seeker", 3_000)], big = [await box("A"), await box("B"), await box("C"), await box("D")];
+    const hour = (k: number) => new Date(Date.parse(ev.startsAt) + k * 3600_000).toISOString(), all = [...small, ...big].map((c) => c.id);
+    const one = (k: number, copyIds: string[]) => ({ id: `${h}-${4 + 2 * k}pm`, copyIds, startsAt: hour(2 * k), endsAt: hour(8), rounds: 1, holdValue: true, liveAtOnce: 4 });
+    const envD = { ...process.env, SITE_SPOTLIGHT: "[]", SITE_BOX_HUNT: JSON.stringify([one(0, [big[0].id, ...small.map((c) => c.id)]), one(1, [big[1].id]), one(2, [big[2].id]), one(3, [big[3].id])]) };
+    const inPack = async () => (await db.siteCopy.findMany({ where: { id: { in: all }, status: "POOLED" }, select: { name: true } })).map((c) => c.name.replace(" Booster Box", "")).sort();
+    const at = (k: number, s = 30) => new Date(Date.parse(hour(k)) + s * 1000);
+    await spotlightTick(db, at(0), envD);
+    expect(await inPack()).toEqual(["A", "Aura Seeker", "Delta Reign"]);
+    await spotlightTick(db, at(2, -5), envD);
+    expect(await inPack()).toEqual(["A", "Aura Seeker", "Delta Reign"]);
+    for (const [k, want] of [[2, ["A", "Aura Seeker", "B", "Delta Reign"]], [4, ["A", "Aura Seeker", "B", "C", "Delta Reign"]], [6, ["A", "Aura Seeker", "B", "C", "D", "Delta Reign"]]] as const) {
+      await spotlightTick(db, at(k), envD);
+      expect(await inPack()).toEqual(want);
+    }
+    await spotlightTick(db, at(8), envD);
+    expect(await inPack()).toEqual([]);
+    expect(await db.siteCopy.count({ where: { id: { in: all }, status: "DRAFT", restockId: null } })).toBe(all.length);
+    expect(await db.siteCopy.count({ where: { receiptKey: { startsWith: "sp:" }, restockId: { startsWith: "grail-escape:spotlight-hold:" } } })).toBe(0);
+  });
+
   it("Box Hunt started under the old pause gets its Target EV back on the next tick", async () => {
     const h = "old-" + n;
     const box = await copy("DRAFT", 2_000, { kind: "sealed", sealedType: "Booster Box", name: "Old Box", number: "" });

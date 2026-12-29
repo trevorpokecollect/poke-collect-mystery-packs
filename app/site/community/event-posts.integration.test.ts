@@ -196,7 +196,8 @@ describe.skipIf(!url)("event posts", () => {
 
   it("posts Friday's Box Hunt once, and only with the hunt and the 20% on", async () => {
     const [morning, box, last] = ["morning", "box-hunt", "last-call"].map((n) => EVENT_POSTS.find((p) => p.id === `2027-01-01-${n}`)!), f = ok();
-    const SITE_BOX_HUNT = JSON.stringify([{ id: "box-hunt-2027-01-01", packId: "booster-box", copyIds: ["copy-box-1"], startsAt: "2027-01-01T22:00:00.000Z", endsAt: "2027-01-02T06:00:00.000Z", label: "Box Hunt" }]);
+    const SITE_BOX_HUNT = JSON.stringify([["10pm", "2027-01-02T04"], ["4pm", "2027-01-01T22"], ["6pm", "2027-01-02T00"], ["8pm", "2027-01-02T02"]].map(([t, h]) =>
+      ({ id: `box-hunt-2027-01-01-${t}`, packId: "booster-box", copyIds: [`copy-box-${t}`], startsAt: `${h}:00:00.000Z`, endsAt: "2027-01-02T06:00:00.000Z", label: "Box Hunt" })));
     const on = { ...env, SITE_BOX_HUNT }, run = (p: { at: string }, e: NodeJS.ProcessEnv, min = 1) => runEventPosts(db, f, e, at(p.at, min));
     expect((await run(box, on))[0]).toContain("waiting");
     const id = "evt_post_bonus_fri";
