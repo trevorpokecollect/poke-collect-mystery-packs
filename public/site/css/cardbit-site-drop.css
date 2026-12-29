@@ -310,7 +310,19 @@
 .cbsp-hunt-clock { padding-left: 10px; }
 /* Box Hunt line on the Mystery Box (Trevor, Dec 15 2026 6:31 PM CT): sits higher, clear of the "New · Mystery Box" line. */
 #cardbit-store .cb-feature-copy > .cbsp-hunt { margin: -10px 0 22px; }
-@media (max-width: 760px) { #cardbit-store .cb-feature-copy > .cbsp-hunt { margin: -12px 0 20px; } }
+/* Phones: the Box Hunt timer inside the Mystery Box card (Trevor, Dec 29 2026: "The mystery booster timer is messed up", "The buy
+   button too, just make sure everything there looks better"). The card got lower on Dec 28, so the old upward pull put the timer
+   over its top edge. Now the timer takes the "Mystery Box" line's place, Buy fills the column, and the prizes get room under it. */
+@media (max-width: 760px) {
+  #cardbit-store .cb-feature-box:has(.cbsp-hunt) { row-gap: 14px; padding: 12px 12px 12px 8px; }
+  #cardbit-store .cb-feature-box .cb-feature-copy > .cbsp-hunt { margin: 0 0 9px; padding: 6px 11px; flex-wrap: nowrap; border-radius: 99px; font-size: 13px; line-height: 1.15; }
+  #cardbit-store .cb-feature-copy > .cbsp-hunt .cbsp-hunt-dot { display: block; flex: none; margin-right: -7px; }
+  #cardbit-store .cb-feature-copy > .cbsp-hunt .cbsp-hunt-clock { padding-left: 0; font-size: 14px; }
+  #cardbit-store .cb-feature-copy > .cbsp-hunt + .cb-feature-kicker:not(.cb-sale-kicker) { display: none; }
+  #cardbit-store .cb-feature-box .cbsp-hunt ~ .cb-count-line { margin-top: 6px; }
+  #cardbit-store[data-chase-style] .cb-feature-box .cbsp-hunt ~ .cb-feature-actions.cb-edition-name { margin-top: 10px; }
+  #cardbit-store .cb-feature-box .cbsp-hunt ~ .cb-feature-actions.cb-edition-name button.cb-tile-buy.cb-tile-price { flex: 1 1 auto; justify-content: center; min-height: 40px; font-size: 15px; }
+}
 
 /* Limited chase shown on the pack only (Trevor, Dec 21 2026): "Limited Chase" beside the time, and a tag that fits the
    small pack art on phones. */
