@@ -64,9 +64,10 @@ export function amountFor(kind: StockingKind, priceBits: number, r = randomInt(5
 }
 
 /** A Free Pack waiting on an account. label = which event it came from (none = Stocking Stuffers). */
-type FreeRow = { openingId: string; eventId: string; target: number; at: string; label?: "present" | "chance" };
-/** The Free Pack's own id. One opening can win from Free Pack Chance and from a stocking, so the two never share one. */
-const spinIdOf = (f: Pick<FreeRow, "openingId" | "label">) => (f.label === "chance" ? `fpk_${f.openingId}` : stockingSpinId(f.openingId));
+type FreeRow = { openingId: string; eventId: string; target: number; at: string; label?: "present" | "chance" | "popper" | "midnight" };
+/** The Free Pack's own id. One opening can win more than one (Free Pack Chance and a stocking; a popper and midnight), so they never share one. */
+const SPIN_PREFIX: Partial<Record<NonNullable<FreeRow["label"]>, string>> = { chance: "fpk_", popper: "pop_", midnight: "mid_" };
+const spinIdOf = (f: Pick<FreeRow, "openingId" | "label">) => (f.label && SPIN_PREFIX[f.label] ? SPIN_PREFIX[f.label] + f.openingId : stockingSpinId(f.openingId));
 async function freeList(db: Db, customerId: string): Promise<FreeRow[]> {
   const row = await db.appValue.findUnique({ where: { key: freeKey(customerId) } });
   try { return row ? (JSON.parse(row.value) as FreeRow[]) : []; } catch { return []; }
@@ -133,7 +134,7 @@ export async function stockingsFor(db: Db, customerId: string, openingIds: strin
   return out;
 }
 
-const FREE_TITLE = { stocking: "Stocking Stuffers Free Pack", present: "Pick a Present Free Pack", chance: "Free Pack" } as const;
+const FREE_TITLE = { stocking: "Stocking Stuffers Free Pack", present: "Pick a Present Free Pack", chance: "Free Pack", popper: "Party Popper Free Pack", midnight: "New Year Free Pack" } as const;
 
 /** Every Free Pack won with a pack that can still be opened, oldest first: not used, not expired, its pack not reversed. */
 async function freeWaiting(db: Db, customerId: string, now: Date) {

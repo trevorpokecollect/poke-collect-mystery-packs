@@ -13,6 +13,7 @@
 import { reverseHolidayForOpening } from "../promos/holiday.server";
 import { reverseStockingForOpening } from "../promos/stocking.server";
 import { reverseXmasForOpening } from "../promos/christmas-eve.server";
+import { reversePopperForOpening } from "../promos/party-poppers.server";
 import { reverseFirstPackForOpening } from "../promos/first-pack.server";
 import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "./ledger.server";
@@ -125,6 +126,7 @@ export async function reversePack(db: PrismaClient, actor: string, input: { open
       await reverseHolidayForOpening(tx, o.id, reason);
       await reverseStockingForOpening(tx, o.id, reason);
       await reverseXmasForOpening(tx, o.id, o.customerId, reason);
+      await reversePopperForOpening(tx, o.id, o.customerId, reason);
       await reverseFirstPackForOpening(tx, o.id, reason);
       await tx.siteStaffAction.create({
         data: { action: "reverse_pack", actor, customerId: o.customerId, orderType: "PACK", orderRef: o.id, reason, requestId, detail: { refundedBits, copyIds: cards.map((c) => c.id) } },

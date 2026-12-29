@@ -70,6 +70,9 @@ startSpotlightClock(db);
 // Christmas Eve Golden Ticket + Sealed Pack Drop (Dec 24 2026): locks prizes, releases leftovers. SITE_XMAS_EVE unset = off.
 import { startXmasEveClock } from "./promos/christmas-eve.server";
 startXmasEveClock(db);
+// New Year's Eve Party Poppers (Dec 31 2026): holds the prizes, the midnight Free Pack, releases leftovers. SITE_NYE unset = off.
+import { startPartyClock } from "./promos/party-poppers.server";
+startPartyClock(db);
 
 // Pack lineup changes at a set time (Dec 26 and 28 2026: Collector and Grail back, Wildcard out). SITE_LINEUP=on; else nothing.
 import { startLineupClock } from "./core/lineup.server";
