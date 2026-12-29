@@ -21,6 +21,7 @@ import { shownIcon } from "../play/pass-icons";
 import { shownRing } from "../play/pass-rings";
 import { hatIcon, hatHolders, scarfField } from "../engage/santa-hat.server";
 import { HOLIDAY_TREE, ORNAMENTS, ornamentUrl } from "../engage/ornaments.server";
+import { surgesFor, type Surge } from "../promos/power-surge.server";
 import { freePackWinsFor, stockingsFor, type FreePackWin, type Stocking } from "../promos/stocking.server";
 import { presentsFor, type PresentView } from "../promos/presents.server";
 
@@ -44,12 +45,14 @@ export async function siteRewardsForOpening(
   paidBits: number,
   pulledBuybackBits: number,
   packId?: string | null,
+  /** Power Surge (Dec 30 2026): this pack's own multiplier. The higher of it and a Double event counts, never both. */
+  surge = 1,
 ) {
   if (!Number.isSafeInteger(paidBits) || paidBits <= 0) return { xp: 0, sparks: 0 };
   const key = "site-open:" + openingId;
   // F11 events: a live Double XP / Double Sparks event multiplies this paid opening's pack XP / Sparks (same event keys,
   // so a replay never awards twice and staff reversals still find them).
-  const xpMult = await eventMultiplier(tx, "double_xp", new Date(), packId); // a pack-only Double XP counts for that pack
+  const xpMult = Math.max(surge, await eventMultiplier(tx, "double_xp", new Date(), packId)); // a pack-only Double XP counts for that pack
   const xp =
     xpMult > 1 && levelsEnabled(SITE_SHOP, customerId)
       ? (await awardXp(tx, { shop: SITE_SHOP, customerId, eventKey: "pack:" + key, kind: "pack", xp: Math.round(packXp(paidBits) * xpMult), source: key }))?.xp ?? 0
@@ -60,7 +63,7 @@ export async function siteRewardsForOpening(
     const existing = await tx.cardbitSparkTxn.findUnique({ where: { shop_eventKey: { shop: SITE_SHOP, eventKey } } });
     if (existing) sparks = existing.delta;
     else {
-      const sparkMult = await eventMultiplier(tx, "double_sparks", new Date(), packId);
+      const sparkMult = Math.max(surge, await eventMultiplier(tx, "double_sparks", new Date(), packId));
       const amount = Math.round(sparksForOpening(paidBits, Math.max(0, Math.floor(pulledBuybackBits || 0))) * sparkMult);
       if (amount > 0) {
         await tx.$executeRaw`INSERT INTO "CardbitSparkWallet" (shop, "customerId") VALUES (${SITE_SHOP}, ${customerId}) ON CONFLICT (shop, "customerId") DO NOTHING`;
@@ -79,7 +82,7 @@ export async function siteRewardsForOpening(
   return { xp, sparks };
 }
 
-export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string }; stocking?: Stocking; present?: PresentView; xmas?: XmasResult; freePack?: FreePackWin };
+export type OpeningRewards = { xp: number; sparks: number; ornament?: { n: number; goal: number; name: string; url: string }; stocking?: Stocking; present?: PresentView; xmas?: XmasResult; freePack?: FreePackWin; surge?: Surge };
 const xpKey = (openingId: string) => "pack:site-open:" + openingId;
 const sparkKey = (openingId: string) => "spark:site-open:" + openingId;
 // Cardbit Club bonus on top of the base award (see subscriberBonusForOpening).
@@ -102,6 +105,9 @@ export async function openingRewards(db: PrismaClient | Tx, customerId: string, 
   // Stocking Stuffers (Dec 21 2026): the stocking each paid opening rolled (stored once, so replays show the same one).
   const stockings = await stockingsFor(db, customerId, openingIds).catch(() => new Map<string, Stocking>());
   for (const [id, st] of stockings) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), stocking: st });
+  // Power Surge (Dec 30 2026): the multiplier this opening rolled (already in its XP and Sparks above).
+  const surges = await surgesFor(db, customerId, openingIds).catch(() => new Map<string, Surge>());
+  for (const [id, sg] of surges) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), surge: sg });
   // Free Pack Chance (Dec 26 2026): this pack came with a Free Pack, and whether it still waits to be opened.
   const freePacks = await freePackWinsFor(db, customerId, openingIds).catch(() => new Map<string, FreePackWin>());
   for (const [id, f] of freePacks) out.set(id, { ...(out.get(id) ?? { xp: 0, sparks: 0 }), freePack: f });

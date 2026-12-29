@@ -48,6 +48,17 @@ async function alongside(db: Db, endsAt: Date, now: Date) {
   return rows.flatMap((r, i) => (r && !r.series && r.multiplier === 2 && r.endsAt >= endsAt ? [i ? "Double Sparks" : "Double XP"] : []));
 }
 
+/**
+ * Double XP / Double Sparks on every paid pack, for their own bar when no Top-Up Bonus runs (Dec 30 2026: the bar only
+ * came with a Top-Up Bonus before, so a plain Double day had none). Null when neither runs.
+ */
+export async function doubleDayView(db: Db, now = new Date()) {
+  const rows = await Promise.all((["double_xp", "double_sparks"] as const).map((k) => liveEvent(db, k, now, { packId: "-" })));
+  const on = rows.flatMap((r, i) => (r && !r.packId && !r.series && r.multiplier === 2 ? [{ name: i ? "Double Sparks" : "Double XP", endsAt: r.endsAt }] : []));
+  if (!on.length) return null;
+  return { also: on.map((x) => x.name), endsAt: new Date(Math.min(...on.map((x) => x.endsAt.getTime()))).toISOString() };
+}
+
 /** What the Buy Cardbits window and site bar show (30 s cache), or null. */
 export async function topupEventView(db: Db, now = new Date()) {
   const ev = await liveEvent(db, "topup_bonus", now);

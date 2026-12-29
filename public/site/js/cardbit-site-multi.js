@@ -338,6 +338,8 @@
     const value = cards.reduce((s, c) => s + shop(c), 0);
     const xp = openings.reduce((s, o) => s + (Number(o.rewards?.xp) || 0), 0);
     const sparks = openings.reduce((s, o) => s + (Number(o.rewards?.sparks) || 0), 0);
+    // Power Surge (Dec 30 2026): the best multiplier in the run (each pack's own is already in its XP and Sparks).
+    const surge = Math.max(0, ...openings.map(o => Number(o.rewards?.surge?.x) || 0));
     const stat = (label, v) => '<div><small>' + esc(label) + '</small><b>' + v + '</b></div>';
     const seller = window.CardbitSellBack?.forOpenings ? window.CardbitSellBack.forOpenings(ctx, openings.map(o => o.id)) : null;
     const tile = (c, i) => {
@@ -359,7 +361,7 @@
     host.innerHTML = '<section class="cbm-summary" aria-labelledby="cbm-sum-h">' +
       '<p class="cb-kicker">Back-to-Back Openings</p><h1 id="cbm-sum-h">Your ' + (openings.length > 1 ? openings.length + ' ' : '') + esc(name) + ' Pulls</h1>' +
       '<div class="cbm-stats">' + stat(one?.style === 'box' ? 'Boxes' : 'Packs', fmt(openings.length)) + stat(unit, fmt(cards.length)) + stat('Total Cardbit Value', bitsHtml(value)) +
-      (xp ? stat('XP Earned', '+' + fmt(xp)) : '') + (sparks ? stat('Sparks Earned', '+' + fmt(sparks)) : '') + '</div>' +
+      (xp ? stat('XP Earned', '+' + fmt(xp)) : '') + (sparks ? stat('Sparks Earned', '+' + fmt(sparks)) : '') + (surge ? stat('Best Power Surge', surge + '×') : '') + '</div>' +
       '<div data-cbm-xmas></div>' +
       '<div data-cbm-freepacks></div>' +
       '<div data-cbm-presents></div>' +

@@ -267,8 +267,9 @@
     const stk = rewards?.stocking || null;
     const pres = rewards?.present || null;
     const xm = rewards?.xmas || null;
+    const srg = rewards?.surge || null;
     const fpk = rewards?.freePack || null, more = !fpk && freeOpening ? freeWaiting() : 0;
-    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk && !pres && !xm && !fpk && !more) return null;
+    if (!earnedXp && !earnedSparks && !level && !sparksOn && !orn && !guarantee && !welcome && !stk && !srg && !pres && !xm && !fpk && !more) return null;
     const first = fresh.get(openingId);
     fresh.delete(openingId);
     const box = el('section', 'cbpr-rewards' + (first ? ' is-fresh' : ''));
@@ -340,6 +341,8 @@
       sp.append(icon, text);
       row.append(sp);
     }
+    // Power Surge (Dec 30 2026): the multiplier the server already rolled and paid inside this pack's XP and Sparks.
+    if (srg) { row.append(surgeNode(srg, earnedXp, earnedSparks)); if (first) playSurge(srg, earnedXp, earnedSparks); }
     // Stocking Stuffers (Dec 21 2026): the surprise bonus the server already rolled and paid for this paid pack.
     if (stk) { row.append(stockingNode(stk)); if (first) playStocking(stk); }
     // Pick a Present (Dec 22 2026): three hidden presents; the picker opens by itself the first time.
@@ -364,6 +367,73 @@
     return box;
   }
   function sparksIcon() { return window.cardbitAssets?.['sparks.svg'] || '/site/assets/cardbit-sparks.svg'; }
+  /* Power Surge reveal (Dec 30 2026): once the cards spread, the meter spins through the multipliers, lands on the one the
+     server rolled when the pack was bought, and leaves by itself (tap anywhere to skip). Plays once per pack; more than
+     three waiting (a big multi-buy) play as one with the best of them. Reduced motion shows the result right away. */
+  const srgQueue = []; let srgBusy = false;
+  const SURGE_STEPS = [2, 3, 5, 10];
+  const surgeGain = (xp, sparks) => [xp ? '+' + fmt(xp) + ' XP' : '', sparks ? '+' + fmt(sparks) + ' Sparks' : ''].filter(Boolean).join(' · ');
+  function playSurge(srg, xp, sparks) {
+    srgQueue.push({ x: Number(srg.x) || 2, xp, sparks });
+    if (!srgBusy) { srgBusy = true; setTimeout(nextSurge, 700); }
+  }
+  function nextSurge() {
+    if (!srgQueue.length) { srgBusy = false; return; }
+    const batch = srgQueue.length > 3 ? srgQueue.splice(0) : [srgQueue.shift()];
+    const best = Math.max(...batch.map(b => b.x)), still = reduced();
+    const ov = el('div', 'cbsg is-x' + best + (still ? ' is-still is-hit' : ''));
+    const stage = el('div', 'cbsg-stage');
+    const art = el('img', 'cbsg-art'); art.alt = ''; art.width = 512; art.height = 512; art.src = '/site/img/events/power-surge.webp';
+    const num = el('b', 'cbsg-num', still ? best + '×' : '2×'); num.setAttribute('aria-hidden', 'true');
+    const core = el('div', 'cbsg-core'); core.append(el('span', 'cbsg-ring'), art, num);
+    const steps = el('div', 'cbsg-steps'); steps.setAttribute('aria-hidden', 'true');
+    for (const x of SURGE_STEPS) steps.append(el('span', still && x === best ? 'is-on' : '', x + '×'));
+    const out = el('div', 'cbsg-out'); out.setAttribute('role', 'status'); out.setAttribute('aria-live', 'polite');
+    stage.append(el('small', 'cbsg-kicker', 'Power Surge'), core, steps, out);
+    ov.append(stage);
+    const timers = [];
+    let done = false;
+    const say = () => {
+      num.textContent = best + '×';
+      [...steps.children].forEach((c, i) => c.classList.toggle('is-on', SURGE_STEPS[i] === best));
+      ov.classList.add('is-hit');
+      out.append(el('b', '', batch.length > 1 ? 'Best Surge: ' + best + '×' : best + '× XP' + (batch[0].sparks ? ' and Sparks' : '')),
+        el('small', '', (batch.length > 1 ? batch.length + ' Packs: ' : '') + surgeGain(batch.reduce((n, b) => n + b.xp, 0), batch.reduce((n, b) => n + b.sparks, 0))));
+    };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    const close = () => {
+      if (done) return; done = true;
+      timers.forEach(clearTimeout);
+      document.removeEventListener('keydown', onKey);
+      ov.classList.add('is-out');
+      setTimeout(() => { ov.remove(); nextSurge(); }, 300);
+    };
+    ov.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    document.body.append(ov);
+    if (still) { say(); timers.push(setTimeout(close, 2600)); return; }
+    // The steps light up in turn, slower and slower, and always end on the rolled one.
+    const end = SURGE_STEPS.indexOf(best), hops = 8 + (end < 0 ? 0 : end);
+    let at = 0, wait = 250;
+    for (let i = 0; i <= hops; i++) {
+      timers.push(setTimeout(() => {
+        const x = SURGE_STEPS[i % 4];
+        num.textContent = x + '×';
+        [...steps.children].forEach((c, n) => c.classList.toggle('is-on', n === i % 4));
+      }, at = (i ? at : 0) + wait));
+      wait = 70 + i * i * 3;
+    }
+    timers.push(setTimeout(say, at + 380), setTimeout(close, at + 380 + (best >= 5 ? 2600 : 1900)));
+  }
+  function surgeNode(srg, xp, sparks) {
+    const x = Number(srg.x) || 2, n = el('div', 'cbpr-stocking cbpr-surge is-x' + x);
+    const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = '/site/img/events/power-surge.webp';
+    const text = el('div');
+    text.append(el('small', 'cbpr-stocking-kicker', 'Power Surge'), el('b', '', x + '× ' + (sparks ? 'XP and Sparks' : 'XP')),
+      el('small', '', 'Already in the ' + (sparks ? 'XP and Sparks' : 'XP') + ' From This Pack.'));
+    n.append(icon, text);
+    return n;
+  }
   /* Stocking Stuffers reveal (Trevor, Dec 21 2026: "a separate animation that happens after the card reveal. It doesnt
      need a separate click"): once the cards spread, a stocking drops in, shakes, bursts open and shows the bonus, then
      leaves by itself (tap anywhere to skip). Multi-pack orders play one after another; a long run shows one total. */
@@ -1009,12 +1079,12 @@
       forget();
       if ((input.action === 'open' || input.action === 'reveal') && body.openingId && body.rewards && (body.rewards.xp || body.rewards.sparks))
       { fresh.set(body.openingId, { level: before?.level || null }); if (before?.sparks != null) heldSparks = before.sparks; }
-      else if ((input.action === 'open' || input.action === 'reveal') && body.openingId && (body.rewards?.stocking || body.rewards?.present || body.rewards?.xmas)) fresh.set(body.openingId, { level: before?.level || null });
+      else if ((input.action === 'open' || input.action === 'reveal') && body.openingId && (body.rewards?.stocking || body.rewards?.surge || body.rewards?.present || body.rewards?.xmas)) fresh.set(body.openingId, { level: before?.level || null });
       // Multi-pack buy: each pack animates its own XP and Sparks when its results show (the level bar starts from
       // the level before the whole order, which is what the collector saw last).
       if (input.action === 'open-many' && Array.isArray(body.openings) && !body.sealed) {
         let any = false;
-        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking || o.rewards.present || o.rewards.xmas)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
+        for (const o of body.openings) if (o && o.openingId && o.rewards && (o.rewards.xp || o.rewards.sparks || o.rewards.stocking || o.rewards.surge || o.rewards.present || o.rewards.xmas)) { fresh.set(o.openingId, { level: before?.level || null }); any = true; }
         if (any && before?.sparks != null) heldSparks = before.sparks;
       }
       // Christmas Eve wins: remember them until their window has been shown once (results or the back-to-back summary).

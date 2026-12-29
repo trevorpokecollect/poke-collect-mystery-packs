@@ -1337,7 +1337,8 @@
      slim row without the timer and button (the packs sit right below); the kicker says when it ends. */
   function doubleBar() {
     if (window.CardbitBarsPaused) return '';
-    const t=state.topupBonus, also=t?.also||[], ms=Math.max(0,Date.parse(t?.endsAt)-Date.now())||0, two=x=>String(x).padStart(2,'0');
+    if (state.surge&&Date.parse(state.surge.endsAt)>Date.now()) return ''; // Power Surge says it (2x is the least)
+    const t=state.topupBonus?.also?.length?state.topupBonus:state.doubleDay, also=t?.also||[], ms=Math.max(0,Date.parse(t?.endsAt)-Date.now())||0, two=x=>String(x).padStart(2,'0');
     if (!also.length||!ms) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
     const art='<span class="cbt-double">'+also.map(n=>'<img alt="" src="/site/img/events/'+(n==='Double XP'?'double-xp':'double-sparks')+'.webp" width="200" height="200" decoding="async">').join('')+'<span class="cbt-pct">2×</span></span>';
@@ -1394,6 +1395,22 @@
     return '<section class="cbi-bar cbi-topup cbi-stocking" aria-label="Stocking Stuffers"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
       '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>Stocking Stuffers</h2>'+
       '<p class="cbi-text">Every Paid Pack Comes With a <b>Surprise Bonus</b>: Sparks, XP, Bonus Cardbits or a <b>Free Pack</b>.</p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(st.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
+  }
+  /* SITE: Power Surge bar above the packs (Trevor's pick, Dec 29 2026, on top of Double XP + Double Sparks). state.surge
+     comes from the live power_surge SiteEvent. It takes the Double bar's place: 2x is the least a pack gets. */
+  function surgeBar() {
+    if (window.CardbitBarsPaused) return '';
+    const st=state.surge; if (!st) return '';
+    const ms=Math.max(0,Date.parse(st.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
+    const hour=new Date(st.endsAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'}).replace(':00','');
+    const art='<span class="cbt-burst cbt-surge"><img alt="" src="/site/img/events/power-surge.webp" width="512" height="512" decoding="async"></span>';
+    return '<section class="cbi-bar cbi-topup cbi-surge" aria-label="'+esc(st.title)+'"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Ends at '+(hour==='12 AM'?'Midnight':hour)+' CT</p><h2>'+esc(st.title)+'</h2>'+
+      '<p class="cbi-text">Every Paid Pack Spins for <b>2×, 3×, 5× or 10×</b> XP and Sparks.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(st.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }
@@ -1615,13 +1632,13 @@
      "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['xmas',xmasBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['freepack',freePackBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    const bars=[['xmas',xmasBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['surge',surgeBar()],['freepack',freePackBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
     // Trevor, Dec 20 2026 10:23 AM CT: "make sure that either bar replaces the double giveaway bar while they're live":
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['xmas','frenzy','rush','hunt','freepack','present','stock','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['xmas','frenzy','rush','hunt','freepack','present','stock','surge','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // Double XP + Double Sparks (Dec 27 2026): Trevor asked for its own bar, so it doesn't count toward the two either.
     const db=doubleBar(); if (db) { const i=show.findIndex(b=>b[0]==='topup'); show=[...show.slice(0,i+1),['double',db],...show.slice(i+1)]; }
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a

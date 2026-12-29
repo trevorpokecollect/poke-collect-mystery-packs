@@ -2509,3 +2509,39 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
   #cardbit-store .cbi-half.cbi-hunt:has(.cbi-wide){grid-template-columns:96px minmax(0,1fr)}
   #cardbit-store .cbi-half.cbi-hunt .cbi-art:has(.cbi-wide){width:96px;height:68px}
 }
+/* Power Surge (Dec 30 2026): bar, results tile and the reveal after a paid pack (cardbit-site-store.js playSurge). Art made in ChatGPT. */
+#cardbit-store .cbi-bar.cbi-surge{border-color:#9b7bffb3;background:linear-gradient(100deg,#1a1440e6,#07262ce6 70%)}
+#cardbit-store .cbt-burst.cbt-surge{width:86px;height:86px;margin:-11px 0}
+#cardbit-store .cbt-burst.cbt-surge img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #9b7bff66)}
+#cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-surge{width:140px;height:140px}
+.cbpr-stocking.cbpr-surge { background:#120f2a; border-color:#5a49a8; }
+.cbpr-stocking.cbpr-surge b { color:#fff; }
+.cbpr-stocking.cbpr-surge small { color:#c3c9e6; }
+.cbpr-stocking.cbpr-surge .cbpr-stocking-kicker { color:#b7a3ff; }
+.cbpr-stocking.cbpr-surge.is-x5, .cbpr-stocking.cbpr-surge.is-x10 { border-color:#3fe0ff; box-shadow:0 0 18px rgba(63,224,255,.3); }
+.cbsg { position:fixed; inset:0; z-index:2147483000; display:grid; place-items:center; padding:16px; background:rgba(4,10,14,.88); cursor:pointer; animation:cbsk-in .25s ease-out both; }
+.cbsg.is-out { animation:cbsk-fade .3s ease-in both; }
+.cbsg-stage { display:flex; flex-direction:column; align-items:center; gap:14px; width:min(92vw,440px); text-align:center; font-family:'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
+.cbsg-kicker { color:#b7a3ff; font:800 15px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; letter-spacing:.16em; text-transform:uppercase; }
+.cbsg-core { position:relative; width:min(66vw,46vh,300px); aspect-ratio:1; display:grid; place-items:center; }
+.cbsg-art { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; opacity:.55; filter:drop-shadow(0 0 22px rgba(155,123,255,.45)); animation:cbsg-hum .18s linear infinite alternate; }
+.cbsg-num { position:relative; font-weight:800; font-size:clamp(76px,24vw,124px); line-height:1; color:#fff; text-shadow:0 0 6px #04121a,0 0 18px #04121a,0 0 30px rgba(63,224,255,.9); }
+.cbsg-ring { position:absolute; inset:-6%; border-radius:50%; border:3px solid #3fe0ff; opacity:0; }
+.cbsg-steps { display:flex; gap:8px; }
+.cbsg-steps span { min-width:56px; padding:9px 0; border-radius:10px; border:1px solid #2b3f52; background:#0a1a22; color:#9fb6c4; font-weight:800; font-size:18px; line-height:1; }
+.cbsg-steps .is-on { border-color:#3fe0ff; background:#0f3a48; color:#fff; box-shadow:0 0 16px rgba(63,224,255,.45); }
+.cbsg-out { min-height:62px; }
+.cbsg-out b { display:block; color:#fff; font-weight:800; font-size:26px; line-height:1.15; }
+.cbsg-out small { display:block; margin-top:6px; color:#bfe9f2; font-size:17px; font-weight:700; }
+.cbsg.is-hit .cbsg-art { opacity:.8; animation:none; }
+.cbsg.is-hit .cbsg-num { animation:cbsg-pop .45s cubic-bezier(.2,1.6,.4,1) both; }
+.cbsg.is-hit .cbsg-ring { animation:cbsg-ring .8s ease-out both; }
+.cbsg.is-hit .cbsg-out { animation:cbsk-in .3s ease-out both; }
+.cbsg.is-x5.is-hit .cbsg-art { opacity:1; filter:drop-shadow(0 0 34px rgba(63,224,255,.7)); }
+.cbsg.is-x10.is-hit .cbsg-art { opacity:1; filter:drop-shadow(0 0 44px rgba(155,123,255,1)); }
+.cbsg.is-x10.is-hit .cbsg-num { color:#e9e1ff; }
+.cbsg.is-x10.is-hit { background:radial-gradient(circle at 50% 42%,rgba(92,66,190,.6),rgba(4,10,14,.93) 62%); }
+.cbsg.is-still *, .cbsg.is-still { animation:none !important; }
+@keyframes cbsg-hum { from { transform:scale(.985) rotate(-.6deg); } to { transform:scale(1.015) rotate(.6deg); } }
+@keyframes cbsg-pop { 0% { transform:scale(1.7); } 100% { transform:none; } }
+@keyframes cbsg-ring { 0% { opacity:.9; transform:scale(.7); } 100% { opacity:0; transform:scale(1.5); } }

@@ -60,6 +60,10 @@
 // - free_pack_chance: every paid pack opening while it runs can come with a Free Pack; multiplier = one per this many
 //   thousand Cardbits of packs opened, capBits = the Free Pack's average value. app/site/promos/free-pack-chance.server.ts.
 //
+// Power Surge (Dec 30 2026):
+// - power_surge: every paid pack opening while it runs rolls 2x, 3x, 5x or 10x for its own XP and Sparks, in place of
+//   Double XP / Double Sparks. multiplier 1 = standard odds, 2 = richer. app/site/promos/power-surge.server.ts.
+//
 // Pack Pass first month off (Trevor, Dec 21 2026: "20% off your first month"):
 // - pass_discount: multiplier = percent off. A Pack Pass checkout started while it runs, by an account that has never
 //   paid for a plan, gets a one-time Stripe coupon on its first invoice. That month still credits the full monthly
@@ -110,6 +114,7 @@ export const EVENT_KINDS = {
   pack_present: "Pick a Present",
   free_pack_chance: "Free Pack Chance",
   pass_discount: "Pack Pass First Month Off",
+  power_surge: "Power Surge",
 } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 export const TWELVE_DAYS = "12days-2026";
@@ -141,6 +146,8 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   free_pack_chance: { min: 5, max: 100, label: "Thousand Cardbits of packs per Free Pack" },
   // Pack Pass first month off (Dec 21 2026): percent off an account's first paid month at Stripe checkout.
   pass_discount: { min: 5, max: 50, label: "Percent off first month" },
+  // Power Surge (Dec 30 2026): 1 = standard odds, 2 = richer odds (app/site/promos/power-surge.server.ts).
+  power_surge: { min: 1, max: 2, label: "Odds (1 standard, 2 richer)" },
 };
 
 type Row = { kind: string; multiplier: number; startsAt: Date; endsAt: Date; title: string; id: string; capBits: number | null; packId: string | null; series: string | null };
@@ -248,6 +255,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (kind === "topup_spin" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the spin's average card value (100 to 3,000 Cardbits).");
   if (kind === "sellback_bonus" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the highest card price that gets the Sell Back Bonus (100 to 3,000 Cardbits).");
   if ((kind === "pack_bonus" || kind === "pack_present") && (!Number.isInteger(multiplier) || (capBits != null && (!Number.isInteger(capBits) || capBits < 100 || capBits > 3000)))) throw new EventError("Stocking Stuffers / Pick a Present odds are 1 or 2, and the Free Pack average is 100 to 3,000 Cardbits.");
+  if (kind === "power_surge" && (!Number.isInteger(multiplier) || b.packId)) throw new EventError("Power Surge covers every pack, and its odds are 1 or 2.");
   if (kind === "pass_discount" && !Number.isInteger(multiplier)) throw new EventError("Percent off must be a whole number (5 to 50).");
   // Sell Back Bonus: packId may list the packs whose pools the cards must fit, comma-separated (Dec 10 2026).
   const packIds = b.packId ? [...new Set(String(b.packId).split(",").map((x) => x.trim()).filter(Boolean))] : [];
@@ -265,7 +273,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) throw new EventError("Set a start and an end after it.");
   if (endsAt.getTime() - startsAt.getTime() > MAX_DAYS * 86_400_000) throw new EventError(`Events last at most ${MAX_DAYS} days.`);
   if (endsAt <= new Date()) throw new EventError("That end time has already passed.");
-  const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : kind === "giveaway_entries" ? (multiplier === 3 ? "Triple Giveaway Entries" : EVENT_KINDS[kind]) : kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" ? EVENT_KINDS[kind] : kind === "pass_discount" ? `${multiplier}% Off Your First Pack Pass Month` : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
+  const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : kind === "giveaway_entries" ? (multiplier === 3 ? "Triple Giveaway Entries" : EVENT_KINDS[kind]) : kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" || kind === "power_surge" ? EVENT_KINDS[kind] : kind === "pass_discount" ? `${multiplier}% Off Your First Pack Pass Month` : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
   const row = await db.siteEvent.create({ data: { kind, title, multiplier, capBits: kind === "bits_back" || kind === "sellback_bonus" || kind === "topup_bonus" || kind === "topup_spin" || kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" ? capBits : null, packId, series, startsAt, endsAt, createdBy: actor.slice(0, 120) } });
   clearEventCache();
   return row;
