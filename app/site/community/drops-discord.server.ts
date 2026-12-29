@@ -295,6 +295,9 @@ export async function pendingMythicRestocks(db: PrismaClient, since: Date, now =
 const EVENT_POST_FROM: Record<string, string> = {
   evt_topup_spin_20261228: "2026-12-28T15:05:00Z", // the all-day $35 Free Pack (Trevor, Dec 27 2026): 9:05 AM CT
   cmy8vabwv0004p63qy7qljhq3: "2026-12-31T15:05:00Z", // the same on New Year's Eve (Trevor, Dec 29 2026): 9:05 AM CT
+  cmy8vabl40004lf3qr6mph2gz: "2026-12-30T15:05:00Z", // Double XP, all day Wednesday
+  cmy8vabre0007lm3szfmlw1n8: "2026-12-30T15:05:00Z", // Double Sparks, all day Wednesday
+  cmy8vac2h0009p63srq1gve91: "2027-01-01T15:05:00Z", // 20% bonus, all day Friday
 };
 const heldUntilMorning = (id: string, now: Date) => id in EVENT_POST_FROM && now < new Date(EVENT_POST_FROM[id]);
 

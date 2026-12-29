@@ -40,7 +40,7 @@ describe("event post copy", () => {
   });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
-    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM", "Tue 9:05 AM", "Tue 4:05 PM", "Tue 10:00 PM"]);
+    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM", "Tue 9:05 AM", "Tue 4:05 PM", "Tue 10:00 PM", "Wed 9:05 AM", "Wed 4:05 PM", "Wed 10:00 PM"]);
   });
   it("pings @everyone at most twice a day (Trevor, Dec 26 2026)", () => {
     const days = new Map<string, number>();
@@ -162,6 +162,23 @@ describe.skipIf(!url)("event posts", () => {
     expect(sent(f).map((m) => m.allowed_mentions.parse)).toEqual([["everyone"]]);
     expect((await pins()).map((p) => [p.link, p.endsAt?.toISOString()])).toEqual([["/packs/madness-box", "2026-12-29T02:05:00.000Z"], ["/packs", "2026-12-29T04:00:00.000Z"], ["/packs/madness-box", "2026-12-29T06:00:00.000Z"]]);
     await sale(wasActive);
+  });
+
+  it("posts Wednesday's Power Surge once with one ping, and only while its events are live", async () => {
+    const [morning, surge, last] = ["morning", "power-surge", "last-call"].map((n) => EVENT_POSTS.find((p) => p.id === `2026-12-30-${n}`)!), f = ok();
+    const run = (iso: string) => runEventPosts(db, f, env, at(iso, 1));
+    const ids = { id: { in: ["evt_post_xp", "evt_post_surge"] } };
+    await db.siteEvent.deleteMany({ where: ids });
+    expect((await run(morning.at))[0]).toContain("waiting");
+    expect((await run(surge.at))[0]).toContain("waiting");
+    await db.siteEvent.create({ data: { id: "evt_post_xp", kind: "double_xp", title: "Double XP", multiplier: 2, startsAt: at("2026-12-30T06:00:00Z"), endsAt: at("2026-12-31T06:00:00Z") } });
+    await db.siteEvent.create({ data: { id: "evt_post_surge", kind: "power_surge", title: "Power Surge", multiplier: 1, startsAt: at("2026-12-30T22:00:00Z"), endsAt: at("2026-12-31T06:00:00Z") } });
+    expect(await run(morning.at)).toEqual([`${morning.id}: pinned`]);
+    expect(await run(surge.at)).toEqual([`${surge.id}: discord posted`, `${surge.id}: pinned`]);
+    expect(await run(surge.at)).toEqual([]);
+    expect(await run(last.at)).toEqual([`${last.id}: pinned`]);
+    expect(sent(f).map((m) => m.allowed_mentions.parse)).toEqual([["everyone"]]);
+    await db.siteEvent.deleteMany({ where: ids });
   });
 
   it("pins Monday morning's note only while the free pack promo, the countdown and the Mew giveaway are on", async () => {

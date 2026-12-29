@@ -219,6 +219,38 @@ export const EVENT_POSTS: readonly EventPost[] = [
     live: tuesdayHunt,
     event: "topup_bonus",
   },
+  // Double XP + Double Sparks all day and Power Surge from 4 PM (Trevor, Dec 29 2026).
+  {
+    id: "2026-12-30-morning",
+    at: "2026-12-30T15:05:00Z",
+    until: "2026-12-30T21:00:00Z",
+    body: "Double XP and Double Sparks on every paid pack today, until midnight CT. At 4 PM, Power Surge starts and each paid pack can spin up to 10x.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-30T22:05:00Z", link: "/packs", label: "Shop Packs" },
+    event: "double_xp",
+  },
+  {
+    id: "2026-12-30-power-surge",
+    at: "2026-12-30T22:05:00Z",
+    until: "2026-12-31T01:00:00Z",
+    body: "Power Surge is on until midnight CT! After the reveal, every paid pack spins for 2x, 3x, 5x or 10x XP and Sparks. cardbit.com",
+    art: ["wed-power-surge.jpg"],
+    pin: { until: "2026-12-31T04:00:00Z", link: "/packs", label: "Open a Pack" },
+    event: "power_surge",
+  },
+  {
+    id: "2026-12-30-last-call",
+    at: "2026-12-31T04:00:00Z",
+    until: "2026-12-31T05:45:00Z",
+    body: "Last call: Power Surge ends at midnight CT. Tomorrow is New Year's Eve: a free pack for every $35 you top up all day, and a party popper with every paid pack from 4 PM.",
+    art: [],
+    ping: false,
+    chatOnly: true,
+    pin: { until: "2026-12-31T06:00:00Z", link: "/packs", label: "Open a Pack" },
+    event: "power_surge",
+  },
 ];
 
 /** Posts already in Discord whose words or pictures changed later: the same message is edited once, in place, with the
