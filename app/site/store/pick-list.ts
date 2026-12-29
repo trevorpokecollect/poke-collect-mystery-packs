@@ -174,9 +174,10 @@ export const LIST_RULES: Record<string, ListRule> = {
       hits: [
         // Trevor, Dec 28 2026, on a 40,500 Umbreon taking most of it: "it might make sense to have more mythics at lower price
         // points". So 7 or 8 of them, none over 15,000: about 1 box in 32 has one (it was 1 in 65).
-        { lo: 13_000, hi: 15_001, share: 0.25, stock: 4, singles: true, products: true },
-        { lo: 11_000, hi: 13_000, share: 0.25, stock: 4, singles: true, products: true },
-        { lo: 7000, hi: 11_000, share: 0.5, stock: 20, singles: true, products: true },
+        // One or two of them are sealed products when there are some: an Elite Trainer Box, a bigger collection.
+        { lo: 13_000, hi: 15_001, share: 0.25, stock: 4, singles: true, products: 0 },
+        { lo: 11_000, hi: 13_000, share: 0.25, stock: 4, singles: true, products: 1 },
+        { lo: 7000, hi: 11_000, share: 0.5, stock: 20, singles: true, products: 1 },
       ],
       spare: { below: 300, share: 0.15 },
     },

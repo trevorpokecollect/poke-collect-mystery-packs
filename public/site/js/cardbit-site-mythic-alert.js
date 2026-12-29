@@ -49,7 +49,7 @@
   function show(m) {
     shown = true;
     const img = safeImg(m.image), pack = safeId(m.packId);
-    const where = [m.packName ? 'from a ' + m.packName : '', m.set ? m.set + (m.number ? ' #' + m.number : '') : ''].filter(Boolean);
+    const where = [m.packName ? (/(pack|box)$/i.test(m.packName) ? 'from a ' : 'from ') + m.packName : '', m.set ? m.set + (m.number ? ' #' + m.number : '') : ''].filter(Boolean);
     const el = document.createElement('aside');
     el.className = 'cbmy' + (reduced() ? ' cbmy-still' : '');
     el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');

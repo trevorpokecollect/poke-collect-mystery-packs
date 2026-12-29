@@ -20,6 +20,9 @@ const CY = '#45e3ec';
 const GLOW = { main: CY, edge: '#8ff6ff', core: '#bff9ff', grid: '#c8fbff', ambient: 0x6aa9b0, fill: 0x9fdfff, rim: 0x45e3ec, lamp: 0x7ff8ff, room: 0x0d2a30, panels: [0x9ff8ff, 0x6fdce6] };
 const W = 1, H = 1;                       // the cube
 const PACK_W = .4, PACK_H = .66;
+// A tin, an Elite Trainer Box or a collection is wider than a pack or a card: it gets a wider place in the row, so a big
+// hit isn't the smallest thing on the screen (Monday Madness, Dec 29 2026). Packs, cards and slabs keep theirs.
+const placeW = (iw, ih) => iw / ih > .74 ? Math.min(PACK_W * 1.45, Math.max(PACK_W, PACK_H * iw / ih)) : PACK_W;
 
 const loadImg = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.decoding = 'async'; i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
 const cnv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -296,11 +299,13 @@ async function create(opts = {}) {
       const au = new Mesh(new PlaneGeometry(PACK_W, PACK_H), auraM); au.position.z = -.01; au.visible = false; g.add(au);
       const faceM = new MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, side: DoubleSide, alphaTest: .02 });
       const face = new Mesh(new PlaneGeometry(PACK_W, PACK_H), faceM); g.add(face);
-      const p = { g, face, auraM, au, setImg: null, white: tc.r > .9 && tc.g > .9 && tc.b > .9 };
+      const p = { g, face, auraM, au, w: PACK_W, setImg: null, white: tc.r > .9 && tc.g > .9 && tc.b > .9 };
       p.setImg = im => {
         if (!im) { faceM.color = new Color(it.color || CY); return; }
         const t = new CanvasTexture(im); t.colorSpace = SRGBColorSpace; t.anisotropy = maxAniso; faceM.map = t; faceM.color = new Color(0xffffff); faceM.needsUpdate = true;
-        const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, s = Math.min(PACK_W / iw, PACK_H / ih);
+        const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+        p.w = placeW(iw, ih);
+        const s = Math.min(p.w / iw, PACK_H / ih);
         face.scale.set(iw * s / PACK_W, ih * s / PACK_H, 1);
         try { const a = aura(im); auraM.map = a.t; auraM.needsUpdate = true; au.scale.set(face.scale.x * a.sx, face.scale.y * a.sy, 1); au.visible = true; } catch {}
       };
@@ -378,18 +383,19 @@ async function create(opts = {}) {
     // for its tier name.
     const viewW = w / ppu, viewH = h / ppu;
     const rows = n >= 4 && w / h < .9 ? 2 : 1, perRow = Math.ceil(n / rows);
-    const fitW = viewW * .9 / (perRow * PACK_W * 1.14), fitH = viewH * (rows > 1 ? .66 : .5) / (rows * PACK_H * 1.32);
+    const inRowOf = r => packs.slice(r ? perRow : 0, r ? n : perRow), wide = l => l.reduce((t, p) => t + p.w, 0);
+    const fitW = viewW * .9 / (Math.max(perRow * PACK_W, wide(inRowOf(0)), wide(inRowOf(1))) * 1.14), fitH = viewH * (rows > 1 ? .66 : .5) / (rows * PACK_H * 1.32);
     const fit = Math.min(rows > 1 ? 1.9 : 1.6, fitW, fitH);
-    const step = PACK_W * fit * 1.14, rowStep = PACK_H * fit * 1.32;
+    const step = fit * 1.14, rowStep = PACK_H * fit * 1.32;
     right.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1);
     center.set(0, root.position.y + H * .5, 0);
     packs.forEach((p, i) => {
       const r = rows > 1 ? (i < perRow ? 0 : 1) : 0, inRow = r ? n - perRow : Math.min(n, perRow), col = r ? i - perRow : i;
       const off = col - (inRow - 1) / 2, d = Math.max(0, Math.min(1, (rv - Math.abs(off) * .04 - r * .08) / .7));
-      const k = 1 - Math.pow(1 - d, 3);
+      const k = 1 - Math.pow(1 - d, 3), row = inRowOf(r), x = wide(row.slice(0, col)) + p.w / 2 - wide(row) / 2;
       p.k = k; p.g.visible = d > 0; if (!p.g.visible) return;
       const rowOff = rows > 1 ? ((rows - 1) / 2 - r) * rowStep + rowStep * .06 : 0;
-      p.g.position.copy(center).addScaledVector(right, off * step * k).addScaledVector(up, k * (.12 + rowOff));
+      p.g.position.copy(center).addScaledVector(right, x * step * k).addScaledVector(up, k * (.12 + rowOff));
       p.g.quaternion.copy(cam.quaternion);
       p.g.rotateY((1 - k) * Math.PI * 2);
       // once out, each pack hovers: a slow bob and a slight sway, out of step with its neighbours

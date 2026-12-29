@@ -161,6 +161,10 @@ describe("Monday Madness box picker", () => {
     expect(new Set(wins.map((c) => c.key)).size).toBeGreaterThan(6); // one of each before a second one
     expect(list.filter((c) => c.kind === "slab").length).toBeGreaterThan(25);
     expect(list.filter((c) => c.kind === "card" && c.v >= 1750).length).toBeGreaterThan(15);
+    // The big hits: one or two of them are products although there are slabs enough for every place, and the slabs keep most.
+    const hits = list.filter((c) => c.v >= 7000), bigSealed = hits.filter((c) => c.product).length;
+    expect(bigSealed).toBeGreaterThanOrEqual(1); expect(bigSealed).toBeLessThanOrEqual(2);
+    expect(hits.filter((c) => c.kind === "slab").length).toBeGreaterThan(bigSealed);
     // One product with many copies: a few of it, never all of them.
     const one = [...stock(), ...product(50, 1, 4595, 4596)], few = rows(one, pick(one).ids).filter((c) => c.product);
     expect(few.length).toBeGreaterThan(1); expect(few.length).toBeLessThanOrEqual(rule.mix.wins.sealed!.each);

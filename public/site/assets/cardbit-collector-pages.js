@@ -82,6 +82,8 @@
       return page(start('My Account') + '<div class="cc-entry"><div>' + loginForm('Your Packs and Cards') +
         '</div>' + cover(pilot) + '</div>' + (ctx.welcomeAccount?.() || ''));
     }
+    /* SITE: a mixed box holds items, a Booster Mystery Box holds packs. */
+    const unitOf = o => o.packId === 'madness-box' ? 'item' : o.packId === 'booster-box' ? 'pack' : 'card';
     function openButton(o) {
       return btn('reveal-held','Open My Pack' + next,'cb-primary','data-id="' + esc(o.id) + '"');
     }
@@ -89,7 +91,7 @@
       if (!openings().length) return empty('No Packs Yet','Your Saved Packs and Openings Will Appear Here.','Explore Packs','packs','pack');
       return (/* SITE */ root.CardbitMultiPack?.openAllLink(openings(),link) || '') + '<div class="cc-ledger">' + openings().map(o => {
         const title = packTitle({id:o.packId});
-        const sub = (o.reversed ? 'Reversed · Cardbits Returned' : plural(o.cardCount || o.cards.length,'card')) + ' · ' + date(o.at);
+        const sub = (o.reversed ? 'Reversed · Cardbits Returned' : plural(o.cardCount || o.cards.length,unitOf(o))) + ' · ' + date(o.at);
         return '<div class="cc-pack-row"><img src="' + esc(wrapper({id:o.packId})) + '" alt="" width="36" height="64">' +
           '<span><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></span>' +
           (o.reversed ? chip('Reversed') : o.sealed ? openButton(o) : action('openings/' + enc(o.id),'View Result','cb-secondary')) + '</div>';
@@ -105,7 +107,7 @@
       let hero;
       if (sealed) {
         const pack = {id:sealed.packId};
-        hero = feature('Ready to Open',packTitle(pack),plural(sealed.cardCount,'card') + (sealed.cardCount===1 ? ' Is' : ' Are') + ' Sealed in This Pack.',openButton(sealed)+(/* SITE */ root.CardbitMultiPack?.openAllLink(openings(),link) || ''),cover(pack));
+        hero = feature('Ready to Open',packTitle(pack),plural(sealed.cardCount,unitOf(sealed)) + (sealed.cardCount===1 ? ' Is' : ' Are') + ' Sealed in This Pack.',openButton(sealed)+(/* SITE */ root.CardbitMultiPack?.openAllLink(openings(),link) || ''),cover(pack));
       } else if (parcels.length) {
         const p = parcels[0];
         hero = feature('Latest Shipment',parcelName(p),plural(p.copyIds.length,'card') + ' · ' + parcelState(p),
@@ -168,7 +170,7 @@
     }
     function sealedPage(o) {
       return page(nav('account/openings') + start('Unopened Pack') +
-        feature('Ready to Open',packTitle({id:o.packId}),plural(o.cardCount,'card') + ' Assigned to This Pack.',openButton(o),cover({id:o.packId})));
+        feature('Ready to Open',packTitle({id:o.packId}),plural(o.cardCount,unitOf(o)) + ' Assigned to This Pack.',openButton(o),cover({id:o.packId})));
     }
     function tiles(cards) {
       return '<div class="cb-card-grid cc-vault-grid">' + cards.map(c => {
@@ -367,7 +369,7 @@
       const blendEra = sitePack?.blend?.classicOnly ? ' Only cards from the Wizards of the Coast era through the Black & White era (1999 to 2013) are in this pack.' : '';
       /* SITE: Monday Madness (Dec 27 2026): a Mondays-only list of singles, slabs and booster packs that also sit in other packs. */
       const blendNote = !sitePack?.blend ? '' : sitePack.id === 'madness-box' && !sitePack.blend.paused && sitePack.blend.lending !== 0
-        ? '<p class="cg-note cg-cond-note cg-blend-note">Graded slabs, singles and booster packs from across the site, on sale on Mondays only. Many of them also sit in our other packs and boxes. Each item can be pulled only once, and the odds above count what\'s left right now. At most three of the five items in a box are Japanese.'+(sitePack.minBoxBits > 0 ? ' The five items in a box always add up to at least '+Number(sitePack.minBoxBits).toLocaleString('en-US')+' Cardbits.' : '')+'</p>'
+        ? '<p class="cg-note cg-cond-note cg-blend-note">Graded slabs, singles and sealed products from across the site, on sale on Mondays only. Many of them also sit in our other packs and boxes. Each item can be pulled only once, and the odds above count what\'s left right now. At most three of the five items in a box are Japanese.'+(sitePack.minBoxBits > 0 ? ' The five items in a box always add up to at least '+Number(sitePack.minBoxBits).toLocaleString('en-US')+' Cardbits.' : '')+'</p>'
         : sitePack.blend.paused || sitePack.blend.lending === 0
         ? '<p class="cg-note cg-cond-note cg-blend-note"><strong>Restocking right now.</strong> This pack opens again after the next restock.</p>'
         : '<p class="cg-note cg-cond-note cg-blend-note">'+(blendList.length ? 'Cards in this pack also appear in the '+esc(blendList.slice(0,-1).join(', ')+(blendList.length > 1 ? ' and ' : '')+blendList[blendList.length-1])+' '+(blendList.length > 1 ? 'packs' : 'pack')+'. ' : 'Cards in this pack also appear in other pools. ')+'Each card can be pulled only once, and the odds above count what\'s left right now.'+blendEra+blendRule+'</p>';

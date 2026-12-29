@@ -75,7 +75,7 @@ export type MixRule = {
    * the next one. So the hits are as big as the cheap items on the list allow, and get smaller by themselves as those run
    * out. Graded slabs, and singles where `singles` says so.
    */
-  hits: { lo: number; hi: number; share: number; singles?: boolean; /** Sealed products too (never a single booster pack). */ products?: boolean; /** Slabs of this range kept in the box's own pool to choose from. */ stock: number }[];
+  hits: { lo: number; hi: number; share: number; singles?: boolean; /** Sealed products too (never a single booster pack); this many of them take their place before the slabs, 0 = after them. */ products?: number; /** Slabs of this range kept in the box's own pool to choose from. */ stock: number }[];
   /**
    * Cheap singles are what Booster, Pixel and Sapphire are made of: of the singles below `below` a home pack lends at most
    * this share, so at most that many are on the list at once. A small pack (MixCard.small) lends that share of all its singles.
@@ -206,7 +206,8 @@ export function pickMix(input: MixInput): MixResult {
   const bands = mix.bands.map((b) => {
     const byKey = new Map<string, MixCard[]>();
     for (const c of order) {
-      if (c.kind !== b.kind || c.v < b.lo || c.v >= b.hi || inBulk.has(c.id)) continue;
+      // A small tin or blister past its count in the bulk isn't added again here.
+      if (c.kind !== b.kind || c.v < b.lo || c.v >= b.hi || inBulk.has(c.id) || (small && c.product && c.v < small.hi)) continue;
       const l = byKey.get(c.key);
       if (l) l.push(c); else byKey.set(c.key, [c]);
     }
@@ -260,16 +261,21 @@ export function pickMix(input: MixInput): MixResult {
     const stays = cards.some((c) => c.kind === "slab" && on.has(c.id)) || !cards.some((c) => c.kind === "slab") ? on : new Set<string>();
     for (const h of mix.hits) {
       left += h.share * room;
-      const fits = order.filter((c) => c.v >= h.lo && c.v < h.hi && (c.kind === "slab" || (h.singles && c.kind === "card") || (h.products && c.product)));
+      const fits = order.filter((c) => c.v >= h.lo && c.v < h.hi && (c.kind === "slab" || (h.singles && c.kind === "card") || (h.products != null && c.product)));
       // The ones on the list stay while they (nearly) fit; then the biggest that do, slabs before singles.
       fits.sort((x, y) => Number(stays.has(y.id)) - Number(stays.has(x.id)) || Number(y.kind === "slab") - Number(x.kind === "slab") || y.v - x.v);
-      for (const c of fits) {
+      const take = (c: MixCard) => {
         const price = cost(c);
-        if (used.has(c.key) || price > left * (stays.has(c.id) ? KEEP_OVER : 1)) continue;
+        if (used.has(c.key) || price > left * (stays.has(c.id) ? KEEP_OVER : 1)) return false;
         used.add(c.key);
         top.push(c);
         left -= price;
-      }
+        return true;
+      };
+      // A few Elite Trainer Boxes and the like come first: there are always enough slabs to take every place.
+      let first = h.products ?? 0;
+      for (const c of fits) if (first && c.product && take(c)) first--;
+      for (const c of fits) take(c);
     }
   }
   // A box with a hit in it is a win too.
