@@ -1309,7 +1309,7 @@
     const strip=cards.map(c=>'<li'+(c.slab?' class="is-slab"':'')+'>'+link('packs/'+enc(c.packId),'<img alt="" src="'+esc(safeImage(c.image))+'" decoding="async">','','aria-label="'+esc(label(c)+(packName(c.packId)?', in the '+packName(c.packId):''))+'" title="'+esc(label(c))+'"')+'</li>').join('');
     return '<section class="cbi-bar cbi-restock" aria-label="'+esc(r.title||'Massive Restock')+'">'+
       '<div class="cbi-copy"><p class="cbi-kicker">Just Added</p><h2>'+esc(r.title||'Massive Restock')+'</h2>'+
-      '<p class="cbi-text">New Chase Cards'+(cards.some(c=>c.slab)?' &amp; Slabs':'')+' in Packs: '+cards.slice(0,3).map(c=>'<b>'+esc(label(c))+'</b>').join(', ')+(cards.length>3?' &amp; More':'')+'.</p></div>'+
+      '<p class="cbi-text">New Chase Cards'+(cards.some(c=>c.slab)?' &amp; Slabs':'')+' in Packs Now<span class="cbk-names">: '+cards.slice(0,3).map(c=>'<b>'+esc(label(c))+'</b>').join(', ')+(cards.length>3?' &amp; More':'')+'</span>.</p></div>'+
       '<ul class="cbk-cards" style="--n:'+cards.length+'">'+strip+'</ul>'+
       '<div class="cbi-side"><a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }
