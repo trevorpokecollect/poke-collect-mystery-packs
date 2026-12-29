@@ -33,13 +33,9 @@ describe("home promotions strip", () => {
     expect(live).toMatchObject({ href: "/holiday", cta: "See the Event" });
   });
 
-  it("leads with the Grail Pack launch tile until its NEW badge comes off (Dec 11 2026)", () => {
-    const launch = allPromos({}, HOLIDAY_PATH, new Date("2026-12-12T12:00:00Z"));
-    expect(launch.map((p) => p.kind)).toEqual(["grail", "gift", "whatnot", "holiday"]);
-    expect(launch[0]).toMatchObject({ href: "/packs/grail", cta: "Open Grail" });
-    expect(launch[0].text.length).toBeLessThanOrEqual(42);
-    expect(launch[0].art).toMatch(/^\/site\/fast\/pack-grail\.webp\?v=/);
-    expect(allPromos({ SITE_PROMO_GRAIL: "off" }, HOLIDAY_PATH, new Date("2026-12-12T12:00:00Z")).map((p) => p.kind)).toEqual(["gift", "whatnot", "holiday"]);
+  it("has no Grail Pack launch tile now that its NEW badge is off", () => {
+    for (const at of ["2026-12-12T12:00:00Z", "2026-12-29T12:00:00Z"])
+      expect(allPromos({}, HOLIDAY_PATH, new Date(at)).map((p) => p.kind)).not.toContain("grail");
   });
 
   it("versions the promo art by content", () => {
