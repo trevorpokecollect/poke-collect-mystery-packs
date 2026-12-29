@@ -291,6 +291,22 @@ describe.skipIf(!url)("Monday Madness box", () => {
     } finally { await db.appValue.deleteMany({ where: { key } }); }
   }, 60_000);
 
+  it("SITE_MADNESS_PACKS_EACH lets it borrow more of each cheap booster pack, at its next check", async () => {
+    await runMadness(db, PREP); await refreshList(db, MADNESS_ID, { now: PREP });
+    const most = async () => { const m = new Map<string, number>(); for (const c of await listedCopies(db, MADNESS_ID)) if (c.kind === "sealed") m.set(c.printingKey, (m.get(c.printingKey) ?? 0) + 1); return Math.max(...m.values()); };
+    const before = await listedCopies(db, MADNESS_ID);
+    expect(await most()).toBe(40);
+    vi.stubEnv("SITE_MADNESS_PACKS_EACH", "48");
+    const run = await refreshList(db, MADNESS_ID, { now: new Date(PREP.getTime() + 10 * 60_000) });
+    expect(run!.why).not.toBe("rules");
+    expect(run!.evPct!).toBeGreaterThan(100); expect(run!.evPct!).toBeLessThan(104);
+    expect(await most()).toBe(48);
+    expect((await listedCopies(db, MADNESS_ID)).length).toBeGreaterThan(before.length);
+    vi.stubEnv("SITE_MADNESS_PACKS_EACH", "lots");
+    await refreshList(db, MADNESS_ID, { now: new Date(PREP.getTime() + 20 * 60_000), force: true });
+    expect(await most()).toBe(40);
+  }, 60_000);
+
   // Trevor, Dec 27 2026, taking the Booster Pack off sale: "make madness box draw from the other packs".
   it("borrows a small part of a shared-pool pack's own singles, never its Mythic, and nothing from a pack that is off sale", async () => {
     vi.stubEnv("SITE_BLEND_PACKS", "pixel=cobalt|lendmax450");

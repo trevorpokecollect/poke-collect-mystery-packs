@@ -184,11 +184,21 @@ async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
   return { pack, cards };
 }
 
+/**
+ * SITE_MADNESS_PACKS_EACH = how many of one cheap booster pack the box may borrow (its rule's own number when unset). Trevor,
+ * Dec 28 2026: "I'd like to get it back to 250 if possible", once the different singles had sold down. Not part of the
+ * rules' key, so a change tops the list up at its next check and keeps what is on it.
+ */
+export const packsEach = (own: number, env: Record<string, string | undefined> = process.env) => {
+  const n = Number(env.SITE_MADNESS_PACKS_EACH);
+  return Number.isInteger(n) && n >= 10 && n <= 80 ? n : own;
+};
+
 /** refreshList for a mixed pack (the Madness Box). */
 async function refreshMix(db: PrismaClient, packId: string, base: MixListRule, opts: { now?: Date; force?: boolean; rand?: () => number }): Promise<ListRun | null> {
   await refreshEvBoost(db);
   const now = opts.now ?? new Date(), boost = evBoostPts({ id: packId });
-  const rule: MixListRule = { ...base, aimPct: base.aimPct + boost, loPct: base.loPct + boost, hiPct: base.hiPct + boost };
+  const rule: MixListRule = { ...base, aimPct: base.aimPct + boost, loPct: base.loPct + boost, hiPct: base.hiPct + boost, mix: { ...base.mix, bulk: { ...base.mix.bulk, sealedEach: packsEach(base.mix.bulk.sealedEach) } } };
   const [list, saved, pack] = await Promise.all([readList(db, packId), db.appValue.findUnique({ where: { key: memoryKey(packId) } }), db.sitePack.findUnique({ where: { id: packId } })]);
   if (!pack?.priceBits) return null;
   const memory = parse<Memory>(saved?.value), ruleKey = JSON.stringify(base);
