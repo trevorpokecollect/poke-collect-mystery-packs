@@ -20,6 +20,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { DEX_SIZE, speciesOf } from "../engage/dex.server";
 import { MISSIONS } from "../engage/missions.server";
 import { trustpilotConfig } from "../engage/review-ask.server";
+import { ratingFor } from "../engage/tp-rating.server";
 import { badgeArt } from "../engage/badge-art";
 import { REFERRAL_TERMS, linkedAccounts, referralFriendAmount, referralsOn } from "../engage/referrals.server";
 import { topupBonusFor } from "../core/ledger.server";
@@ -240,6 +241,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     hasOffer("tour-photos", customer) ? tourHits(db) : Promise.resolve(null),
   ]);
   const card = copy ? cardView(copy, undefined, copy.id) : null;
+  const rating = ratingFor(customer.email)?.businessUnitId;
   // The free pack's card registers when it is opened; count it here too, so the step never says 0 beside a Pokémon card.
   const species = copy ? speciesOf(copy.name)[0] ?? null : null, dexCount = Math.max(entries, species ? 1 : 0);
   const byPrice = shelfNow.filter((p) => !p.staffTest && p.remaining > 0 && p.style !== "box").sort((a, b) => a.priceBits - b.priceBits);
@@ -264,7 +266,7 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
     loop: LOOP,
     guaranteeBits: protectedPack ? firstPackCap() : null,
     chat: community !== "locked",
-    ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null, photos, ...(hits ? { hits, reviewsUrl: trustpilotConfig().profileUrl } : {}) },
+    ship: { freeCards: FREE_SHIPPING_CARDS, freeAfterCents: firstShipOn() ? FIRST_SHIP_SPEND_CENTS : null, photos, ...(hits ? { hits, reviewsUrl: trustpilotConfig().profileUrl, ...(rating ? { rating } : {}) } : {}) },
     dex: { card: species, count: dexCount, size: DEX_SIZE, missions: tourMissions(dexCount) },
     rewards: held.rewards,
     offer: offer ? { pct: offer.pct, boost: !!offer.boost, capBits: offer.capBits, endsAt: offer.endsAt, ...(offer.boost ? { basePct: offer.basePct } : {}), ...(offer.stacks ? { stacks: true } : {}) } : null,
