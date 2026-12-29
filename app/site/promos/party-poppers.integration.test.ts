@@ -19,6 +19,7 @@ describe("party popper settings", () => {
     const ok = { id: "nye-1", startsAt: "2026-12-31T22:00:00Z", endsAt: "2027-01-01T06:00:00Z", big: { bitsPer: 200000, prizes: [{ at: "2027-01-01T00:00:00Z", copyId: "aaaaaaaa" }] }, sealed: { bitsPer: 100000, copyIds: ["bbbbbbbb"] } };
     const read = (o: object | string) => partyConfig({ SITE_NYE: typeof o === "string" ? o : JSON.stringify(o) } as unknown as NodeJS.ProcessEnv);
     expect(read(ok)?.big.prizes.length).toBe(1);
+    expect(read({ ...ok, big: { bitsPer: 200000, prizes: [{ ...ok.big.prizes[0], name: " Mew ex, PSA 10 " }] } })?.big.prizes[0].name).toBe("Mew ex, PSA 10");
     expect(read("{bad")).toBeNull();
     expect(read({ ...ok, endsAt: ok.startsAt })).toBeNull();
     expect(read({ ...ok, big: { bitsPer: 200000, prizes: [{ at: "2027-01-01T07:00:00Z", copyId: "aaaaaaaa" }] } })).toBeNull(); // after the end
