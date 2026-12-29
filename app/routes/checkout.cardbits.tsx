@@ -297,7 +297,7 @@ async function startCheckout({ request }: ActionFunctionArgs) {
  * Answers {restart: true} when the session can't be changed (paid, expired, different 3-D Secure rule): the sheet
  * then starts a fresh checkout for the new amount.
  */
-async function changeAmount(request: Request, fd: FormData, customer: { id: string; email: string; createdAt: Date }, amount: number) {
+async function changeAmount(request: Request, fd: FormData, customer: { id: string; email: string; createdAt: Date; riskStatus: string }, amount: number) {
   const topupId = String(fd.get("topup") || "");
   const sessionId = String(fd.get("session") || "");
   let promoRaw = String(fd.get("promo") || "").slice(0, 64);

@@ -46,11 +46,16 @@
 //                    (shipping/pay-ship.server.ts; state account.payShip).
 //   SITE_WHATNOT_STEP  the Daily Giveaway's Whatnot step as one big "Join Whatnot, Get $25" button, with the username box after
 //                    the tap, and the /whatnot-bonus claim form after the tap too (whatnot-step.server.ts). Dec 26 2026.
+//   SITE_BANK_CHECK  no forced bank check (3D Secure) on card payments under $100 from someone who never bought or whose account is under
+//                    a week old: Stripe asks for it when it sees risk or the bank wants it (core/guard.server.ts threeDSecureFor).
+//                    $100 and up, and accounts under review, keep the forced check. Trevor, Dec 29 2026, card "Test on half of new
+//                    buyers". Works best with Adaptive 3DS on in Stripe Radar.
+//                    SITE_BANK_CHECK_FROM = when the half test started, with a time zone; only the results on /new-buyer-offers use it.
 import { createHash } from "node:crypto";
 import { isTestEmail } from "../core/test-accounts.server";
 
 type Env = Record<string, string | undefined>;
-export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop" | "tour-ten" | "tour-photos" | "quick-buy" | "pay-ship" | "round-two-back" | "whatnot-step";
+export type OfferId = "two-pack" | "round-two" | "keep-card" | "hits-first" | "tour" | "free-chat" | "more-demos" | "hour" | "buy-loop" | "tour-ten" | "tour-photos" | "quick-buy" | "pay-ship" | "round-two-back" | "whatnot-step" | "bank-check";
 export type OfferMode = "off" | "staff" | "half" | "on";
 
 export const TWO_PACK_DEFAULT = 300;
@@ -60,14 +65,20 @@ export function twoPackBits(env: Env = process.env) {
 }
 export const ROUND_TWO = { bits: 1000, minDollars: 25, hours: 72 } as const;
 export const ROUND_TWO_BACK_DAYS = 7;
+/** A date in a Railway switch, or null. One without a time zone is refused: the server runs on UTC. */
+function zonedDate(value: string | undefined) {
+  const v = String(value ?? "").trim();
+  const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(v) ? Date.parse(v) : NaN;
+  return Number.isFinite(at) ? new Date(at) : null;
+}
+export const bankCheckFrom = (env: Env = process.env) => zonedDate(env.SITE_BANK_CHECK_FROM);
 /** When Round Two is open to past one-time buyers, or null. A start without a time zone is refused: the server runs on UTC. */
 export function roundTwoBackWindow(env: Env = process.env) {
-  const v = String(env.SITE_ROUND_TWO_BACK_FROM ?? "").trim();
-  const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(v) ? Date.parse(v) : NaN;
-  return Number.isFinite(at) ? { startsAt: new Date(at), endsAt: new Date(at + ROUND_TWO_BACK_DAYS * 86_400_000) } : null;
+  const at = zonedDate(env.SITE_ROUND_TWO_BACK_FROM);
+  return at ? { startsAt: at, endsAt: new Date(at.getTime() + ROUND_TWO_BACK_DAYS * 86_400_000) } : null;
 }
 
-const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP", "tour-ten": "SITE_TOUR_TEN", "tour-photos": "SITE_TOUR_PHOTOS", "quick-buy": "SITE_QUICK_BUY", "pay-ship": "SITE_PAY_SHIP", "round-two-back": "SITE_ROUND_TWO_BACK", "whatnot-step": "SITE_WHATNOT_STEP" };
+const SWITCH: Record<OfferId, string> = { "two-pack": "SITE_TWO_PACK_OFFER", "round-two": "SITE_ROUND_TWO", "keep-card": "SITE_KEEP_CARD", "hits-first": "SITE_HITS_FIRST", "tour": "SITE_TOUR", "free-chat": "SITE_FREE_CHAT", "more-demos": "SITE_MORE_DEMOS", "hour": "SITE_HOUR_OFFER", "buy-loop": "SITE_BUY_LOOP", "tour-ten": "SITE_TOUR_TEN", "tour-photos": "SITE_TOUR_PHOTOS", "quick-buy": "SITE_QUICK_BUY", "pay-ship": "SITE_PAY_SHIP", "round-two-back": "SITE_ROUND_TWO_BACK", "whatnot-step": "SITE_WHATNOT_STEP", "bank-check": "SITE_BANK_CHECK" };
 
 export function offerMode(offer: OfferId, env: Env = process.env): OfferMode {
   const v = String(env[SWITCH[offer]] ?? "").trim().toLowerCase();

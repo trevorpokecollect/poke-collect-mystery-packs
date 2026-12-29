@@ -29,7 +29,7 @@ export const MAX_UNPAID_A_DAY = 10;
 const MIN_CENTS = 50; // Stripe's smallest charge
 const MAX_CENTS = 20_000;
 
-type PayCustomer = { id: string; email: string; createdAt: Date; frozenAt: Date | null; closedAt: Date | null };
+type PayCustomer = { id: string; email: string; createdAt: Date; riskStatus: string; frozenAt: Date | null; closedAt: Date | null };
 type PayStripe = Pick<Stripe, "checkout"> & { refunds?: Pick<Stripe["refunds"], "create"> };
 
 export type PostageQuote = { payId: string; cents: number; carrier: string; service: string; days: number | null; expiresAt: string };

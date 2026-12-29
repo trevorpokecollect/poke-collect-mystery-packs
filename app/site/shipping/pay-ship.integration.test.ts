@@ -81,7 +81,7 @@ describe("postageRate", () => {
 
 describe.skipIf(!url)("Pay to Ship (integration)", () => {
   let carrier: Carrier, stripe: FakeStripe, deps: ShippingDeps, bits: number;
-  const u1 = { id: "ps-u1", email: "ash@example.com", createdAt: new Date("2026-12-20T00:00:00Z"), frozenAt: null as Date | null, closedAt: null as Date | null };
+  const u1 = { id: "ps-u1", email: "ash@example.com", createdAt: new Date("2026-12-20T00:00:00Z"), frozenAt: null as Date | null, closedAt: null as Date | null, riskStatus: "ok" };
 
   beforeAll(() => {
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
