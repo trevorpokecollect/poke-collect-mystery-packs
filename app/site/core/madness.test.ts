@@ -40,6 +40,16 @@ describe("Monday Madness box Mondays", () => {
     expect(teaser("2026-12-28T13:00:00-06:00", false, { ...FROM, SITE_MADNESS: "staff" })).toBeNull();
     expect(teaser("2026-12-28T13:00:00-06:00", false, { SITE_MADNESS: "on" })).toBeNull();
   });
+  it("a staff preview ends by itself and never holds back the Monday opening", () => {
+    const env = { ...FROM, SITE_MADNESS_PREVIEW: "2026-12-31T00:00:00-06:00" };
+    expect(madnessMode(at("2026-12-30T10:00:00-06:00"), env)).toBe("staff");
+    expect(madnessMode(at("2026-12-31T00:00:00-06:00"), env)).toBe("off");
+    expect(madnessMode(at("2027-01-04T00:00:00-06:00"), env)).toBe("on");
+    expect(madnessMode(at("2027-01-04T10:00:00-06:00"), { ...FROM, SITE_MADNESS_PREVIEW: "2027-01-06T00:00:00-06:00" })).toBe("on");
+    expect(madnessMode(at("2026-12-30T10:00:00-06:00"), { ...FROM, SITE_MADNESS_PREVIEW: "soon" })).toBe("off");
+    expect(madnessMode(at("2026-12-30T10:00:00-06:00"), { SITE_MADNESS_PREVIEW: "2026-12-31T00:00:00-06:00" })).toBe("off");
+  });
+
   it("off unless switched on; staff any day", () => {
     expect(madnessMode(at("2026-12-28T18:00:00-06:00"), {})).toBe("off");
     expect(madnessMode(at("2026-12-30T18:00:00-06:00"), { SITE_MADNESS: "staff" })).toBe("staff");

@@ -5,6 +5,8 @@
 // SITE_MADNESS (Railway) = on | staff; anything else = off. staff = staff accounts only, any day (previews and tests).
 // SITE_MADNESS_FROM = ISO time with a zone: never on sale before it (the first Monday starts at 4 PM CT).
 // SITE_MADNESS_PREP_H = hours before it opens that it fills and staff can already see it (default 3, at most 48).
+// SITE_MADNESS_PREVIEW = ISO time with a zone: until then staff accounts see it filled on any day, then its items go back to
+// Drafts by themselves and the next Monday opens as always (customers and the page texts don't change).
 // Pure data and helpers; madness.server.ts applies them.
 type Env = Record<string, string | undefined>;
 
@@ -52,7 +54,7 @@ export function madnessMode(now = new Date(), env: Env = process.env): MadnessMo
   const sw = madnessSwitch(env);
   if (sw !== "on") return sw;
   const w = madnessWindow(now, env), t = now.getTime();
-  return t >= w.start.getTime() ? "on" : t >= w.start.getTime() - madnessPrepMs(env) ? "staff" : "off";
+  return t >= w.start.getTime() ? "on" : t >= w.start.getTime() - madnessPrepMs(env) || t < Date.parse(env.SITE_MADNESS_PREVIEW ?? "") ? "staff" : "off";
 }
 
 /** Can customers know about it: from the moment the first one opens, on every day of the week after that. */
