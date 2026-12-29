@@ -225,7 +225,8 @@ describe.skipIf(!url)("welcome pack expiry", () => {
   const day = 864e5;
 
   it("legacy claims (before the Dec 6 cutoff): reminder at day 23, sells back only the free cards at day 30 even if active", async () => {
-    const { runWelcomeExpiry } = await import("./welcome-expiry.server");
+    const { runWelcomeExpiry, welcomeExpiryDays } = await import("./welcome-expiry.server");
+    expect(welcomeExpiryDays({} as NodeJS.ProcessEnv, new Date(0))).toBe(7); // Trevor, Dec 11 2026: 7 days for these too unless a setting says otherwise
     const { c, r, t0 } = await setup("fpx", "Snorlax", 255);
     // A paid-for pack opened with bonus Cardbits (not a top-up): never touched.
     await postLedger(db, { customerId: c.id, delta: 500, kind: "BONUS", idempotencyKey: `t:${c.id}` });
@@ -233,7 +234,7 @@ describe.skipIf(!url)("welcome pack expiry", () => {
     // Signing in no longer resets the clock (Dec 9 2026).
     await db.siteSession.create({ data: { customerId: c.id, id: "fpx-" + randomUUID(), createdAt: new Date(t0 + 20 * day), expiresAt: new Date(t0 + 120 * day), ip: "203.0.113.9" } });
     const sent: string[] = [];
-    const deps = { db, mailer: { live: true, send: async (m: { subject: string }) => { sent.push(m.subject); return { id: "m" }; } }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2100-01-01T00:00:00Z" } } as never; // claimed before the cutoff: 30 days
+    const deps = { db, mailer: { live: true, send: async (m: { subject: string }) => { sent.push(m.subject); return { id: "m" }; } }, env: { ...process.env, SITE_WELCOME_EXPIRY: "on", SITE_WELCOME_EXPIRY_CUTOFF: "2100-01-01T00:00:00Z", SITE_WELCOME_EXPIRY_LEGACY_DAYS: "30" } } as never; // claimed before the cutoff, with the old 30 days
     expect(await runWelcomeExpiry(deps, new Date(t0 + 10 * day))).toEqual({ reminded: 0, sold: 0 });
     // Day 23: one reminder + bell notice (deduped on the next pass).
     expect((await runWelcomeExpiry(deps, new Date(t0 + 23 * day + 3600e3))).reminded).toBe(1);
@@ -357,7 +358,8 @@ describe("withWelcomeCopy", () => {
     const { readFileSync } = await import("node:fs");
     for (const f of ["how-it-works.html", "policies.html"]) {
       const html = readFileSync("app/site/partials/" + f, "utf8");
-      expect(withWelcomeCopy(html, false)).not.toMatch(/welcome-pack|Welcome Pack/);
+      // Other rules still name Welcome Packs (shipping, events); the offer itself is hidden.
+      expect(withWelcomeCopy(html, false)).not.toMatch(/id="welcome-pack"|<!--welcome/);
       expect(withWelcomeCopy(html, true)).toMatch(/id="welcome-pack"/);
       expect(withWelcomeCopy(html, true)).not.toMatch(/<!--welcome/);
     }

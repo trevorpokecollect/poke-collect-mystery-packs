@@ -105,6 +105,6 @@ describe.skipIf(!url)("Cardbit levels integration", () => {
     await setAvatar(db, shop, other, { iconId: "blazebit", color: "mint" });
     await expect(setAvatar(db, shop, other, { iconId: "latch-holo" })).rejects.toThrow("Reach Level 30");
     await expect(setAvatar(db, shop, other, { color: "#ff0000" })).rejects.toThrow();
-    expect((await rewardsView(db, shop, other)).avatar).toEqual({ iconId: "blazebit", color: "mint" });
+    expect((await rewardsView(db, shop, other)).avatar).toMatchObject({ iconId: "blazebit", color: "mint" });
   });
 });

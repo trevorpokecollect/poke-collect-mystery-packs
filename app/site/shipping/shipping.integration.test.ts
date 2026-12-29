@@ -461,7 +461,7 @@ describe.skipIf(!url)("site shipping (integration)", () => {
     expect(mailer.sent.map((m) => m.subject)).toEqual([
       "Shipment Requested: 2 Cards",
       "Your Cards Have Shipped",
-      "Your Cards Were Delivered",
+      "Your Cards Made It Home!",
     ]);
   });
 

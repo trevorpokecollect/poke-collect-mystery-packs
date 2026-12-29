@@ -77,7 +77,7 @@ describe.skipIf(!url)("emote reactions (Dec 1 2026)", () => {
     const m = msgs.find((x) => x.emote)!;
     expect(m.emote).toMatchObject({ id: "hype", art: "zappix-hype" });
     expect(m.body).toBe("");
-    expect(m.iconId).toBe("zappix"); // idle by default: the old emote icon shows as the still character
+    expect(m.iconId).toBe("zappix~aura"); // the old emote icon shows as the character with the default idle animation
     await expect(sendEmote(db, a, "main", "lol")).rejects.toMatchObject({ code: "locked" });
     await expect(sendEmote(db, a, "main", "nope")).rejects.toBeInstanceOf(ChatError);
   });

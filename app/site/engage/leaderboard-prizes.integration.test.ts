@@ -44,7 +44,7 @@ describe.skipIf(!url)("weekly leaderboard prizes", () => {
     expect(credits.find((r) => r.customerId === "c01")?.note).toBe("Weekly Leaderboard prize: #1 for Dec 7-13");
     expect(await db.siteNotice.count({ where: { kind: "giveaway" } })).toBe(10);
     expect(sent).toHaveLength(10);
-    expect(sent[0]).toEqual({ to: "c01@example.com", subject: "You Placed #1 On The Weekly Leaderboard: 5,000 Cardbits" });
+    expect(sent[0]).toEqual({ to: "c01@example.com", subject: "You Finished #1 On The Weekly Leaderboard: +5,000 Cardbits" });
 
     // Re-runs (every 2 minutes, every copy of the site) never pay or notify twice.
     const again = await payWeeklyPrizes(deps(), new Date(NOW.getTime() + 120_000));
