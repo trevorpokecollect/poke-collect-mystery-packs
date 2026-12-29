@@ -3,11 +3,13 @@
 // - Risk review: a flagged top-up (risk.server.ts) pauses shipping until staff clear the account.
 // - Optional top-up caps for new accounts (SITE_TOPUP_CAPS=on; off by default).
 // - Per-customer rate limits on paid and shipping actions, per-IP limits on sign-in codes.
-// - 3D Secure on every top-up from a new account, a first top-up, or $100 and up.
+// - 3D Secure on every top-up from a new account, a first top-up, or $100 and up. SITE_BANK_CHECK leaves the ones under $100
+//   to Stripe for staff, half of the accounts or everyone (buyer-offers.ts).
 // SITE_GUARD=on (default) refuses; "log" only logs what it would refuse; "off" skips it.
 // Staff test accounts (SITE_STAFF_EMAILS) are treated as trusted.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { RATE_LIMITS, holdConfig, threeDSecure, topupAllowance, type GuardAction } from "../../lib/cardbit-guard";
+import { hasOffer } from "../promos/buyer-offers";
 import { topupCentsSince } from "../play/limits.server";
 import { staffEmails } from "../shipping/staff.server";
 import defaultDb from "../../db.server";
@@ -133,9 +135,10 @@ export async function assertTopupAllowed(
   }
 }
 
-/** Stripe 3D Secure setting for this top-up: "any" (always ask) or "automatic". */
-export async function threeDSecureFor(db: Db, customer: { id: string; createdAt: Date }, cents: number, now = new Date()) {
-  return threeDSecure({ accountCreatedAt: customer.createdAt, paidTopups: await paidTopups(db, customer.id), cents }, now) as "any" | "automatic";
+/** Stripe 3D Secure setting for this payment: "any" (always ask) or "automatic" (Stripe and the bank decide). */
+export async function threeDSecureFor(db: Db, customer: { id: string; email: string; createdAt: Date; riskStatus: string }, cents: number, now = new Date()): Promise<"any" | "automatic"> {
+  if (cents < 10_000 && customer.riskStatus !== "review" && hasOffer("bank-check", customer)) return "automatic";
+  return threeDSecure({ accountCreatedAt: customer.createdAt, paidTopups: await paidTopups(db, customer.id), cents }, now);
 }
 
 // ---- Shipping review ------------------------------------------------------------------------

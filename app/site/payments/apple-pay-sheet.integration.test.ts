@@ -191,6 +191,24 @@ describe.skipIf(!url)("Buy Cardbits sheet", () => {
     expect((await (await post({ intent: "amount", amount: "2500", topup: first.topupId, session: s2 })).json()).updated.amount).toBe(2500);
   });
 
+  it("SITE_BANK_CHECK: a first purchase under $100 leaves the bank check to Stripe, and moving to $100 or back starts over", async () => {
+    const tds = (x: { topupId: string }) => [...sessions.values()].find((s) => s.metadata.topupId === x.topupId)!.payment_method_options.card.request_three_d_secure;
+    expect(tds((await (await post({ amount: "1000" })).json()).embedded)).toBe("any"); // not switched on: as before
+    process.env.SITE_BANK_CHECK = "on";
+    try {
+      const first = (await (await post({ amount: "1000" })).json()).embedded;
+      expect(tds(first)).toBe("automatic");
+      const session = first.clientSecret.split("_secret_")[0];
+      expect((await (await post({ intent: "amount", amount: "5000", topup: first.topupId, session })).json()).updated.amount).toBe(5000);
+      expect(await (await post({ intent: "amount", amount: "10000", topup: first.topupId, session })).json()).toEqual({ restart: true });
+      const big = (await (await post({ amount: "10000" })).json()).embedded;
+      expect(tds(big)).toBe("any");
+      expect(await (await post({ intent: "amount", amount: "1000", topup: big.topupId, session: big.clientSecret.split("_secret_")[0] })).json()).toEqual({ restart: true });
+    } finally {
+      delete process.env.SITE_BANK_CHECK;
+    }
+  });
+
   it("keeps the old amount when the promo code is bad or Stripe fails", async () => {
     const { embedded } = await (await post({ amount: "1000" })).json();
     const session = embedded.clientSecret.split("_secret_")[0];

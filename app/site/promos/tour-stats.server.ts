@@ -4,7 +4,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { isTestEmail } from "../core/test-accounts.server";
 import type { Steps } from "../payments/checkout-steps.server";
-import { inOfferHalf, offerMode } from "./buyer-offers";
+import { bankCheckFrom, inOfferHalf, offerMode } from "./buyer-offers";
 import { doubleOffer } from "./first-double.server";
 import { FIRST_TOPUP_KEY } from "./first-topup.server";
 import type { TourState } from "./tour.server";
@@ -138,6 +138,45 @@ const num = (v: number) => v.toLocaleString("en-US");
 const usd = (cents: number) => `$${num(Math.round(cents / 100))}`;
 const text = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const amountList = (list: { cents: number; count: number }[]) => list.map((a) => `${usd(a.cents)} (${num(a.count)})`).join(", ");
+
+export type BankCheckHalf = { tried: number; bankFailed: number; paid: number; chargebacks: number };
+export type BankCheckStats = Record<"without" | "forced", BankCheckHalf>;
+/** Stripe's words when the bank check fails ("We are unable to authenticate your payment method..."). */
+const BANK_FAILED = /unable to authenticate/i;
+
+/** First-time buyers who tapped Pay on an amount under $100, one entry per person. The last error is all a window keeps, so someone who
+ *  failed the bank check and then failed another way in the same window counts only for the second. */
+export function bankCheckHalf(people: WindowRow[][]): BankCheckHalf {
+  const out: BankCheckHalf = { tried: 0, bankFailed: 0, paid: 0, chargebacks: 0 };
+  for (const all of people) {
+    const rows = all.filter((r) => r.cents < 10_000), steps = rows.map((r) => (r.checkoutSteps ?? {}) as Steps);
+    const paid = rows.find((r) => r.status !== "PENDING");
+    if (!paid && !steps.some((s) => s.tap || s.error)) continue;
+    out.tried++;
+    if (steps.some((s) => BANK_FAILED.test(s.error?.msg ?? ""))) out.bankFailed++;
+    if (paid) out.paid++;
+    if (paid?.status.startsWith("CHARGEBACK")) out.chargebacks++;
+  }
+  return out;
+}
+
+/** The bank check test (SITE_BANK_CHECK=half), half by half since SITE_BANK_CHECK_FROM. Null without a start or outside the test. */
+export async function bankCheckStats(db: PrismaClient): Promise<BankCheckStats | null> {
+  const from = bankCheckFrom();
+  if (!from || offerMode("bank-check") !== "half") return null;
+  const windows = [...(await firstTimeWindows(db, from))];
+  const half = (mine: boolean) => bankCheckHalf(windows.filter(([id]) => inOfferHalf("bank-check", id) === mine).map(([, w]) => w));
+  return { without: half(true), forced: half(false) };
+}
+
+export function bankCheckStatsHtml(s: BankCheckStats | null) {
+  if (!s) return "";
+  const line = (name: string, h: BankCheckHalf) => {
+    const of = (v: number) => `${num(v)} (${Math.round((v / Math.max(1, h.tried)) * 100)}%)`;
+    return `<b>${name}:</b> ${num(h.tried)} ${h.tried === 1 ? "person" : "people"} tapped Pay, ${of(h.bankFailed)} failed the bank check, ${of(h.paid)} paid, ${num(h.chargebacks)} ${h.chargebacks === 1 ? "chargeback" : "chargebacks"}.`;
+  };
+  return `<p>${line("No Forced Check", s.without)}<br>${line("Forced Check", s.forced)}</p>`;
+}
 
 /** One paragraph for the staff page. */
 export function doubleStatsHtml(s: DoubleStats | null) {
