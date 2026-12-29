@@ -20,6 +20,7 @@ import { doubleStats, doubleStatsHtml, quickStats, quickStatsHtml, tourStats, to
 import { topupEventBonus } from "./topup-event.server";
 import { FREE_CHAT_GAP_MS, clawUnlocks, communityAccess, communityLock } from "./unlock.server";
 import { heldView, unlockedWindowView } from "./unlocked-window.server";
+import { CARDBIT_TP_BUSINESS_UNIT } from "../engage/tp-rating.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -387,6 +388,10 @@ describe.skipIf(!url)("against payments", () => {
     const ship = (await tourData(db, c)).ship;
     expect([ship.hits, ship.reviewsUrl]).toEqual([undefined, undefined]);
     expect([await files(staff), (await tourData(db, staff)).ship.reviewsUrl]).toEqual([["hit-charizard.webp", "hit-umbreon-darkrai.webp"], "https://www.trustpilot.com/review/cardbit.com"]);
+    // The live Trustpilot rating takes the link's place for whoever may see it (SITE_TP_RATING, staff by default).
+    process.env.SITE_TOUR_PHOTOS = "on"; delete process.env.SITE_TP_RATING;
+    expect([(await tourData(db, c)).ship.rating, (await tourData(db, staff)).ship.rating]).toEqual([undefined, CARDBIT_TP_BUSINESS_UNIT]);
+    process.env.SITE_TP_RATING = "on"; expect((await tourData(db, c)).ship.rating).toBe(CARDBIT_TP_BUSINESS_UNIT); delete process.env.SITE_TP_RATING;
     process.env.SITE_TOUR_PHOTOS = "on"; expect(await files(c)).toHaveLength(2);
     process.env.SITE_TOUR_PHOTOS = "off"; expect(await files(staff)).toBeUndefined();
     delete process.env.SITE_TOUR_PHOTOS;

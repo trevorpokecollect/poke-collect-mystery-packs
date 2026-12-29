@@ -8,8 +8,8 @@
  *   (Trevor, Dec 5 2026); never ask for a positive or 5-star review, and never word it as "if you're happy".
  * - Footer: a "Review Us On Trustpilot" link for every visitor (Help & Trust column).
  * - Widget: a Trustpilot Micro Review Count in the footer only when the server sends widget (TRUSTPILOT_WIDGET=on).
- * - Rating (Dec 28 2026): Trustpilot's live rating in every [data-cb-rate] slot (free pack page, under Buy on a pack page) and
- *   above the footer, when the server sends rating (SITE_TP_RATING, app/site/engage/tp-rating.server.ts).
+ * - Rating (Dec 28 2026): Trustpilot's live rating with Mail Day Hits above the footer, and in the tour's [data-cb-rate] slot, when
+ *   the server sends rating (SITE_TP_RATING, app/site/engage/tp-rating.server.ts).
  * Styles: public/site/css/cardbit-site-review.css. Loaded with the app nav on every page that has the site header.
  */
 (function () {
@@ -62,18 +62,15 @@
     '<span>Read Our Reviews On</span><img src="' + TP_LOGO + '" alt="Trustpilot" width="84" height="21"></a>';
 
   // ---- live rating slots (Dec 28 2026) ---------------------------------------------------------------
-  // Micro Combo (stars + review count) needs about 430px for one line; narrower, it takes two lines, and Micro Star (stars only) fits one.
+  // Micro Combo (stars + review count) needs about 430px for one line; narrower, it takes two (44px). A lower box (the tour on short
+  // phones) gets Micro Star: one line, no count.
   const RATE = { combo: '5419b6ffb0d04a076446a9af', star: '5419b732fbfb950b10de65e5' };
-  function rateSpec(spot, width) {
-    if (spot !== 'star' && width >= 440) return { t: RATE.combo, w: 440, h: 20 };
-    if (spot === 'foot') return { t: RATE.combo, w: Math.min(width, 343), h: 44 };
-    return { t: RATE.star, w: Math.min(width, 290), h: 24 };
-  }
+  const rateSpec = (width, height) => width >= 440 ? { t: RATE.combo, w: 440, h: 20 } : height && height < 40 ? { t: RATE.star, w: Math.min(width, 290), h: 24 } : { t: RATE.combo, w: Math.min(width, 343), h: 44 };
   const rateUnit = box => box.dataset.bu || (data && data.rating && data.rating.businessUnitId) || '';
   function rate(box, again) {
     const width = box.clientWidth, unit = rateUnit(box);
     if (!width || !unit) return;
-    const o = rateSpec(box.dataset.cbRate, width), key = o.t + o.w;
+    const o = rateSpec(width, box.dataset.cbRate === 'tour' ? box.clientHeight : 0), key = o.t + o.w;
     if (!again && box.dataset.rated === key) return;
     box.dataset.rated = key;
     const w = tpWidget({ cls: 'cbrv-rating', template: o.t, unit, height: o.h + 'px', width: o.w + 'px' });
@@ -84,7 +81,6 @@
   const rateWatch = 'IntersectionObserver' in window
     ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { rateWatch.unobserve(x.target); rate(x.target); } }), { rootMargin: '400px 0px' }) : null;
   function rates() {
-    if (data && data.rating) document.documentElement.classList.add('cb-tp-rate');
     document.querySelectorAll('[data-cb-rate]:not([data-seen])').forEach(box => {
       if (!rateUnit(box)) return;
       box.dataset.seen = '1';
@@ -331,7 +327,6 @@
   async function load() {
     if (busy) return;
     busy = true;
-    rates(); // the free pack page carries its own slot, so it doesn't wait for the answer below
     try {
       const r = await fetch('/api/review-ask', { credentials: 'same-origin', cache: 'no-store' });
       if (r.ok) data = await r.json();

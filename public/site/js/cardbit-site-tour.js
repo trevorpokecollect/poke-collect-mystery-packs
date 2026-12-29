@@ -27,7 +27,7 @@
  *   the pack"). The list is as fresh as the tour itself. With fewer than three it shows the pack picture it had before.
  * - The card step opens on Ship It Home with three big hits collectors photographed at home, and has a plain "Read Our Reviews" link
  *   (SITE_TOUR_PHOTOS; Trevor, Dec 26 2026: "With the mail day hits would be ideal", "let's just do the read our reviews link for
- *   now"). Without data.ship.hits the step is as it was: Keep It first, and the photos come out of the box.
+ *   now"). Dec 29 2026: Trustpilot's live rating takes the link's place (SITE_TP_RATING). Without data.ship.hits the step is as it was: Keep It first, and the photos come out of the box.
  * - Android's back goes one step back; Esc on a keyboard leaves the tour.
  * - One scene is in the page at a time. Everything that moves is transform or opacity; reduced motion gets still pictures.
  * Styles: prefix cbt-. Scenes: public/site/img/tour (made in ChatGPT, Cardbit project).
@@ -117,7 +117,8 @@
       title: () => 'What to Do With Your Card',
       body: () => '',
       views: [KEEP, SELL, SHIP], // or HITS first (ready())
-      extra: d => d.ship.reviewsUrl ? '<a class="cbt-reviews" href="' + esc(d.ship.reviewsUrl) + '" target="_blank" rel="noopener" aria-label="Read Our Reviews (opens in a new tab)">Read Our Reviews</a>' : '',
+      // Trustpilot's live rating once this account may see it (cardbit-site-review.js draws it), else the plain link
+      extra: d => d.ship.rating ? '<div class="cbt-rate" data-cb-rate="tour" data-bu="' + esc(d.ship.rating) + '"></div>' : d.ship.reviewsUrl ? '<a class="cbt-reviews" href="' + esc(d.ship.reviewsUrl) + '" target="_blank" rel="noopener" aria-label="Read Our Reviews (opens in a new tab)">Read Our Reviews</a>' : '',
     },
     {
       id: 'packs', kicker: 'Packs and Demos', next: d => hasChases(d) ? 'Today’s Top Chases' : 'Opening Packs', rows: true,
