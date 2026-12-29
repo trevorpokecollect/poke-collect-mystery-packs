@@ -48,7 +48,7 @@ describe("Ask Latch basics", () => {
     expect(k).toContain("POLICIES");
     expect(k).toContain("Founding Collector");
     expect(k).not.toMatch(/<script|<style/i);
-    expect(k.length).toBeLessThan(200_000);
+    expect(k.length).toBeLessThan(350_000); // about 303,000 on Dec 29 2026: every question sends this text, so a jump should be noticed
   });
 
   it("caches the rules + pages and adds the visitor's mode after the cache point", () => {
@@ -259,7 +259,7 @@ describe.skipIf(!url)("Ask Latch live pack facts", () => {
     expect(text).not.toMatch(/20,?000/);
 
     // Coming-soon page: prices and shape only, no packs left/odds/top cards. Limited packs say when they end.
-    await db.sitePack.update({ where: { id: PACK }, data: { limitedUntil: new Date("2026-12-11T23:00:00Z"), limitedLabel: "Limited", limitedEnds: true } });
+    await db.sitePack.update({ where: { id: PACK }, data: { limitedUntil: new Date("2099-12-11T23:00:00Z"), limitedLabel: "Limited", limitedEnds: true } });
     resetPackFacts();
     const lite = await packFacts(db, new Date("2026-12-04T12:00:00Z").getTime(), false);
     expect(lite).toContain("Help Test Pack: 3,500 Cardbits ($35.00), 1 card per pack.");

@@ -73,7 +73,16 @@
   const SHEETS = ['violet', 'gold', 'cyan', 'ice'], COLS = 6, ROWS = 5, FRAMES = COLS * ROWS, EASE = 1.6, LIFE = 2.8;
   const sheets = [];
   let bursts = [], loaded = 0, nextBurst = .2, turn = 0, side = 0, stillFor = null;
+  // The footage (about 740 KB on desktop, 260 KB on phones) waits until the page itself has loaded, so a first visit gets
+  // its packs and pictures first (Dec 29 2026). The banner's sky is dark until then.
+  let mayLoad = document.readyState === 'complete';
+  if (FW && !mayLoad) {
+    const go = () => { if (mayLoad) return; mayLoad = true; if (calm()) loadSheets(); };
+    window.addEventListener('load', go, { once: true });
+    setTimeout(go, 6000); // a slow outside script can hold "load" back
+  }
   function loadSheets() { // phones hold two smaller sheets (-m), desktop four
+    if (!mayLoad) return;
     const n = lite() ? 2 : SHEETS.length;
     for (let i = sheets.length; i < n; i++) {
       const im = new Image(); im.decoding = 'async'; im.onload = () => { if (calm() && ++loaded === n) document.dispatchEvent(new Event('cardbit:sky')); }; im.src = `/site/img/events/firework-${SHEETS[i]}${lite() ? '-m' : ''}.webp?v=3`; sheets.push(im);
@@ -101,6 +110,7 @@
   function paintSky(c, slide, w, h, dt) {
     if (!FW || !slide || !slide.classList.contains('is-active')) return false;
     loadSheets();
+    if (!sheets.length) return true; // the page is still loading
     if (calm()) { // reduced motion: the same three open bursts, never moving
       const key = `${Math.round(w)}x${Math.round(h)}`;
       if (stillFor !== key) { stillFor = key; bursts = [[.14, .3, 1, 0], [.88, .24, .9, 1], [.55, .16, .6, 2]].map(([x, y, s, kind]) => ({ kind: kind % sheets.length, x: w * x, y: h * y, s: h * s, t: .7, flip: 1, rot: 0 })); }

@@ -114,7 +114,7 @@ describe("storefront shell", () => {
   it("loads the dialog script and styles", () => {
     const html = storefrontShell();
     expect(html).toMatch(/\/site\/js\/cardbit-site-auth\.js\?v=\w+/);
-    expect(html).toMatch(/\/site\/css\/cardbit-site-auth\.css\?v=\w+/);
+    expect(html).toMatch(/\/site\/assets\/cb-bundle\.css\?f=[^"]*css\/cardbit-site-auth\b[^"]*&amp;v=\w+"/); // one stylesheet made of many (Dec 14 2026)
     const js = readFileSync("public/site/js/cardbit-site-auth.js", "utf8");
     // Excluded sale states can't be picked for billing.
     for (const s of ["HI", "ID", "NV", "UT", "WA"]) expect(js).not.toContain(`['${s}',`);

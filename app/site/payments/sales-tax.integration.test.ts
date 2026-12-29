@@ -139,7 +139,7 @@ describe.skipIf(!url)("taxed top-up ledger", () => {
 
   it("nexus report lists Alabama as collecting with the tax totals", async () => {
     await db.siteTopup.create({ data: { customerId, ...topupPackage(1000)!, provider: "stripe", status: "CREDITED", billingState: "AL", billingZip: "35758", taxCents: 90, taxState: "AL" } });
-    const r = await nexusReport(db, new Date(), AL);
+    const r = await nexusReport(db, new Date(Date.now() + 1000), AL); // the report ends just before "now", so a top-up made this millisecond is left out
     expect(r.collecting).toEqual(["AL"]);
     const ytd = r.taxCollected[0].periods[0];
     expect([ytd.taxableCents, ytd.taxCents, ytd.txns]).toEqual([1000, 90, 1]);

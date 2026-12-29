@@ -51,7 +51,7 @@ describe("seasonal theme", () => {
       expect(js).toMatch(/frameGate/);
       expect(js).not.toMatch(/now - last < 30/);
     }
-    expect(readFileSync("public/site/assets/cardbit-hero-scenes.js", "utf8")).toContain("S?.frameCost?.(performance.now() - t0, now)");
+    expect(readFileSync("public/site/assets/cardbit-hero-scenes.js", "utf8")).toContain("S?.frameCost?.(drawnAt - t0, now)");
   });
 
   it("paints the fireworks in the banner's sky, behind its packs and characters, and never over it", () => {
@@ -62,6 +62,9 @@ describe("seasonal theme", () => {
     expect(scene).toBeGreaterThan(sky);
     expect(js).toContain("if (FW || !canvas"); // paintInto draws last, on top: snow only
     expect(js).toMatch(/function attach\(\) \{\s+if \(FW\) return;/); // no canvas over the banner for fireworks
+    // The footage waits for the page itself (Dec 29 2026), and nothing is drawn or kept until it may load.
+    expect(js).toContain("if (!mayLoad) return;");
+    expect(js).toContain("if (!sheets.length) return true;");
     for (const c of ["violet", "gold", "cyan", "ice"]) expect(existsSync(`public/site/img/events/firework-${c}.webp`)).toBe(true);
   });
 });

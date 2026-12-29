@@ -59,11 +59,13 @@ describe("Cardbit site pages", () => {
     expect(home).toContain('data-cardbit-welcome data-endpoint="/api/welcome"');
     expect(home).not.toContain("cbg-referral");
     // Live Pulls presentation layer (flip-in, tier glows, Big Hit spotlight, Latest Hit).
-    expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-live-pulls\.js\?v=\w+" data-back="\/site\/assets\/cardbit-card-back-en\.webp\?v=\w+" defer>/);
-    expect(home).toContain("/site/css/cardbit-site-live-pulls.css?v=");
+    expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-live-pulls\.js\?v=\w+" data-back="\/site\/fast\/card-back-en\.webp\?v=\w+" defer>/);
+    // The page's stylesheets come as one bundle (Dec 14 2026).
+    const styles = /cb-bundle\.css\?f=([^"&]+)&amp;v=\w+"/.exec(home)?.[1].split(",");
+    expect(styles).toContain("css/cardbit-site-live-pulls");
     expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-decode\.js\?v=\w+" data-bits="[^"]*cardbit-bits-card-emblem[^"]*" data-music="(\/site\/audio\/opening\/[a-z-]+\.mp3\?v=\w+ ?){12}" defer>/);
     expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-upright\.js\?v=\w+" defer>/);
-    expect(home).toContain("/site/css/cardbit-site-decode.css?v=");
+    expect(styles).toContain("css/cardbit-site-decode");
     expect(home.indexOf("cardbit-opening.js")).toBeLessThan(home.indexOf("cardbit-site-decode.js"));
     // GPU stage graphics load before the decode stage, which picks them up at mount.
     expect(home).toMatch(/<script src="\/site\/js\/cardbit-site-stage\.js\?v=\w+" defer>/);
@@ -74,8 +76,11 @@ describe("Cardbit site pages", () => {
   it("references only assets that exist, and never the Shopify-only stores", () => {
     const html = storefrontShell();
     for (const [, name] of html.matchAll(/\/site\/assets\/([^"?]+)/g)) {
-      expect(Object.keys(manifest)).toContain(name);
+      if (name !== "cb-bundle.css") expect(Object.keys(manifest)).toContain(name); // joined by scripts/site/serve.mjs from the files below
     }
+    const bundled = [...html.matchAll(/cb-bundle\.css\?f=([^"&]+)/g)].flatMap((m) => m[1].split(","));
+    expect(bundled.length).toBeGreaterThan(10);
+    for (const file of bundled) expect(existsSync(`public/site/${file}.css`), file).toBe(true);
     expect(html).not.toMatch(/store-adapter|demo-shopper|cardbit-wallet\.js|stock-catalog|cdn\.shopify/);
     expect(html).toContain('<template id="cb-portable-how">');
     expect(html).not.toMatch(/pullFeed|data-pull-ticker/);
@@ -92,8 +97,10 @@ describe("Cardbit site pages", () => {
 
   it("shows the Aura Seeker spotlight note on the pack with the best odds for the set", () => {
     const sf = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
-    const patch = JSON.parse(readFileSync(new URL("../../scripts/site/patches/set-spotlight.json", import.meta.url), "utf8"));
-    for (const [, to] of patch["cardbit-storefront.js"]) expect(sf).toContain(to);
+    // On the shelf tile, and on the pack page (never the walkthrough).
+    expect(sf).toContain("countChip(pack)+/* SITE */spotlightNote(pack,true)+");
+    expect(sf).toMatch(/!walkthrough \? [^:]*spotlightNote\(pack\) : ''/);
+    expect(sf).toContain("if (!best || best.id !== pack.id || best.share < SPOTLIGHT_MIN) return null;");
     expect(sf).toContain("const SPOTLIGHT_SET = 'Aura Seeker', SPOTLIGHT_MIN = 0.15;");
     expect(readFileSync(new URL("../../public/site/assets/cardbit-polish.css", import.meta.url), "utf8")).toContain(".cb-spotlight");
   });
