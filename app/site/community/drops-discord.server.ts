@@ -294,6 +294,7 @@ export async function pendingMythicRestocks(db: PrismaClient, since: Date, now =
 /** Events that start in the middle of the night and are announced in the morning instead (event id -> first post time). */
 const EVENT_POST_FROM: Record<string, string> = {
   evt_topup_spin_20261228: "2026-12-28T15:05:00Z", // the all-day $35 Free Pack (Trevor, Dec 27 2026): 9:05 AM CT
+  cmy8vabwv0004p63qy7qljhq3: "2026-12-31T15:05:00Z", // the same on New Year's Eve (Trevor, Dec 29 2026): 9:05 AM CT
 };
 const heldUntilMorning = (id: string, now: Date) => id in EVENT_POST_FROM && now < new Date(EVENT_POST_FROM[id]);
 
