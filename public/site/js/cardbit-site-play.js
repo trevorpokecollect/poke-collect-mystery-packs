@@ -286,6 +286,7 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Check-in failed.');
       rw = { signedIn: true, ...data };
+      window.CardbitSparks?.sync();
       render();
     } catch (err) {
       b.disabled = false; b.innerHTML = '<span>Check In</span>';

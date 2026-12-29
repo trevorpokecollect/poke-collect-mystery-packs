@@ -343,6 +343,7 @@
       const r = await fetch('/api/emotes', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'buy', emote: e.id, expected: e.sparks, requestId }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.tray) throw new Error(d.error || 'We Couldn\u2019t Unlock It. Try Again.');
+      window.CardbitSparks?.sync();
       data.emotes = d.tray; status = { kind: 'ok', text: 'Unlocked! ' + e.name + ' Is Yours for Good.' };
       picker(root, data);
     } catch (err) { btn.disabled = false; setStatus(panel, { kind: 'err', text: err.message }); }
