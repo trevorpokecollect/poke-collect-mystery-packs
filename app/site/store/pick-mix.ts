@@ -40,6 +40,12 @@ export type MixRule = {
    */
   bulk: { below: number; english: number; japanese: number; sealedEach: number; cardEach: number };
   /**
+   * Sealed products that aren't a single booster pack (MixCard.product): tins, blisters, bundles, Elite Trainer Boxes. The box
+   * keeps up to `each` of every one worth `lo` up to `hi` in its own pool, `stock` in all. The small ones (over the bulk's
+   * limit, up to `small.hi`) join the bulk, up to `small.count` and `small.each` of one product; bigger ones are wins and hits.
+   */
+  products?: { lo: number; hi: number; each: number; stock: number; small: { hi: number; count: number; each: number } };
+  /**
    * The wins (Trevor, Dec 27 2026, on a box worth its price 1 time in 10: "that's too low for a break even odds. How should
    * we fix that?"): as many items from `lo` up to `hi` as it takes for at least `boxes` of the boxes to be worth the price
    * or more, up to `count` graded slabs (worth up to their own `hi`) and `singles` first. They come before the big hits, which get
@@ -55,6 +61,11 @@ export type MixRule = {
     slabs: { hi: number; count: number; stock: number };
     /** Singles from `lo` up to `hi` that come in turn with the slabs, up to `count`, one of each printing. */
     singles?: { lo: number; hi: number; count: number };
+    /**
+     * Sealed products from `lo` up to `hi` that come in turn with them too, up to `count`: tins, bundles, Elite Trainer Boxes
+     * (MixCard.product) first, then up to `packs` bigger booster packs, one of each. At most `each` of one product.
+     */
+    sealed?: { lo: number; hi: number; count: number; each: number; packs: number };
   };
   /** The better items the dial adds on top. */
   bands: MixBand[];
@@ -64,7 +75,7 @@ export type MixRule = {
    * the next one. So the hits are as big as the cheap items on the list allow, and get smaller by themselves as those run
    * out. Graded slabs, and singles where `singles` says so.
    */
-  hits: { lo: number; hi: number; share: number; singles?: boolean; /** Slabs of this range kept in the box's own pool to choose from. */ stock: number }[];
+  hits: { lo: number; hi: number; share: number; singles?: boolean; /** Sealed products too (never a single booster pack). */ products?: boolean; /** Slabs of this range kept in the box's own pool to choose from. */ stock: number }[];
   /**
    * Cheap singles are what Booster, Pixel and Sapphire are made of: of the singles below `below` a home pack lends at most
    * this share, so at most that many are on the list at once. A small pack (MixCard.small) lends that share of all its singles.
@@ -74,8 +85,9 @@ export type MixRule = {
   stopOver: number;
 };
 
-/** `home` = the pack whose pool lends it; `small` = that pool is small and needs its better singles too (Pixel, Sapphire, Crown). */
-export type MixCard = { id: string; key: string; v: number; jp: boolean; kind: MixKind; home?: string; small?: boolean };
+/** `home` = the pack whose pool lends it; `small` = that pool is small and needs its better singles too (Pixel, Sapphire, Crown);
+ *  `product` = a sealed item that isn't a single booster pack. */
+export type MixCard = { id: string; key: string; v: number; jp: boolean; kind: MixKind; home?: string; small?: boolean; product?: boolean };
 export type MixInput = {
   rule: ListRule & { mix: MixRule };
   priceBits: number;
@@ -181,6 +193,15 @@ export function pickMix(input: MixInput): MixResult {
       n++;
     }
   }
+  /** One of each product first, then second copies, up to `count`. */
+  const inTurn = (fits: readonly MixCard[], each: number, count: number) => {
+    const out: MixCard[] = [], lists = new Map<string, MixCard[]>();
+    for (const c of fits) { const l = lists.get(c.key); if (l) l.push(c); else lists.set(c.key, [c]); }
+    for (let i = 0; i < each; i++) for (const l of lists.values()) if (l[i] && out.length < count) out.push(l[i]);
+    return out;
+  };
+  const small = mix.products?.small;
+  if (small) bulk.push(...inTurn(order.filter((c) => c.product && c.v >= mix.bulk.below && c.v < small.hi && !bulk.includes(c)), small.each, small.count));
   const inBulk = new Set(bulk.map((c) => c.id));
   const bands = mix.bands.map((b) => {
     const byKey = new Map<string, MixCard[]>();
@@ -199,9 +220,17 @@ export function pickMix(input: MixInput): MixResult {
   // Higher singles join right along with them (Trevor, Dec 28 2026: "there are a lot of slabs but not a lot of higher end singles").
   const winSingles: MixCard[] = [], winCopies = new Map<string, number>(), big = mix.wins.singles;
   if (big) for (const c of order) if (c.kind === "card" && c.v >= big.lo && c.v < big.hi && winSingles.length < big.count && !winCopies.has(c.key) && !inBulk.has(c.id)) { winCopies.set(c.key, 1); winSingles.push(c); }
-  // Evenly mixed, so when fewer wins are enough both kinds keep their part.
+  // And sealed products (Trevor, Dec 28 2026: "other sealed products etc", "we can set it up for next week"): one of each first.
+  const ws = mix.wins.sealed, winSealed: MixCard[] = [];
+  if (ws) {
+    const fits = order.filter((c) => c.kind === "sealed" && c.v >= ws.lo && c.v < ws.hi && !inBulk.has(c.id));
+    winSealed.push(...inTurn(fits.filter((c) => c.product), ws.each, ws.count));
+    winSealed.push(...inTurn(fits.filter((c) => !c.product), 1, Math.min(ws.packs, ws.count - winSealed.length)));
+    for (const c of winSealed) winCopies.set(c.key, (winCopies.get(c.key) ?? 0) + 1);
+  }
+  // Evenly mixed, so when fewer wins are enough every kind keeps its part.
   const spread = (l: MixCard[]) => l.map((c, i) => ({ c, at: (i + 0.5) / l.length }));
-  const winPool = [...spread(winSlabs), ...spread(winSingles)].sort((x, y) => x.at - y.at).map((x) => x.c), early = new Set(winPool.map((c) => c.id));
+  const winPool = [...spread(winSlabs), ...spread(winSingles), ...spread(winSealed)].sort((x, y) => x.at - y.at).map((x) => x.c), early = new Set(winPool.map((c) => c.id));
   for (const c of order) {
     if (early.has(c.id)) continue;
     const had = winCopies.get(c.key) ?? 0;
@@ -231,7 +260,7 @@ export function pickMix(input: MixInput): MixResult {
     const stays = cards.some((c) => c.kind === "slab" && on.has(c.id)) || !cards.some((c) => c.kind === "slab") ? on : new Set<string>();
     for (const h of mix.hits) {
       left += h.share * room;
-      const fits = order.filter((c) => c.v >= h.lo && c.v < h.hi && (c.kind === "slab" || (h.singles && c.kind === "card")));
+      const fits = order.filter((c) => c.v >= h.lo && c.v < h.hi && (c.kind === "slab" || (h.singles && c.kind === "card") || (h.products && c.product)));
       // The ones on the list stay while they (nearly) fit; then the biggest that do, slabs before singles.
       fits.sort((x, y) => Number(stays.has(y.id)) - Number(stays.has(x.id)) || Number(y.kind === "slab") - Number(x.kind === "slab") || y.v - x.v);
       for (const c of fits) {

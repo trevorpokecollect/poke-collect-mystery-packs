@@ -31,9 +31,11 @@
     if (!id) return key;
 
     // Every sealed item has the number "Sealed", so two boxes from one set (the Day and Night 30th Celebration UPCs), or a
-    // booster box and its own booster packs, would count as one printing and hide each other. Whole boxes keep their
-    // product id. The same test as isWholeBox in app/site/core/box-cutout.server.ts.
-    if (card.kind === 'sealed' && /booster[\s_-]*box|elite trainer box|ultra[\s-]*premium/i.test((card.sealedType || '') + ' ' + (card.name || '')))
+    // booster box and its own booster packs, would count as one printing and hide each other. Everything but a single
+    // booster pack keeps its product id: boxes, bundles, tins, blisters (Dec 29 2026).
+    const type = String(card.sealedType || '');
+    if (card.kind === 'sealed' && (/booster[\s_-]*box|elite trainer box|ultra[\s-]*premium/i.test(type + ' ' + (card.name || '')) ||
+        (type && (!/\bpack\b|^\s*(sleeved\s+)?booster\s*$/i.test(type) || /\b(box|display|bundle|case|tin|blister|collection|elite|etb|lot)\b/i.test(type)))))
       return JSON.stringify([...JSON.parse(key), id]);
 
     // Some Japanese foil patterns have the same collector number and finish.

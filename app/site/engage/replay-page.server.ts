@@ -2,6 +2,7 @@
 // when, how many cards) with one clear action, "Watch the Rip". The tap starts the normal opening player
 // (cardbit-site-replay.js -> CardbitOpening.mount with the stored cards and replay mode on), which also lets iPhone
 // play the opening music. Phone first; desktop gets the same page in a two-column poster.
+import { isBoosterPackType } from "../core/sealed";
 import { STYLES, SITE_CSS_V, appNavTags, assetUrl, fontHints, openingPlayerTags, passTag, pulseTag, replayTag, shareMeta } from "../shell.server";
 import { siteFooter, siteHeader, walletScript } from "../pages.server";
 import { FAVICON_TAGS } from "../core/favicon";
@@ -24,7 +25,7 @@ function wrapperArt(slug: string) {
 
 const unitWord = (v: ReplayView) => {
   const cards = v.cards;
-  if (cards.every((c) => c.kind === "sealed" && /booster|^\s*pack\s*$/i.test(c.sealedType || ""))) return cards.length === 1 ? "Sealed Pack" : "Sealed Packs";
+  if (cards.every((c) => c.kind === "sealed" && isBoosterPackType(c.sealedType))) return cards.length === 1 ? "Sealed Pack" : "Sealed Packs";
   if (cards.some((c) => c.kind !== "card")) return cards.length === 1 ? "Item" : "Items";
   return cards.length === 1 ? "Card" : "Cards";
 };

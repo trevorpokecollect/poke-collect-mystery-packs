@@ -15,7 +15,8 @@ import { priceKey } from "./stock.server";
 import { floorDraw } from "../play/fair.server";
 import { LIST_RULES } from "../store/pick-list";
 import { addPrizeCopies } from "../promos/giveaway-prizes.server";
-import { exactEvPct, planListReturn, retailOf, stagedRestocks } from "./restock.server";
+import { exactEvPct, planListReturn, retailOf, stagedRestocks, stageRestock } from "./restock.server";
+import { reservedCopyIds } from "../engage/spotlight.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -83,7 +84,7 @@ describe.skipIf(!url)("Monday Madness box", () => {
   it("fills before it opens, for staff only; opens by itself on Monday; ends by itself with the slabs back in Drafts", async () => {
     const r = await runMadness(db, PREP);
     expect(r).toMatchObject({ mode: "staff" });
-    expect(r.slabsIn).toBeGreaterThan(15);
+    expect(r.itemsIn).toBeGreaterThan(15);
     const run = await refreshList(db, MADNESS_ID, { now: PREP });
     expect(run!.evPct!).toBeGreaterThan(100); expect(run!.evPct!).toBeLessThan(104);
     const list = await listedCopies(db, MADNESS_ID), p = await pack();
@@ -130,7 +131,10 @@ describe.skipIf(!url)("Monday Madness box", () => {
     }
     const again = await refreshList(db, MADNESS_ID, { now: new Date(MONDAY.getTime() + 60_000) });
     expect(again).toMatchObject({ version: version + 1, why: "pulled" });
-    expect((await stagedRestocks(db)).find((x) => x.packId === MADNESS_ID)!.now.evPct!).toBeCloseTo(again!.evPct!, 1);
+    // Card Broker's Pools shows its value against its own range.
+    const poolsRow = (await stagedRestocks(db)).find((x) => x.packId === MADNESS_ID)!;
+    expect(poolsRow.now.evPct!).toBeCloseTo(again!.evPct!, 1);
+    expect(poolsRow.loop!.band).toEqual({ lo: 100, hi: 104, aim: 102, capped: false }); expect(poolsRow.ev.needsRestock).toBe(false);
 
     // Giveaway prizes (Dec 28 2026) picked while the box is on sale: one of its own slabs and a borrowed booster pack.
     const listedNow = await listedCopies(db, MADNESS_ID);
@@ -146,7 +150,7 @@ describe.skipIf(!url)("Monday Madness box", () => {
     await expect(storeAction(db, customer, { action: "open", requestId: randomUUID(), id: MADNESS_ID })).rejects.toBeTruthy();
     const end = await runMadness(db, TUESDAY);
     expect(end).toMatchObject({ mode: "off", closed: true });
-    expect(end.slabsBack).toBeGreaterThan(10);
+    expect(end.itemsBack).toBeGreaterThan(10);
     expect(await db.siteCopy.count({ where: { packId: MADNESS_ID } })).toBe(0);
     // The midnight return leaves the prizes alone.
     expect((await db.siteCopy.findMany({ where: { id: { in: [slabPrize, packPrize] } } })).map((c) => [c.status, c.packId])).toEqual([["PRIZE", null], ["PRIZE", null]]);
@@ -253,7 +257,7 @@ describe.skipIf(!url)("Monday Madness box", () => {
     const first = await refreshList(db, MADNESS_ID, { now: PREP });
     expect(first!.version).toBe(1);
     expect((await listedCopies(db, MADNESS_ID)).some((c) => c.kind === "slab")).toBe(false);
-    expect((await runMadness(db, PREP)).slabsIn).toBeGreaterThan(15);
+    expect((await runMadness(db, PREP)).itemsIn).toBeGreaterThan(15);
     const list = await listedCopies(db, MADNESS_ID), value = exactEvPct(await pack(), list, (await retailOf(db, list)).map((v) => v ?? 0))!;
     expect((await readList(db, MADNESS_ID))!.version).toBe(2);
     expect(value).toBeGreaterThan(100); expect(value).toBeLessThan(104);
@@ -286,7 +290,7 @@ describe.skipIf(!url)("Monday Madness box", () => {
       vi.setSystemTime(over);
       expect(await runMadness(db, over)).toEqual({ mode: "staff" });
       await db.appValue.update({ where: { key }, data: { value: JSON.stringify({ eventId: ev.id, packs: { cobalt: ["card"] }, ended: true }) } });
-      expect((await runMadness(db, over)).slabsIn).toBeGreaterThan(15);
+      expect((await runMadness(db, over)).itemsIn).toBeGreaterThan(15);
       expect((await listedCopies(db, MADNESS_ID)).filter((c) => c.kind === "slab").length).toBeGreaterThan(5);
     } finally { await db.appValue.deleteMany({ where: { key } }); }
   }, 60_000);
@@ -344,10 +348,55 @@ describe.skipIf(!url)("Monday Madness box", () => {
     // A sold-back slab waits until there are a few, then they all join together.
     const back = (k: number) => db.siteCopy.createMany({ data: Array.from({ length: k }, (_, i) => row(3000 + i, { ...slab, packId: null, status: "DRAFT", autoRestock: true })) });
     await back(2);
-    expect((await runMadness(db, PREP)).slabsIn).toBeUndefined();
+    expect((await runMadness(db, PREP)).itemsIn).toBeUndefined();
     await back(3);
-    expect((await runMadness(db, PREP)).slabsIn).toBe(5);
+    expect((await runMadness(db, PREP)).itemsIn).toBe(5);
   }, 60_000);
+
+  // Trevor, Dec 28 2026: "is there anything else we can add to the Monday madness box ... other sealed products etc?"
+  it("takes tins, bundles and Elite Trainer Boxes from Drafts, never a booster box or a saved prize, and sends what is left back", async () => {
+    const box = await pack();
+    expect(box.itemKinds).toEqual(["card", "slab", "booster", "product"]);
+    const draft = (retail: number, sealedType: string, name: string, extra: Partial<Prisma.SiteCopyUncheckedCreateInput> = {}) => row(retail, { kind: "sealed", sealedType, name, title: name, condition: "Unopened", status: "DRAFT", printingKey: `sealed-${name}`, ...extra });
+    const of = (k: number, ...a: Parameters<typeof draft>) => Array.from({ length: k }, () => draft(...a));
+    const prize = draft(6000, "Elite Trainer Box", "Saved Elite Trainer Box");
+    vi.stubEnv("SITE_SPOTLIGHT", JSON.stringify({ id: "hunt-test", packId: "cobalt", copyId: prize.id, swapOut: [], hold: [], startsAt: "2027-01-05T22:00:00Z", endsAt: "2027-01-06T06:00:00Z" }));
+    expect(reservedCopyIds(PREP).has(prize.id!)).toBe(true);
+    await db.siteCopy.createMany({ data: [
+      ...of(8, 4595, "Booster Bundle", "Delta Reign Booster Bundle"), ...of(3, 5495, "Elite Trainer Box", "Surging Sparks Elite Trainer Box"), ...of(4, 995, "Mini Tin", "Hisui Mini Tin"),
+      ...of(3, 2295, "Tin", "Charizard ex Tin"), ...of(3, 1395, "Blister", "151 Blister"), ...of(2, 9995, "Elite Trainer Box", "151 Elite Trainer Box"),
+      ...of(5, 7395, "Booster Box", "Aura Seeker Booster Box"), ...of(2, 9995, "Mini Tin Display", "Hisui Mini Tin Display"), ...of(4, 33_795, "Ultra-Premium Collection", "30th Celebration Ultra-Premium Collection"),
+      ...of(5, 500, "Booster Pack", "Loose Booster Pack"), prize,
+    ] });
+    await runMadness(db, PREP);
+    const own = async () => (await db.siteCopy.findMany({ where: { packId: MADNESS_ID, kind: "sealed" } })).map((c) => c.name);
+    const first = await own(), count = (name: string) => first.filter((x) => x === name).length;
+    expect([count("Delta Reign Booster Bundle"), count("Surging Sparks Elite Trainer Box"), count("Hisui Mini Tin"), count("151 Elite Trainer Box")]).toEqual([5, 3, 4, 2]);
+    expect(first.some((x) => /booster box|display|ultra|loose/i.test(x!))).toBe(false);
+    expect(first).not.toContain("Saved Elite Trainer Box");
+    // On its list, at the same value, and staff can't put a booster box in by hand.
+    await refreshList(db, MADNESS_ID, { now: PREP, force: true });
+    const list = await listedCopies(db, MADNESS_ID);
+    expect(list.filter((c) => c.packId === MADNESS_ID && c.kind === "sealed").length).toBeGreaterThan(8);
+    const value = exactEvPct(box, list, (await retailOf(db, list)).map((v) => v ?? 0))!;
+    expect(value).toBeGreaterThan(100); expect(value).toBeLessThan(104);
+    const big = await db.siteCopy.findFirstOrThrow({ where: { name: "Aura Seeker Booster Box" } });
+    expect(await stageRestock(db, "t", MADNESS_ID, [big.id], "add")).toMatchObject({ staged: 0, blocked: [{ reason: "This pool doesn't take booster boxes, displays, cases or lots." }] });
+    // Boxes can hold one, and it is a normal Vault item after that.
+    vi.setSystemTime(MONDAY); await runMadness(db, MONDAY); forget(CATALOG_KEY);
+    const c = await buyer("h@madness.test"), got: string[] = [];
+    for (let i = 0; i < 6 && !got.length; i++) {
+      const { openingIds } = (await storeAction(db, c, { action: "open-many", requestId: randomUUID(), id: MADNESS_ID, quantity: 10, amount: 35_000 })) as { openingIds: string[] };
+      got.push(...(await db.siteCopy.findMany({ where: { openingId: { in: openingIds }, kind: "sealed", name: { in: [...new Set(first)] as string[] } } })).map((x) => x.id));
+      await refreshList(db, MADNESS_ID, { now: MONDAY, force: true });
+    }
+    expect(got.length).toBeGreaterThan(0);
+    // After midnight everything it did not give away is in Drafts again.
+    vi.setSystemTime(TUESDAY);
+    expect((await runMadness(db, TUESDAY)).itemsBack).toBeGreaterThan(10);
+    expect(await db.siteCopy.count({ where: { packId: MADNESS_ID } })).toBe(0);
+    expect(await db.siteCopy.count({ where: { name: "Delta Reign Booster Bundle", status: { notIn: ["DRAFT", "VAULTED"] } } })).toBe(0);
+  }, 90_000);
 
   it("never takes sold-back singles into its own pool", async () => {
     vi.setSystemTime(MONDAY);

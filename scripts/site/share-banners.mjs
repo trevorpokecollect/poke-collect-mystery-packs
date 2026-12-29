@@ -79,5 +79,5 @@ if (want('booster-box'))
   await shot('cardbit-share-booster-box.png', page({ glow: '#45e3ec', title: 'Booster<br><span>Mystery Box</span>', sub: 'Five Different Sealed Booster Packs per Box. Open It Online, Then Ship Them Home or Sell Back.', stage: `<img class="hero" src="${data('cardbit-latch-pack-booster-box.webp')}" alt="" style="width:400px;right:70px;top:-120px">` }));
 // Monday Madness (Dec 27 2026): five different items per box, sold on Mondays only.
 if (want('madness-box'))
-  await shot('cardbit-share-madness-box.png', page({ glow: '#a855ff', title: 'Monday<br><span>Madness</span>', sub: '5 Items In Every Box: Graded Slabs, Singles or Sealed Booster Packs. Only on Mondays.', stage: `<img class="hero" src="${data('cardbit-latch-pack-madness-box.webp')}" alt="" style="width:400px;right:70px;top:-50px">` }));
+  await shot('cardbit-share-madness-box.png', page({ glow: '#a855ff', title: 'Monday<br><span>Madness</span>', sub: '5 Items In Every Box: Graded Slabs, Singles or Sealed Products. Only on Mondays.', stage: `<img class="hero" src="${data('cardbit-latch-pack-madness-box.webp')}" alt="" style="width:400px;right:70px;top:-50px">` }));
 await browser.close();

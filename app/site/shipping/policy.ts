@@ -56,9 +56,8 @@ export function shipExtras(valueCents: number): ShipExtras {
 /** Slabs and sealed in a shipment (Mystery Box items): never packed in a card bubble mailer. */
 export type ShipItems = { slabs: number; sealed: number; itemOz: number };
 export const NO_ITEMS: ShipItems = { slabs: 0, sealed: 0, itemOz: 0 };
-/** Default weights when staff left one out: a graded slab in a sleeve ~4 oz; a sealed product 16 oz. */
+/** Default weight when staff left one out: a graded slab in a sleeve ~4 oz (a sealed product: sealedOz in core/sealed.ts). */
 export const SLAB_OZ = 4;
-export const SEALED_OZ = 16;
 
 export function parcelFor(cardCount: number, env: NodeJS.ProcessEnv = process.env, items: ShipItems = NO_ITEMS): Parcel {
   const perCardOz = Number(env.CARDBIT_SHIP_OZ_PER_CARD ?? 0.25); // sleeve + toploader

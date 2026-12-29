@@ -303,7 +303,7 @@
     // hold-to-open step. The Booster Mystery Box (Dec 8 2026) counts PACKS, other boxes ITEMS, packs CARDS.
     const boxed = edition.style === 'box';
     if (!boxed) { renewAudio(); audio(rec ? true : soundPref()); } // a box already got fresh sound when its cinematic started (CardbitOpeningMusic); built now, inside the tap, so iPhone lets it play
-    const UNIT = cards.every(c => c.kind === 'sealed' && /booster|^\s*pack\s*$/i.test(c.sealedType || '')) ? 'PACK' : cards.some(c => c.kind === 'sealed' || c.kind === 'slab') ? 'ITEM' : 'CARD';
+    const UNIT = cards.every(c => c.kind === 'sealed' && /booster|^\s*pack\s*$/i.test(c.sealedType || '') && !/\b(box|display|bundle|case|tin|blister|collection|elite)\b/i.test(c.sealedType || '')) ? 'PACK' : cards.some(c => c.kind === 'sealed' || c.kind === 'slab') ? 'ITEM' : 'CARD';
     const Unit = UNIT[0] + UNIT.slice(1).toLowerCase();
     const name = String(edition.name || 'Cardbit Pack');
     const seq = !quiet && options.sequence && Number(options.sequence.total) > 1 ? options.sequence : null;

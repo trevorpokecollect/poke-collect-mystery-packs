@@ -28,7 +28,7 @@
     /* SITE: Booster Mystery Box (Trevor, Dec 8 2026): five different sealed booster packs per box. */
     'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Sealed Booster Packs.' },
     /* SITE: Monday Madness (Trevor, Dec 27 2026): Mondays only; five items drawn from singles, slabs and booster packs across the site. */
-    'madness-box': { name: 'Monday Madness', slug: 'madness-box', hue: '#a855ff', line: 'Five Slabs, Singles or Sealed Booster Packs', detail: 'A Violet Cardbit Box With a Slab, Two Singles and Two Booster Packs Fanned Out of the Top.' }
+    'madness-box': { name: 'Monday Madness', slug: 'madness-box', hue: '#a855ff', line: 'Five Slabs, Singles or Sealed Products', detail: 'A Violet Cardbit Box With a Slab, Two Singles and Two Booster Packs Fanned Out of the Top.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -2767,7 +2767,7 @@
     if (pack.boosterOnly) return '';
     const chance = pack.kindChance || {};
     /* SITE: Monday Madness (Dec 27 2026): five items per box, so each row is the chance a box holds at least one of that kind. */
-    const many = pack.cardsPerPack > 1, label = many ? {slab:'Graded Slab', sealed:'Booster Pack', card:'Single'} : KIND_LABEL;
+    const many = pack.cardsPerPack > 1, label = many ? {slab:'Graded Slab', sealed:'Sealed Product', card:'Single'} : KIND_LABEL;
     const rows = ['slab','sealed','card'].filter(k => (pack.itemKinds || []).includes(k) || chance[k] > 0)
       .map(k => '<li><span>' + label[k] + '</span><b>' + (chanceText(chance[k] || 0) || '0%') + '</b></li>');
     return rows.length ? '<div class="cb-kind-odds"><small>' + (many ? 'Chance of at Least One per Box' : 'What\'s In the Box') + '</small><ul>' + rows.join('') + '</ul></div>' : '';
@@ -2777,9 +2777,11 @@
      with the chance that a box holds at least one. */
   function madnessKinds(pack) {
     const chance = pack.kindChance || {};
-    const kinds = [['slab','Graded Slab'],['sealed','Booster Pack'],['card','Single']].filter(([k]) => (pack.itemKinds || []).includes(k) || chance[k] > 0);
+    // Tins, bundles and Elite Trainer Boxes in the box right now: their picture shows more than a booster pack.
+    const more = (pack.cards || []).some(c => c.kind === 'sealed' && /bundle|tin|blister|collection|elite|box/i.test(c.sealedType || ''));
+    const kinds = [['slab','Graded Slab'],['sealed','Sealed Product'],['card','Single']].filter(([k]) => (pack.itemKinds || []).includes(k) || chance[k] > 0);
     return !kinds.length ? '' : '<section class="cb-mad-kinds" aria-labelledby="cb-mad-kinds-title"><h2 id="cb-mad-kinds-title">What Can Be Inside</h2><small>Chance of at Least One in a Box</small><ul>'+
-      kinds.map(([k, name]) => '<li><img alt="" src="/site/img/madness-box/kind-'+k+'-v1.webp" height="150" loading="lazy" decoding="async"><span>'+name+'</span><b>'+(chanceText(chance[k] || 0) || '0%')+'</b></li>').join('')+
+      kinds.map(([k, name]) => '<li><img alt="" src="/site/img/madness-box/kind-'+k+(k==='sealed' && more ? '-v2' : '-v1')+'.webp" height="150" loading="lazy" decoding="async"><span>'+name+'</span><b>'+(chanceText(chance[k] || 0) || '0%')+'</b></li>').join('')+
       '</ul><p>Keep them, ship them home or sell them back.</p></section>';
   }
   function packDetail(pack, walkthrough=false) {

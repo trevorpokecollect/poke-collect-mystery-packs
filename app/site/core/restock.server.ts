@@ -7,6 +7,7 @@
 //   left in the pool (ascending) and its SHA-256 hash. Each opening records the version it drew from.
 // - Version 1 is the starting pool, recorded automatically the first time it's needed.
 // Anyone can recheck an opening: its pool must be that version's list minus the cards pulled since.
+import { isBigSealed, isBoosterPackType } from "./sealed";
 import { LINEUP, leftLineup, returningPacks } from "./lineup";
 import { chaseAppeal, type AppealCard } from "./chase-appeal";
 import { evaluatePoolWrite, guardEventSlack, guardMessage, guardMode, guardSlack, MYTHIC_FLOOR_ROOM, mythicCapFor, mythicRuleFor, type GuardViolation } from "./pool-guard";
@@ -128,22 +129,27 @@ export const ITEM_KIND_NAMES: Record<string, string> = { card: "Singles", slab: 
 export const SLAB_ALWAYS = "slab-always";
 export const hasPermanentSlabs = (pack: { itemKinds?: unknown }) =>
   Array.isArray(pack.itemKinds) && pack.itemKinds.includes(SLAB_ALWAYS) && !pack.itemKinds.includes("slab");
+/** itemKinds "product" (Monday Madness, Dec 29 2026) adds tins, blisters, bundles, collections and Elite Trainer Boxes, never a booster box. */
+export const SMALL_SEALED = "product";
 export function allowedKinds(pack: { itemKinds?: unknown }): string[] {
   const raw = Array.isArray(pack.itemKinds)
-    ? pack.itemKinds.map((x) => (x === "booster" ? "sealed" : x === SLAB_ALWAYS ? "slab" : x)).filter((x): x is string => x === "card" || x === "slab" || x === "sealed")
+    ? pack.itemKinds.map((x) => (x === "booster" || x === SMALL_SEALED ? "sealed" : x === SLAB_ALWAYS ? "slab" : x)).filter((x): x is string => x === "card" || x === "slab" || x === "sealed")
     : [];
   return raw.length ? [...new Set(raw)] : ["card"];
 }
-/** True when the pack's sealed items must be single booster packs (itemKinds lists "booster" and not "sealed"). */
+const lists = (pack: { itemKinds?: unknown }, kind: string) => Array.isArray(pack.itemKinds) && pack.itemKinds.includes(kind);
+/** True when the pack's sealed items must be single booster packs (itemKinds lists "booster" and nothing wider). */
 export function boosterOnly(pack: { itemKinds?: unknown }): boolean {
-  return Array.isArray(pack.itemKinds) && pack.itemKinds.includes("booster") && !pack.itemKinds.includes("sealed");
+  return lists(pack, "booster") && !lists(pack, "sealed") && !lists(pack, SMALL_SEALED);
 }
-/** A sealed type that is one booster pack (not a box, display, bundle, case, tin, blister or collection). */
-export const isBoosterPackType = (t: string | null | undefined) =>
-  /\bbooster\s*pack\b|^\s*(sleeved\s+)?booster\s*$|^\s*pack\s*$/i.test(t ?? "") && !/\b(box|display|bundle|case|tin|blister|collection|elite|etb|lot)\b/i.test(t ?? "");
+export { isBoosterPackType };
 export const copyKind = (c: { kind?: string | null }) => (c.kind === "slab" || c.kind === "sealed" ? c.kind : "card");
-export const kindOk = (pack: { itemKinds?: unknown }, c: { kind?: string | null; sealedType?: string | null }) =>
-  allowedKinds(pack).includes(copyKind(c)) && (copyKind(c) !== "sealed" || !boosterOnly(pack) || isBoosterPackType(c.sealedType));
+export const kindOk = (pack: { itemKinds?: unknown }, c: { kind?: string | null; sealedType?: string | null; name?: string | null; title?: string | null }) => {
+  if (!allowedKinds(pack).includes(copyKind(c))) return false;
+  if (copyKind(c) !== "sealed" || lists(pack, "sealed")) return true;
+  if (isBoosterPackType(c.sealedType)) return !lists(pack, SMALL_SEALED) || lists(pack, "booster");
+  return lists(pack, SMALL_SEALED) && !isBigSealed(c);
+};
 // Slab 360° videos (Trevor, Dec 8 2026: "have them wait until the render is done before it can be in a pack"): a slab
 // joins a pack (style "pack", the 3D spin reveal) only once its turntable is rendered. Mystery Boxes (style "box") open
 // with the gift box and don't wait. Rows loaded without the column (undefined) are not held back.
@@ -172,7 +178,7 @@ const TYPES = ["English", "Japanese", "Modern", "Vintage"] as const;
 type Mix = Record<string, number>;
 
 /** A card as Pool Rules see it. `condition` missing = Near Mint (listing-guide examples). */
-export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null; sealedType?: string | null; videoReadyAt?: Date | null };
+export type RuleCard = Pick<SiteCopy, "language" | "era" | "setName"> & { condition?: string | null; kind?: string | null; sealedType?: string | null; name?: string | null; videoReadyAt?: Date | null };
 
 // ---------- Allowed conditions (Trevor, Nov 29 2026) ----------
 // "Packs that can accept non near mint cards should be Gold and Wildcard." SitePack.conditions lists the
@@ -228,6 +234,7 @@ export function ruleBreak(pack: RulePack, c: RuleCard, value: number | null) {
   if (!kindOk(pack, c))
     return copyKind(c) === "sealed" && boosterOnly(pack) && allowedKinds(pack).includes("sealed")
       ? "This pool takes single booster packs only (sealed type Booster Pack)."
+      : copyKind(c) === "sealed" && lists(pack, SMALL_SEALED) ? "This pool doesn't take booster boxes, displays, cases or lots."
       : copyKind(c) === "card" ? "This pool takes slabs or sealed only." : `This pool doesn't take ${copyKind(c) === "slab" ? "graded slabs" : "sealed product"}.`;
   if (waitingForVideo(pack, c)) return VIDEO_WAIT;
   if (!eligible(pack, c)) return "Not an eligible language or era for this pack.";
@@ -3901,12 +3908,14 @@ export async function stagedRestocks(db: PrismaClient) {
       };
       // Shared-pool pack (Dec 14 2026): its own pool is only chases, so staff see the live union it really draws from.
       // List pack (Dec 23 2026): its published list, shown the same way (every home pool it lists cards from is a source).
-      const blend = listMode(p.id) === "on" ? await listStaffView(db, p, pooled) : isBlend(p.id) ? await blendStaffView(db, p, packs, pooled) : null;
+      // Monday Madness (Dec 29 2026): the staff preview before it opens too; its own pool alone says nothing.
+      const mode = listMode(p.id), onList = mode === "on" || (mode === "staff" && !!LIST_RULES[p.id]?.mix), listRange = onList ? listRule(p.id, p.priceBits) : null;
+      const blend = onList ? await listStaffView(db, p, pooled) : isBlend(p.id) ? await blendStaffView(db, p, packs, pooled) : null;
       // Card Broker's Pools row for a shared-pool pack (Trevor, Dec 15 2026: "make sure it stays in the EV range"): Cards,
       // Packs, tier counts and EV now/after cover the whole union (its chases + every source still lending), not just
       // its own chase cards, and the row is flagged when that EV leaves the band (the pack then shows Sold Out).
       const lent = blend ? pooled.filter((c) => c.packId != null && c.packId !== p.id && blend.poolIds.has(c.id)) : [];
-      const drawnNow = blend && listMode(p.id) === "on" ? now.filter((c) => blend.poolIds.has(c.id)) : now;
+      const drawnNow = blend && onList ? now.filter((c) => blend.poolIds.has(c.id)) : now;
       const nowOdds = await odds(blend ? [...drawnNow, ...lent] : now);
       const nowVals = await retailOf(db, now);
       // Pooled cards the pack's Pool Rules now block (rules changed after they were pooled). Reshuffle takes them out.
@@ -3919,7 +3928,7 @@ export async function stagedRestocks(db: PrismaClient) {
         ? targets.map((t) => ({ ...t, have: nowValues.filter((v) => v != null && inRange(v, t)).length }))
         : null;
       const band = evBand(p);
-      const afterOdds = blend ? await odds([...(listMode(p.id) === "on" ? drawnNow : after), ...lent]) : await odds(after, projected.cards ? projected.rules : rules);
+      const afterOdds = blend ? await odds([...(onList ? drawnNow : after), ...lent]) : await odds(after, projected.cards ? projected.rules : rules);
       const needsRestock = blend ? blend.outOfBand : Boolean(band && nowOdds.evPct != null && (nowOdds.evPct < band.lo || nowOdds.evPct > band.hi));
       const addOnly =
         needsRestock && !prize && !blend
@@ -3967,7 +3976,10 @@ export async function stagedRestocks(db: PrismaClient) {
               targetMaxPct: LOOP_MARGIN_TARGET_MAX,
               evCeilingPct: ceilingFor(p),
               evLoopFloorPct: EV_LOOP_FLOOR,
-              band: blend
+              // A list pack's range is its own (Monday Madness 100 to 104), not the shared-pool packs' one.
+              band: listRange
+                ? { lo: listRange.loPct + evBoostPts(p), hi: listRange.hiPct + evBoostPts(p), aim: listRange.aimPct + evBoostPts(p), capped: false }
+                : blend
                 ? { lo: blendBand().min + evBoostPts(p), hi: blendBand().max + evBoostPts(p), aim: Math.round(((blendBand().min + blendBand().max) / 2 + evBoostPts(p)) * 100) / 100, capped: false }
                 : band ? { lo: band.lo, hi: band.hi, aim: band.aim, capped: band.capped } : null,
               marginNowPct: loopMarginPct(nowOdds.evPct),

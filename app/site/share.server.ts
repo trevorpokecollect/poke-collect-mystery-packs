@@ -27,7 +27,7 @@ export const PACK_SHARE: Record<string, { name: string; line: string }> = {
   slab: { name: "Slab Pack", line: "One graded Pokémon slab per pack, spinning in 3D when you open it" },
   "booster-box": { name: "Booster Mystery Box", line: "Five different sealed Pokémon booster packs per box" },
   // Monday Madness (Dec 27 2026): sold on Mondays only.
-  "madness-box": { name: "Monday Madness", line: "A mystery box sold only on Mondays: five Pokémon items in every box, each one a graded slab, a single or a sealed booster pack" },
+  "madness-box": { name: "Monday Madness", line: "A mystery box sold only on Mondays: five Pokémon items in every box, each one a graded slab, a single or a sealed product" },
 };
 export const PACK_SLUGS: Record<string, string> = { mystery: "cobalt", booster: "prism", japanese: "ember", wildcard: "amethyst" };
 export function shareFor(path: string, title: string): Share {

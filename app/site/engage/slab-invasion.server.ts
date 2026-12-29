@@ -340,8 +340,8 @@ async function returnMythics(db: PrismaClient, packId: string, ids: string[]) {
 }
 
 /** `keep` = the pack's permanent slabs (Dec 21 2026): they stay in the pool when the event ends. */
-export async function returnSlabs(db: PrismaClient, packId: string, keep: ReadonlySet<string> = new Set(), as = { actor: ACTOR, note: "Slab Invasion ended: slabs back to Drafts" }) {
-  const slabs = (await db.siteCopy.findMany({ where: { packId, kind: "slab", status: "POOLED", ownerId: null, orderId: null, restockId: null }, select: { id: true } })).filter((c) => !keep.has(c.id));
+export async function returnSlabs(db: PrismaClient, packId: string, keep: ReadonlySet<string> = new Set(), as: { actor: string; note: string; kinds?: string[] } = { actor: ACTOR, note: "Slab Invasion ended: slabs back to Drafts" }) {
+  const slabs = (await db.siteCopy.findMany({ where: { packId, kind: { in: as.kinds ?? ["slab"] }, status: "POOLED", ownerId: null, orderId: null, restockId: null }, select: { id: true } })).filter((c) => !keep.has(c.id));
   if (!slabs.length) return 0;
   const st = await stageRestock(db, as.actor, packId, slabs.map((c) => c.id), "remove");
   if (!st.staged) return 0;

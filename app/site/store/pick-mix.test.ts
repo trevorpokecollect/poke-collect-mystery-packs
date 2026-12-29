@@ -149,6 +149,23 @@ describe("Monday Madness box picker", () => {
     }
   });
 
+  // Trevor, Dec 28 2026: "other sealed products etc", "we can set it up for next week".
+  it("takes tins, blisters, bundles and Elite Trainer Boxes: about 1 box in 7 has one, the value stays, slabs and singles keep their part", () => {
+    const product = (count: number, products: number, lo: number, hi: number) => make(count, products, lo, hi, "sealed").map((c) => ({ ...c, key: `product-${c.key}`, product: true }));
+    const cards = [...stock(), ...product(40, 8, 800, 1500), ...product(60, 12, 1600, 6500), ...product(12, 4, 7200, 12_000)], r = pick(cards), list = rows(cards, r.ids), products = list.filter((c) => c.product);
+    expect(Math.abs(r.evPct! - 102)).toBeLessThan(1.1);
+    expect(r.evenPct!).toBeGreaterThan(0.27); expect(r.evenPct!).toBeLessThan(0.38);
+    expect(products.filter((c) => c.v < 1500).length).toBe(rule.mix.products!.small.count);
+    const wins = products.filter((c) => c.v >= 1500 && c.v < 7000);
+    expect(wins.length).toBeGreaterThan(6); expect(wins.length).toBeLessThanOrEqual(rule.mix.wins.sealed!.count);
+    expect(new Set(wins.map((c) => c.key)).size).toBeGreaterThan(6); // one of each before a second one
+    expect(list.filter((c) => c.kind === "slab").length).toBeGreaterThan(25);
+    expect(list.filter((c) => c.kind === "card" && c.v >= 1750).length).toBeGreaterThan(15);
+    // One product with many copies: a few of it, never all of them.
+    const one = [...stock(), ...product(50, 1, 4595, 4596)], few = rows(one, pick(one).ids).filter((c) => c.product);
+    expect(few.length).toBeGreaterThan(1); expect(few.length).toBeLessThanOrEqual(rule.mix.wins.sealed!.each);
+  });
+
   it("without slabs it still works", () => {
     const r = pick(stock().filter((c) => c.kind !== "slab"));
     expect(r.kinds.slab).toBe(0);

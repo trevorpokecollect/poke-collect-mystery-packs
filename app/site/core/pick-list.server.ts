@@ -15,7 +15,8 @@ import { slabInvasion } from "../engage/events.server";
 import { chaseAppeal } from "./chase-appeal";
 import { returningPacks } from "./lineup";
 import { claimRun } from "./lease.server";
-import { allowedKinds, CHASE_EV_MAX, evBoostPts, exactEvPct, isPrizePool, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak } from "./restock.server";
+import { allowedKinds, CHASE_EV_MAX, evBoostPts, exactEvPct, isPrizePool, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak, savedCopies } from "./restock.server";
+import { isBoosterPackType } from "./sealed";
 
 /** What the picker remembers between runs (kept apart from the list so an opening never reads it). */
 type Memory = { day: string; cards: string[]; seen: Record<string, number>; checkedAt: number; rules?: string; slabs?: boolean; size?: number; dial?: number };
@@ -151,7 +152,7 @@ const MIX_REFILL_AT = 25;
 
 /**
  * Everything the Madness Box may list right now: singles and graded slabs in the packs on sale, booster packs in the sealed
- * boxes on sale, and whatever is in its own pool (slabs from Drafts, core/madness.server.ts). Copies stay in their home
+ * boxes on sale, and whatever is in its own pool (slabs, tins, bundles and Elite Trainer Boxes from Drafts, core/madness.server.ts). Copies stay in their home
  * pools; a pulled slab's pack gets another from its own clock (engage/permanent-slabs.server.ts). The packs that share a
  * pool (Pixel, Sapphire, Crown) lend a small part of their own singles (Trevor, Dec 27 2026, with the Booster Pack going
  * off sale: "make madness box draw from the other packs"). Left out: staged and event copies, and every pack's own
@@ -174,12 +175,14 @@ async function mixCandidates(db: PrismaClient, packId: string, now: Date) {
   const topOf = new Map(homes.map((p) => [p.id, listMode(p.id, process.env, now) === "on" ? mythicMin(listRule(p.id, p.priceBits)) : (p.topTierMin ?? Infinity)]));
   const listed = new Map<string, number>();
   for (const p of homes) if (listMode(p.id, process.env, now) === "on") for (const id of (await readList(db, p.id))?.ids ?? []) listed.set(id, Math.min(listed.get(id) ?? Infinity, topOf.get(p.id)!));
+  // Saved for a scheduled event (a Box Hunt prize, a timed chase): never in a box before it.
+  const saved = new Set(savedCopies());
   const cards = rows.flatMap((c, i): MixCard[] => {
-    const v = vals[i] ?? 0;
+    const v = saved.has(c.id) ? 0 : vals[i] ?? 0;
     if (!(v > 0) || ruleBreak({ ...pack, minValueBits: null, maxValueBits: null }, c, v)) return [];
     if (v >= mythic && c.kind !== "sealed" && !canBeMythic(c)) return [];
     if (c.packId !== packId && v >= Math.min(topOf.get(c.packId!) ?? Infinity, listed.get(c.id) ?? Infinity)) return [];
-    return [{ id: c.id, key: c.printingKey, v, jp: c.language === "Japanese", kind: c.kind === "slab" || c.kind === "sealed" ? c.kind : "card", home: c.packId!, ...(isBlend(c.packId) ? { small: true } : {}) }];
+    return [{ id: c.id, key: c.printingKey, v, jp: c.language === "Japanese", kind: c.kind === "slab" || c.kind === "sealed" ? c.kind : "card", home: c.packId!, ...(isBlend(c.packId) ? { small: true } : {}), ...(c.kind === "sealed" && !isBoosterPackType(c.sealedType) ? { product: true } : {}) }];
   });
   return { pack, cards };
 }

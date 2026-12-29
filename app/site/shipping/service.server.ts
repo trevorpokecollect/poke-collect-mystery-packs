@@ -1,6 +1,7 @@
 // Vault shipping for the standalone site: quote -> create (lock copies + take fee) -> buy label
 // (staff) -> tracking webhooks -> delivered. Shopify is not involved.
 
+import { sealedOz } from "../core/sealed";
 import { liveEvent } from "../engage/events.server";
 import { addNotice } from "../engage/notices.server";
 import { NO_HOLD, holdBlocker, type ShipHold } from "./hold.server";
@@ -16,7 +17,6 @@ import {
   shippingFee,
   shipExtras,
   SLAB_OZ,
-  SEALED_OZ,
   type ShipItems,
   type FeeMethod,
   type ShippingFee,
@@ -518,10 +518,10 @@ export async function shipmentContents(db: ShippingDeps["db"], s: Pick<SiteShipm
 
 /** The same for cards that aren't on a shipment yet (the postage quote). */
 export async function contentsOf(db: ShippingDeps["db"], customerId: string, ids: string[], cardCount = ids.length) {
-  const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { kind: true, weightOz: true } }) : [];
+  const copies = ids.length ? await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { kind: true, weightOz: true, sealedType: true, name: true } }) : [];
   const slabs = copies.filter((c) => c.kind === "slab");
   const sealed = copies.filter((c) => c.kind === "sealed");
-  const itemOz = slabs.reduce((n, c) => n + (c.weightOz ?? SLAB_OZ), 0) + sealed.reduce((n, c) => n + (c.weightOz ?? SEALED_OZ), 0);
+  const itemOz = slabs.reduce((n, c) => n + (c.weightOz ?? SLAB_OZ), 0) + sealed.reduce((n, c) => n + (c.weightOz ?? sealedOz(c)), 0);
   const valueBits = await shipmentValueBits(db, customerId, ids);
   return {
     cards: Math.max(0, cardCount - slabs.length - sealed.length),

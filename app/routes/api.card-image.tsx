@@ -81,7 +81,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const body = await upstream.arrayBuffer();
     if (body.byteLength > MAX_BYTES) return new Response("Too large", { status: 413 });
     if (cut) {
-      const out = await boxCutoutCached(source.href, body);
+      const out = await boxCutoutCached(source.href, body, params.get("v") === "3");
       if (out) return new Response(out as unknown as BodyInit, { headers: { "Content-Type": "image/webp", "Cache-Control": "public, max-age=604800, immutable", "X-Content-Type-Options": "nosniff" } });
     }
     if (width) {

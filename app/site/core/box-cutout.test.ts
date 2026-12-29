@@ -17,9 +17,24 @@ describe("booster box cutout", () => {
     expect(box.left + box.width - 1).toBeGreaterThanOrEqual(29);
     expect(box.width).toBeLessThan(24);
   });
+  it("keeps white artwork that runs to the product's edge, and still clears the background", () => {
+    const w = 200, h = 200;
+    const draw = () => {
+      const data = new Uint8Array(w * h * 4).fill(255);
+      // a tin 40..159 with an outline that has a 2 px gap on the left, and pure white artwork inside
+      for (let y = 40; y < 160; y++) for (let x = 40; x < 160; x++) if ((x < 44 || x >= 156 || y < 44 || y >= 156) && !(x < 44 && y >= 90 && y < 92)) { const i = (y * w + x) * 4; data[i] = 20; data[i + 1] = 90; data[i + 2] = 200; }
+      return data;
+    };
+    const alpha = (d: Uint8Array, x: number, y: number) => d[(y * w + x) * 4 + 3];
+    const plain = draw(); keyEdgeWhite({ data: plain, width: w, height: h });
+    expect(alpha(plain, 100, 100)).toBe(0); // the plain fill gets in through the gap
+    const open = draw(), box = keyEdgeWhite({ data: open, width: w, height: h }, true)!;
+    expect([alpha(open, 100, 100), alpha(open, 41, 60), alpha(open, 5, 5), alpha(open, 37, 60)]).toEqual([255, 255, 0, 0]);
+    expect(box).toMatchObject({ left: 38, top: 38 });
+  });
   it("rewrites only TCGplayer booster box pictures", () => {
     const u = "https://tcgplayer-cdn.tcgplayer.com/product/610931_in_1000x1000.jpg";
-    expect(boxPicture(u, "sealed", "Booster Box")).toBe("/api/card-image?cut=box&u=" + encodeURIComponent(u));
+    expect(boxPicture(u, "sealed", "Booster Box")).toBe("/api/card-image?cut=box&v=3&u=" + encodeURIComponent(u));
     expect(boxPicture(u, "sealed", "Booster Pack")).toBe(u);
     expect(boxPicture(u, "card", null)).toBe(u);
     expect(boxPicture("https://example.com/x.jpg", "sealed", "Booster Box")).toBe("https://example.com/x.jpg");
@@ -34,7 +49,7 @@ describe("booster box cutout", () => {
   });
   it("copyPicture: a pulled box in lists (profile, trades, binders) is cut out; cards unchanged", () => {
     const u = "https://tcgplayer-cdn.tcgplayer.com/product/624679_in_1000x1000.jpg";
-    const cut = "/api/card-image?cut=box&u=" + encodeURIComponent(u);
+    const cut = "/api/card-image?cut=box&v=3&u=" + encodeURIComponent(u);
     expect(copyPicture({ image: null, photos: [u], kind: "sealed", sealedType: null, name: "Destined Rivals Booster Box" })).toBe(cut);
     expect(copyPicture({ image: u, photos: [], kind: "sealed", sealedType: "Booster Box", name: "x" })).toBe(cut);
     expect(copyPicture({ image: u, photos: [], kind: "card", sealedType: null, name: "Lillie" })).toBe(u);

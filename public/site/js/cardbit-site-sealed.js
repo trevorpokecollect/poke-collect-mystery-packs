@@ -143,7 +143,7 @@
     boxIds.add(id);
     try { localStorage.setItem(BOX_KEY, JSON.stringify([...boxIds].slice(-300))); } catch { /* storage full or off */ }
   }
-  const cutUrl = src => '/api/card-image?cut=box' + (isHand(src) ? '&v=2' : '&auto=1') + '&u=' + encodeURIComponent(big(src));
+  const cutUrl = src => '/api/card-image?cut=box' + (isHand(src) ? '&v=2' : '&auto=1&v=3') + '&u=' + encodeURIComponent(big(src));
   // the TCGplayer address inside a same-origin copy (/api/card-image?u=...), else the address itself
   const origin0 = src => { try { return /\/api\/card-image\?/.test(src) ? new URL(src, location.href).searchParams.get('u') || src : src; } catch { return src; } };
   // true = a sealed product, cut out; false = not one (204), keep the picture; null = couldn't ask, try again next time

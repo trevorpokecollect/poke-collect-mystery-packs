@@ -104,7 +104,7 @@ function packPage(packs: PackView[], slug: string): PageSeo {
     description,
     html:
       `<h1>${esc(name)}</h1><p>${esc(description)}</p>` +
-      `<p>${p.remaining > 0 ? `${n(p.remaining)} packs left in this pool.` : "Sold out until the next restock."}${p.limited ? ` Limited time: on sale until ${esc(new Date(p.limited.until).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/Chicago" }))}.` : ""} Odds for every tier are shown on the pack page and every shuffle can be checked on <a href="/verified-shuffle">Verified Shuffle</a>.</p>` +
+      `<p>${p.remaining > 0 ? (BOXES.has(p.id) ? "In stock now." : `${n(p.remaining)} packs left in this pool.`) : "Sold out until the next restock."}${p.limited ? ` Limited time: on sale through ${esc(new Date(new Date(p.limited.until).getTime() - 1).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/Chicago" }))}.` : ""} Odds for every tier are shown on the pack page and every shuffle can be checked on <a href="/verified-shuffle">Verified Shuffle</a>.</p>` +
       (names.length ? `<h2>Cards You Can Pull</h2><ul>${names.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "") +
       (others.length ? `<h2>More Packs</h2><ul>${others.map(packItem).join("")}</ul>` : "") +
       HOW + NAV,

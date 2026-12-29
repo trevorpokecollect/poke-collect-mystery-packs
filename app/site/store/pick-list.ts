@@ -163,7 +163,10 @@ export const LIST_RULES: Record<string, ListRule> = {
       // Dec 28 2026: "there are a lot of slabs but not a lot of higher end singles". The slabs and singles up to 5,000 now share
       // the wins, 3 slabs to 2 singles: about 1 box in 5 has a slab, 1 in 7 a single worth 1,750 or more.
       bulk: { below: 770, english: 220, japanese: 120, sealedEach: 40, cardEach: 1 },
-      wins: { lo: 1500, hi: 2310, boxes: 0.3, sealedEach: 20, cardEach: 2, slabs: { hi: 4000, count: 60, stock: 90 }, singles: { lo: 1750, hi: 5000, count: 40 } },
+      // Dec 28 2026, for the next Monday ("other sealed products etc", "we can set it up for next week"): tins, blisters, bundles and
+      // Elite Trainer Boxes from Drafts, up to 5 of each. The small ones join the bulk, the bigger ones the wins and the hits.
+      products: { lo: 300, hi: 15_001, each: 5, stock: 150, small: { hi: 1500, count: 18, each: 3 } },
+      wins: { lo: 1500, hi: 2310, boxes: 0.3, sealedEach: 20, cardEach: 2, slabs: { hi: 4000, count: 60, stock: 90 }, singles: { lo: 1750, hi: 5000, count: 40 }, sealed: { lo: 1500, hi: 7000, count: 16, each: 5, packs: 6 } },
       bands: [
         { kind: "card", lo: 770, hi: 1500, each: 1 },
         { kind: "sealed", lo: 770, hi: 1500, each: 15 },
@@ -171,9 +174,9 @@ export const LIST_RULES: Record<string, ListRule> = {
       hits: [
         // Trevor, Dec 28 2026, on a 40,500 Umbreon taking most of it: "it might make sense to have more mythics at lower price
         // points". So 7 or 8 of them, none over 15,000: about 1 box in 32 has one (it was 1 in 65).
-        { lo: 13_000, hi: 15_001, share: 0.25, stock: 4, singles: true },
-        { lo: 11_000, hi: 13_000, share: 0.25, stock: 4, singles: true },
-        { lo: 7000, hi: 11_000, share: 0.5, stock: 20, singles: true },
+        { lo: 13_000, hi: 15_001, share: 0.25, stock: 4, singles: true, products: true },
+        { lo: 11_000, hi: 13_000, share: 0.25, stock: 4, singles: true, products: true },
+        { lo: 7000, hi: 11_000, share: 0.5, stock: 20, singles: true, products: true },
       ],
       spare: { below: 300, share: 0.15 },
     },

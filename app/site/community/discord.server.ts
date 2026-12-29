@@ -10,6 +10,7 @@
 // Env: DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET (the existing Cardbit app, shared with Discord sign-in),
 // DISCORD_BOT_TOKEN (only to register the metadata schema, once, at boot), DISCORD_PULLS_WEBHOOK_URL,
 // DISCORD_PULLS_TIERS (default "Mythic,Legendary,Epic"). Kill switches: SITE_DISCORD_ROLES=off, SITE_DISCORD_PULLS=off.
+import { isBoosterPackType } from "../core/sealed";
 import { isWholeBox } from "../core/box-cutout.server";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { testCustomerIds } from "../core/test-accounts.server";
@@ -284,7 +285,7 @@ export async function registerRoleMetadata(fetcher: typeof fetch = fetch, env: E
 type FeedPull = { copyId: string; customerId: string; openingId: string; discordUserId: string; name: string; setName: string; tier: string; image: string | null; packTitle: string; kind?: string | null; sealedType?: string | null };
 
 /** A sealed item isn't a card: "just pulled a Mythic sealed box" for an ETB, UPC or booster box (Box Hunt, Dec 29 2026). */
-const pullNoun = (p: FeedPull) => (isWholeBox(p.kind, p.sealedType, p.name) ? "sealed box" : p.kind === "sealed" ? "sealed pack" : "card");
+const pullNoun = (p: FeedPull) => (isWholeBox(p.kind, p.sealedType, p.name) ? "sealed box" : p.kind === "sealed" ? (!p.sealedType || isBoosterPackType(p.sealedType) ? "sealed pack" : "sealed product") : "card");
 
 /** The webhook message for one pull. Mentions show the member's name without pinging them. No card values. */
 export function pullMessage(p: FeedPull) {
