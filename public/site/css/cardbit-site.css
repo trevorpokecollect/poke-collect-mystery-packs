@@ -2546,5 +2546,7 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
   #cardbit-store .cbk-cards img{aspect-ratio:63/88}
   #cardbit-store .cbk-cards .is-slab img{aspect-ratio:auto}
   #cardbit-store .cbi-restock.cbi-half .cbi-go{width:100%}
+  /* The pictures right below say which cards; the names would add two lines. */
+  #cardbit-store .cbk-names{display:none}
 }
 @media (prefers-reduced-motion:reduce){#cardbit-store .cbk-cards li{animation:none}#cardbit-store .cbk-cards a{transition:none}}
