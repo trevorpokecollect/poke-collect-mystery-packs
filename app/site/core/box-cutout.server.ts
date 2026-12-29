@@ -169,7 +169,7 @@ export const isWholeBox = (kind: string | null | undefined, sealedType: string |
 
 /** Boxes with white artwork that runs to the edge of TCGplayer's white square: the automatic cut eats it, so these have a
  *  picture cut out by hand in public/site/img/sealed, by TCGplayer product id. */
-export const HAND_CUT = new Set(["593324", "704190", "704191"]);
+export const HAND_CUT = new Set(["593324", "704190", "704191", "650419", "650760", "657845", "704153"]);
 const cutUrl = (image: string, pack = false) =>
   // A new number when the cut changes: browsers and the CDN hold a picture for a week under its old address. v=2 = cut by
   // hand, v=3 = the cut that keeps white artwork. A single booster pack has the plain cut, which also takes its soft shadow.

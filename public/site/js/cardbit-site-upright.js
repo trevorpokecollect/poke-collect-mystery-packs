@@ -13,7 +13,7 @@
 
   // A wide sealed box (30th Celebration UPC, Dec 28 2026) is wide on purpose: only card scans are turned. The ids are the
   // raw pictures of the hand-cut boxes in cardbit-site-sealed.js.
-  const isBox = src => /[?&]cut=box(&|$)/.test(String(src || '')) || /(?:\/|%2F)(593324|704190|704191)(?:_in_\d+x\d+)?\.jpg/i.test(String(src || ''));
+  const isBox = src => /[?&]cut=box(&|$)/.test(String(src || '')) || /(?:\/|%2F)(593324|704190|704191|650419|650760|657845|704153)(?:_in_\d+x\d+)?\.jpg/i.test(String(src || ''));
   const isLandscape = (w, h) => w > 0 && h > 0 && w / h > LANDSCAPE;
   // Where card pictures live. Anything else (logos, banners, pack art) is left alone.
   const CARD = '.cb-scan-face,.cb-mini-scan,.cb-card-image,.cbd-face,.cbd-slot,.cbd-pull,.cbx-hit,.cbx-spot,.cb-chat-pull,[data-card-image]';

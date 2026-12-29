@@ -29,9 +29,9 @@
   // Booster boxes come already cut out by the server (/api/card-image?cut=box, Dec 15 2026): never reframed as a pack.
   const isCut = src => /[?&]cut=box(&|$)/.test(String(src || ''));
   // Boxes with white artwork, cut out by hand on the server (HAND_CUT in core/box-cutout.server.ts; Dec 28 2026: Prismatic
-  // Evolutions Pokemon Center ETB, 30th Celebration UPC Day and Night). Their raw shots are never trimmed as a pack or
+  // Evolutions Pokemon Center ETB, 30th Celebration UPC Day and Night; Dec 29: Pokemon Center Special Boxes, Poster Collection). Their raw shots are never trimmed as a pack or
   // turned upright; any page that still has the raw picture gets the cut-out.
-  const HAND = /(?:\/|%2F)(593324|704190|704191)(?:_in_\d+x\d+)?\.jpg/i;
+  const HAND = /(?:\/|%2F)(593324|704190|704191|650419|650760|657845|704153)(?:_in_\d+x\d+)?\.jpg/i;
   const isHand = src => HAND.test(String(src || ''));
   // The whole box as it is, never trimmed, keyed or turned (cut out already, or about to be).
   const isBox = im => { const src = im?.currentSrc || im?.src; return isCut(src) || isHand(src); };
