@@ -14,13 +14,16 @@
 // compareFrom/compareTo for custom, and returns previousRange (null for none; `until` when cut to match now) + previous.
 // Profit takes side:"compare" to get the comparison range's feed.
 import type { ActionFunctionArgs } from "react-router";
-import db from "../db.server";
+import siteDb from "../db.server";
 import { cardBrokerAuthorized } from "../site/core/internal-auth.server";
 import { customers, funnel, live, marketing, metrics, overview, sales, traffic } from "../site/analytics/report.server";
 import { CrossStoreError, crossStore } from "../site/analytics/cross-store.server";
+import { lowMemory } from "../site/analytics/low-memory.server";
 import { profit } from "../site/analytics/profit.server";
 import { pullFates } from "../site/analytics/pull-fates.server";
 import { rewardsReport } from "../site/analytics/rewards-report.server";
+
+const db = lowMemory(siteDb);
 
 export const loader = () => new Response("Not found", { status: 404 });
 
