@@ -399,6 +399,13 @@ export function pickList(input: PickInput): PickResult {
     put(c);
   }
   const before = new Set(input.current);
+  // A full list that lost its Mythic makes room for the next one in stock, instead of waiting for somebody to pull a card.
+  if (list.size >= rule.size && tiers[top].name === MYTHIC && count(top) < want[top] && fits.some((c) => !c.slab && tierOf(c.v) === top && free(c))) {
+    const over = tiers.map((_, i) => count(i) - want[i]).map((n, i) => (i === top ? -Infinity : n));
+    const from = over.indexOf(Math.max(...over));
+    const out = [...list.values()].filter((c) => !c.slab && tierOf(c.v) === from).sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!)[0];
+    if (out) drop(out);
+  }
 
   // Hours since the printing was last on the list; a card that was never on it is the freshest.
   const rest = (c: ListCard) => { const s = seen.get(c.key); return s == null ? Infinity : (now - s) / HOUR; };
@@ -452,10 +459,16 @@ export function pickList(input: PickInput): PickResult {
     const pool = fits.filter((c) => !c.slab && open(c));
     const noMore = tiers.map((_, i) => full(i));
     // Singles make room for the slabs; a slab only gives its place back when no single can bring the EV in.
-    for (const [sameTier, slab] of [[true, false], [false, false], [true, true], [false, true]]) {
+    // The last Mythic stays (Dec 30 2026: Chase's Espeon was traded for a Legendary): it only goes when nothing else can
+    // bring the EV back into its range.
+    const lastTop = tiers[top].name === MYTHIC && count(top) <= want[top];
+    const evNow = listEvPct(on, priceBits) ?? rule.aimPct;
+    const outside = evNow < rule.loPct || evNow > rule.hiPct;
+    for (const [sameTier, slab, giveTop] of [[true, false], [false, false], [true, true], [false, true], ...(outside ? [[false, false, true], [false, true, true]] : [])]) {
       for (const x of on) {
         if (!!x.slab !== slab || x.first) continue;
         const tx = tierOf(x.v);
+        if (!sameTier && !giveTop && lastTop && tx === top) continue;
         const cost = before.has(x.id) ? 0.35 : 0;
         for (const y of pool) {
           const dv = y.v - x.v;
