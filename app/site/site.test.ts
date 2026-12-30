@@ -95,6 +95,15 @@ describe("Cardbit site pages", () => {
     expect(readFileSync(new URL("../../public/site/css/cardbit-site.css", import.meta.url), "utf8")).toContain(".cb-fair-badge");
   });
 
+  it("keeps the pack page's player card (.cbpp) to itself, so no full-screen window can take over its styles (Dec 30 2026)", () => {
+    // The Party Poppers window first used .cbpp too: position:fixed covered every pack page for a few minutes.
+    const css = readFileSync(new URL("../../public/site/css/cardbit-site.css", import.meta.url), "utf8");
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/[^{}]*\.cbpp\b[^{}]*\{[^}]*\}/g) ?? [];
+    expect(rules.length).toBeGreaterThan(20);
+    for (const rule of rules) { expect(rule.trim()).toMatch(/^#cardbit-store /); expect(rule).not.toContain("position:fixed"); }
+    expect(readFileSync(new URL("../../public/site/js/cardbit-site-party.js", import.meta.url), "utf8")).not.toContain("cbpp");
+  });
+
   it("shows the Aura Seeker spotlight note on the pack with the best odds for the set", () => {
     const sf = readFileSync(new URL("../../public/site/assets/cardbit-storefront.js", import.meta.url), "utf8");
     // On the shelf tile, and on the pack page (never the walkthrough).

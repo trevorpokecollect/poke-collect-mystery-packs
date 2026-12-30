@@ -2579,55 +2579,55 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
 .cbpr-stocking.cbpr-popper>img{width:44px;height:44px;object-fit:contain}
 .cbpr-stocking.cbpr-popper.is-big{border-color:#ffd36b;box-shadow:0 0 18px rgba(255,211,107,.35)}
 .cbpr-stocking.cbpr-popper:is(.is-big,.is-sealed)>img{height:58px}
-.cbpp{--p:min(86vw,470px);--c:min(56vw,270px);position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;overflow:hidden;background:rgba(4,10,12,.9);color:#fff;font-family:'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;font-weight:800;cursor:pointer;animation:cbsk-in .25s ease-out both}
-.cbpp.is-big{background:radial-gradient(circle at 50% 45%,rgba(94,66,8,.94),rgba(4,10,12,.97) 70%)}
-.cbpp.is-out{animation:cbsk-fade .28s ease-in both}
-.cbpp-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
-.cbpp-pop{position:absolute;width:var(--p);height:var(--p);left:50%;top:50%;margin:calc(var(--p)*-.36) 0 0 calc(var(--p)*-.56)}
-.cbpp-pop img{position:absolute;inset:0;width:100%;height:100%}
-.cbpp-pop .is-a{animation:cbpp-drop .5s cubic-bezier(.3,1.5,.5,1) both,cbpp-shake .75s .5s linear both,cbpp-gone .01s 1.25s both}
-.cbpp-pop .is-b{opacity:0;animation:cbpp-bang .5s 1.25s cubic-bezier(.2,1.5,.4,1) both,cbpp-dim .5s 1.95s both}
-.cbpp-flash{position:absolute;inset:0;background:radial-gradient(circle,#fff8dc,rgba(255,211,107,.55) 25%,transparent 60%);opacity:0;pointer-events:none;animation:cbpp-flash .6s 1.22s both}
-.cbpp-win{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;width:min(92vw,560px);max-height:96dvh;text-align:center}
-.cbpp.is-hit .cbpp-win{animation:cbpp-rise .55s .3s cubic-bezier(.2,1.25,.4,1) both}
-.cbpp-k{margin:0 0 6px;color:#ffd36b;font:800 15px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
-.cbpp-t{font-size:clamp(36px,9vw,60px);line-height:1.05;margin:0 0 12px;text-shadow:0 2px 18px #000,0 0 4px #000;text-wrap:balance}
-.cbpp-prize{display:block;max-width:80%;max-height:min(46dvh,350px);width:auto;height:auto;border-radius:10px;filter:drop-shadow(0 0 34px rgba(255,211,107,.6))}
-.cbpp-name{margin-top:14px;font-size:21px;line-height:1.2;text-wrap:balance;text-shadow:0 0 6px #000}
-.cbpp-card{position:relative;width:var(--c)}
-.cbpp-card img{display:block;width:100%;height:auto;filter:drop-shadow(0 18px 40px #000)}
-.cbpp-plq{position:absolute;left:8%;right:8%;bottom:8%;display:grid;line-height:1.1}
-.cbpp-plq b{font-size:calc(var(--c)*.12)}.cbpp-plq small{margin-top:2px;font-size:calc(var(--c)*.065);color:#cfe}
-.cbpp-s{margin:12px 0 0;color:#d9e8ea;font:600 17px/1.4 'Atkinson Hyperlegible Next',system-ui,sans-serif;text-wrap:balance;text-shadow:0 0 6px #000}
-.cbpp-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px;width:min(100%,420px);max-height:58dvh;overflow:auto}
-.cbpp-list li{display:flex;align-items:center;gap:12px;padding:8px 14px;border-radius:12px;background:#0f1c21;border:1px solid #3a4d3a;border-color:#6b5520;text-align:left}
-.cbpp-list img{flex:none;width:44px;height:52px;object-fit:contain}.cbpp-list b{font:800 18px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;color:#fff}
-.cbpp-sum{margin:0 auto 18px;display:grid;justify-items:center}
-.cbpp-toast{position:fixed;z-index:2147482000;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);width:min(94vw,480px);display:flex;align-items:center;gap:12px;padding:10px 6px 10px 14px;border:1px solid #ffd36b;border-radius:12px;background:#0c2027;color:#eef7f8;font:600 16px/1.35 'Atkinson Hyperlegible Next',system-ui,sans-serif;box-shadow:0 10px 30px #000a;animation:cbsk-in .3s both}
-.cbpp-toast img{flex:none;width:34px;height:50px;object-fit:contain}.cbpp-toast span{flex:1;min-width:0;overflow-wrap:anywhere}.cbpp-toast b{color:#ffd36b}
-.cbpp-toast button{flex:none;width:44px;height:44px;border:0;background:none;color:#cfe3e6;font-size:24px;cursor:pointer}
-.cbpp-count{position:fixed;inset:0;z-index:2147483000;display:grid;place-content:center;justify-items:center;background:rgba(4,10,12,.86);color:#fff;font-family:'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;font-weight:800;text-align:center;animation:cbsk-in .25s both}
-.cbpp-num{font-size:clamp(180px,48vw,320px);line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 0 50px #00e5e0;animation:cbpp-tick 1s both}
-.cbpp-count.is-pill{inset:auto;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 18px;border:1px solid #ffd36b;border-radius:999px;background:#0c2027;pointer-events:none;white-space:nowrap}
-.cbpp-count.is-pill .cbpp-k{margin:0;font-size:13px}.cbpp-count.is-pill .cbpp-num{font-size:26px;min-width:1.2em;text-shadow:none;animation:none}
-.cbpp-mid{--c:min(52vw,34dvh,270px);background:linear-gradient(#050b1d,#0a1c2b 70%,#0d2a33);cursor:default}
-.cbpp-sky{position:absolute;left:0;bottom:0;width:100%;height:auto;opacity:.9;-webkit-mask-image:linear-gradient(transparent,#000 45%);mask-image:linear-gradient(transparent,#000 45%)}
-.cbpp-gift{display:grid;justify-items:center}
-.cbpp-row{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:18px}
-.cbpp-row :is(a,button){display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:12px;border:1px solid #2b454c;background:#0f1c21;color:#eef7f8;font:800 17px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;text-decoration:none;cursor:pointer}
-.cbpp-row .cb-primary{background:#00e5e0;border-color:#00e5e0;color:#04191b}
-.cbpp :is(a,button):focus-visible,.cbpp-toast button:focus-visible{outline:3px solid #ffd36b;outline-offset:2px}
-.cbpp-x{position:absolute;z-index:4;top:max(10px,env(safe-area-inset-top));right:10px;width:48px;height:48px;border:0;border-radius:50%;background:#0c2027cc;color:#fff;font-size:28px;line-height:1;cursor:pointer}
-.cbpp.is-still,.cbpp.is-still *{animation:none!important}.cbpp.is-still .cbpp-pop .is-a{opacity:0}.cbpp.is-still .cbpp-pop .is-b{opacity:.32}
-@keyframes cbpp-gone{to{opacity:0}}
-@keyframes cbpp-drop{from{transform:translateY(-60vh) rotate(-20deg);opacity:0}}
-@keyframes cbpp-shake{0%,100%{rotate:0deg}15%,45%,75%{rotate:-7deg}30%,60%,90%{rotate:7deg}}
-@keyframes cbpp-bang{0%{opacity:0;transform:scale(.7)}30%{opacity:1}100%{opacity:1;transform:scale(1.06)}}
-@keyframes cbpp-dim{to{opacity:.32;transform:scale(1.02)}}
-@keyframes cbpp-flash{0%{opacity:0;transform:scale(.2)}35%{opacity:1}100%{opacity:0;transform:scale(1.7)}}
-@keyframes cbpp-rise{from{opacity:0;translate:0 40px;scale:.7}}
-@keyframes cbpp-tick{0%{opacity:0;transform:scale(1.8)}25%{opacity:1;transform:none}80%{opacity:1}100%{opacity:.25;transform:scale(.88)}}
-@media (prefers-reduced-motion:reduce){.cbpp-num{animation:none}}
+.cbny{--p:min(86vw,470px);--c:min(56vw,270px);position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;overflow:hidden;background:rgba(4,10,12,.9);color:#fff;font-family:'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;font-weight:800;cursor:pointer;animation:cbsk-in .25s ease-out both}
+.cbny.is-big{background:radial-gradient(circle at 50% 45%,rgba(94,66,8,.94),rgba(4,10,12,.97) 70%)}
+.cbny.is-out{animation:cbsk-fade .28s ease-in both}
+.cbny-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.cbny-pop{position:absolute;width:var(--p);height:var(--p);left:50%;top:50%;margin:calc(var(--p)*-.36) 0 0 calc(var(--p)*-.56)}
+.cbny-pop img{position:absolute;inset:0;width:100%;height:100%}
+.cbny-pop .is-a{animation:cbny-drop .5s cubic-bezier(.3,1.5,.5,1) both,cbny-shake .75s .5s linear both,cbny-gone .01s 1.25s both}
+.cbny-pop .is-b{opacity:0;animation:cbny-bang .5s 1.25s cubic-bezier(.2,1.5,.4,1) both,cbny-dim .5s 1.95s both}
+.cbny-flash{position:absolute;inset:0;background:radial-gradient(circle,#fff8dc,rgba(255,211,107,.55) 25%,transparent 60%);opacity:0;pointer-events:none;animation:cbny-flash .6s 1.22s both}
+.cbny-win{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;width:min(92vw,560px);max-height:96dvh;text-align:center}
+.cbny.is-hit .cbny-win{animation:cbny-rise .55s .3s cubic-bezier(.2,1.25,.4,1) both}
+.cbny-k{margin:0 0 6px;color:#ffd36b;font:800 15px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
+.cbny-t{font-size:clamp(36px,9vw,60px);line-height:1.05;margin:0 0 12px;text-shadow:0 2px 18px #000,0 0 4px #000;text-wrap:balance}
+.cbny-prize{display:block;max-width:80%;max-height:min(46dvh,350px);width:auto;height:auto;border-radius:10px;filter:drop-shadow(0 0 34px rgba(255,211,107,.6))}
+.cbny-name{margin-top:14px;font-size:21px;line-height:1.2;text-wrap:balance;text-shadow:0 0 6px #000}
+.cbny-card{position:relative;width:var(--c)}
+.cbny-card img{display:block;width:100%;height:auto;filter:drop-shadow(0 18px 40px #000)}
+.cbny-plq{position:absolute;left:8%;right:8%;bottom:8%;display:grid;line-height:1.1}
+.cbny-plq b{font-size:calc(var(--c)*.12)}.cbny-plq small{margin-top:2px;font-size:calc(var(--c)*.065);color:#cfe}
+.cbny-s{margin:12px 0 0;color:#d9e8ea;font:600 17px/1.4 'Atkinson Hyperlegible Next',system-ui,sans-serif;text-wrap:balance;text-shadow:0 0 6px #000}
+.cbny-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px;width:min(100%,420px);max-height:58dvh;overflow:auto}
+.cbny-list li{display:flex;align-items:center;gap:12px;padding:8px 14px;border-radius:12px;background:#0f1c21;border:1px solid #3a4d3a;border-color:#6b5520;text-align:left}
+.cbny-list img{flex:none;width:44px;height:52px;object-fit:contain}.cbny-list b{font:800 18px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;color:#fff}
+.cbny-sum{margin:0 auto 18px;display:grid;justify-items:center}
+.cbny-toast{position:fixed;z-index:2147482000;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);width:min(94vw,480px);display:flex;align-items:center;gap:12px;padding:10px 6px 10px 14px;border:1px solid #ffd36b;border-radius:12px;background:#0c2027;color:#eef7f8;font:600 16px/1.35 'Atkinson Hyperlegible Next',system-ui,sans-serif;box-shadow:0 10px 30px #000a;animation:cbsk-in .3s both}
+.cbny-toast img{flex:none;width:34px;height:50px;object-fit:contain}.cbny-toast span{flex:1;min-width:0;overflow-wrap:anywhere}.cbny-toast b{color:#ffd36b}
+.cbny-toast button{flex:none;width:44px;height:44px;border:0;background:none;color:#cfe3e6;font-size:24px;cursor:pointer}
+.cbny-count{position:fixed;inset:0;z-index:2147483000;display:grid;place-content:center;justify-items:center;background:rgba(4,10,12,.86);color:#fff;font-family:'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;font-weight:800;text-align:center;animation:cbsk-in .25s both}
+.cbny-num{font-size:clamp(180px,48vw,320px);line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 0 50px #00e5e0;animation:cbny-tick 1s both}
+.cbny-count.is-pill{inset:auto;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 18px;border:1px solid #ffd36b;border-radius:999px;background:#0c2027;pointer-events:none;white-space:nowrap}
+.cbny-count.is-pill .cbny-k{margin:0;font-size:13px}.cbny-count.is-pill .cbny-num{font-size:26px;min-width:1.2em;text-shadow:none;animation:none}
+.cbny-mid{--c:min(52vw,34dvh,270px);background:linear-gradient(#050b1d,#0a1c2b 70%,#0d2a33);cursor:default}
+.cbny-sky{position:absolute;left:0;bottom:0;width:100%;height:auto;opacity:.9;-webkit-mask-image:linear-gradient(transparent,#000 45%);mask-image:linear-gradient(transparent,#000 45%)}
+.cbny-gift{display:grid;justify-items:center}
+.cbny-row{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:18px}
+.cbny-row :is(a,button){display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:12px;border:1px solid #2b454c;background:#0f1c21;color:#eef7f8;font:800 17px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.cbny-row .cb-primary{background:#00e5e0;border-color:#00e5e0;color:#04191b}
+.cbny :is(a,button):focus-visible,.cbny-toast button:focus-visible{outline:3px solid #ffd36b;outline-offset:2px}
+.cbny-x{position:absolute;z-index:4;top:max(10px,env(safe-area-inset-top));right:10px;width:48px;height:48px;border:0;border-radius:50%;background:#0c2027cc;color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.cbny.is-still,.cbny.is-still *{animation:none!important}.cbny.is-still .cbny-pop .is-a{opacity:0}.cbny.is-still .cbny-pop .is-b{opacity:.32}
+@keyframes cbny-gone{to{opacity:0}}
+@keyframes cbny-drop{from{transform:translateY(-60vh) rotate(-20deg);opacity:0}}
+@keyframes cbny-shake{0%,100%{rotate:0deg}15%,45%,75%{rotate:-7deg}30%,60%,90%{rotate:7deg}}
+@keyframes cbny-bang{0%{opacity:0;transform:scale(.7)}30%{opacity:1}100%{opacity:1;transform:scale(1.06)}}
+@keyframes cbny-dim{to{opacity:.32;transform:scale(1.02)}}
+@keyframes cbny-flash{0%{opacity:0;transform:scale(.2)}35%{opacity:1}100%{opacity:0;transform:scale(1.7)}}
+@keyframes cbny-rise{from{opacity:0;translate:0 40px;scale:.7}}
+@keyframes cbny-tick{0%{opacity:0;transform:scale(1.8)}25%{opacity:1;transform:none}80%{opacity:1}100%{opacity:.25;transform:scale(.88)}}
+@media (prefers-reduced-motion:reduce){.cbny-num{animation:none}}
 
 /* Slim bars (Trevor, Dec 29 2026: "Make the box hunt and restock slimmer, and more appealing"): Box Hunt and Massive Restock
    share one row: a lineup of what is in packs right now, a big title with one short line, and the button. */

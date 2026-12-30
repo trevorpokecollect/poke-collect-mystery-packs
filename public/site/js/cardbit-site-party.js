@@ -17,7 +17,7 @@
   const ctx = () => window.CardbitStoreContext || null;
   // An opening on screen: nothing may cover it. A window that is open (checkout above all) is never covered either.
   const opening = () => !!document.querySelector('section.cbd, [data-cb-opening], .cb-opening, .cbd-stage, .cbd-root') || !!ctx()?.busy?.();
-  const covered = () => opening() || !!document.querySelector('dialog[open], .cbpp, .cbsg, .cbsk, .cbxm, [role="dialog"][aria-modal="true"]') || /^\/(checkout|sign-in|welcome)(\/|$)/.test(location.pathname);
+  const covered = () => opening() || !!document.querySelector('dialog[open], .cbny, .cbsg, .cbsk, .cbxm, [role="dialog"][aria-modal="true"]') || /^\/(checkout|sign-in|welcome)(\/|$)/.test(location.pathname);
 
   /* ---------- the clock: the server's, not the device's ---------- */
   let skew = cfg.now ? Date.parse(cfg.now) - Date.now() : 0, bestTrip = Infinity;
@@ -28,7 +28,7 @@
   let sheets = null;
   function effects(host, kind, big) {
     if (calm()) return () => {};
-    const c = el('canvas', 'cbpp-fx'); c.setAttribute('aria-hidden', 'true'); host.append(c);
+    const c = el('canvas', 'cbny-fx'); c.setAttribute('aria-hidden', 'true'); host.append(c);
     const g = c.getContext('2d'); if (!g) return () => {};
     const W = host.clientWidth || innerWidth, H = host.clientHeight || innerHeight, r = Math.min(2, devicePixelRatio || 1);
     c.width = W * r; c.height = H * r; g.scale(r, r);
@@ -87,20 +87,20 @@
     if (queue.length > 3) { const rest = queue.splice(0), bigs = rest.filter(p => p.kind === 'big'); batch = rest.filter(p => p.kind !== 'big'); queue.push(...bigs); if (!batch.length) batch = [queue.shift()]; }
     else batch = [queue.shift()];
     const best = batch.reduce((a, b) => RANK.indexOf(b.kind) > RANK.indexOf(a.kind) ? b : a), big = best.kind === 'big', many = batch.length > 1, still = calm();
-    const ov = el('div', 'cbpp' + (big ? ' is-big' : '') + (still ? ' is-still' : ''));
-    const win = el('div', 'cbpp-win'); win.setAttribute('role', 'status'); win.setAttribute('aria-live', 'polite');
-    const pop = el('div', 'cbpp-pop'); pop.setAttribute('aria-hidden', 'true'); pop.append(img('is-a', IMG + 'popper.webp'), img('is-b', IMG + 'popped.webp'));
-    ov.append(pop, el('div', 'cbpp-flash'), win); document.body.append(ov);
+    const ov = el('div', 'cbny' + (big ? ' is-big' : '') + (still ? ' is-still' : ''));
+    const win = el('div', 'cbny-win'); win.setAttribute('role', 'status'); win.setAttribute('aria-live', 'polite');
+    const pop = el('div', 'cbny-pop'); pop.setAttribute('aria-hidden', 'true'); pop.append(img('is-a', IMG + 'popper.webp'), img('is-b', IMG + 'popped.webp'));
+    ov.append(pop, el('div', 'cbny-flash'), win); document.body.append(ov);
     const say = () => {
-      win.append(el('p', 'cbpp-k', big ? 'Big Prize Found' : many ? batch.length + ' Party Poppers' : 'Party Popper'));
-      if (big) win.append(el('b', 'cbpp-t', 'You Found It!'));
+      win.append(el('p', 'cbny-k', big ? 'Big Prize Found' : many ? batch.length + ' Party Poppers' : 'Party Popper'));
+      if (big) win.append(el('b', 'cbny-t', 'You Found It!'));
       if (many) {
-        const list = el('ul', 'cbpp-list');
+        const list = el('ul', 'cbny-list');
         for (const t of totals(batch)) { const li = el('li'); li.append(img('', t.src), el('b', '', t.text)); list.append(li); }
         win.append(list);
-      } else if (big || best.kind === 'sealed') win.append(img('cbpp-prize', pic(best)), el('b', 'cbpp-name', line(best)));
-      else { const card = el('div', 'cbpp-card'), q = el('div', 'cbpp-plq'); q.append(el('b', '', best.kind === 'free_pack' ? 'Free Pack' : '+' + fmt(best.amount)), el('small', '', best.kind === 'free_pack' ? 'Random Pack' : best.kind === 'sparks' ? 'Bonus Sparks' : 'Bonus Cardbits')); card.append(img('', plate(best)), q); win.append(card); }
-      win.append(el('p', 'cbpp-s', many ? 'All of It Is Yours Already' : where(best)));
+      } else if (big || best.kind === 'sealed') win.append(img('cbny-prize', pic(best)), el('b', 'cbny-name', line(best)));
+      else { const card = el('div', 'cbny-card'), q = el('div', 'cbny-plq'); q.append(el('b', '', best.kind === 'free_pack' ? 'Free Pack' : '+' + fmt(best.amount)), el('small', '', best.kind === 'free_pack' ? 'Random Pack' : best.kind === 'sparks' ? 'Bonus Sparks' : 'Bonus Cardbits')); card.append(img('', plate(best)), q); win.append(card); }
+      win.append(el('p', 'cbny-s', many ? 'All of It Is Yours Already' : where(best)));
       ov.classList.add('is-hit');
     };
     const timers = []; let done = false;
@@ -147,9 +147,9 @@
     const want = new Set(openingIds.map(String)); let won = [];
     try { won = (ctx()?.state?.()?.openings || []).filter(o => o && want.has(String(o.id)) && !o.sealed && !o.reversed && o.rewards?.popper); } catch { /* */ }
     if (!slot || !won.length) return;
-    const box = el('div', 'cbpp-sum'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Party Poppers');
-    box.append(el('p', 'cbpp-k', won.length > 1 ? won.length + ' Party Poppers' : 'Party Popper'));
-    const list = el('ul', 'cbpp-list');
+    const box = el('div', 'cbny-sum'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Party Poppers');
+    box.append(el('p', 'cbny-k', won.length > 1 ? won.length + ' Party Poppers' : 'Party Popper'));
+    const list = el('ul', 'cbny-list');
     for (const t of totals(won.map(o => o.rewards.popper))) { const li = el('li'); li.append(img('', t.src), el('b', '', t.text)); list.append(li); }
     box.append(list); slot.replaceWith(box);
     for (const o of won) if (take(o.id)) play(o.rewards.popper);
@@ -174,7 +174,7 @@
   function flushNews() {
     if (toast || !news.length || playing || covered()) return;
     const { p, more } = news.shift();
-    toast = el('div', 'cbpp-toast'); toast.setAttribute('role', 'status');
+    toast = el('div', 'cbny-toast'); toast.setAttribute('role', 'status');
     const text = el('span'); text.append(el('b', '', p.by || 'A Collector'), ' found the ' + hour(p.at) + ' big prize! ' + more);
     const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close');
     if (p.image) toast.append(img('', p.image));
@@ -198,13 +198,13 @@
   let count = null, partyOn = false;
   function countdown(left, pill) {
     if (!count) {
-      count = el('div', 'cbpp-count' + (pill ? ' is-pill' : '')); count.setAttribute('role', 'timer');
-      count.append(el('p', 'cbpp-k', 'Counting Down to 2027'), el('b', 'cbpp-num', ''));
+      count = el('div', 'cbny-count' + (pill ? ' is-pill' : '')); count.setAttribute('role', 'timer');
+      count.append(el('p', 'cbny-k', 'Counting Down to 2027'), el('b', 'cbny-num', ''));
       count.addEventListener('click', () => count?.classList.add('is-pill'));
       document.body.append(count);
     }
     if (pill) count.classList.add('is-pill');
-    const n = count.querySelector('.cbpp-num'); if (n.textContent === String(left)) return;
+    const n = count.querySelector('.cbny-num'); if (n.textContent === String(left)) return;
     const k = n.cloneNode(); k.textContent = left; n.replaceWith(k);
   }
   async function claim() {
@@ -231,14 +231,14 @@
   function midnight(answer) {
     if (partyOn) return; partyOn = true;
     try { localStorage.setItem(doneKey, '1'); } catch { /* */ }
-    const back = document.activeElement, ov = el('div', 'cbpp cbpp-mid' + (calm() ? ' is-still' : ''));
+    const back = document.activeElement, ov = el('div', 'cbny cbny-mid' + (calm() ? ' is-still' : ''));
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Happy New Year');
     const sky = document.createElement('picture'), wide = document.createElement('source');
-    wide.media = '(min-width:761px)'; wide.srcset = '/site/img/new-year/skyline-wide.webp'; sky.append(wide, img('cbpp-sky', '/site/img/new-year/skyline-tall.webp'));
-    const win = el('div', 'cbpp-win'), gift = el('div', 'cbpp-gift'), row = el('div', 'cbpp-row'), x = el('button', 'cbpp-x', '×');
+    wide.media = '(min-width:761px)'; wide.srcset = '/site/img/new-year/skyline-wide.webp'; sky.append(wide, img('cbny-sky', '/site/img/new-year/skyline-tall.webp'));
+    const win = el('div', 'cbny-win'), gift = el('div', 'cbny-gift'), row = el('div', 'cbny-row'), x = el('button', 'cbny-x', '×');
     x.type = 'button'; x.setAttribute('aria-label', 'Close'); gift.setAttribute('aria-live', 'polite');
     const shop = el('a', 'cb-primary', 'Shop Packs'); shop.href = '/packs';
-    win.append(el('b', 'cbpp-t', 'Happy New Year!'), gift, row); row.append(shop); ov.append(sky, win, x); document.body.append(ov);
+    win.append(el('b', 'cbny-t', 'Happy New Year!'), gift, row); row.append(shop); ov.append(sky, win, x); document.body.append(ov);
     const stop = effects(ov, 'fireworks');
     const close = () => { if (!ov.isConnected) return; stop(); ov.remove(); document.removeEventListener('keydown', onKey); back?.focus?.(); flushNews(); };
     const onKey = e => {
@@ -250,8 +250,8 @@
     x.focus({ preventScroll: true });
     answer.then(r => {
       if (r !== 'given' || !ov.isConnected) return;
-      const card = el('div', 'cbpp-card'), q = el('div', 'cbpp-plq'); q.append(el('b', '', 'Free Pack'), el('small', '', 'From Cardbit')); card.append(img('', IMG + 'reward-free-pack.webp'), q);
-      gift.append(card, el('p', 'cbpp-s', 'Thanks for Partying With Us. This One Is On Us.'));
+      const card = el('div', 'cbny-card'), q = el('div', 'cbny-plq'); q.append(el('b', '', 'Free Pack'), el('small', '', 'From Cardbit')); card.append(img('', IMG + 'reward-free-pack.webp'), q);
+      gift.append(card, el('p', 'cbny-s', 'Thanks for Partying With Us. This One Is On Us.'));
       const go = el('button', 'cb-primary', 'Open My Free Pack'), later = el('button', 'cb-secondary', 'Later'); go.type = later.type = 'button';
       go.addEventListener('click', async () => { if (await openFree(go)) return; close(); window.CardbitMultiPack.openFree(); });
       later.addEventListener('click', close); row.replaceChildren(go, later); go.focus({ preventScroll: true });
