@@ -19,7 +19,7 @@ import { SITE_SHOP } from "../../rewards/rewards.server";
 import { profileLinks } from "../profiles.server";
 import { addNotice } from "../notices.server";
 import { ChatError, MAX_LEN, chatAccess, cleanBody, onlineSet, type Viewer } from "../../play/chat.server";
-import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
+import { type Classifier, aiOn, claudeClassify, heldMessage, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
 import { alias, usernameKey } from "./usernames.server";
 import { hatIcon, hatHolders, scarfField } from "../santa-hat.server";
 
@@ -295,7 +295,7 @@ export async function sendDirect(db: Db, v: Viewer, friendId: unknown, raw: unkn
       });
   if (verdict?.action === "hide") {
     const until = await recordAiHide(db, v.id, "dm", body, verdict);
-    throw new SocialError("held", "That message wasn't sent because it breaks the chat rules." + (until ? " You're muted in chat for now." : ""), 422);
+    throw new SocialError("held", heldMessage(verdict) + (until ? " You're muted in chat for now." : ""), 422);
   }
   const created = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"site-dm:" + v.id}, 0))`;
