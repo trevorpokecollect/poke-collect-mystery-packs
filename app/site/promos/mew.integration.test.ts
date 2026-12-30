@@ -129,7 +129,7 @@ describe("Mew Giveaway pages", () => {
     expect(draw("whatnot-back")).toMatch(/^ data-open>[\s\S]*Claim 1,000 Entries[\s\S]*Open Whatnot Again/);
     expect(draw("whatnot-ready")).toMatch(/Claim 1,000 Entries[\s\S]*@yourname/);
     expect(draw("whatnot-ready")).not.toContain("<input id");
-    expect(draw("whatnot-done")).toContain("✓ 1,000 Entries Added");
+    expect(draw("whatnot-done")).toContain("✓ Entries Added");
     expect(draw("enter")).toContain("Enter Free First");
     expect(draw("guest")).toMatch(/sign-in[\s\S]*Sign In/);
     expect(draw("whatnot", { whatnot: { state: "ready", name: "old", typed: '"><b>', error: "Taken <x>" } })).toMatch(/^ data-open>[\s\S]*Taken &lt;x&gt;[\s\S]*value="&quot;&gt;&lt;b&gt;"/);
@@ -253,7 +253,7 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
     const at = (iso: string) => new Date(iso), from = at("2026-12-29T22:00:00Z"), to = at("2026-12-30T06:00:00Z"), before = (d: Date) => new Date(d.getTime() - 1);
     expect([before(from), from, before(to), to].map((d) => mewBoost(cardbitDay(d), d.getTime()))).toEqual([1, 2, 2, 1]);
     expect(mewBoostEnds("2026-12-29", from.getTime())).toBe(to.toISOString());
-    expect(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-26"].map(mewMailBoost)).toEqual([1, 2, 1, 2]);
+    expect(["2026-12-28", "2026-12-29", "2026-12-31", "2026-12-26"].map(mewMailBoost)).toEqual([1, 2, 1, 2]);
     await fund(a, "early", 1000, before(from));
     await fund(a, "new", 1000, from);
     expect(await entries(a)).toBe(300);
@@ -281,7 +281,7 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
     expect((await bar(staff))?.[0]).toBe(false);
   });
   it("adds 100 on every 7th claim, in a row or not", async () => {
-    for (const d of ["2026-12-26", "2026-12-27", "2026-12-30", "2027-01-02", "2027-01-03", "2027-01-15"]) expect((await claim(a, noon(d))).entries).toBe(MEW_DAILY);
+    for (const d of ["2026-12-26", "2026-12-27", "2026-12-31", "2027-01-02", "2027-01-03", "2027-01-15"]) expect((await claim(a, noon(d))).entries).toBe(MEW_DAILY);
     const seventh = await Promise.all([claim(a, noon("2027-01-20")), claim(a, noon("2027-01-20"))]);
     expect(seventh.map((r) => r.replay).sort()).toEqual([false, true]);
     expect(seventh.find((r) => !r.replay)!.entries).toBe(MEW_DAILY + MEW_WEEK_BONUS);

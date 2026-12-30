@@ -17,7 +17,7 @@ import type { EventKind } from "../engage/events.server";
 import { spotlightEvents } from "../engage/spotlight.server";
 import { postAnnouncement } from "../play/chat-announce.server";
 import { xmasEveConfig } from "../promos/christmas-eve.server";
-import { mewLive } from "../promos/mew-mode";
+import { doubleAll, mewLive } from "../promos/mew-mode";
 import { newYearLive } from "../promos/new-year-mode";
 import { partyConfig } from "../promos/party-mode";
 
@@ -235,6 +235,17 @@ export const EVENT_POSTS: readonly EventPost[] = [
     chatOnly: true,
     pin: { until: "2026-12-30T22:05:00Z", link: "/packs", label: "Shop Packs" },
     event: "double_xp",
+  },
+  // Double entries on every action in both giveaways, noon to midnight CT (Trevor, Dec 30 2026: "make sure the
+  // announcements are setup too"). Buying Cardbits leads: "Emphasize that buying cardbits is still the focus".
+  {
+    id: "2026-12-30-double-entries",
+    at: "2026-12-30T18:06:00Z",
+    until: "2026-12-30T21:00:00Z",
+    body: "2x entries until midnight CT! Every $1 in Cardbits gets you 20 Daily Giveaway entries and 20 RGB Mew entries, and every free way to enter counts 2x too. No purchase necessary. cardbit.com",
+    art: ["wed-double-entries.jpg"],
+    pin: { until: "2026-12-30T22:05:00Z", link: "/cardbits", label: "Buy Cardbits" },
+    live: (env, now) => mewLive(now.getTime(), env) && Boolean(doubleAll(now.getTime())),
   },
   {
     id: "2026-12-30-power-surge",
