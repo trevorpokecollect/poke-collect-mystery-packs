@@ -15,7 +15,7 @@ import { compareInfo, compareRange, parseRange, paymentsSql, TZ, type AnalyticsD
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 /** Level bands for "Levels Now": [label, first level, last level]. */
-export const LEVEL_BANDS: [string, number, number][] = [["Level 1", 1, 1], ["Levels 2–4", 2, 4], ["Levels 5–9", 5, 9], ["Levels 10–19", 10, 19], ["Levels 20–29", 20, 29], ["Level 30+", 30, 50]];
+export const LEVEL_BANDS: [string, number, number][] = [["Level 1", 1, 1], ["Levels 2–4", 2, 4], ["Levels 5–9", 5, 9], ["Levels 10–19", 10, 19], ["Levels 20–29", 20, 29], ["Levels 30–39", 30, 39], ["Levels 40–50", 40, 50], ["Levels 51–74", 51, 74], ["Level 75+", 75, 100]];
 /** Daily and weekly claims are stored as "<missionId>:<day or week>"; this strips the period. */
 export const missionBase = (id: string) => id.replace(/:\d{4}-\d{2}-\d{2}$/, "");
 

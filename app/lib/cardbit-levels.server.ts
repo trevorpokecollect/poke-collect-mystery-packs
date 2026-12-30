@@ -5,7 +5,6 @@ import { spinsView } from "./cardbit-spinner.server";
 import { STREAK_CARD_BONUS } from "./cardbit-spinner";
 import {
   AVATAR_COLORS,
-  ICONS,
   IDLE_STYLES,
   idleOf,
   isIdleStyle,
@@ -24,6 +23,8 @@ import {
   STREAK_SAVER,
   spinnerFor,
   type AvatarColor,
+  levelCap,
+  visibleIcons,
 } from "./cardbit-levels";
 
 type Tx = Prisma.TransactionClient;
@@ -154,9 +155,11 @@ export async function setAvatar(
   input: { iconId?: unknown; color?: unknown; idle?: unknown },
   /** The Pack Pass plan whose perks apply now (Pack Pass BitBots, Dec 2026). */
   tier?: string | null,
+  /** Level cap for this customer (SITE_LEVELS_100 staff preview, Dec 30 2026). */
+  cap = levelCap(),
 ) {
   const profile = await ensureProfile(db, shop, customerId);
-  const { level } = levelProgress(profile.xp);
+  const { level } = levelProgress(profile.xp, cap);
   const data: { iconId?: string | null; iconColor?: string; iconIdle?: string } = {};
   if (input.idle !== undefined) {
     if (!isIdleStyle(input.idle)) throw new LevelError("Choose an idle animation from the list.");
@@ -165,7 +168,7 @@ export async function setAvatar(
   if (input.iconId !== undefined) {
     if (input.iconId === null) data.iconId = null;
     else {
-      const icon = ICONS.find((i) => i.id === input.iconId);
+      const icon = visibleIcons(cap).find((i) => i.id === input.iconId);
       if (!icon) throw new LevelError("Choose an icon from the list.");
       if (icon.pass && !iconUnlocked(icon, level, undefined, tier)) {
         const plan = icon.pass[0].toUpperCase() + icon.pass.slice(1);
@@ -193,6 +196,7 @@ export async function rewardsView(
   tier?: string | null,
   /** Optional timing hook (Server-Timing on /api/rewards). */
   mark?: (name: string, ms: number) => void,
+  cap = levelCap(),
 ) {
   let t = performance.now();
   const lap = (name: string) => { const now = performance.now(); mark?.(name, now - t); t = now; };
@@ -204,7 +208,7 @@ export async function rewardsView(
   lap("v-profile");
   const features = engagementFlags(shop, customerId);
   const xp = profile?.xp ?? 0;
-  const progress = levelProgress(xp);
+  const progress = levelProgress(xp, cap);
   const day = cardbitDay(at);
   // F10: a streak that missed one day is still alive (shown as protected) when a saver can cover it.
   const protectedBySaver = saverCovers(progress.level, profile?.lastCheckInDay, profile?.saverUsedDay, day);
@@ -231,7 +235,7 @@ export async function rewardsView(
     },
     idles: IDLE_STYLES,
     colors: AVATAR_COLORS,
-    icons: ICONS.map((i) => ({ ...i, unlocked: iconUnlocked(i, progress.level, iconMissions, tier) })),
+    icons: visibleIcons(cap).map((i) => ({ ...i, unlocked: iconUnlocked(i, progress.level, iconMissions, tier) })),
     rank: rankFor(progress.level),
     monthXp,
     spinner: { current: spinnerFor(progress.level), tiers: SPINNER_TIERS },

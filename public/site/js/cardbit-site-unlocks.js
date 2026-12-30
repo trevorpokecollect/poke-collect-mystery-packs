@@ -26,6 +26,7 @@
     achievement: { kicker: 'Achievement Unlocked', tone: 'gold' },
     daily: { kicker: 'Daily Mission Complete', tone: 'cyan' },
     weekly: { kicker: 'Weekly Mission Complete', tone: 'cyan' },
+    level: { kicker: 'Level Rewards Claimed', tone: 'cobalt' },
   };
 
   // ---- Checking ----------------------------------------------------------------------------------
@@ -156,7 +157,7 @@
       const list = t.unlocks.slice(0, 4);
       return '<p class="cbu-kicker">Level Up</p><h3 class="cbu-title">You Reached Level ' + t.to + '</h3>' + (t.rank ? '<p class="cbu-sub">' + esc(t.rank) + ' Rank</p>' : '') +
         (list.length ? '<ul class="cbu-unlocks">' + list.map(u => '<li>' + esc(u) + '</li>').join('') + (t.unlocks.length > 4 ? '<li>+' + (t.unlocks.length - 4) + ' More</li>' : '') + '</ul>' : '') +
-        '<div class="cbu-acts"><a class="cbu-btn" href="/rewards">See Rewards</a></div>';
+        (t.to > 50 ? '<div class="cbu-acts"><a class="cbu-btn cbu-primary" href="/rewards#level-rewards">Claim Level Rewards</a></div>' : '<div class="cbu-acts"><a class="cbu-btn" href="/rewards">See Rewards</a></div>');
     }
     if (t.type === 'dex') {
       const one = t.added === 1 && t.entries[0];
@@ -254,7 +255,7 @@
   // A "claimed" item uses the ready layout, then switches straight to the earned state.
   function showClaimed(r) {
     show({ type: 'ready', m: { kind: r.kind || 'mission', title: r.title, badge: r.badge, art: r.art, xp: r.xp, sparks: r.sparks, emote: r.emote } });
-    celebrateIn(host.lastElementChild, { kicker: (KIND[r.kind] || KIND.mission).kicker, title: r.badge ? 'Badge Earned!' : 'Claimed!', badge: r.badge, xp: r.xp, sparks: r.sparks, emote: r.emote });
+    celebrateIn(host.lastElementChild, { kicker: (KIND[r.kind] || KIND.mission).kicker, title: r.badge ? 'Badge Earned!' : r.kind === 'level' ? r.title : 'Claimed!', badge: r.badge, xp: r.xp, sparks: r.sparks, emote: r.emote });
   }
 
   // ---- Effects -----------------------------------------------------------------------------------

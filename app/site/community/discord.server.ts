@@ -2,7 +2,8 @@
 //
 // 1. Site rank roles through Discord Linked Roles. A customer links Discord at /discord/linked-role
 //    (also the app's "Linked Roles Verification URL"), and we push their Cardbit level as role-connection
-//    metadata. The server's rank roles (Rookie, Collector, Curator, Archivist, Vaultkeeper, Legend, Mythic)
+//    metadata. The server's rank roles (Rookie, Collector, Curator, Archivist, Vaultkeeper, Legend, Mythic,
+//    and from Dec 30 2026 Titan 60, Celestial 70, Immortal 80, Eternal 90, Infinite 100 once SITE_LEVELS_100=on)
 //    each require "Cardbit Level ≥ N", the same thresholds as RANKS in app/lib/cardbit-levels.ts.
 // 2. The opt-in live pulls feed. Customers who switch it on get their top-tier pulls posted to
 //    #pulls-showcase through a channel webhook (DISCORD_PULLS_WEBHOOK_URL). Off by default; no card values.

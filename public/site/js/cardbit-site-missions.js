@@ -278,6 +278,73 @@
   }
 
 
+  // ---- /rewards: Level Rewards (Trevor, Dec 30 2026): Levels 51 to 100 ----
+  // One-time Bonus Cardbits for every level past 50, a new BitBot every 5 levels, ranks and rings every 10, free
+  // shipments from Level 60 and stars after 100. Data: /api/missions .levelRewards (app/site/rewards/level-rewards.server.ts);
+  // null while the new levels aren't open to this collector, and then there is no tab.
+  const LW_ART = id => '/site/assets/cardbit-icon-' + esc(id) + '.svg?v=1';
+  const lwPlural = (n, word) => fmt(n) + ' ' + word + (n === 1 ? '' : 's');
+  function lwRoad(s) {
+    const state = s.claimed ? 'done' : s.reached ? 'ready' : 'ahead';
+    const ring = s.ring ? '<img class="cblw-ring" src="' + esc(s.ring.url) + '" alt="" loading="lazy" decoding="async">' : '';
+    const extras = [s.rank ? esc(s.rank) + ' Rank + Ring' : '', s.ship ? s.ship + ' Free Shipment' + (s.ship === 1 ? '' : 's') + ' a Month' : ''].filter(Boolean);
+    return '<li class="cblw-stop is-' + state + (s.ring ? ' has-ring' : '') + '"><span class="cblw-lv">Level ' + s.level + '</span>' +
+      '<span class="cblw-art">' + (s.icon ? '<img src="' + LW_ART(s.icon.id) + '" alt="" loading="lazy" decoding="async">' : '') + ring + '</span>' +
+      '<b class="cblw-name">' + esc(s.icon ? s.icon.name : s.label) + '</b><span class="cblw-bits">' + fmt(s.bits) + ' Cardbits</span>' +
+      extras.map(x => '<span class="cblw-extra">' + x + '</span>').join('') +
+      (state === 'ready' ? '<button type="button" class="cb-primary cblw-claim" data-lw-claim="' + s.step + '" aria-label="Claim the Level ' + s.level + ' Reward">Claim</button>'
+        : '<span class="cblw-state">' + (state === 'done' ? '✓ Claimed' : 'Locked') + '</span>') + '</li>';
+  }
+  function renderLevels(el, note) {
+    const lr = data && data.levelRewards;
+    if (!lr) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    // Keep the road where the collector left it when a claim redraws the section.
+    const old = el.querySelector('.cblw-road'), left = old ? old.scrollLeft : null;
+    const nx = lr.next, gives = [fmt(nx.bits) + ' Bonus Cardbits', nx.icon ? nx.icon.name : '', nx.rank ? nx.rank + ' Rank' : ''].filter(Boolean).join(' + ');
+    const levels = lr.ready.filter(s => !s.star), stars = lr.ready.length - levels.length;
+    const what = [levels.length ? (levels.length === 1 ? levels[0].label : 'Levels ' + levels[0].level + ' to ' + levels[levels.length - 1].level) : '', stars ? lwPlural(stars, 'Star') : ''].filter(Boolean).join(' and ');
+    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-levels">Level Rewards</h2><p class="cbr-muted">Bonus Cardbits for Every Level Past 50, a New BitBot Every 5 Levels, and a New Rank and Ring Every 10 From Level 60.</p></div>' +
+      '<div class="cbms-side"><p class="cbms-tally"><b>Level ' + lr.level + (lr.stars ? ' ★' + fmt(lr.stars) : '') + '</b> ' + esc(lr.rank) + '</p></div></div>' +
+      (lr.ready.length ? '<div class="cblw-ready"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="64" height="64"><div><small>Ready to Claim</small><b>' + fmt(lr.readyBits) + ' Bonus Cardbits</b><span>From ' + esc(what) + '</span></div>' +
+        '<button type="button" class="cb-primary" data-lw-claim="all">' + (lr.ready.length > 1 ? 'Claim All (' + lr.ready.length + ')' : 'Claim') + '</button></div>' : '') +
+      '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
+      '<div class="cblw-next"><p><b>' + fmt(nx.xpAway) + ' XP</b> to ' + esc(nx.label) + '</p><span>' + esc(gives) + '</span><div class="cbms-bar" role="progressbar" aria-label="Progress to ' + esc(nx.label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + nx.pct + '"><span style="width:' + Math.max(2, nx.pct) + '%"></span></div></div>' +
+      '<h3 class="cblw-h">The Road to Level 100</h3><ol class="cblw-road" tabindex="0" aria-label="Big Level Rewards">' + lr.road.map(lwRoad).join('') + '</ol>' +
+      '<ul class="cblw-perks"><li><b>' + fmt(lr.small.bits) + ' Cardbits</b><span>At Every Level in Between</span></li>' +
+      '<li><b>' + (lr.ship.perMonth ? lr.ship.left + ' of ' + lr.ship.perMonth + ' Left This Month' : 'Free Shipments') + '</b><span>' + (lr.ship.perMonth ? 'Free ' + (lr.ship.perMonth === 1 ? 'Shipment' : 'Shipments') + ' From Your Level, Used by Itself' : '1 a Month From Level 60, 2 From Level 75') + '</span></li>' +
+      '<li><b>★ Every ' + fmt(lr.star.xp) + ' XP</b><span>After Level 100: a Star and ' + fmt(lr.star.bits) + ' Cardbits, With No Limit</span></li></ul>' +
+      '<p class="cbr-muted cbml-fine">Each Level Reward Pays Once. If a Pack Is Reversed and You Drop Below a Level, Its Bonus Cardbits Are Taken Back. Free Shipments Reset on the 1st (Central) and Don’t Carry Over. <a href="/policies#level-rewards">Details</a></p>';
+    const road = el.querySelector('.cblw-road');
+    if (left != null) road.scrollLeft = left;
+    else lwCenter(el);
+  }
+  /** Start the road at the first reward that isn't claimed yet (phones scroll it sideways). */
+  function lwCenter(el) {
+    const road = el.querySelector('.cblw-road'), stop = road && (road.querySelector('.is-ready') || road.querySelector('.is-ahead'));
+    if (stop && road.scrollWidth > road.clientWidth) road.scrollLeft = Math.max(0, stop.offsetLeft - road.offsetLeft - 12);
+  }
+  async function claimLevel(step, rerender) {
+    if (busy) return;
+    busy = true;
+    let note = '';
+    try {
+      const r = await fetch('/api/missions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ action: 'level', ...(step === 'all' ? {} : { step: Number(step) }) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) note = j.error || 'Something Went Wrong. Try Again.';
+      else {
+        data.levelRewards = j.levelRewards;
+        const got = (j.levelClaim && j.levelClaim.claimed) || [], bits = (j.levelClaim && j.levelClaim.bits) || 0;
+        note = got.length ? 'Claimed: ' + fmt(bits) + ' Bonus Cardbits' : 'Already Claimed.';
+        if (bits) document.querySelectorAll('[data-wallet-balance]').forEach(n => { n.textContent = fmt(j.levelClaim.balance); });
+        if (got.length) window.CardbitUnlocks?.celebrate({ kind: 'level', title: '+' + fmt(bits) + ' Bonus Cardbits', badge: null });
+        window.CardbitBell?.refresh?.();
+      }
+    } catch (e) { note = 'Something Went Wrong. Try Again.'; }
+    busy = false;
+    rerender(note);
+  }
+
   // ---- /rewards: Community (Trevor, Dec 6 2026): Community Goals + Pull of the Week ----
   // Data: /api/missions .goals (community-goals.server.ts) and .potw (pull-of-week.server.ts).
   const dayLeft = iso => { const ms = new Date(iso).getTime() - Date.now(); const d = Math.floor(ms / 86400000), h = Math.floor(ms / 3600000) % 24; return ms <= 0 ? 'Ended' : d ? d + 'd ' + h + 'h Left' : h + 'h Left'; };
@@ -693,13 +760,14 @@
   const VIEWS = [
     { id: 'spins', label: 'Daily Spins', sel: '.cbr-spins', icon: 'badges/spins-10' },
     { id: 'missions', label: 'Missions & Badges', short: 'Missions', sel: '#missions', icon: 'rewards/cat-missions' },
+    { id: 'levels', label: 'Level Rewards', short: 'Levels', sel: '#level-rewards:not([hidden])', hash: 'level-rewards', icon: 'badges/level-50' },
     { id: 'milestones', label: 'Collector Milestones', short: 'Milestones', sel: '#milestones', icon: 'rewards/milestones/ring-gold' },
     { id: 'community', label: 'Community', sel: '#community', icon: 'badges/friends-5' },
     { id: 'look', label: 'Customize', sel: '[data-rw-icon-panel]', hash: 'customize', icon: 'badges/icon' },
     { id: 'invite', label: 'Invite Friends', short: 'Invite', sel: '#invite', icon: 'badges/referral-1' },
     { id: 'xp', label: 'How to Earn XP', short: 'Earn XP', sel: 'section[aria-labelledby="rw-earn"]', icon: 'badges/level-10' },
   ];
-  const HASH_VIEW = { spins: 'spins', missions: 'missions', milestones: 'milestones', community: 'community', potw: 'community', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
+  const HASH_VIEW = { spins: 'spins', missions: 'missions', 'level-rewards': 'levels', levels: 'levels', milestones: 'milestones', community: 'community', potw: 'community', achievements: 'missions', badges: 'missions', customize: 'look', invite: 'invite', xp: 'xp' };
   const PAINT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/></svg>';
   let viewRoot = null, viewBar = null;
   const reduceMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
@@ -718,7 +786,7 @@
     const ready = data ? CATS.slice(0, 2).reduce((n, c) => n + catCounts(c).ready, 0) : 0;
     const keep = document.activeElement && viewBar.contains(document.activeElement) ? document.activeElement.dataset.view : null;
     viewBar.innerHTML = VIEWS.filter(v => viewRoot.querySelector('[data-rw-sec="' + v.id + '"]')).map(v => {
-      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : v.id === 'milestones' ? ((data && data.milestones && data.milestones.ready.length) || 0) : v.id === 'community' ? communityReady() : 0;
+      const n = v.id === 'spins' ? left : v.id === 'missions' ? ready : v.id === 'levels' ? ((data && data.levelRewards && data.levelRewards.ready.length) || 0) : v.id === 'milestones' ? ((data && data.milestones && data.milestones.ready.length) || 0) : v.id === 'community' ? communityReady() : 0;
       const tag = n ? '<span class="cbrv-n">' + n + (v.id === 'spins' ? ' Left' : ' Ready') + '</span>' : '';
       const name = v.short ? '<span class="cbrv-long">' + esc(v.label) + '</span><span class="cbrv-short" aria-hidden="true">' + esc(v.short) + '</span>' : esc(v.label);
       return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (viewRoot.dataset.rwView === v.id) + '"' + (v.short ? ' aria-label="' + esc(v.label) + (n ? ', ' + n + (v.id === 'spins' ? ' Left' : ' Ready') : '') + '"' : '') + '><img class="cbrv-ic" src="/site/img/' + v.icon + '.webp" alt="" width="30" height="30" decoding="async"><span class="cbrv-name">' + name + '</span>' + tag + '</button>';
@@ -731,6 +799,7 @@
     if (!viewRoot.querySelector('[data-rw-sec="' + id + '"]')) id = 'spins';
     viewRoot.dataset.rwView = id;
     paintViews();
+    if (id === 'levels') { const lw = document.getElementById('level-rewards'); if (lw) lwCenter(lw); } // it has no width until its tab is open
     if (o.remember) {
       const v = VIEWS.find(x => x.id === id), h = v.hash || id;
       const keepCat = id === 'missions' && ['#achievements', '#badges'].includes(location.hash);
@@ -833,6 +902,12 @@
     const drawMs = note => { renderMilestones(msSec, note); paintViews(); };
     drawMs();
     msSec.addEventListener('click', e => { const b = e.target.closest('[data-ms-claim]'); if (b) claimMilestone(b.dataset.msClaim, drawMs); });
+    // Level Rewards: Levels 51 to 100, between Missions and Milestones (hidden, with no tab, until the levels are open).
+    let lwSec = document.getElementById('level-rewards');
+    if (!lwSec) { lwSec = document.createElement('section'); lwSec.id = 'level-rewards'; lwSec.className = 'cbr-card cbms cblw'; lwSec.setAttribute('aria-labelledby', 'rw-levels'); sec.after(lwSec); }
+    const drawLw = note => { renderLevels(lwSec, note); paintViews(); };
+    drawLw();
+    lwSec.addEventListener('click', e => { const b = e.target.closest('[data-lw-claim]'); if (b) claimLevel(b.dataset.lwClaim, drawLw); });
     let cmSec = document.getElementById('community');
     if (!cmSec) { cmSec = document.createElement('section'); cmSec.id = 'community'; cmSec.className = 'cbr-card cbms cbcm'; cmSec.setAttribute('aria-labelledby', 'rw-community'); msSec.after(cmSec); }
     const drawCm = note => { renderCommunity(cmSec, note); paintViews(); };
@@ -847,8 +922,8 @@
     });
     draw();
     paintViews();
-    // A link to #milestones or #community opens that tab (those sections are added after the tab bar is set up).
-    if (viewRoot && (wantedView() === 'milestones' || wantedView() === 'community')) showView(wantedView(), { scroll: 'section' });
+    // A link to #level-rewards, #milestones or #community opens that tab (those sections are added after the tab bar is set up).
+    if (viewRoot && ['levels', 'milestones', 'community'].includes(wantedView())) showView(wantedView(), { scroll: 'section' });
     wireXp();
     mountInvite(sec).then(ok => { paintViews(); if (viewRoot && viewRoot.dataset.rwView === 'invite') showView(ok ? 'invite' : 'spins', { scroll: ok && location.hash === '#invite' ? 'section' : false }); });
     sec.addEventListener('click', e => {
@@ -925,7 +1000,7 @@
   const refresh = () => {
     const sec = document.getElementById('missions');
     if (!data || !sec) return Promise.resolve();
-    return load().then(() => { renderRewards(sec, ''); const ms = document.getElementById('milestones'); if (ms) renderMilestones(ms, ''); const cm = document.getElementById('community'); if (cm) renderCommunity(cm, ''); paintViews(); }).catch(() => {});
+    return load().then(() => { renderRewards(sec, ''); const ms = document.getElementById('milestones'); if (ms) renderMilestones(ms, ''); const lw = document.getElementById('level-rewards'); if (lw) renderLevels(lw, ''); const cm = document.getElementById('community'); if (cm) renderCommunity(cm, ''); paintViews(); }).catch(() => {});
   };
   window.CardbitMissions = { reload: () => load(), refresh };
   // A Claim on an unlock toast: reload so the list shows it as earned.

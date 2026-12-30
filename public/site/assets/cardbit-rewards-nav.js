@@ -35,7 +35,7 @@
       a.className = 'cbr-nav';
       a.href = href();
       a.setAttribute('aria-label', 'Rewards, Level ' + data.level);
-      a.innerHTML = badge() + '<span>Lv ' + data.level + '</span>';
+      a.innerHTML = badge() + '<span>Lv ' + data.level + (data.stars ? ' ★' + data.stars : '') + '</span>';
       nav.insertBefore(a, nav.querySelector('.cb-binder-link'));
     }
   }
@@ -55,7 +55,7 @@
     const up = Number.isFinite(next.level) && next.level > data.level;
     data = { ...data, ...Object.fromEntries(Object.entries(next).filter(([, v]) => v != null)) };
     for (const a of document.querySelectorAll('#cardbit-store .cbr-nav')) {
-      a.innerHTML = badge() + '<span>Lv ' + data.level + '</span>'; a.setAttribute('aria-label', 'Rewards, Level ' + data.level);
+      a.innerHTML = badge() + '<span>Lv ' + data.level + (data.stars ? ' ★' + data.stars : '') + '</span>'; a.setAttribute('aria-label', 'Rewards, Level ' + data.level);
       if (up) { a.classList.remove('cbr-nav-up'); void a.offsetWidth; a.classList.add('cbr-nav-up'); }
     }
   } };

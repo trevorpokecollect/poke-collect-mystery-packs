@@ -2710,3 +2710,31 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
   #cardbit-store .cbi-bar.cbi-slim .cbi-go svg{display:none}
   #cardbit-store .cbi-bar.cbi-slim .cbi-u{min-width:25px}
 }
+
+/* Double entries on every action, both giveaways (Trevor, Dec 30 2026: "create a banner for that"). Ticket burst made in ChatGPT;
+   the Cardbits stack stands in front because buying is the point. */
+#cardbit-store .cbi-bar.cbi-twice{grid-template-columns:250px minmax(0,1fr) auto;gap:12px;min-height:150px;padding:14px 24px 14px 0;border:1.5px solid rgba(62,240,155,.75);background:linear-gradient(90deg,rgba(1,16,22,0) 230px,rgba(1,16,22,.82) 400px),#011016 url(/site/img/events/double-entries.webp) -62px 50%/540px auto no-repeat;box-shadow:0 0 26px rgba(62,240,155,.2)}
+#cardbit-store .cbi-twice .cbi-art{width:250px;height:124px;margin:0}
+#cardbit-store .cbi-twice .cbtw-stack{position:absolute;left:18px;bottom:0;width:138px;height:auto;filter:drop-shadow(0 6px 14px rgba(0,0,0,.65))}
+#cardbit-store .cbi-twice .cbtw-mew{position:absolute;left:128px;top:4px;height:112px;width:auto;border-radius:5px;transform:rotate(9deg);box-shadow:0 0 0 1px rgba(214,255,232,.6),0 0 22px rgba(62,240,155,.7),0 8px 18px rgba(0,0,0,.6)}
+#cardbit-store .cbi-twice .cbtw-x{position:absolute;left:150px;bottom:-4px;padding:3px 12px;border-radius:99px;background:linear-gradient(180deg,#6bffb8,#2be68b);color:#03170c;font:800 27px/1.1 var(--cb-display,'Cardbit Outfit',system-ui,sans-serif);box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#cardbit-store .cbi-twice .cbi-kicker{color:#a8ffd3}
+#cardbit-store .cbi-bar.cbi-twice .cbi-copy h2{font-size:clamp(28px,2.7vw,38px);color:#fff;text-shadow:0 2px 12px #000;text-wrap:balance}
+#cardbit-store .cbi-twice .cbi-copy h2 em{font-style:inherit;color:#3ef09b;text-shadow:0 0 18px rgba(62,240,155,.5),0 2px 10px #000}
+#cardbit-store .cbi-twice .cbi-text b{color:#fff}
+#cardbit-store .cbi-bar.cbi-twice .cbi-text{font-size:16px;margin-top:6px}
+@media (max-width:1100px) and (min-width:761px){#cardbit-store .cbi-bar.cbi-twice{grid-template-columns:200px minmax(0,1fr) auto;padding-right:16px;background-position:0 0,-90px 50%}#cardbit-store .cbi-twice .cbi-art{width:200px;margin-left:-14px}#cardbit-store .cbi-bar.cbi-twice .cbi-copy h2{font-size:25px}#cardbit-store .cbi-bar.cbi-twice .cbi-text{font-size:14px}}
+@media (max-width:760px){
+  #cardbit-store .cbi-bar.cbi-twice{grid-template-columns:112px minmax(0,1fr);justify-items:stretch;gap:9px 10px;min-height:0;padding:12px;text-align:left;background:linear-gradient(90deg,rgba(1,16,22,.1) 96px,rgba(1,16,22,.84) 170px),#011016 url(/site/img/events/double-entries.webp) -68px -26px/420px auto no-repeat}
+  #cardbit-store .cbi-twice .cbi-art{width:112px;height:92px}
+  #cardbit-store .cbi-twice .cbtw-stack{left:-4px;width:82px}
+  #cardbit-store .cbi-twice .cbtw-mew{left:60px;top:0;height:74px}
+  #cardbit-store .cbi-twice .cbtw-x{left:60px;bottom:-3px;padding:2px 8px;font-size:18px}
+  #cardbit-store .cbi-twice .cbi-copy{max-width:none;text-align:left}
+  #cardbit-store .cbi-bar.cbi-twice .cbi-kicker{font-size:9.5px;letter-spacing:.05em;white-space:nowrap;margin-bottom:3px}
+  #cardbit-store .cbi-bar.cbi-twice .cbi-copy h2{font-size:23px;letter-spacing:0;background:none;color:#fff;-webkit-text-fill-color:currentColor;filter:none}
+  #cardbit-store .cbi-bar.cbi-twice .cbi-text{font-size:13px;margin-top:4px}
+  #cardbit-store .cbi-twice .cbi-side{grid-column:1/-1;width:auto;margin:0;flex-direction:row;align-items:center;gap:8px}
+  #cardbit-store .cbi-twice .cbi-u{min-width:38px;padding:3px 2px}#cardbit-store .cbi-twice .cbi-u b{font-size:16px}#cardbit-store .cbi-twice .cbi-u small{font-size:9px}
+  #cardbit-store .cbi-twice .cbi-go{flex:1 1 0;min-width:0;min-height:44px;font-size:16px}
+}

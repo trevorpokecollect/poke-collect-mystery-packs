@@ -5,20 +5,26 @@
 // Read-only: nothing here awards or claims anything; the toast's Claim button uses the normal POST /api/missions claim.
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
-import { ICONS, RANKS, SPINNER_TIERS, STREAK_SAVER, levelForXp, rankFor } from "../../lib/cardbit-levels";
+import { ICONS, RANKS, OLD_MAX_LEVEL, SPINNER_TIERS, STREAK_SAVER, levelCap, levelForXp, rankFor, starsForXp } from "../../lib/cardbit-levels";
 import { EMOTES } from "../play/emotes";
 import { SITE_SHOP, siteLevelsOn } from "../rewards/rewards.server";
+import { RINGS } from "../play/pass-rings";
+import { levelCapFor } from "../rewards/level-cap.server";
+import { levelBits } from "../rewards/level-rewards.server";
 import { missionsView } from "./missions.server";
 
 /** What each level unlocks, for the Level Up toast. Only levels that unlock something are listed. */
-export function levelUnlocks(): Record<number, string[]> {
+export function levelUnlocks(cap = levelCap()): Record<number, string[]> {
   const out: Record<number, string[]> = {};
-  const add = (lv: number, s: string) => { if (lv > 1) (out[lv] ||= []).push(s); };
+  const add = (lv: number, s: string) => { if (lv > 1 && lv <= cap) (out[lv] ||= []).push(s); };
   for (const t of SPINNER_TIERS) add(t.minLevel, `${t.name} (Daily Spin)`);
   for (const r of RANKS) add(r.minLevel, `${r.name} Rank`);
   for (const i of ICONS) if (!i.subscription) add(i.minLevel, `${i.name} Icon`);
   for (const e of EMOTES) if (e.source.kind === "level") add(e.source.level, `${e.name} Emote`);
   add(STREAK_SAVER.level, "Streak Saver");
+  // Levels 51 to 100 (Dec 30 2026): Bonus Cardbits first, since the toast shows the first few unlocks.
+  for (let lv = OLD_MAX_LEVEL + 1; lv <= cap; lv++) (out[lv] ||= []).unshift(`${levelBits(lv).toLocaleString("en-US")} Bonus Cardbits`);
+  for (const r of RINGS) if (r.level) add(r.level, `${r.name} Ring`);
   return out;
 }
 
@@ -35,7 +41,8 @@ export async function recentlyBought(db: PrismaClient, customerId: string, now =
 }
 
 export async function unlocksView(db: PrismaClient, customerId: string) {
-  const [view, profile] = await Promise.all([
+  const [cap, view, profile] = await Promise.all([
+    levelCapFor(db, customerId),
     missionsView(db, customerId),
     db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { xp: true } }),
   ]);
@@ -50,7 +57,7 @@ export async function unlocksView(db: PrismaClient, customerId: string) {
       xp: m.xp, sparks: m.sparks, emote: null, click: false,
     })),
   ].filter((m) => !m.click); // click-only Follow missions finish on the tap itself, so they never need a toast
-  const level = siteLevelsOn() ? levelForXp(profile?.xp ?? 0) : null;
+  const level = siteLevelsOn() ? levelForXp(profile?.xp ?? 0, cap) : null;
   const recent = [...view.dex.entries].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 12)
     .map((e) => ({ dex: e.dex, name: e.name, at: e.at, image: e.image }));
   return {
@@ -58,8 +65,9 @@ export async function unlocksView(db: PrismaClient, customerId: string) {
     key: createHash("sha256").update("cbu:" + customerId).digest("hex").slice(0, 16),
     ready,
     level,
+    stars: level ? starsForXp(profile?.xp ?? 0, cap) : 0,
     rank: level ? rankFor(level) : null,
-    levelUnlocks: level ? levelUnlocks() : {},
+    levelUnlocks: level ? levelUnlocks(cap) : {},
     dex: { count: view.dex.count, size: view.dex.size, recent },
   };
 }

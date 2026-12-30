@@ -20,6 +20,7 @@ import rewardsOut from "./partials/rewards-out.html?raw";
 import leaderboardIn from "./partials/leaderboard-in.html?raw";
 import leaderboardOut from "./partials/leaderboard-out.html?raw";
 import { FAVICON_TAGS } from "./core/favicon";
+import { levelCapForEmail } from "./rewards/level-cap.server";
 import { withPullReactCopy } from "./play/pull-react.server";
 import { seasonOn, withSeasonCopy } from "./core/season.server";
 import { mewPublic, withMewCopy } from "./promos/mew-mode";
@@ -144,9 +145,10 @@ export function rewardsPage(customer: { name: string | null; email: string } | n
 
 /** BitBots collection page (cardbit.com/bitbots, Dec 12 2026): every BitBot, how to get it, progress and Equip. */
 export function bitbotsPage(customer: { name: string | null; email: string } | null): string {
-  const bots = bitbotList((file) => assetUrl(file));
+  const cap = levelCapForEmail(customer?.email);
+  const bots = bitbotList((file) => assetUrl(file), cap);
   const data = JSON.stringify({ bots, signedIn: Boolean(customer) }).replace(/</g, "\\u003c");
-  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}${bitbotsMain(bots, Boolean(customer))}${siteFooter()}</div>` +
+  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}${bitbotsMain(bots, Boolean(customer), cap)}${siteFooter()}</div>` +
     walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>${passTag()}` : "") + `<script>window.cardbitBitbots=${data}</script>${bitbotsTag()}`;
   return page("BitBots", `Collect all ${bots.length} Cardbit BitBots: see how to unlock each one, track your progress and equip your favorite.`, body, STYLES, "/bitbots");
 }
@@ -282,7 +284,7 @@ export function collectorPage(p: CollectorView | null, opts: { binder?: string |
     const jump = `<nav class="cbcp-jump" aria-label="Profile Sections">${hasBinders ? `<a href="#binders">Binders</a>` : ""}<a href="#pulls">Best Pulls</a>${p.vault ? `<a href="#vault">Vault</a>` : ""}<a href="#dex">Pokédex</a><a href="#badges">Badges</a></nav>`;
     main = own +
       `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.ring ?? p.tier ?? "")}"${p.noScarf ? " data-noscarf=\"1\"" : ""} style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
-      `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
+      `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level}${p.stars ? ` ★${p.stars}` : ""} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       jump +
       bindersHtml(p, opts.binder) +

@@ -134,6 +134,7 @@ export async function collectorProfile(db: PrismaClient, slug: string, viewerId?
     ring: shownRing(profile?.ringId, tiers.get(c.id)?.id ?? null), // Icon Ring (Dec 5 2026)
     ...(await hatHolders(db, [c.id]).then((h) => ({ hat: h.has(c.id), noScarf: h.noScarf.has(c.id) }))), // Santa Hat + Winter Scarf choice (Dec 2026)
     level: level.level,
+    stars: level.stars,
     rank: rankFor(level.level),
     since: c.createdAt.toISOString(),
     bestStreak: profile?.bestStreak ?? 0,

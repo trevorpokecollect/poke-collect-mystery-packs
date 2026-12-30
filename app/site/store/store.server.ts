@@ -9,6 +9,7 @@ import { payShipReady } from "../shipping/wire.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { pullReactFor } from "../play/pull-react.server";
+import { levelShipCount } from "../rewards/level-rewards.server";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
@@ -529,6 +530,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     // still waiting on Claim; Dec 18 2026: the ship page asked for the 600 fee while Rewards showed 2 waiting).
     firstShipFree(db, customer.id).catch(() => null).then(async (first) => {
       if (first?.status === "ready") return { ...first, source: "first" as const };
+      const lv = await levelShipCount(db, customer.id).catch(() => 0); // Level 60+: free shipments each month (Dec 30 2026)
+      if (lv > 0) return { status: "ready" as const, spentCents: first?.spentCents ?? 0, needCents: 0, source: "level" as const, count: lv };
       const n = await milestoneShipCount(db, customer.id).catch(() => 0);
       return n > 0 ? { status: "ready" as const, spentCents: first?.spentCents ?? 0, needCents: 0, source: "milestone" as const, count: n } : first;
     }),
