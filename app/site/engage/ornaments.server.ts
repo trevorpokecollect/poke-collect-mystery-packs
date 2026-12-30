@@ -41,16 +41,17 @@ export async function treeOpenings(db: Pick<PrismaClient, "siteOpening">, custom
   });
 }
 
-/** The Rewards tree: which ornaments hang, the next one, and whether Baublebit is claimed. null outside the window
- *  unless the member already claimed the tree (then it stays as a keepsake). */
+/** The Rewards tree: which ornaments hang, the next one, and whether Baublebit is claimed. Once the window ends it
+ *  shows only to members with a full tree they haven't claimed yet, and goes away when they claim (Trevor, Dec 30 2026:
+ *  hidden from January 1 for everyone with nothing left to claim). Baublebit and the badge stay on the account. */
 export async function treeView(db: Pick<PrismaClient, "siteOpening" | "siteMissionClaim">, customerId: string, at = new Date()) {
   const [opened, claim] = await Promise.all([
     treeOpenings(db, customerId),
     db.siteMissionClaim.findUnique({ where: { customerId_missionId: { customerId, missionId: HOLIDAY_TREE.id } } }).catch(() => null),
   ]);
   const open = inTreeWindow(at);
-  if (!open && !claim) return null;
   const hung = Math.min(HOLIDAY_TREE.goal, opened);
+  if (!open && (claim || hung < HOLIDAY_TREE.goal)) return null;
   return {
     open,
     hung,
