@@ -284,7 +284,7 @@ export function collectorPage(p: CollectorView | null, opts: { binder?: string |
     const jump = `<nav class="cbcp-jump" aria-label="Profile Sections">${hasBinders ? `<a href="#binders">Binders</a>` : ""}<a href="#pulls">Best Pulls</a>${p.vault ? `<a href="#vault">Vault</a>` : ""}<a href="#dex">Pokédex</a><a href="#badges">Badges</a></nav>`;
     main = own +
       `<section class="cbcp-hero"><div class="cbcp-av" data-tier="${e(p.ring ?? p.tier ?? "")}"${p.noScarf ? " data-noscarf=\"1\"" : ""} style="--c:${e(p.color ?? "#4057F5")}">${icon ? `<img src="${e(icon)}" alt="">` : `<span>${e(initials)}</span>`}</div>` +
-      `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
+      `<div><p class="cbcp-kicker">${e(p.rank)}</p><h1>${e(p.name)}</h1><p class="cbcp-muted">Level ${p.level}${p.stars ? ` ★${p.stars}` : ""} · Collecting Since ${e(since)}${p.online ? ` · <span class="cbcp-online"><i class="cbfr-dot"></i>Online</span>` : ""}</p>${socialRow}</div></section>` +
       `<dl class="cbcp-stats"><div><dt>Packs Opened</dt><dd>${p.packs.toLocaleString("en-US")}</dd></div><div><dt>Pokédex</dt><dd>${p.dex.count.toLocaleString("en-US")}<small> / ${p.dex.size.toLocaleString("en-US")}</small></dd></div><div><dt>Badges</dt><dd>${p.badges.length}</dd></div><div><dt>Best Streak</dt><dd>${p.bestStreak} Days</dd></div></dl>` +
       jump +
       bindersHtml(p, opts.binder) +

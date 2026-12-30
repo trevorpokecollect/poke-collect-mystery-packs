@@ -185,11 +185,11 @@
     const ready = readySpins(rw).length;
     const spins = (rw.spins || []).map(t => spinTile(t, paused)).join('');
     const level = '<div class="cb-lr-level">' +
-      '<div class="cb-lr-ring" style="--p:' + pct + '"><b>' + esc(rw.level) + '</b><small>Level</small></div>' +
+      '<div class="cb-lr-ring" style="--p:' + pct + '"><b>' + esc(rw.level) + '</b><small>Level' + (rw.stars ? ' ★' + esc(rw.stars) : '') + '</small></div>' +
       '<div class="cb-lr-xp"><div class="cb-lr-xp-top"><span class="cb-lr-rank">' + esc(rank || 'Collector') + '</span>' +
       '<span class="cb-lr-xp-num">' + (rw.nextLevelXp ? num(rw.levelXp) + ' / ' + num(rw.nextLevelXp) + ' XP' : 'Max Level') + '</span></div>' +
       '<div class="cb-lr-bar" role="progressbar" aria-label="XP to next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i data-pct="' + pct + '"></i></div>' +
-      '<p class="cb-lr-xp-next">' + (rw.nextLevelXp ? '<b>' + num(rw.toNext) + ' XP</b> To Level ' + esc(rw.level + 1) : 'Top Level Reached') + '</p>' +
+      '<p class="cb-lr-xp-next">' + (rw.nextLevelXp ? '<b>' + num(rw.toNext) + ' XP</b> To ' + esc(rw.nextLabel || 'Level ' + (rw.level + 1)) : 'Top Level Reached') + '</p>' +
       // Next Unlock (Dec 6 2026): what the next unlocking level gives and how far away it is.
       (rw.unlock && rw.unlock.level ? '<p class="cb-lr-unlock">Level ' + esc(rw.unlock.level) + ' Unlocks <b>' + esc(rw.unlock.name) + '</b> · ' + num(rw.unlock.xpAway) + ' XP Away</p>' : '') + '</div></div>';
     const stats = '<div class="cb-lr-stats">' +

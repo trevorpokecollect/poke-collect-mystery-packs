@@ -14,7 +14,7 @@ import { claimLevelRewards, claimLevelShip, clawLevelRewards, levelBits, levelRe
 describe("Level Rewards schedule", () => {
   it("pays the approved amounts: 51,000 in all from 51 to 100, then 2,500 a star", () => {
     const all = Array.from({ length: 50 }, (_, i) => levelBits(51 + i));
-    expect(all.reduce((a, b) => a + b, 0)).toBe(51_000);
+    expect(all.reduce<number>((a, b) => a + b, 0)).toBe(51_000);
     expect([50, 51, 54, 55, 60, 65, 70, 75, 80, 85, 90, 95, 99, 100].map(levelBits)).toEqual([0, 500, 500, 1500, 2500, 1500, 2500, 5000, 2500, 1500, 2500, 1500, 500, 10000]);
     expect(levelStep(103)).toMatchObject({ label: "Star 3", star: 3, bits: 2_500, xpAt: 498_650 + 75_000 });
     expect(levelStep(60)).toMatchObject({ rank: "Titan", icon: { id: "vaultitan" }, ring: { id: "level-titan" }, ship: 1 });
