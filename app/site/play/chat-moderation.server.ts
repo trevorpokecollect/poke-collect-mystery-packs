@@ -9,8 +9,10 @@
 // Strikes and auto-mutes: strikes from the last 24 hours (open or actioned, not dismissed) set the mute:
 // 2 → 1 hour, 3 → 24 hours, 5+ → 7 days; a high-severity strike (slur, threat) mutes for at least 24 hours.
 // An automatic mute never shortens a longer mute or a ban.
-// Resends (Trevor 2026-12-15, after irismoon was muted for sending one joke twice): if the author already got a
-// strike in the last 10 minutes for the same text, the resend is stopped again but adds no strike or flag.
+// Resends (Trevor 2026-12-15, after irismoon was muted for sending one joke twice): if a message was already stopped
+// in the last 10 minutes and the author sends it again, or lightly reworded, it is stopped again with no strike or flag.
+// Warnings first (Trevor 2026-12-29, "Chat might be a bit too strict"): the AI's off_platform and spam stops are the
+// ones it gets wrong most, so the first two in 24 hours only stop the message. From the third on they are strikes.
 //
 // Reports: any reader can report someone else's message once. Three different reporters hide it until staff look.
 import Anthropic from "@anthropic-ai/sdk";
@@ -46,14 +48,16 @@ hide = clearly breaks a rule; it will not be posted and the author gets a strike
 - sexual: sexual or explicit content, sexual comments about people, anything sexual involving minors
 - scam: phishing, fake giveaways, impersonating Cardbit staff, asking for passwords, codes or account access, "send me Cardbits"
   Impersonating staff means the author pretends to BE Cardbit staff or support (e.g. "Cardbit support here, verify your account"). Talking TO staff is not impersonation: addressing "staff" or "admin", asking staff for help, a refund or bonus Cardbits, complaining to staff, or joking with staff ("hey staff, I'm going to need those 400 bits") is allow, or review if it looks like it might mislead other chatters. "Send me Cardbits" means asking other collectors to send their Cardbits.
-- off_platform: arranging buying, selling, trading or payment outside Cardbit, steering people to other sites, apps, socials or messaging outside Cardbit (Cardbit's own friend chat and card-for-card trades between friends are fine; selling cards for money or Cardbits between users is not) (any wording, e.g. "hit my line", "find me on the bird app")
+- off_platform: steering people to deal, pay, meet or message outside Cardbit (any wording, e.g. "hit my line", "find me on the bird app"), or offering to sell cards to or buy cards from another collector for money or Cardbits ("$40 for your Charizard", "selling my Mew for 500 bits")
+  Trading cards is a Cardbit feature, in every room. Offering, asking for or haggling over a trade is allow, not hide or review: "anyone want to trade?", "I'll trade for that Dragonite", "sealed pack up for trade", "friend me to trade", "what do you want for that Ninetales?". Collectors do it on Cardbit unless the message itself points somewhere else, so never assume a trade is off-platform. "Buy" said loosely next to a trade offer ("don't want it? I'll buy/trade") is allow.
+  Cardbit's own features and promos are not off_platform, spam or scam: friend requests, referral or invite links and the friend mission, Pack Pass, Cardbits bonuses, founder rewards, free packs, giveaways, Sell Back, shipping, the Card Shop, and Poke-Collect's Whatnot bonus. Asking about them or saying "where is my bonus?" is allow.
 - personal_info: sharing someone's real name with address, phone, email or other private details
 - spam: advertising, referral or promo codes for other services, repeated nonsense
 - illegal: drugs, weapons sales or other clearly illegal activity
 
 review = posts, but staff should look: borderline or unclear cases, heated arguments, and self_harm (someone saying they may hurt themselves; always review, never hide).
 
-allow = everything else. When unsure between allow and hide, choose review.
+allow = everything else. When unsure between allow and hide, choose review. Judge the words in the NEW message; don't guess at a hidden motive.
 
 severity: 1 mild, 2 clear violation, 3 severe (slurs, threats, sexual content involving minors, scams). Reason: under 15 words, for staff.`;
 
@@ -139,18 +143,32 @@ export async function applyAutoMute(db: Db, customerId: string, severity: number
 }
 
 export const RESEND_WINDOW_MS = 10 * 60_000;
-const sameText = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s.!?,;:'"~*_-]+/g, " ").trim();
+const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s.!?,;:'"~*_/-]+/g, " ").trim();
+const pairs = (s: string) => Array.from({ length: Math.max(s.length - 1, 0) }, (_, i) => s.slice(i, i + 2));
+/** Same message, or the same one lightly reworded ("i will buy it/trade" → "i will buy trade"): 80% of letter pairs shared. */
+export function sameMessage(a: string, b: string) {
+  const x = plain(a), y = plain(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const left = pairs(y);
+  let shared = 0;
+  const px = pairs(x), total = px.length + left.length;
+  for (const p of px) {
+    const i = left.indexOf(p);
+    if (i >= 0) { shared++; left.splice(i, 1); }
+  }
+  return total > 0 && (2 * shared) / total >= 0.8;
+}
 
-/** Already struck for this same text in the last 10 minutes? Then the resend counts nothing; returns the live mute end. */
-async function repeatOfStruck(db: Db, customerId: string, body: string, now = new Date()) {
+/** Was this message already stopped in the last 10 minutes? Then the resend counts nothing; returns the live mute end. */
+async function repeatOfStopped(db: Db, customerId: string, body: string, now = new Date()) {
   const recent = await db.siteChatFlag.findMany({
-    where: { customerId, strike: true, createdAt: { gte: new Date(now.getTime() - RESEND_WINDOW_MS) } },
+    where: { customerId, hidden: true, messageId: null, createdAt: { gte: new Date(now.getTime() - RESEND_WINDOW_MS) } },
     select: { body: true },
     orderBy: { createdAt: "desc" },
     take: 10,
   });
-  const key = sameText(body);
-  if (!key || !recent.some((f) => sameText(f.body) === key)) return undefined;
+  if (!recent.some((f) => sameMessage(f.body, body))) return undefined;
   const mute = await db.siteChatMute.findUnique({ where: { customerId } });
   return mute && mute.until > now ? mute.until : null;
 }
@@ -158,17 +176,30 @@ async function repeatOfStruck(db: Db, customerId: string, body: string, now = ne
 /** The instant filter stopped a message: strike rules go to the queue and may mute; the rest leave no record. */
 export async function recordFilterBlock(db: PrismaClient, customerId: string, room: string, body: string, h: FilterHit) {
   if (!h.strike) return null;
-  const repeat = await repeatOfStruck(db, customerId, body);
+  const repeat = await repeatOfStopped(db, customerId, body);
   if (repeat !== undefined) return repeat;
   await db.siteChatFlag.create({ data: { source: "filter", category: h.category, severity: h.severity, strike: true, hidden: true, room, customerId, body, reason: "Instant filter" } });
   return applyAutoMute(db, customerId, h.severity, h.category);
 }
 
-/** The AI said hide: the message never posts; the author gets a strike (and maybe a mute). */
+export const WARN_FIRST: readonly string[] = ["off_platform", "spam"];
+export const WARNINGS = 2;
+
+/** What the author reads when the AI stops a message: the rule it hit, so an honest message can be reworded. */
+export const heldMessage = (v: Verdict) =>
+  v.category === "off_platform" ? "That message wasn't posted. Card-for-card trades are welcome, but buying, selling or dealing outside Cardbit isn't allowed. Try rewording it."
+  : v.category === "spam" ? "That message wasn't posted because it looked like spam. Try rewording it."
+  : "That message wasn't posted because it breaks the chat rules.";
+
+/** The AI said hide: the message never posts. A strike (and maybe a mute), or only a warning for the milder rules. */
 export async function recordAiHide(db: PrismaClient, customerId: string, room: string, body: string, v: Verdict) {
-  const repeat = await repeatOfStruck(db, customerId, body);
+  const repeat = await repeatOfStopped(db, customerId, body);
   if (repeat !== undefined) return repeat;
-  await db.siteChatFlag.create({ data: { source: "ai", category: v.category, severity: v.severity, strike: true, hidden: true, room, customerId, body, reason: v.reason, model: v.model } });
+  const mild = WARN_FIRST.includes(v.category) && v.severity < 3;
+  const warned = mild ? await db.siteChatFlag.count({ where: { customerId, source: "ai", category: { in: [...WARN_FIRST] }, hidden: true, messageId: null, status: { not: "dismissed" }, createdAt: { gte: new Date(Date.now() - DAY) } } }) : 0;
+  const strike = !mild || warned >= WARNINGS;
+  await db.siteChatFlag.create({ data: { source: "ai", category: v.category, severity: v.severity, strike, hidden: true, room, customerId, body, reason: v.reason, model: v.model } });
+  if (!strike) return null;
   return applyAutoMute(db, customerId, v.severity, v.category);
 }
 

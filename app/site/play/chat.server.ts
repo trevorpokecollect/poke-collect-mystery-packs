@@ -27,7 +27,7 @@ import { shownRing } from "./pass-rings";
 import { profileLinks } from "../engage/profiles.server";
 import { displayNames } from "../engage/social/usernames.server";
 import { type FilterHit, filterMessage } from "./chat-filter.server";
-import { AUTO_ACTOR, BAN_UNTIL, type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock } from "./chat-moderation.server";
+import { AUTO_ACTOR, BAN_UNTIL, type Classifier, aiOn, claudeClassify, heldMessage, recordAiHide, recordAiReview, recordFilterBlock } from "./chat-moderation.server";
 import { EmoteError, assertReactPace, emoteArtFor } from "./emotes.server";
 import { emoteById, groupReactions, isEmoteId, emoteUrl, emoteStillUrl } from "./emotes";
 import { tipLink } from "./chat-tips.server";
@@ -302,7 +302,7 @@ export async function sendMessage(
       });
   if (verdict?.action === "hide") {
     const until = await recordAiHide(db, v.id, room, body, verdict);
-    throw new ChatError("held", "That message wasn't posted because it breaks the chat rules." + mutedNote(until), 422);
+    throw new ChatError("held", heldMessage(verdict) + mutedNote(until), 422);
   }
 
   const created = await db.$transaction(async (tx) => {

@@ -34,7 +34,7 @@ import { assertTrader } from "./trade-eligibility.server";
 import { alertTradeCheck, tradeCheck } from "./trade-check.server";
 import { sellBackOffers } from "./sellback-ref.server";
 import { ChatError, chatAccess, cleanBody } from "../../play/chat.server";
-import { type Classifier, aiOn, claudeClassify, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
+import { type Classifier, aiOn, claudeClassify, heldMessage, recordAiHide, recordAiReview, recordFilterBlock, REPORT_REASONS } from "../../play/chat-moderation.server";
 import { copyPicture } from "../../core/box-cutout.server";
 
 type Db = PrismaClient;
@@ -486,7 +486,7 @@ export async function sendTradeMessage(db: Db, v: TradeViewer, threadId: unknown
       });
   if (verdict?.action === "hide") {
     const until = await recordAiHide(db, v.id, "trade", body, verdict);
-    throw new SocialError("held", "That message wasn't sent because it breaks the chat rules." + (until ? " You're muted in chat for now." : ""), 422);
+    throw new SocialError("held", heldMessage(verdict) + (until ? " You're muted in chat for now." : ""), 422);
   }
   const m = await db.siteTradeMessage.create({ data: { threadId: th.first.id, senderId: v.id, body: [...body].slice(0, TRADE_MSG_MAX).join(""), createdAt: now }, select: { id: true } });
   if (verdict?.action === "review") await recordAiReview(db, v.id, "trade", m.id, body, verdict);
