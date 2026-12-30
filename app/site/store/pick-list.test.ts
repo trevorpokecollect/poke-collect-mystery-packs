@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { LIST_CHASE_LOCK, SPOTLIGHT_LOCK, spotlightLock } from "../core/restock.server";
 import { siteFacts } from "../help/facts.server";
-import { autoListSize, drawsFromList, isListPack, LADDER, LIST_RULES, listEvPct, listLanguage, listMode, listPackIds, listRule, pickList, withListCopy, type ListCard } from "./pick-list";
+import { autoListSize, drawsFromList, isListPack, LADDER, LIST_RULES, listEvPct, listLanguage, listMode, listPackIds, listRule, pickList, TIER_GAP_MAX, tierGapPct, withListCopy, type ListCard } from "./pick-list";
 
 const rule = LIST_RULES.collector;
 // A repeatable shuffle, so a failing pick can be read again.
@@ -178,6 +178,35 @@ describe("list pack rules", () => {
     const on = nearly(3800);
     expect(listEvPct(on, 6000)!).toBeGreaterThan(98.89);
     expect(keep([...on, spare], on).ids).not.toContain("n199");
+  });
+
+  // Chase on Dec 30 2026: 12% Epics (set to 5.33%) and one Legendary (3.33%), with nine more Legendaries in its own pool.
+  it("a worn list goes back to its tier shares with few changes, and then stays put", () => {
+    const chase = { ...LIST_RULES.chase, size: 200 };
+    const band = (id: string, n: number, lo: number, hi: number): ListCard[] => Array.from({ length: n }, (_, i) => ({ id: `${id}${i}`, key: `${id}${i}`, v: Math.round(lo + ((hi - lo) * i) / n), jp: false, others: 1 }));
+    const C = band("c", 95, 2450, 3820), U = band("u", 70, 3830, 5900), R = band("r", 48, 6000, 10_100), E = band("e", 30, 10_200, 19_000), L = band("l", 9, 20_100, 30_000);
+    const mythic: ListCard = { id: "m", key: "m", v: 50_000, jp: false, others: 0 };
+    const cards = [...C, ...U, ...R, ...E, ...L, mythic];
+    const worn = [...C.slice(0, 75), ...U.slice(0, 58), ...R.slice(0, 41), ...E.slice(0, 24), L[0], mythic].map((c) => c.id);
+    const go = (current: string[], rebalance?: boolean) => pickList({ rule: chase, priceBits: 6000, cards, current, seen: new Map(), yesterday: null, now: 0, rand: seeded(), rebalance });
+    expect(worn).toHaveLength(200);
+    const before = go(worn), after = go(worn, true);
+    expect(tierGapPct(chase, before)).toBeGreaterThan(TIER_GAP_MAX);
+    expect(tierGapPct(chase, after)).toBeLessThan(1);
+    expect(after.tiers.Legendary).toBeGreaterThanOrEqual(6);
+    expect(after.tiers.Mythic).toBe(1);
+    expect(after.ids).toHaveLength(200);
+    expect(after.evPct!).toBeGreaterThan(chase.loPct);
+    expect(after.evPct!).toBeLessThan(chase.hiPct);
+    expect(after.added.length).toBeLessThan(40);
+    expect(go(after.ids)).toMatchObject({ added: [], removed: [] });
+  });
+
+  it("leaves a tier the stock can't fill as it is", () => {
+    const chase = { ...LIST_RULES.chase, size: 200 };
+    const cards: ListCard[] = Array.from({ length: 200 }, (_, i) => ({ id: `n${i}`, key: `n${i}`, v: i < 100 ? 3000 : i < 170 ? 5000 : 12_000, jp: false, others: 1 }));
+    const all = cards.map((c) => c.id);
+    expect(pickList({ rule: chase, priceBits: 6000, cards, current: all, seen: new Map(), yesterday: null, now: 0, rand: seeded(), rebalance: true }).ids).toHaveLength(200);
   });
 
   it("a full list without a Mythic makes room for one that is in stock", () => {

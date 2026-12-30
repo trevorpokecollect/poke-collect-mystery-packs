@@ -172,6 +172,22 @@ describe.skipIf(!url)("list pack", () => {
     } finally { delete LIST_RULES.collector.autoSize; }
   }, 30_000);
 
+  // Dec 30 2026: Chase sat on 1 Legendary all morning with nine more in its pool, because its list was full.
+  it("a full list whose tiers ran off their shares goes back to them once the cards are in stock", async () => {
+    await db.siteCopy.deleteMany({ where: { retailBits: { gte: 4000 } } }); // no Legendary or Mythic anywhere
+    await pool("cobalt", spread(20, 2340, 3900));
+    const first = (await refreshList(db, "collector"))!;
+    expect(first.tiers.Legendary ?? 0).toBe(0);
+    await pool("gold", [4100, 4600, 5200, 6000]);
+    const run = (await refreshList(db, "collector", { force: true }))!;
+    expect(run).toMatchObject({ why: "asked", version: 2, size: 50 });
+    expect(run.tiers.Legendary).toBe(2);
+    expect(run.evPct!).toBeGreaterThan(95);
+    expect(run.evPct!).toBeLessThan(98.89);
+    expect(run.added).toBeLessThan(15);
+    expect(await refreshList(db, "collector", { force: true })).toBeNull(); // and it stays there
+  }, 30_000);
+
   it("uses the list's own value range, not the pack's old pool minimum", async () => {
     await db.sitePack.update({ where: { id: "collector" }, data: { minValueBits: 3800, maxValueBits: 5000 } });
     const run = (await refreshList(db, "collector"))!;

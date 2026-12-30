@@ -328,6 +328,8 @@ export type PickInput = {
   now: number;
   /** The rules themselves changed: pick the whole list again instead of topping up the one in force. */
   repick?: boolean;
+  /** Cards over their tier's share give up their places to tiers that are short and have cards in stock. */
+  rebalance?: boolean;
   /** Steer only when the EV is further than this from the aim (points). */
   driftPct?: number;
   rand?: () => number;
@@ -337,6 +339,12 @@ export type PickResult = { ids: string[]; added: string[]; removed: string[]; ev
 const HOUR = 3600_000;
 /** The tier cutoffs shown and frozen on pulls. */
 export const listTierRules = (rule: ListRule) => rule.tiers.map(({ name, min }) => ({ name, min }));
+
+/** How far a list is from its tier shares: the percent of its cards that sit in a tier that is over its share. */
+export const tierGapPct = (rule: ListRule, r: { ids: readonly string[]; tiers: Record<string, number> }) =>
+  r.ids.length ? rule.tiers.reduce((n, t) => n + Math.max(0, (100 * (r.tiers[t.name] ?? 0)) / r.ids.length - t.pct), 0) : 0;
+/** A list further off than this is brought back to its shares at its next check. */
+export const TIER_GAP_MAX = 3;
 
 export function listEvPct(cards: readonly { v: number }[], priceBits: number) {
   return cards.length && priceBits > 0 ? (100 * cards.reduce((s, c) => s + c.v, 0)) / (cards.length * priceBits) : null;
@@ -405,6 +413,13 @@ export function pickList(input: PickInput): PickResult {
     const from = over.indexOf(Math.max(...over));
     const out = [...list.values()].filter((c) => !c.slab && tierOf(c.v) === from).sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!)[0];
     if (out) drop(out);
+  }
+
+  // Tiers that drifted from their share, brought back as far as the stock allows (tierGapPct says when).
+  if (input.rebalance) {
+    const short = tiers.reduce((n, _, i) => n + Math.max(0, Math.min(want[i] - count(i), new Set(fits.filter((c) => !c.slab && tierOf(c.v) === i && open(c)).map((c) => c.key)).size)), 0);
+    const extra = tiers.flatMap((_, i) => [...list.values()].filter((c) => !c.slab && tierOf(c.v) === i).sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!).slice(0, Math.max(0, count(i) - want[i])));
+    extra.sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!).slice(0, short).forEach(drop);
   }
 
   // Hours since the printing was last on the list; a card that was never on it is the freshest.

@@ -7,7 +7,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
-import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listRule, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, type ListCard, type ListRule } from "../store/pick-list";
+import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listRule, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, TIER_GAP_MAX, tierGapPct, type ListCard, type ListRule } from "../store/pick-list";
 import { pickMix, type MixCard, type MixRule } from "../store/pick-mix";
 import { MYTHIC_MIX_LEN, tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
@@ -273,7 +273,7 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   // A list that follows the stock (autoSize) takes its size from the cards that fit right now.
   if (base.autoSize) rule = { ...rule, size: autoListSize(base, found.cards, memory?.size) };
   const seen = new Map(Object.entries(memory?.seen ?? {}));
-  const pick = () => pickList({ rule, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
+  const pick = (rebalance = false) => pickList({ rule, rebalance, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
   let r = pick();
   // With nearly every eligible card on it, the list may have too few spare cards to steer its EV into range: it then
   // gets smaller, 10% at a time, down to its minimum, so the EV range always wins over the size.
@@ -281,6 +281,12 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   for (let i = 0; base.autoSize && outside(r) && rule.size > base.autoSize.min && i < 8; i++) {
     rule = { ...rule, size: Math.max(base.autoSize.min, Math.floor(rule.size * 0.9)) };
     r = pick();
+  }
+  // Holding the value all day can wear a tier out (Dec 30 2026: Chase at 12% Epics and 1 Legendary, with nine more in stock).
+  // The list goes back to its shares when that gets it clearly closer; when the stock can't, it stays as it is.
+  if (tierGapPct(rule, r) > TIER_GAP_MAX) {
+    const even = pick(true);
+    if (!outside(even) && even.ids.length >= r.ids.length && tierGapPct(rule, even) < tierGapPct(rule, r) - TIER_GAP_MAX / 2) r = even;
   }
   const keyOf = new Map(found.cards.map((c) => [c.id, c.key]));
   for (const id of r.ids) seen.set(keyOf.get(id)!, now.getTime());
