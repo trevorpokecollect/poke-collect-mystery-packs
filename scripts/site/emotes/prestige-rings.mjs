@@ -185,6 +185,12 @@ const PAL = {
   podium: { band: [[0, "#FFFFFF"], [0.35, "#CDEFF5"], [0.7, "#7FB3C4"], [1, "#3E6577"]], leaf: [[0, "#F2FDFF"], [1, "#7FB3C4"]], plate: [[0, "#13303A"], [1, "#0A1A20"]], ptext: [[0, "#FFFFFF"], [1, "#9FE8F0"]], halo: "#9FE8F0", gem: [[0, "#E8FFFF"], [1, "#2EB8C7"]], mount: [[0, "#FFFFFF"], [1, "#7FB3C4"]] },
   top10: { leaf: [[0, "#E8FFFE"], [1, "#1C93A6"]], band: [[0, "#B8FBF5"], [0.35, "#3FD8E3"], [0.7, "#1C93A6"], [1, "#0D4E5C"]], plate: [[0, "#0D3A42"], [1, "#071E23"]], ptext: [[0, "#E8FFFE"], [1, "#7DF3EA"]], halo: "#2EE6F0", gem: [[0, "#E8FFFF"], [1, "#1C93A6"]], mount: [[0, "#B8FBF5"], [1, "#1C93A6"]] },
   potw: { band: [[0, "#FFC2EA"], [0.3, "#FF6FD8"], [0.65, "#9B6BFF"], [1, "#3B2A9C"]], inlay: "#FFE07A", plate: [[0, "#3A1450"], [1, "#1C0A28"]], ptext: [[0, "#FFF3C2"], [1, "#FFC94D"]], halo: "#FF6FD8", card: [[0, "#FFE9A6"], [0.5, "#FF9BD8"], [1, "#9B6BFF"]], gem: [[0, "#FFF3C2"], [1, "#FF6FD8"]], mount: [[0, "#FFF1B8"], [1, "#B5791A"]] },
+  // Level Rings (Trevor, Dec 30 2026): Titan steel and copper, Celestial night sky, Immortal storm, Eternal eclipse, Infinite prism.
+  titan: { band: [[0, "#FFE3CC"], [0.3, "#E08A52"], [0.65, "#8C94A6"], [1, "#363D4B"]], inlay: "#4DE8FF", plate: [[0, "#33241A"], [1, "#15100D"]], ptext: [[0, "#FFE9D8"], [1, "#FF9D5C"]], halo: "#FF9D5C", gem: [[0, "#E8FFFF"], [0.5, "#4DE8FF"], [1, "#1579A0"]], mount: [[0, "#E6EAF2"], [1, "#5A6375"]] },
+  celestial: { band: [[0, "#B9ADFF"], [0.35, "#5A48D6"], [0.7, "#2A2170"], [1, "#120E38"]], inlay: "#FFD98A", wing: [[0, "#FFFFFF"], [0.5, "#B9ADFF"], [1, "#5A48D6"]], plate: [[0, "#231B5E"], [1, "#0D0A28"]], ptext: [[0, "#FFFFFF"], [1, "#FFD98A"]], halo: "#8C7BFF", gem: [[0, "#FFF6DC"], [0.5, "#FFD98A"], [1, "#C98A2B"]], mount: [[0, "#E4DEFF"], [1, "#5A48D6"]] },
+  immortal: { band: [[0, "#F0FBFF"], [0.3, "#5CC8FF"], [0.65, "#1E6FC4"], [1, "#0B2A5C"]], inlay: "#FFE45C", plate: [[0, "#0E2F5C"], [1, "#061226"]], ptext: [[0, "#FFFFFF"], [1, "#FFE45C"]], halo: "#5CC8FF", gem: [[0, "#FFFBD6"], [0.5, "#FFE45C"], [1, "#D99A1C"]], mount: [[0, "#DDF4FF"], [1, "#1E6FC4"]] },
+  eternal: { band: [[0, "#5A3A78"], [0.4, "#1D0F2C"], [0.75, "#2B1230"], [1, "#0A0510"]], inlay: "#FF7A4D", wing: [[0, "#FFC9A0"], [0.4, "#FF7A4D"], [1, "#5B1E4A"]], plate: [[0, "#2B1230"], [1, "#0A0510"]], ptext: [[0, "#FFE9DA"], [1, "#FF9A6B"]], halo: "#FF7A4D", gem: [[0, "#FFFFFF"], [0.4, "#FFB27A"], [1, "#D1431F"]], mount: [[0, "#C9A4FF"], [1, "#4A2A78"]] },
+  infinite: { band: [[0, "#FFFFFF"], [0.2, "#7DF3EA"], [0.45, "#A98BFF"], [0.7, "#FF8BD8"], [1, "#FFE38A"]], inlay: "#FFFFFF", leaf: [[0, "#FFF6C9"], [1, "#E0A12E"]], wing: [[0, "#FFFFFF"], [0.35, "#7DF3EA"], [0.7, "#A98BFF"], [1, "#FF8BD8"]], plate: [[0, "#2B1A66"], [1, "#0C0826"]], ptext: [[0, "#E8FFFE"], [0.5, "#FFC6EE"], [1, "#FFE9A6"]], halo: "#A98BFF", gem: [[0, "#FFFFFF"], [0.35, "#7DF3EA"], [0.7, "#FF8BD8"], [1, "#FFE38A"]], mount: [[0, "#FFF6C9"], [1, "#C98A2B"]] },
 };
 
 function defsFor(p, m) {
@@ -240,4 +246,43 @@ export const WON = {
   potw: { name: "Pull of the Week", make: build("pw", "Pull of the Week ring", PAL.potw, () =>
     haloRing("pw", PAL.potw, 16, 0.5) + band("pw", PAL.potw) + rivets([45, 135, 225, 315], "#FFE07A") + shine("pw") + big(1.2, cx, TOP - 2, cardCrest("pw", cx, TOP - 2)) +
     twinkles([[-45, BAND_OUT + 20, 6, 1], [-135, BAND_OUT + 20, 6, 2], [25, BAND_OUT + 16, 4.5, 3], [155, BAND_OUT + 16, 4.5, 1]]) + plate("pw", "TOP PULL", 116), { sweep: 3, tw: true, halo: true, flash: true }) },
+};
+
+/* ---------- Level Rings, Levels 60 to 100 (Trevor, Dec 30 2026) ---------- */
+// Heavy bolted plates riding on the band (Titan).
+const plates = (p, degs) => degs.map((d) => { const a = 11; const P = (g, rr) => at(d + g, rr).map(f).join(","); const [x1, y1] = at(d - 6.5, MID + 1), [x2, y2] = at(d + 6.5, MID + 1);
+  return `<g filter="url(#${p}-sh)"><path d="M${P(-a, BAND_IN)} L${P(-a, BAND_OUT + 3)} L${P(-a + 4, BAND_OUT + 9)} A${f(BAND_OUT + 9)},${f(BAND_OUT + 9)} 0 0,1 ${P(a - 4, BAND_OUT + 9)} L${P(a, BAND_OUT + 3)} L${P(a, BAND_IN)} A${BAND_IN},${BAND_IN} 0 0,0 ${P(-a, BAND_IN)}Z" fill="url(#${p}-mount)" stroke="${NAVY}" stroke-width="2"/>` +
+    `<circle cx="${f(x1)}" cy="${f(y1)}" r="2.8" fill="#FF9D5C" stroke="${NAVY}" stroke-width="1"/><circle cx="${f(x2)}" cy="${f(y2)}" r="2.8" fill="#FF9D5C" stroke="${NAVY}" stroke-width="1"/></g>`; }).join("");
+// Stars joined by fine lines around the band; the whole sky turns slowly (Celestial, Infinite).
+const constellation = (n, color, line = 0.55) => { const pts = Array.from({ length: n }, (_, i) => at((360 / n) * i + (i % 2 ? 5 : -4), MID + (i % 3 - 1) * 3.4));
+  return `<polygon points="${pts.map((q) => q.map(f).join(",")).join(" ")}" fill="none" stroke="${color}" stroke-width="1" opacity="${line}"/>` + pts.map(([x, y], i) => star4(x, y, i % 3 ? 3.4 : 5.6, i % 3 ? "#FFFFFF" : color)).join(""); };
+// Bolts striking outward from the band (Immortal). Each one flashes on its own beat.
+const bolts = (degs) => degs.map((d, i) => { const [x, y] = at(d, BAND_OUT - 1); return `<g transform="translate(${f(x)},${f(y)}) rotate(${d}) scale(${i % 2 ? 0.82 : 1.05})"><path class="bolt b${(i % 3) + 1}" d="M-3,-6 L13,-7 L10,-1.5 L27,-3 L8,8 L11,2 L-3,5Z" fill="#FFE45C" stroke="${NAVY}" stroke-width="1.4" stroke-linejoin="round"/></g>`; }).join("");
+// Corona flames licking out from behind a black band (Eternal).
+const corona = (p, n, k = 1) => Array.from({ length: n }, (_, i) => { const l = [20, 12, 23, 15, 18][i % 5] * k; const [x, y] = at((360 / n) * i, BAND_OUT - 4); return `<path transform="translate(${f(x)},${f(y)}) rotate(${f((360 / n) * i)})" d="M0,-9 C${f(l * 0.4)},-9 ${f(l * 0.6)},-2 ${f(l)},3 C${f(l * 0.55)},2 ${f(l * 0.45)},7 0,9Z" fill="url(#${p}-wing)"/>`; }).join("");
+const SPIN2 = (cls, s, rev) => `.${cls}{animation:${cls}k ${s}s linear infinite;transform-origin:${cx}px ${cy}px}@keyframes ${cls}k{to{transform:rotate(${rev ? -360 : 360}deg)}}`;
+const make2 = (p, label, m, parts, style, extra = "") => (isSmall) => isSmall ? small(p, label, m) : svgDoc(label, STYLE(style) + extra, defsFor(p, m), parts());
+
+// A black band disappears at chat size, so the small Eternal ring keeps only the burning edge.
+const EMBER = { ...PAL.eternal, band: [[0, "#FFD9BD"], [0.35, "#FF7A4D"], [0.7, "#A8325A"], [1, "#4A2A78"]], inlay: "#1D0F2C" };
+export const LEVEL = {
+  "level-titan": { name: "Titan", make: make2("lvt", "Titan ring", PAL.titan, () =>
+    haloRing("lvt", PAL.titan, 14, 0.4) + band("lvt", PAL.titan) + engrave(72, "#12161F", 0.3) + shine("lvt") + plates("lvt", [-40, 0, 40, 140, 180, 220]) + gem("lvt", cx, TOP, 18, true) + plate("lvt", "TITAN", 96), { sweep: 3.4, gl: true, halo: true }) },
+  "level-celestial": { name: "Celestial", make: make2("lvc", "Celestial ring", PAL.celestial, () =>
+    haloRing("lvc", PAL.celestial, 18, 0.55) + wings("lvc") + band("lvc", { ...PAL.celestial, inlay: null }) + `<g class="sky">${constellation(18, "#FFD98A")}</g>` + shine("lvc") + gem("lvc", cx, TOP + 1, 18, true) +
+    twinkles([[-50, BAND_OUT + 20, 6, 1], [-130, BAND_OUT + 20, 6, 2], [58, BAND_OUT + 15, 4.5, 3], [122, BAND_OUT + 15, 4.5, 1]]) + plate("lvc", "CELESTIAL", 132), { sweep: 3.6, tw: true, gl: true, halo: true }, SPIN2("sky", 40)) },
+  "level-immortal": { name: "Immortal", make: make2("lvi", "Immortal ring", PAL.immortal, () =>
+    haloRing("lvi", PAL.immortal, 20, 0.6) + bolts([-58, -30, 0, 32, 148, 180, 210, 238]) + band("lvi", { ...PAL.immortal, inlay: null }) + circle(MID, "#FFE45C", 2.6, 'class="arc" stroke-dasharray="34 12 8 20 52 16" filter="url(#lvi-g)"') + circle(MID, "#FFFFFF", 1.2, 'class="arc2" stroke-dasharray="10 40 26 30"') + shine("lvi") + gem("lvi", cx, TOP + 1, 19, true) +
+    twinkles([[-72, BAND_OUT + 20, 6, 1], [-108, BAND_OUT + 20, 6, 2]]) + plate("lvi", "IMMORTAL", 128), { sweep: 2.8, tw: true, gl: true, halo: true },
+    SPIN2("arc", 7) + SPIN2("arc2", 4.5, true) + ".bolt{animation:bolt 2.1s steps(1,end) infinite}.b2{animation-delay:-.7s}.b3{animation-delay:-1.4s}@keyframes bolt{0%,8%{opacity:1}12%{opacity:.35}16%,46%{opacity:1}70%,100%{opacity:.55}}") },
+  "level-eternal": { name: "Eternal", make: (isSmall) => isSmall ? small("lve", "Eternal ring", EMBER) : make2("lve", "Eternal ring", PAL.eternal, () =>
+    haloRing("lve", PAL.eternal, 24, 0.6) + `<g class="cor2" opacity=".55">${corona("lve", 15)}</g><g class="cor">${corona("lve", 20)}</g>` + band("lve", { ...PAL.eternal, inlay: null }) + circle(BAND_IN + 1.6, "#FFC9A0", 2.6, 'filter="url(#lve-g)"') + circle(BAND_OUT - 1, "#FF7A4D", 1.8) +
+    `<g class="flare"><g transform="translate(${at(-38, MID).map(f).join(",")})">${star4(0, 0, 21, "#FFFFFF")}<circle r="7" fill="#FFF3E6"/></g></g>` + shine("lve") + gem("lve", cx, TOP + 1, 18, true) + plate("lve", "ETERNAL", 116), { sweep: 4, gl: true, halo: true },
+    SPIN2("cor", 26) + SPIN2("cor2", 34, true) + SPIN2("flare", 14))(false) },
+  "level-infinite": { name: "Infinite", make: make2("lvx", "Infinite ring", PAL.infinite, () =>
+    haloRing("lvx", PAL.infinite, 24, 0.65) + shards("lvx", [-62, -36, 36, 144, 216, 242]) + wings("lvx") + `<g class="holo">${band("lvx", { ...PAL.infinite, inlay: null })}</g><g class="sky">${constellation(14, "#FFFFFF", 0.7)}</g>` + shine("lvx") +
+    `<g class="moon"><g transform="translate(${at(20, BAND_OUT + 9).map(f).join(",")})"><circle r="6.5" fill="#FFE38A" stroke="${NAVY}" stroke-width="1.6"/><circle cx="-2" cy="-2" r="2" fill="#FFFFFF"/></g></g><g class="moon2"><g transform="translate(${at(200, BAND_OUT + 9).map(f).join(",")})"><circle r="5.5" fill="#7DF3EA" stroke="${NAVY}" stroke-width="1.6"/><circle cx="-1.6" cy="-1.6" r="1.7" fill="#FFFFFF"/></g></g>` +
+    `<g filter="url(#lvx-sh)"><path d="M${cx - 27},${TOP + 7} L${cx - 32},${TOP - 16} L${cx - 15},${TOP - 7} L${cx},${TOP - 26} L${cx + 15},${TOP - 7} L${cx + 32},${TOP - 16} L${cx + 27},${TOP + 7}Z" fill="url(#lvx-leaf)" stroke="${NAVY}" stroke-width="2" stroke-linejoin="round"/></g>` + gem("lvx", cx, TOP + 5, 17, true) +
+    twinkles([[-75, BAND_OUT + 24, 6, 1], [-105, BAND_OUT + 24, 6, 2], [48, BAND_OUT + 18, 5, 3], [132, BAND_OUT + 18, 5, 1]]) + plate("lvx", "INFINITE", 116), { sweep: 2.4, tw: true, gl: true, halo: true, spin: 7 },
+    SPIN2("sky", 30, true) + SPIN2("moon", 9) + SPIN2("moon2", 13, true)) },
 };

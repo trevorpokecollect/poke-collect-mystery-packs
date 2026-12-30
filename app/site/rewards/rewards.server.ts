@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { SITE_REWARDS_SHOP, featureOn } from "../../lib/cardbit-flags.server";
 import { awardPackXp, awardXp, levelsEnabled, reverseXp } from "../../lib/cardbit-levels.server";
+import { levelCapFor } from "./level-cap.server";
 import { packXp } from "../../lib/cardbit-levels";
 import { eventMultiplier } from "../engage/events.server";
 import { defaultColor, levelProgress, withIdle } from "../../lib/cardbit-levels";
@@ -140,11 +141,12 @@ export async function openingRewards(db: PrismaClient | Tx, customerId: string, 
 /** Level progress and Sparks balance for the header and the reveal. Null parts are switched off. */
 export async function siteProgress(db: PrismaClient | Tx, customerId: string) {
   const levels = siteLevelsOn(), sparksOn = siteSparksOn();
-  const [profile, wallet] = await Promise.all([
+  const [cap, profile, wallet] = await Promise.all([
+    levels ? levelCapFor(db, customerId) : undefined,
     levels ? db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { xp: true } }) : null,
     sparksOn ? db.cardbitSparkWallet.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { balance: true } }) : null,
   ]);
-  return { level: levels ? levelProgress(profile?.xp ?? 0) : null, sparks: sparksOn ? wallet?.balance ?? 0 : null };
+  return { level: levels ? levelProgress(profile?.xp ?? 0, cap) : null, sparks: sparksOn ? wallet?.balance ?? 0 : null };
 }
 
 /** Wipe Demo and staff reversals: take back the XP and Sparks an opening earned (base + Cardbit Club bonus), once each. */

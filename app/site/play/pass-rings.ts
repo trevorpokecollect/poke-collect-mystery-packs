@@ -8,12 +8,14 @@
 // - "none": no ring at all. Trevor (Dec 5 2026): never force a cosmetic on anyone.
 // - No pick (null): the default, which is the plan's frame for members (and whatever the season shows otherwise).
 // The pick is kept when a plan ends; while it isn't allowed the default shows, and it comes back on renewal.
+// - Level rings (Dec 30 2026): Levels 60, 70, 80, 90 and 100 each unlock one. Shown once those levels are open.
 // Looks only: never touches odds, prices, Cardbits, XP, Sparks, spins or the Leaderboard.
+import { levelCap } from "../../lib/cardbit-levels";
 import { PLAN } from "./plan-brand";
 import { PASS_FRAME_SM_URLS, PASS_FRAME_URLS, isPassTier, type PassTierId } from "./pass-icons";
 
 export type RingId = string;
-type Ring = { id: string; name: string; animated: boolean; tier: PassTierId | null; collector?: string; won?: string };
+type Ring = { id: string; name: string; animated: boolean; tier: PassTierId | null; collector?: string; won?: string; level?: number };
 export const RINGS: Ring[] = [
   { id: "cobalt", name: "Cobalt", animated: false, tier: null },
   { id: "apricot", name: "Apricot", animated: false, tier: null },
@@ -45,7 +47,15 @@ export const RINGS: Ring[] = [
   { id: "lb-podium", name: "Podium", animated: true, tier: null, won: "Finish #2 or #3 on the Weekly Leaderboard to Wear It Next Week." },
   { id: "lb-top10", name: "Top 10", animated: false, tier: null, won: "Finish in the Weekly Leaderboard's Top 10 to Wear It Next Week." },
   { id: "potw", name: "Pull of the Week", animated: true, tier: null, won: "Win Pull of the Week to Wear It for a Week." },
+  // Level Rings (Trevor, Dec 30 2026): Levels 51 to 100.
+  { id: "level-titan", name: "Titan", animated: true, tier: null, level: 60 },
+  { id: "level-celestial", name: "Celestial", animated: true, tier: null, level: 70 },
+  { id: "level-immortal", name: "Immortal", animated: true, tier: null, level: 80 },
+  { id: "level-eternal", name: "Eternal", animated: true, tier: null, level: 90 },
+  { id: "level-infinite", name: "Infinite", animated: true, tier: null, level: 100 },
 ];
+/** Level Rings this level has unlocked. */
+export const levelRings = (level: number) => RINGS.filter((r) => r.level && level >= r.level).map((r) => r.id);
 const BY_ID = new Map(RINGS.map((r) => [r.id, r]));
 const RANK: Record<PassTierId, number> = { plus: 1, pro: 2, ultimate: 3 };
 const TIER_NAME: Record<PassTierId, string> = { plus: "Plus", pro: "Pro", ultimate: "Ultimate" };
@@ -78,7 +88,7 @@ export const isRingChoice = (v: unknown): v is string => {
  * collector has claimed; left out (showing someone's saved ring), a Collector Ring counts as allowed, since it could
  * only be saved after it was claimed and it is kept for good.
  */
-export function ringLock(raw: unknown, tier: string | null | undefined, owned?: ReadonlySet<string>, now = new Date()): { code: "unknown" | "collector" | "won" | PassTierId; text: string } | null {
+export function ringLock(raw: unknown, tier: string | null | undefined, owned?: ReadonlySet<string>, now = new Date()): { code: "unknown" | "collector" | "won" | "level" | PassTierId; text: string } | null {
   if (!isRingChoice(raw)) return { code: "unknown", text: "Pick a Ring." };
   if (raw === "none") return null;
   const { id, until } = savedRing(raw);
@@ -86,6 +96,7 @@ export function ringLock(raw: unknown, tier: string | null | undefined, owned?: 
   // Won rings: picking one needs a current win (owned); showing a saved one needs its week to still be running.
   if (c?.won) return (owned ? owned.has(id) : until !== null && until > now) ? null : { code: "won", text: c.won };
   if (c?.collector) return !owned || owned.has(id) ? null : { code: "collector", text: `Unlocks at the ${c.collector} Collector Milestone.` };
+  if (c?.level) return !owned || owned.has(id) ? null : { code: "level", text: `Unlocks at Level ${c.level}.` };
   const have = isPassTier(tier) ? RANK[tier] : 0;
   if (isPassTier(id)) return tier === id ? null : { code: id, text: `The ${TIER_NAME[id]} Frame Is for ${PLAN.name} ${TIER_NAME[id]} Members.` };
   const r = BY_ID.get(id)!;
@@ -103,15 +114,15 @@ export function shownRing(saved: string | null | undefined, tier: string | null 
 }
 
 /** Ring picker data for the Rewards page Customize → Ring tab. */
-export function ringPicker(saved: string | null | undefined, tier: string | null | undefined, owned: ReadonlySet<string> = new Set()) {
+export function ringPicker(saved: string | null | undefined, tier: string | null | undefined, owned: ReadonlySet<string> = new Set(), cap = levelCap()) {
   const t = isPassTier(tier) ? tier : null;
   return {
     saved: saved && isRingChoice(saved) && !(savedRing(saved).until && savedRing(saved).until! <= new Date()) ? savedRing(saved).id : null,
     shown: shownRing(saved, tier),
     tier: t,
-    rings: RINGS.map((r) => {
+    rings: RINGS.filter((r) => !r.level || r.level <= cap).map((r) => {
       const lock = ringLock(r.id, tier, owned);
-      return { id: r.id, name: r.name, animated: r.animated, tier: r.tier, collector: r.collector ?? null, won: r.won ? true : null, url: ringUrl(r.id), unlocked: !lock, how: lock?.text ?? null };
+      return { id: r.id, name: r.name, animated: r.animated, tier: r.tier, collector: r.collector ?? null, won: r.won ? true : null, level: r.level ?? null, url: ringUrl(r.id), unlocked: !lock, how: lock?.text ?? null };
     }),
     frames: (["plus", "pro", "ultimate"] as const).map((id) => ({
       id,

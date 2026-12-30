@@ -20,6 +20,7 @@ import rewardsOut from "./partials/rewards-out.html?raw";
 import leaderboardIn from "./partials/leaderboard-in.html?raw";
 import leaderboardOut from "./partials/leaderboard-out.html?raw";
 import { FAVICON_TAGS } from "./core/favicon";
+import { levelCapForEmail } from "./rewards/level-cap.server";
 import { withPullReactCopy } from "./play/pull-react.server";
 import { seasonOn, withSeasonCopy } from "./core/season.server";
 import { mewPublic, withMewCopy } from "./promos/mew-mode";
@@ -144,9 +145,10 @@ export function rewardsPage(customer: { name: string | null; email: string } | n
 
 /** BitBots collection page (cardbit.com/bitbots, Dec 12 2026): every BitBot, how to get it, progress and Equip. */
 export function bitbotsPage(customer: { name: string | null; email: string } | null): string {
-  const bots = bitbotList((file) => assetUrl(file));
+  const cap = levelCapForEmail(customer?.email);
+  const bots = bitbotList((file) => assetUrl(file), cap);
   const data = JSON.stringify({ bots, signedIn: Boolean(customer) }).replace(/</g, "\\u003c");
-  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}${bitbotsMain(bots, Boolean(customer))}${siteFooter()}</div>` +
+  const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}${bitbotsMain(bots, Boolean(customer), cap)}${siteFooter()}</div>` +
     walletScript + (customer ? `<script>window.cardbitPlan=${planClientJson()}</script>${passTag()}` : "") + `<script>window.cardbitBitbots=${data}</script>${bitbotsTag()}`;
   return page("BitBots", `Collect all ${bots.length} Cardbit BitBots: see how to unlock each one, track your progress and equip your favorite.`, body, STYLES, "/bitbots");
 }

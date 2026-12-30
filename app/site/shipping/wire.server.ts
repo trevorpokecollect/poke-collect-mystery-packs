@@ -6,6 +6,7 @@ import { welcomeShipFeeCopyIds } from "../promos/welcome-buyback.server";
 import prisma from "../../db.server";
 import { defaultGeoLookup } from "../region.server";
 import { claimFreeShip, passFreeShip } from "../play/pass-perks.server";
+import { claimLevelShip, levelShipCount } from "../rewards/level-rewards.server";
 import { claimFirstShip, firstShipFree } from "../promos/first-ship.server";
 import { claimMilestoneShip, milestoneShipReady } from "../promos/milestones.server";
 import { mailerFromEnv } from "../email/mailer.server";
@@ -65,14 +66,16 @@ export function siteShippingDeps(env: NodeJS.ProcessEnv = process.env, provider?
     from: fromAddressFromEnv(env),
     services: env.CARDBIT_SHIP_SERVICES ? env.CARDBIT_SHIP_SERVICES.split(",").map((s) => s.trim()) : undefined,
     passShip: { available: (customerId, now) => passFreeShip(prisma, customerId, now), claim: claimFreeShip },
-    // Free First Shipment, then any Free Shipment won from Collector Milestones (Dec 6 2026); same fee-only rule.
+    // Free First Shipment, then this month's Level Reward free shipment (Dec 30 2026; it ends with the month), then any
+    // Free Shipment won from Collector Milestones (Dec 6 2026, never expires); same fee-only rule.
     firstShip: {
       available: async (customerId) => {
         const first = await firstShipFree(prisma, customerId, env);
         if (first?.status === "ready") return first;
+        if ((await levelShipCount(prisma, customerId, env)) > 0) return { status: "ready", spentCents: first?.spentCents ?? 0, needCents: 0 };
         return (await milestoneShipReady(prisma, customerId, env)) ? { status: "ready", spentCents: first?.spentCents ?? 0, needCents: 0 } : first;
       },
-      claim: async (tx, customerId, shipmentId, now) => (await claimFirstShip(tx, customerId, shipmentId, now)) || claimMilestoneShip(tx, customerId, shipmentId, now),
+      claim: async (tx, customerId, shipmentId, now) => (await claimFirstShip(tx, customerId, shipmentId, now)) || (await claimLevelShip(tx, customerId, shipmentId, now, env)) || claimMilestoneShip(tx, customerId, shipmentId, now),
     },
     // Free Shipping Day (Dec 10 2026): buyers only, one free ship request per customer per event.
     holidayShip: { available: (customer, now) => holidayShipFor(prisma, customer, now, { fresh: true }), claim: claimHolidayShip },
