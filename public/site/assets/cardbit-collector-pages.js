@@ -338,7 +338,7 @@
       const info = '<p class="cg-basics">'+basics.map(esc).join('<span aria-hidden="true"> · </span>')+'</p>';
       if (d.sold || !d.valid) return info+'<p class="cg-note">'+(d.sold ? 'Sold Out' : 'Current pool details are unavailable.')+'</p>'+compareLink(p);
       const stats = '<dl class="cg-metrics">'+[
-        /* SITE: pack count only once under 100 (Dec 5 2026) */ [model?.mixed ? 'Cardbits per Item' : 'Cardbits per Card',d.range],...(d.stock < 100 && p.id !== 'madness-box' ? [['Packs Left','Only '+format(d.stock)+' Left']] : []),['Distinct Printings',format(d.count)]
+        /* SITE: pack count only once under 100 (Dec 5 2026) */ [model?.mixed ? 'Cardbits per Item' : 'Cardbits per Card',d.range],...(d.stock < 100 && p.id !== 'madness-box' && p.id !== 'friday-five' ? [['Packs Left','Only '+format(d.stock)+' Left']] : []),['Distinct Printings',format(d.count)]
       ].map(([label,value]) => '<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
       const odds = new Map((model?.tiers || []).map(t => [t.name,t.odds]));
       const names = [...new Set([...odds.keys(),...d.available.map(c => ctx.tierName(c) || 'Unassigned')])].sort(ctx.compareTiers);
@@ -370,6 +370,9 @@
       /* SITE: Monday Madness (Dec 27 2026): a Mondays-only list of singles, slabs and booster packs that also sit in other packs. */
       const blendNote = !sitePack?.blend ? '' : sitePack.id === 'madness-box' && !sitePack.blend.paused && sitePack.blend.lending !== 0
         ? '<p class="cg-note cg-cond-note cg-blend-note">Graded slabs, singles and sealed products from across the site, on sale on Mondays only. Many of them also sit in our other packs and boxes. Each item can be pulled only once, and the odds above count what\'s left right now. At most three of the five items in a box are Japanese.'+(sitePack.minBoxBits > 0 ? ' The five items in a box always add up to at least '+Number(sitePack.minBoxBits).toLocaleString('en-US')+' Cardbits.' : '')+'</p>'
+        /* SITE: Friday Five (Dec 30 2026): a Fridays-only list of singles that also sit in other packs. */
+        : sitePack.id === 'friday-five' && !sitePack.blend.paused && sitePack.blend.lending !== 0
+        ? '<p class="cg-note cg-cond-note cg-blend-note">Singles from across the site, on sale on Fridays only. They also sit in our other packs. Each card can be pulled only once, and the odds above count what\'s left right now. At most three of the five cards in a pack are Japanese.'+(sitePack.minBoxBits > 0 ? ' The five cards in a pack always add up to at least '+Number(sitePack.minBoxBits).toLocaleString('en-US')+' Cardbits.' : '')+'</p>'
         : sitePack.blend.paused || sitePack.blend.lending === 0
         ? '<p class="cg-note cg-cond-note cg-blend-note"><strong>Restocking right now.</strong> This pack opens again after the next restock.</p>'
         : '<p class="cg-note cg-cond-note cg-blend-note">'+(blendList.length ? 'Cards in this pack also appear in the '+esc(blendList.slice(0,-1).join(', ')+(blendList.length > 1 ? ' and ' : '')+blendList[blendList.length-1])+' '+(blendList.length > 1 ? 'packs' : 'pack')+'. ' : 'Cards in this pack also appear in other pools. ')+'Each card can be pulled only once, and the odds above count what\'s left right now.'+blendEra+blendRule+'</p>';

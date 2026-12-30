@@ -13,6 +13,8 @@ import { withPullReactCopy } from "../play/pull-react.server";
 import { seasonOn, withSeasonCopy } from "../core/season.server";
 import { newYearCopyOn } from "../promos/new-year-mode";
 import { partyPage } from "../promos/party-mode";
+import { fridayAnnounced } from "../core/friday";
+import { madnessAnnounced } from "../core/madness";
 import { lineupStage } from "../core/lineup";
 import { offerCopyOn } from "../promos/buyer-offers";
 import { doubleLive } from "../promos/first-double.server";
@@ -79,7 +81,7 @@ const cachedBy = new Map<string, string>(); // by seasonal theme on/off (Dec 5 2
 
 /** All reference text, stable byte-for-byte within a deploy (so the prompt cache hits). */
 export function knowledge(): string {
-  const season = seasonOn(), key = `${levelCap()}:${season}:${newYearCopyOn()}:${!!partyPage()}:${mewPublic()}:${mewWhatnotOn()}:${offerCopyOn("two-pack")}:${offerCopyOn("round-two")}:${offerCopyOn("round-two-back")}:${offerCopyOn("tour")}:${offerCopyOn("pay-ship")}:${offerCopyOn("hour")}:${lineupStage()}:${listsLive()}:${doubleLive()?.endsAt.getTime() ?? 0}`;
+  const season = seasonOn(), key = `${levelCap()}:${season}:${newYearCopyOn()}:${!!partyPage()}:${mewPublic()}:${mewWhatnotOn()}:${offerCopyOn("two-pack")}:${offerCopyOn("round-two")}:${offerCopyOn("round-two-back")}:${offerCopyOn("tour")}:${offerCopyOn("pay-ship")}:${offerCopyOn("hour")}:${lineupStage()}:${listsLive()}:${madnessAnnounced()}:${fridayAnnounced()}:${doubleLive()?.endsAt.getTime() ?? 0}`;
   const hit = cachedBy.get(key);
   if (hit) return hit;
   const plans = subscriptionsReady();

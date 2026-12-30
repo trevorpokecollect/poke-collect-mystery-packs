@@ -26,12 +26,13 @@ export const madnessPrepMs = (env: Env = process.env) => {
 
 const ZONE = "America/Chicago";
 const parts = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const wall = (t: number) => {
+/** A moment as Central wall-clock time, written as if it were UTC. */
+export const wall = (t: number) => {
   const p = Object.fromEntries(parts.formatToParts(new Date(t)).map((x) => [x.type, Number(x.value)]));
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
 };
 /** The moment a Central calendar day starts (daylight saving included). `day` = midnight of that day as if it were UTC. */
-function midnight(day: number) {
+export function midnight(day: number) {
   let t = day + 6 * 3600_000;
   for (let i = 0; i < 2; i++) t += day - wall(t);
   return t;

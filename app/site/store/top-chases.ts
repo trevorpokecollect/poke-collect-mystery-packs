@@ -3,13 +3,13 @@
 // new-collector tour (promos/tour.server.ts). Trevor, Dec 25 2026: "I particularly like showing the top chases of the day".
 //   - highest value first; LEGEND halves, BREAK and Energy cards (chase appeal 0) only when nothing else is left;
 //   - a printing headlines one pack: the pack where it is the higher tier, else the pack the card lives in, else the one where it is the bigger hit for the price;
-//   - Monday Madness draws from every pack, so it sits outside that rule: it shows its own biggest hits and takes none off a pack.
+//   - Monday Madness and Friday Five draw from every pack, so they sit outside that rule: they show their own biggest hits and take none off a pack.
 export type ChaseCard = { id: string; name: string; kind: string; image?: string | null; appeal?: number; tier?: string | null; remaining?: number; priceBits: number | null; buybackBits?: number | null; retailBits?: number | null; sameCard: string };
 export type ChasePack<C extends ChaseCard = ChaseCard> = { id: string; priceBits: number; remaining: number; cards: readonly C[]; blend?: { sources?: readonly string[] } | null };
 type Entry<C> = { card: C; key: string; value: number };
 
 const SLOTS = 3;
-const MADNESS = "madness-box";
+const FROM_ALL = new Set(["madness-box", "friday-five"]);
 const TIERS = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"];
 const appealOf = (c: ChaseCard) => (Number.isFinite(c.appeal) ? (c.appeal as number) : 1);
 const whole = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : null);
@@ -29,7 +29,7 @@ function ownChases<C extends ChaseCard>(pack: ChasePack<C>): Entry<C>[] {
 
 /** The top chases of every pack, biggest first. A pack with nothing of its own left to show has an empty list. */
 export function topChases<C extends ChaseCard>(all: readonly ChasePack<C>[], perPack = SLOTS): Map<string, C[]> {
-  const packs = all.filter((p) => p.id !== MADNESS), lists = new Map(all.map((p) => [p.id, ownChases(p)])), byId = new Map(packs.map((p) => [p.id, p]));
+  const packs = all.filter((p) => !FROM_ALL.has(p.id)), lists = new Map(all.map((p) => [p.id, ownChases(p)])), byId = new Map(packs.map((p) => [p.id, p]));
   const ratio = (p: ChasePack<C>, x: Entry<C>) => x.value / Math.max(Number(p.priceBits) || 1, 1);
   const lends = (a?: ChasePack<C>, b?: ChasePack<C>) => !!a && !!b && !!b.blend?.sources?.includes(a.id);
   const homeFirst = (p: ChasePack<C>, other: string) => { const o = byId.get(other); return Number(lends(p, o)) - Number(lends(o, p)); };
@@ -49,7 +49,7 @@ export function topChases<C extends ChaseCard>(all: readonly ChasePack<C>[], per
     if (same) break;
   }
   return new Map(all.map((p) => {
-    if (p.id === MADNESS) return [p.id, lists.get(p.id)!.slice(0, perPack).map((x) => x.card)];
+    if (FROM_ALL.has(p.id)) return [p.id, lists.get(p.id)!.slice(0, perPack).map((x) => x.card)];
     const picked = pick(owner, p.id).slice(0, SLOTS), rest = lists.get(p.id)!.filter((x) => !owner.has(x.key));
     return [p.id, [...picked, ...rest].slice(0, perPack).map((x) => x.card)];
   }));

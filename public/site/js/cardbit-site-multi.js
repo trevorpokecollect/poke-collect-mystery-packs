@@ -533,7 +533,7 @@
   // landed on the Mystery Pack's picture until Dec 24 2026.
   const slugOf = p => { const w = String(p?.title || '').trim().split(/\s+/)[0].toLowerCase(); return window.cardbitPackThumbs?.[w] ? w : 'mystery'; };
   const wrapperOf = p => window.cardbitPackThumbs?.[slugOf(p)] || '';
-  const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', grail: '#b58cff', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d', sapphire: '#4f8dff', pixel: '#ff4fb4', crown: '#ffc94d', vintage: '#e0a052' }; // same as the free pack ad
+  const TINT = { mystery: '#b67cff', booster: '#5aa8ff', gold: '#ffd36b', japanese: '#ff5a6e', wildcard: '#c6ff4d', grail: '#b58cff', chase: '#ff4d6a', collector: '#3dff9a', bit: '#ffa53d', sapphire: '#4f8dff', pixel: '#ff4fb4', crown: '#ffc94d', vintage: '#e0a052', friday: '#ff7a1a' }; // same as the free pack ad
   const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const laterKey = () => 'cardbit:welcome-spin-later:' + (window.CardbitSiteSession?.id || '');
   const autoKey = () => 'cardbit:welcome-spin-auto:' + (window.CardbitSiteSession?.id || '');
