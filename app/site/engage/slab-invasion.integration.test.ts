@@ -334,4 +334,33 @@ describe.skipIf(!url)("Slab Invasion in a list pack", () => {
       LIST_RULES.chase.autoSize = autoSize;
     }
   }, 60_000);
+
+  // Dec 30 2026, 9:12 AM CT: Chase's new Mythic (a slab at 50,000) was in its pool for minutes when Crown's list, checked first, took it.
+  it("a slab that fills a pack's empty Mythic spot is never taken by another pack's list, whichever runs first", async () => {
+    const { size: chaseSize, autoSize } = LIST_RULES.chase;
+    LIST_RULES.chase.size = 130;
+    LIST_RULES.chase.autoSize = undefined;
+    vi.stubEnv("SITE_LIST_PACKS", "collector:on,chase:on,crown:on");
+    vi.stubEnv("SITE_PERMANENT_SLABS", "");
+    vi.stubEnv("SITE_SLAB_EMPTY_MYTHIC", "chase");
+    const crownPack = { title: "Crown Pack", priceBits: 2500, cardsPerPack: 1, active: true, kind: "pack", itemKinds: ["card", "slab"] };
+    try {
+      await db.sitePack.create({ data: { id: "chase", title: "Chase Pack", priceBits: 6000, cardsPerPack: 1, active: true, kind: "pack", targetEvPct: null, evBandPct: 2, itemKinds: ["card", "slab"] } });
+      await db.sitePack.upsert({ where: { id: "crown" }, create: { id: "crown", ...crownPack }, update: crownPack });
+      for (const v of [...spread(50, 2450, 3800), ...spread(45, 3900, 5900), ...spread(35, 6100, 10_000), ...spread(20, 10_400, 19_000), ...spread(12, 20_500, 24_000)]) await copy("POOLED", v, { packId: "chase" });
+      for (const v of [...spread(70, 950, 1600), ...spread(50, 1650, 2450), ...spread(30, 2550, 3700), ...spread(16, 3800, 6200), ...spread(8, 6300, 9000)]) await copy("POOLED", v, { packId: "crown" });
+      const own = await slab(30_000, { status: "POOLED", packId: "crown" }), mythic = await slab(50_000, { status: "POOLED", packId: "chase" });
+      const crown = (await refreshList(db, "crown", { now: during() }))!; // Crown's check comes first
+      const ids = (await readList(db, "crown"))!.ids;
+      expect(ids).not.toContain(mythic.id);
+      expect(ids).toContain(own.id); // its own Mythic still goes on
+      expect(crown.tiers.Mythic).toBe(1);
+      expect((await refreshList(db, "chase", { now: during() }))!.tiers.Mythic).toBe(1);
+      expect((await readList(db, "chase"))!.ids).toContain(mythic.id);
+    } finally {
+      LIST_RULES.chase.size = chaseSize;
+      LIST_RULES.chase.autoSize = autoSize;
+      await db.sitePack.updateMany({ where: { id: "crown" }, data: { active: false } });
+    }
+  }, 60_000);
 });

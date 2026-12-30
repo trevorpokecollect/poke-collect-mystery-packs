@@ -95,8 +95,9 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   // A card that is its own pack's Mythic stays that pack's alone (Trevor, Dec 27 2026: "Collector apparently is sharing its
   // mythic, so we need to change that"; Gold's Mythic the same way).
   const ownMythic = new Map(sold.filter((p) => p.id !== packId && p.topTierMin != null && !listMode(p.id, process.env, now).startsWith("on")).map((p) => [p.id, p.topTierMin!]));
-  // A slab in the pool of a list pack that never shares its Mythic (Collector) is that pack's alone as well.
-  const ownSlab = new Map(sold.filter((p) => p.id !== packId && LIST_RULES[p.id]?.ownMythic && listMode(p.id, process.env, now) === "on").map((p) => [p.id, mythicMin(listRule(p.id, p.priceBits))]));
+  // A slab in the pool of a list pack that never shares its Mythic (Collector) is that pack's alone as well. So is one a pack
+  // takes for its empty Mythic spot (Chase): on Dec 30 2026 Crown's list took Chase's new Mythic before Chase's own list ran.
+  const ownSlab = new Map(sold.filter((p) => p.id !== packId && (LIST_RULES[p.id]?.ownMythic || slabFillsMythic(p.id)) && listMode(p.id, process.env, now) === "on").map((p) => [p.id, mythicMin(listRule(p.id, p.priceBits))]));
   const isOthersMythic = (c: { id: string; packId: string | null; kind: string | null }) =>
     c.packId != null && (value.get(c.id) ?? 0) >= ((c.kind === "slab" ? ownSlab : ownMythic).get(c.packId) ?? Infinity);
   const cards = rows
