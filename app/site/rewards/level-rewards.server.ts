@@ -18,9 +18,10 @@
 // - Free Shipments: used on a shipment that would otherwise pay the fee; canceling that shipment gives it back.
 // SITE_LEVELS_100 (level-cap.server.ts) switches all of this: on, staff or off.
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { ICONS, LEVEL_XP, MAX_LEVEL, OLD_MAX_LEVEL, RANKS, STAR_XP, cardbitDay, levelForXp, rankFor, starsForXp, xpForLevel } from "../../lib/cardbit-levels";
+import { ICONS, LEVEL_XP, MAX_LEVEL, OLD_MAX_LEVEL, RANKS, SPINNER_TIERS, STAR_XP, STREAK_SAVER, cardbitDay, iconFile, levelForXp, rankFor, starsForXp, xpForLevel } from "../../lib/cardbit-levels";
 import { applyLedger, balanceOf } from "../core/ledger.server";
 import { advisoryLock, boundLockWaits } from "../core/lock-wait.server";
+import { EMOTES } from "../play/emotes";
 import { RINGS, ringUrl } from "../play/pass-rings";
 import { levelCapFor } from "./level-cap.server";
 import { SITE_REWARDS_SHOP as SITE_SHOP } from "../../lib/cardbit-flags.server";
@@ -68,6 +69,28 @@ export function levelStep(step: number): LevelStep {
   };
 }
 
+/**
+ * What the levels up to 50 unlock (Trevor, Dec 30 2026: "can we add the other level rewards? It starts at 50 currently"):
+ * every 5th level, since nothing unlocks between them. These open by themselves, so there is no Claim and no Cardbits.
+ */
+export type EarlyStep = {
+  level: number; xpAt: number; icons: { id: string; name: string; url: string }[];
+  spin: { id: string; name: string } | null; rank: string | null; extras: string[];
+};
+export const EARLY_STEPS: EarlyStep[] = Array.from({ length: OLD_MAX_LEVEL / 5 }, (_, i) => (i + 1) * 5).map((level) => {
+  const spin = SPINNER_TIERS.find((t) => t.minLevel === level);
+  return {
+    level, xpAt: xpForLevel(level),
+    icons: ICONS.filter((i) => i.minLevel === level && !i.mission && !i.pass).map((i) => ({ id: i.id, name: i.name, url: `/site/assets/${iconFile(i.id)}` })),
+    spin: spin ? { id: spin.id, name: spin.name } : null,
+    rank: RANKS.find((r) => r.minLevel === level)?.name ?? null,
+    extras: [
+      ...(STREAK_SAVER.level === level ? ["Streak Saver"] : []),
+      ...EMOTES.flatMap((e) => (e.source.kind === "level" && e.source.level === level ? [`${e.name} Emote`] : [])),
+    ],
+  };
+});
+
 /** The highest step this XP has reached (50 or lower = nothing yet). */
 export const topStep = (xp: number) => levelForXp(xp, MAX_LEVEL) + starsForXp(xp, MAX_LEVEL);
 
@@ -114,6 +137,13 @@ async function shipsLeft(db: Db, customerId: string, xp: number, rows: Rows, now
   return Math.max(0, per - (await db.siteShipment.count({ where: { id: { in: ids }, customerId, status: { not: "CANCELED" } } })));
 }
 
+function earlyNext(xp: number, level: number) {
+  const s = EARLY_STEPS.find((e) => e.level > level);
+  if (!s) return null;
+  const from = xpForLevel(s.level - 5 || 1);
+  return { ...s, label: `Level ${s.level}`, xpAway: s.xpAt - xp, pct: Math.max(0, Math.min(100, Math.round(((xp - from) / (s.xpAt - from)) * 100))) };
+}
+
 /** Rewards page data. Null while the new levels aren't open to this customer. */
 export async function levelRewardsView(db: Db, customerId: string, env: Env = process.env, now = new Date()) {
   if (!(await isOpen(db, customerId, env))) return null;
@@ -133,6 +163,9 @@ export async function levelRewardsView(db: Db, customerId: string, env: Env = pr
     next: { ...next, xpAway: next.xpAt - xp, pct: Math.max(0, Math.min(100, Math.round(((xp - from) / (next.xpAt - from)) * 100))) },
     // The road: the big steps (every 5th level), each marked reached or not. The levels between them all pay the same.
     road: Array.from({ length: 10 }, (_, i) => levelStep(55 + i * 5)).map((s) => ({ ...s, reached: top >= s.step, claimed: standing(have.get(s.step)) })),
+    early: EARLY_STEPS.map((s) => ({ ...s, reached: level >= s.level })),
+    // Below Level 50 the bar fills toward the next of those instead of Level 51.
+    nextEarly: earlyNext(xp, level),
     small: { bits: levelBits(51) }, star: { xp: STAR_XP, bits: STAR_BITS },
     ship: { perMonth: per, left: await shipsLeft(db, customerId, xp, rows, now) },
   };
