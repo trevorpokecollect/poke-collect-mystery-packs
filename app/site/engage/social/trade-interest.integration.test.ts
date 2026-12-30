@@ -76,7 +76,7 @@ describe.skipIf(!url)("Ask to Trade (pulled cards)", () => {
     const mine = await pulled(fan.id, "Pikachu");
     await expect(askToTrade(db, mine, fan)).rejects.toMatchObject({ code: "mine" });
     const sold = await pulled(owner.id, "Machamp", { status: "FOR_SALE", ownerId: null });
-    expect(await pullCard(db, sold, fan.id)).toMatchObject({ status: "sold", canAsk: false, shopHref: "/shop" });
+    expect(await pullCard(db, sold, fan.id)).toMatchObject({ status: "sold", canAsk: false, shopHref: "/trade#buy-from-cardbit" });
     await expect(askToTrade(db, sold, fan)).rejects.toMatchObject({ code: "sold" });
     const shipped = await pulled(owner.id, "Charizard", { status: "SHIPPED" });
     expect(await pullCard(db, shipped, fan.id)).toMatchObject({ status: "shipped", canAsk: false });

@@ -139,7 +139,7 @@ export const ICONS: Icon[] = [
   { id: "coinjure", name: "Coinjure", minLevel: 1, mission: "sellback-250", how: "Sell Back 250 Cards" },
   { id: "chronobble", name: "Chronobble", minLevel: 1, mission: "streak-60", how: "Reach a 60-Day Streak" },
   { id: "dexplorer", name: "Dexplorer", minLevel: 1, mission: "dex-250", how: "Register 250 Pokémon" },
-  { id: "haggleby", name: "Haggleby", minLevel: 1, mission: "singles-10", how: "Buy 10 Card Shop Singles" },
+  { id: "haggleby", name: "Haggleby", minLevel: 1, mission: "singles-10", how: "Buy 10 Singles From Cardbit" },
   { id: "beckonaut", name: "Beckonaut", minLevel: 1, mission: "referral-5", how: "Invite 5 Friends" },
   // Gold Rush night (Trevor, Dec 16 2026): limited mission, 5 paid Gold Packs 6 PM-midnight CT. Can't be earned any other way.
   { id: "prospix", name: "Prospix", minLevel: 1, mission: "gold-rush-2026-12-16", how: "Gold Rush: Open 5 Paid Gold Packs (Dec 16, 6 PM to Midnight CT)" },

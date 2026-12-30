@@ -45,7 +45,7 @@
     if (!list.length) return '';
     shown.clear();
     list.forEach((c, i) => shown.set(i, c));
-    return '<h2 class="cbac-h">Not on Cardbit Yet</h2><p class="cbac-muted">These have no listings right now. Tap <b>Save</b> and we’ll alert you when one lands in a pack, the Card Shop or the Trade Market.</p>' +
+    return '<h2 class="cbac-h">Not on Cardbit Yet</h2><p class="cbac-muted">These have no listings right now. Tap <b>Save</b> and we’ll alert you when one lands in a pack, goes on sale from Cardbit or the Trade Market.</p>' +
       (S.err ? '<p class="cbac-err" role="alert">' + esc(S.err) + (S.signedIn === false ? ' <a href="/account">Sign In</a>' : '') + '</p>' : '') +
       (S.msg ? '<p class="cbac-ok" role="status">' + esc(S.msg) + '</p>' : '') +
       '<ul class="cbac-grid">' + list.map(tile).join('') + '</ul>';

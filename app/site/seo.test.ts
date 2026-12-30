@@ -25,10 +25,10 @@ describe("search engines", () => {
     const txt = robotsTxt("cardbit.com", env);
     expect(txt).toContain("Disallow: /account");
     expect(txt).toContain("Sitemap: https://cardbit.com/sitemap.xml");
-    expect(sitemapXml(env, "2026-11-25")).toContain("<loc>https://cardbit.com/shop</loc><lastmod>2026-11-25</lastmod>");
+    expect(sitemapXml(env, "2026-11-25")).toContain("<loc>https://cardbit.com/trade</loc><lastmod>2026-11-25</lastmod>");
     // Public pages build from these GETs; Google must be allowed to fetch them (Dec 11 2026).
     expect(txt).toContain("Allow: /api/store/state");
-    expect(sitemapXml(env, "2026-12-11", ["/packs/mystery", "/shop"]).match(/\/shop</g)).toHaveLength(1);
+    expect(sitemapXml(env, "2026-12-11", ["/packs/mystery", "/trade"]).match(/\/trade</g)).toHaveLength(1);
     expect(sitemapXml(env, "2026-12-11", ["/packs/mystery"])).toContain("<loc>https://cardbit.com/packs/mystery</loc>");
     expect(sitemapXml(env)).toContain("<loc>https://cardbit.com/pass</loc>");
   });

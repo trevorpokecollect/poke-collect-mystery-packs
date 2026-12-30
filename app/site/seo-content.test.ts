@@ -41,8 +41,7 @@ describe("search-readable page content", () => {
     expect((await pageSeo(db, "rewards")).html).toBe("");
     expect(seoBlock("")).toBe("");
   });
-  it("shop lists card names; sitemap gets pack pages; home has Organization data", async () => {
-    expect((await pageSeo(db, "shop")).html).toContain("Umbreon ex · Prismatic Evolutions");
+  it("sitemap gets pack pages; home has Organization data", async () => {
     expect(await packSitemapPaths(db)).toEqual(["/packs/mystery", "/packs/booster"]);
     expect(packSlug("amethyst")).toBe("wildcard");
     expect(homeJsonLd({ SITE_ORIGIN: "https://cardbit.com" } as NodeJS.ProcessEnv)).toContain('"@type":"Organization"');

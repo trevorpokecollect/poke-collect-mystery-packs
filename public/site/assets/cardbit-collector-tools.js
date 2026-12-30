@@ -115,7 +115,7 @@
     }
     function results(model) {
       const n=model.hits.length,last=Math.max(1,Math.ceil(n/size));state.page=Math.min(state.page,last);
-      if(!n&&allCards(model))return '<p role="status" class="cf-count">No cards in packs or the Card Shop match yet.</p>'+allCards(model);
+      if(!n&&allCards(model))return '<p role="status" class="cf-count">No cards in packs or for sale match yet.</p>'+allCards(model);
       if(!n)return '<p role="status" class="cf-count">0 results</p><section class="cf-empty"><h2>No Matching Cards</h2><p>'+
         (model.invalid?'Enter a valid Cardbits range. The minimum must be less than or equal to the maximum.':'Try another search or clear a filter.')+
         '</p>'+cmd('clear','Clear Filters','','cb-secondary')+'</section>';
@@ -133,10 +133,10 @@
         ['min','max'].map((k,i)=>'<label>'+(i?'Maximum':'Minimum')+'<input inputmode="numeric" type="text" data-cf-bound="'+k+'" value="'+esc(state[k])+'" placeholder="'+(i?'Any':'0')+'"></label>').join('')+
         '</div><div class="cf-bands">'+bands.map(([label,min,max])=>cmd('band',label,attr('min',min)+attr('max',max)+' aria-pressed="'+(state.min===min&&state.max===max)+'"')).join('')+'</div></details>';
       /* SITE Dec 12 2026 (Trevor: "unclear how the want list ... works"): one plain line plus a short How It Works under the Chase title. */
-      const how=chase?'<div class="cf-how"><p class="cb-lead">Save the cards you&rsquo;re hunting to your Want List. We alert you when one is in a pack or the Card Shop'+(root.CardbitBinders?', and show you collectors who have it to trade':'')+'.</p>'+
+      const how=chase?'<div class="cf-how"><p class="cb-lead">Save the cards you&rsquo;re hunting to your Want List. We alert you when one is in a pack or for sale from Cardbit'+(root.CardbitBinders?', and show you collectors who have it to trade':'')+'.</p>'+
         '<details><summary>How Your Want List Works</summary><ol>'+
         '<li><b>Save a Card.</b> Tap <b>Save</b> on any card. It saves that exact printing.</li>'+
-        '<li><b>Get Alerts.</b> When a saved card goes into a pack or the Card Shop, you get a notice in the bell and an email.</li>'+
+        '<li><b>Get Alerts.</b> When a saved card goes into a pack or on sale from Cardbit, you get a notice in the bell and an email.</li>'+
         (root.CardbitBinders?'<li><b>Find Trades.</b> Collectors who put your saved cards in an Open To Trades binder show up in <a href="/friends?tab=matches">Trade Matches</a>.</li>':'')+
         (chase?'<li><b>Any Card.</b> Search finds every English and Japanese card. Cards Cardbit doesn’t have yet show grayed out with <b>No Listings</b>, and you can still Save them.</li>':'')+
         '<li><b>See Your List.</b> Tick <b>My Want List</b> in Filters to see only your saved cards.</li></ol></details></div>':'';
@@ -321,7 +321,7 @@
     // pack, other printings of the same card. No retail or market prices (Cardbits offers only).
     function siteCardPage(key){
       const r=index().get(key);
-      if(!r)return pageStart('Printing Unavailable','This Card Is No Longer in a Pack or the Card Shop.','chase','Chase')+link('chase','Find Another Card','cb-secondary')+'</div>';
+      if(!r)return pageStart('Printing Unavailable','This Card Is No Longer in a Pack or for Sale.','chase','Chase')+link('chase','Find Another Card','cb-secondary')+'</div>';
       const c=r.card, saved=wants().includes(key), st=get(), slab=c.kind==='slab', grade=slab?[c.grader,c.grade].filter(Boolean).join(' '):'';
       let from=null; try{from=JSON.parse(sessionStorage.getItem('cardbit:card-from')||'null');}catch{}
       const back=from&&from.route==='chase/'+enc(key)&&from.from?[from.from,from.label||'Back']:['chase','Chase'];
@@ -355,7 +355,7 @@
       /* SITE: Card Shop price first, Sell Back offer under it (Trevor, Dec 5 2026). Highest price among this printing's copies in packs. */
       const shop=ctx.shelfPrice?packRows.flatMap(p=>p.copies).map(x=>ctx.shelfPrice(x)).filter(v=>v!=null):[];
       const shopTop=shop.length?Math.max(...shop):null;
-      const valueBox='<section class="cp-value" aria-labelledby="cp-value-h">'+(shopTop!=null?'<h2 class="cp-shop-h">'+(slab?'Slab Value':'Card Shop Price')+'</h2><p class="cp-value-big cp-shop-big">'+esc(ctx.money(shopTop))+'</p>':'')+'<h2 id="cp-value-h">Sell-Back Offer</h2>'+
+      const valueBox='<section class="cp-value" aria-labelledby="cp-value-h">'+(shopTop!=null?'<h2 class="cp-shop-h">'+(slab?'Slab Value':'Cardbit Price')+'</h2><p class="cp-value-big cp-shop-big">'+esc(ctx.money(shopTop))+'</p>':'')+'<h2 id="cp-value-h">Sell-Back Offer</h2>'+
         (best==null?'<p class="cp-value-big is-off">No Offer Right Now</p>':
           '<p class="cp-value-big">'+esc(ctx.money(best))+'</p>'+(offerList.length>1?'<ul class="cp-offers">'+offerList.map(([k,v])=>'<li><span>'+esc(k)+'</span><b>'+esc(ctx.money(v))+'</b></li>').join('')+'</ul>':'<p class="cp-value-note">'+esc(offerList[0][0])+'</p>'))+
         '<p class="cp-value-fine">What Cardbit Pays in Cardbits If You Pull This '+(slab?'Slab':'Card')+' and Sell It Back. Offers Follow Each Card’s Condition and Can Change Daily.</p></section>';
@@ -374,7 +374,7 @@
           '<span class="cp-pack-odds"><small>Pull Odds</small><strong>'+(odds?esc(odds):'—')+'</strong><small>per Pack</small></span><span class="cp-pack-go" aria-hidden="true">'+icon('arrow',18)+'</span>','cp-pack',
           'aria-label="'+esc(packTitle(p.pack)+(odds?', '+odds+' pull odds per pack':'')+', view pack')+'"');
       }).join('');
-      const singles=r.singles.map(s=>link('shop/'+enc(s.id),'<span class="cp-pack-main"><b>Buy This Card as a Single</b><span class="cp-pack-sub">'+esc(s.condition||'Near Mint')+' · '+esc(copies(s.available||1))+' in the Card Shop</span></span><span class="cp-pack-go" aria-hidden="true">'+icon('arrow',18)+'</span>','cp-pack cp-single')).join('');
+      const singles=r.singles.map(s=>link('shop/'+enc(s.id),'<span class="cp-pack-main"><b>Buy This Card as a Single</b><span class="cp-pack-sub">'+esc(s.condition||'Near Mint')+' · '+esc(copies(s.available||1))+' From Cardbit</span></span><span class="cp-pack-go" aria-hidden="true">'+icon('arrow',18)+'</span>','cp-pack cp-single')).join('');
       const base=ctx.displayName(c).replace(/\s*\(.*\)\s*$/,'').toLowerCase();
       const others=[...index().values()].filter(x=>x.key!==key&&(x.packs.length||x.singles.length)&&ctx.displayName(x.card).replace(/\s*\(.*\)\s*$/,'').toLowerCase()===base).slice(0,8);
       const othersHtml=others.length?'<section class="cp-section"><h2>Other Printings</h2><div class="cb-card-grid cp-others">'+others.map(x=>{
@@ -424,7 +424,7 @@
       if(!held.length)return opening+empty('No Held Cards to Ship','Open a Pack or Add a Single to Your Vault. Your Held Cards Will Appear Here.','Browse Packs','packs')+parcelList()+'</div>';
       /* SITE */ if(siteShip())return siteShipPage(opening,held);
       return opening+'<div class="ct-ship-layout"><fieldset class="ct-holdings"><legend>Held Cards</legend>'+held.map(c=>{
-        const o=(get().openings||[]).find(o=>o.id===c.openingId),origin=o?(packTitle({id:o.packId})+' Opening'):'Card Shop';
+        const o=(get().openings||[]).find(o=>o.id===c.openingId),origin=o?(packTitle({id:o.packId})+' Opening'):'Bought From Cardbit';
         return '<label class="ct-copy"><input type="checkbox" data-parcel-copy value="'+esc(c.id)+'" '+(selected.has(c.id)?'checked':'')+'>'+art(c)+'<span><strong>'+esc(c.name)+'</strong><small>'+esc([c.number,c.printing].filter(Boolean).join(' · '))+'</small><small>'+esc(origin)+'</small></span></label>';
       }).join('')+'</fieldset><aside class="ct-quote"><h2>Plan a Shipment</h2><label>Destination<select data-parcel-destination>'+Object.entries(rules.destinations).map(([k,v])=>'<option value="'+k+'" '+(destination===k?'selected':'')+'>'+esc(v.label)+'</option>').join('')+'</select></label><div data-parcel-summary>'+summary()+'</div><p class="cb-sub">You Can Save These Cards Together. Postage Is Calculated at Shipping Checkout.</p></aside></div>'+parcelList()+'</div>';
     }
@@ -536,7 +536,7 @@
     }
     function siteShipPage(opening, held) {
       return opening+'<div class="ct-ship-layout"><fieldset class="ct-holdings"><legend>Held Cards</legend>'+held.map(c=>{
-        const o=(get().openings||[]).find(o=>o.id===c.openingId),origin=o?(packTitle({id:o.packId})+' Opening'):'Card Shop';
+        const o=(get().openings||[]).find(o=>o.id===c.openingId),origin=o?(packTitle({id:o.packId})+' Opening'):'Bought From Cardbit';
         return '<label class="ct-copy"><input type="checkbox" data-parcel-copy value="'+esc(c.id)+'" '+(selected.has(c.id)?'checked':'')+'>'+art(c)+'<span><strong>'+esc(c.name)+'</strong><small>'+esc([c.number,c.printing].filter(Boolean).join(' · '))+'</small><small>'+esc(origin)+'</small></span></label>';
       }).join('')+'</fieldset><aside class="ct-quote"><h2>Plan a Shipment</h2>'+addressForm()+'<div data-parcel-summary>'+siteSummary()+'</div>'+
         '<p class="cb-sub">'+bits(SHIP_FEE_BITS)+' per Shipment'+(payShip() ? ' or the Carrier’s Postage by Card' : '')+', Free at '+FREE_CARDS+'+ Cards or '+FREE_VALUE.toLocaleString('en-US')+' Cardbits in Card Value. Processed Within 48 Hours.</p></aside></div>'+parcelList()+'</div>';

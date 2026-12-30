@@ -312,33 +312,9 @@
     } catch (e) { /* try next visit */ }
   }
 
-  // Card Shop "Have Cards to Sell?" strip (Trevor, Dec 11 2026): a slim bar at the top of /shop that sends cards people
-  // already own to Poke-Collect's buylist. Everyone sees it (guests too); the storefront redraws the page on every
-  // route and filter change, so it is put back whenever it goes missing.
-  const SHOP_SELL = 'https://poke-collect.com/apps/buylist?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=shop-strip';
-  function ensureShopStrip() {
-    if (location.pathname.replace(/\/+$/, '') !== '/shop') return;
-    const main = document.querySelector('#cb-stage');
-    if (!main || main.querySelector('.cbb-sell')) return;
-    const page = main.querySelector(':scope > .cb-page, :scope > .cb-wrap');
-    if (!page) return;
-    const bar = document.createElement('a');
-    bar.className = 'cbb-sell';
-    bar.href = SHOP_SELL.replace(/&amp;/g, '&');
-    bar.target = '_blank';
-    bar.rel = 'noopener';
-    bar.innerHTML = '<img src="/site/img/badges/sellback-10.webp" alt="" width="34" height="34" decoding="async">' +
-      '<span class="cbb-sell-tx"><b>Have Cards to Sell?</b><small>Poke-Collect Buylist. Cash or Credit</small></span>' +
-      '<span class="cbb-sell-go">Sell to Poke-Collect<span class="cb-sr"> (opens in a new tab)</span></span>';
-    const head = page.querySelector(':scope > h1'); // "Shop Singles", above the filters
-    if (head) head.after(bar); else page.prepend(bar);
-  }
-
   function start() {
     rememberRef();
     reportHit();
-    window.addEventListener('cardbit:storefront-rendered', ensureShopStrip);
-    ensureShopStrip();
     ensureManifest();
     let counted = true;
     try { counted = !!sessionStorage.getItem('cbVisitCounted'); sessionStorage.setItem('cbVisitCounted', '1'); } catch (e) { /* private mode */ }
@@ -347,7 +323,7 @@
     setInterval(() => { if (!document.hidden && data.signedIn) refresh(); }, POLL_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && data.signedIn) refresh(); });
     // The storefront redraws its header on every route; put the bell back when it does.
-    new MutationObserver(() => { if (data.signedIn && !(btn && btn.isConnected)) mountButton(); ensureShopStrip(); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { if (data.signedIn && !(btn && btn.isConnected)) mountButton(); }).observe(document.body, { childList: true, subtree: true });
     if (isIos()) setTimeout(maybeTip, 2500);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });

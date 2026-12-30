@@ -34,11 +34,11 @@
           '<small>' + c.esc([x.card.set, x.card.condition].filter(Boolean).join(' · ')) + '</small></span><span class="cbx-offer">' + fmt(x.offer) + ' Cardbits</span></label></li>';
       }).join('') + '</ul>'
       : '<p class="cbx-empty">No cards in your vault have a Cardbits offer right now.</p>';
-    const facts = [['Card Shop Price', fmt(single.price) + ' Cardbits'], ['Sell-Back Credit', fmt(total) + ' Cardbits'],
+    const facts = [['Card Price', fmt(single.price) + ' Cardbits'], ['Sell-Back Credit', fmt(total) + ' Cardbits'],
       [net >= 0 ? 'You Pay' : 'You Get Back', fmt(Math.abs(net)) + ' Cardbits']].concat(locked ? [['Locked Until Your First Top-Up', fmt(locked) + ' Cardbits']] : [], [['Balance After', fmt(after) + ' Cardbits']]);
     const short = after < 0;
     c.modal('<p class="cb-kicker">One-Step Exchange</p><h2>Trade In Toward ' + c.esc(single.name) + '</h2>' +
-      '<p>Pick cards from your vault. They sell back at their current offers and this card is bought at its Card Shop price, together in one step. Sold cards return to Cardbit and can’t be shipped.</p>' +
+      '<p>Pick cards from your vault. They sell back at their current offers and this card is bought at its normal price, together in one step. Sold cards return to Cardbit and can’t be shipped.</p>' +
       (note ? '<p class="cbx-note" role="status">' + c.esc(note) + '</p>' : '') + list + c.facts(facts) +
       '<div data-dialog-error role="status">' + (short ? '<p class="cbx-note">Pick more cards or add Cardbits to cover the difference.</p>' : '') + '</div>' +
       '<div class="cb-dialog-actions">' + c.btn('cancel', 'Cancel', 'cb-secondary') +

@@ -47,8 +47,8 @@
         '<button type="button" class="cb-primary" data-cbpc-ask>' + LABEL + '</button>' + pack;
     }
     if (d.status === 'sold') {
-      return '<p class="cbpc-note"><b>Sold Back to Cardbit.</b> This card is back in our stock' + (d.shopHref ? ' and in the Card Shop.' : ', so it could turn up in a pack.') + '</p>' +
-        (d.shopHref ? '<a class="cb-primary" href="' + esc(d.shopHref) + '">Browse the Card Shop</a>' : '<a class="cb-primary" href="/packs">Shop Packs</a>') + pack;
+      return '<p class="cbpc-note"><b>Sold Back to Cardbit.</b> This card is back in our stock' + (d.shopHref ? ' and for sale.' : ', so it could turn up in a pack.') + '</p>' +
+        (d.shopHref ? '<a class="cb-primary" href="' + esc(d.shopHref) + '">Buy From Cardbit</a>' : '<a class="cb-primary" href="/packs">Shop Packs</a>') + pack;
     }
     return '<p class="cbpc-note"><b>This Card Has Left Cardbit.</b> Its owner had it shipped home, so it can’t be traded here.</p><a class="cb-primary" href="/packs">Shop Packs</a>' + pack;
   }

@@ -131,7 +131,7 @@
       '<p class="cbw-feedback" role="status" aria-live="polite" tabindex="-1">' + esc(flash) + '</p>' +
       '<div class="cbw-after"><p>One Reward per Channel per Account. ' + (lockedNow() ? 'Rewards Unlock With Your First Cardbits Top-Up' + (waiting() ? ' (' + waiting().toLocaleString('en-US') + ' Waiting Now)' : '') + '. ' : 'No Purchase Required. ') + 'You Keep Earned Cardbits If You Unsubscribe. ' +
       '<a href="' + esc(policies) + '" target="_blank" rel="noopener">Cardbit Policies</a>.</p>' +
-      (earned(view) ? '<div class="cbw-controls"><a class="cb-secondary" href="/cardbits" data-cb-route="cardbits">View My Wallet</a><a class="cb-primary" href="/shop" data-cb-route="shop">Shop Singles</a></div>' : '') + '</div>';
+      (earned(view) ? '<div class="cbw-controls"><a class="cb-secondary" href="/cardbits" data-cb-route="cardbits">View My Wallet</a><a class="cb-primary" href="/packs" data-cb-route="packs">Shop Packs</a></div>' : '') + '</div>';
   }
   function page() { return '<div class="cb-wrap cb-page cbw-page" data-cbw-panel>' + body() + '</div>'; }
 

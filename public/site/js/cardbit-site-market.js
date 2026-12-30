@@ -4,10 +4,13 @@
  * great search feature and filters to find the cards you want.")
  *
  * Data: GET /api/binders?market=1 (binders.server.ts tradeMarket): every card in a public Open To Trades binder on a
- * profile this viewer may see, and those collectors. Cards for cards only: only the Sell Back offer as a guide (Dec 13 2026), nothing bought or
- * sold here. Trading itself stays in the trade builder on Friends & Trades (/friends?tab=trades&with=…&get=…), which
+ * profile this viewer may see, and those collectors. Trades are cards for cards only: only the Sell Back offer as a guide (Dec 13 2026). Trading itself stays in the trade builder on Friends & Trades (/friends?tab=trades&with=…&get=…), which
  * the server checks (friends, or both collectors paid; trade hold; atomic swap).
  * Search, filters and sort run here on the list. The search and tab sit in the address so a search can be shared.
+ *
+ * Buy From Cardbit (Trevor, Dec 30 2026: this page takes the Card Shop's place): the singles no pack can take, sold by
+ * Cardbit for Cardbits. D.shop from the same request; a tile opens the single's own page (/shop/<id>), where buying is.
+ * Kept apart from the trades: collectors never sell to each other. /shop lands on #buy-from-cardbit.
  *
  * Looking For tab (Dec 13 2026): collectors' "Looking For" posts (trade-posts.server.ts), with a composer that searches
  * every card in the catalog (GET /api/catalog?q=) or picks from the Want List (GET /api/catalog?wants=1). Picking a
@@ -37,8 +40,9 @@
     q: (url.searchParams.get('q') || '').slice(0, 60),
     tiers: new Set(), langs: new Set(), conds: new Set(), set: '',
     wanted: url.searchParams.get('wanted') === '1', tradable: false,
-    by: null, sort: 'new', shown: PAGE, filtersOpen: false,
+    by: null, sort: 'new', shown: PAGE, filtersOpen: false, shopAll: false,
   };
+  const SHOP_ID = 'buy-from-cardbit', SHOP_ROW = 12;
   let D = null, err = '', note = '';
 
   async function load() {
@@ -47,12 +51,16 @@
       if (!r.ok) throw new Error();
       D = await r.json();
       D.posts = D.posts || [];
+      D.shop = D.shop || [];
+      D.shop.forEach(c => { c.hay = (c.name + ' ' + c.set + ' ' + (c.number ? '#' + c.number + ' ' + c.number : '')).toLowerCase(); });
       D.posts.forEach(p => { p.hay = (p.author.name + ' ' + (p.note || '') + ' ' + p.cards.map(c => c.name + ' ' + c.set + ' ' + (c.number || '')).join(' ')).toLowerCase(); });
       D.cards.forEach(c => { c.hay = (c.name + ' ' + c.set + ' ' + (c.number ? '#' + c.number + ' ' + c.number : '') + ' ' + (D.collectors[c.by]?.name || '')).toLowerCase(); });
       err = '';
     } catch (e) { err = 'We Couldn’t Load the Trade Market. Check Your Connection and Try Again.'; }
     draw();
+    if (!landed && D && location.hash === '#' + SHOP_ID) { landed = true; const el = document.getElementById(SHOP_ID); if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); } }
   }
+  let landed = false;
 
   function face(p, size) {
     const u = p.iconId && icons()[p.iconId];
@@ -89,12 +97,12 @@
   // ---------- drawing ----------
   function intro() {
     const mine = D.myOpenCards || 0;
-    const steps = '<details class="cbmk-how"' + (D.signedIn && !mine ? ' open' : '') + '><summary>How Trading Works</summary><ol>' +
+    const steps = '<details class="cbmk-how"><summary>How Trading Works</summary><ol>' +
       '<li><b>Put Cards Up for Trade.</b> In <a href="/vault">My Vault</a>, tap <b>+ Binder</b> on a card, then turn on <b>Open To Trades</b> for that binder. Its cards show here.</li>' +
       '<li><b>Find a Card.</b> Search below, or tick <b>My Want List</b> to see only cards you saved on <a href="/chase">Chase</a>.</li>' +
       '<li><b>Offer a Trade.</b> Tap a card, then <b>Trade for This Card</b> and pick cards from your vault to offer. Cards for cards only: no Cardbits change hands.</li>' +
       '<li><b>Post What You’re Hunting.</b> On <b>Looking For</b>, post up to 6 cards you want, from any set. Collectors who have one can offer it to you.</li>' +
-      '<li><b>They Accept.</b> The cards swap vaults at once. Either side can counter an offer or send a message about it. You can trade with friends, and with any collector once you’ve both made a Cardbits purchase.</li></ol></details>';
+      '<li><b>They Accept.</b> The cards swap vaults at once. Either side can counter an offer or send a message about it. You can trade once you’ve both made a Cardbits purchase.</li></ol></details>';
     const acts = '<div class="cbmk-acts">' +
       (D.signedIn
         ? '<a class="cbmk-act is-main" href="/friends?tab=binders"><b>My Binders' + (mine ? '<span class="cbmk-n" aria-hidden="true">' + fmt(mine) + '</span>' : '') + '</b><small>' + (mine ? fmt(mine) + ' Card' + (mine === 1 ? '' : 's') + ' Up for Trade' : 'Put Your Cards Up for Trade') + '</small></a>' +
@@ -102,8 +110,8 @@
           '<a class="cbmk-act" href="/friends?tab=matches"><b>Matches</b><small>Who Has What You Want</small></a>'
         : '<a class="cbmk-act is-main" href="/account"><b>Sign In to Trade</b><small>Browse Freely, Sign In to Offer a Trade</small></a>') +
       '</div>';
-    const gate = D.signedIn && !D.paid ? '<p class="cbmk-note">You can trade with friends now. To trade with any collector here, make your first Cardbits purchase.</p>' : '';
-    return '<p class="cbmk-lead">Every card collectors have up for trade. Cards for cards: no Cardbits change hands.</p>' + acts + gate + steps;
+    const gate = D.signedIn && !D.paid ? '<p class="cbmk-note">Trading unlocks with your first Cardbits purchase. Until then you can browse, save cards to your Want List and post what you’re looking for.</p>' : '';
+    return '<p class="cbmk-lead">Trade cards for cards with other collectors. No Cardbits change hands in a trade.</p>' + acts + gate + steps;
   }
   function controls(cards) {
     const opts = (k, get) => { const m = new Map(); for (const c of D.cards) if (matches(c, k)) { const v = get(c); m.set(v, (m.get(v) || 0) + 1); } return m; };
@@ -131,6 +139,32 @@
       (by ? '<p class="cbmk-by">' + face(by, 24) + '<span>Cards From <b>' + esc(by.name) + '</b></span><button type="button" class="cb-textlink" data-mk="all-collectors">Show Everyone</button></p>' : '') +
       '</div>';
   }
+  // ---------- Buy From Cardbit ----------
+  function shopView() {
+    const words = S.tab === 'cards' ? S.q.toLowerCase().split(/\s+/).filter(Boolean).map(w => w.replace(/^#/, '')) : [];
+    const list = D.shop.filter(c => words.every(w => c.hay.includes(w)));
+    const came = location.hash === '#' + SHOP_ID;
+    // Nothing for sale (or nothing matching the search): the section goes away, unless a Card Shop link led here.
+    if (!list.length && (words.length || !came)) return '';
+    const all = S.shopAll && list.length > SHOP_ROW, shown = all ? list : list.slice(0, SHOP_ROW);
+    return '<section class="cbmk-shop" id="' + SHOP_ID + '" tabindex="-1" aria-labelledby="cbmk-shop-h"><div class="cbmk-shop-hd"><h2 id="cbmk-shop-h">Buy From Cardbit' + (list.length ? ' <small>' + fmt(list.length) + '</small>' : '') + '</h2>' +
+      (list.length > SHOP_ROW ? '<button type="button" class="cb-textlink" data-mk="shop-all" aria-expanded="' + all + '">' + (all ? 'Show Less' : 'See All') + '</button>' : '') + '</div>' +
+      (list.length
+        ? '<p class="cbmk-shop-sub">Singles you can buy with Cardbits. They go straight to My Vault.</p><ul class="cbmk-shop-row' + (all ? ' is-all' : '') + '">' + shown.map(shopTile).join('') + '</ul>'
+        : '<p class="cbmk-shop-sub">No singles for sale right now. New cards go into packs first.</p><a class="cb-secondary" href="/packs">Shop Packs</a>') + '</section>';
+  }
+  function shopTile(c) {
+    const cond = c.condition + (lang(c.language) !== 'English' ? ' · ' + lang(c.language) : '');
+    return '<li><a class="cbmk-buy" href="/shop/' + encodeURIComponent(c.id) + '" aria-label="' + esc(c.name + ', ' + c.set + ', ' + cond + ', ' + fmt(c.priceBits) + ' Cardbits') + '">' +
+      '<span class="cbmk-buy-pic">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '<span class="cbmk-noimg" aria-hidden="true"></span>') + '</span>' +
+      '<span class="cbmk-buy-t"><b>' + esc(c.name) + '</b><small>' + esc(c.set) + '</small><small>' + esc(cond) + '</small>' +
+      '<span class="cbmk-price">' + (BITS_ICON ? '<img src="' + esc(BITS_ICON) + '" alt="" width="16" height="16">' : '') + fmt(c.priceBits) + '</span></span></a></li>';
+  }
+  function drawShop() { const el = root.querySelector('[data-mk-shop]'); if (el) el.innerHTML = shopView(); }
+  /* "Have Cards to Sell?" (Trevor, Dec 11 2026) moved here from the top of the Card Shop. */
+  const sellStrip = () => '<a class="cbb-sell cbmk-sell" href="https://poke-collect.com/apps/buylist?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=trade-strip" target="_blank" rel="noopener">' +
+    '<img src="/site/img/badges/sellback-10.webp" alt="" width="34" height="34" loading="lazy" decoding="async"><span class="cbb-sell-tx"><b>Have Cards to Sell?</b><small>Poke-Collect Buylist. Cash or Credit</small></span>' +
+    '<span class="cbb-sell-go">Sell to Poke-Collect<span class="cbmk-sr"> (opens in a new tab)</span></span></a>';
   function tile(c) {
     const p = D.collectors[c.by] || {};
     const col = '#2a3b40'; /* Trevor Dec 13 2026: no tiers in trade */
@@ -169,16 +203,16 @@
   function draw() {
     const focus = document.activeElement && root.contains(document.activeElement) ? (document.activeElement.matches('[data-mk-q]') ? '[data-mk-q]' : null) : null;
     const caret = focus ? document.activeElement.selectionStart : 0;
-    const head = '<p class="cb-kicker">Cards for Cards</p><h1>Trade Market</h1>';
+    const head = '<p class="cb-kicker">Collector to Collector</p><h1>Trade Market</h1>';
     if (err) { root.innerHTML = head + '<div class="cbmk-empty" role="alert"><p>' + esc(err) + '</p><button type="button" class="cb-primary" data-mk="retry">Try Again</button></div>'; return; }
     if (!D) return;
     const nCards = D.cards.length, nPeople = D.collectors.length;
-    root.innerHTML = head + intro() +
+    root.innerHTML = head + intro() + '<div data-mk-shop>' + shopView() + '</div>' +
       '<div class="cbmk-tabs" role="tablist" aria-label="Trade Market">' +
       '<button type="button" role="tab" data-mk-tab="cards" aria-selected="' + (S.tab === 'cards') + '">Cards <small>' + fmt(nCards) + '</small></button>' +
       '<button type="button" role="tab" data-mk-tab="wanted" aria-selected="' + (S.tab === 'wanted') + '">Looking For <small>' + fmt(D.posts.length) + '</small></button>' +
       '<button type="button" role="tab" data-mk-tab="collectors" aria-selected="' + (S.tab === 'collectors') + '">Collectors <small>' + fmt(nPeople) + '</small></button></div>' +
-      (S.tab === 'wanted' ? wantedTools() : nCards ? controls() : '') + '<div class="cbmk-body" data-mk-body>' + body() + '</div>' +
+      (S.tab === 'wanted' ? wantedTools() : nCards ? controls() : '') + '<div class="cbmk-body" data-mk-body>' + body() + '</div>' + sellStrip() +
       '<p class="cbmk-flash" role="status" aria-live="polite">' + esc(note) + '</p>';
     note = '';
     if (focus) { const el = root.querySelector(focus); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(caret, caret); } catch (e) { /* */ } } }
@@ -188,6 +222,7 @@
     const b = root.querySelector('[data-mk-body]');
     if (!b) return draw();
     b.innerHTML = body();
+    drawShop();
   }
   const body = () => (S.tab === 'cards' ? cardsView() : S.tab === 'wanted' ? wantedView() : collectorsView());
 
@@ -425,6 +460,7 @@
     else if (k === 'clear') { S.tiers.clear(); S.langs.clear(); S.conds.clear(); S.set = ''; draw(); refocus('[data-mk="filters"]'); }
     else if (k === 'clear-all') { S.tiers.clear(); S.langs.clear(); S.conds.clear(); S.set = ''; S.q = ''; S.wanted = false; S.tradable = false; S.by = null; keepUrl(); draw(); refocus('[data-mk-q]'); }
     else if (k === 'all-collectors') { S.by = null; draw(); }
+    else if (k === 'shop-all') { S.shopAll = !S.shopAll; drawShop(); refocus('[data-mk="shop-all"]'); }
     else if (k === 'more') { const n = S.shown; S.shown += PAGE; drawBody(); root.querySelectorAll('[data-mk-card]')[n]?.focus({ preventScroll: true }); }
   });
   load();

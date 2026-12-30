@@ -61,7 +61,7 @@ function cardNames(cards: CardLike[], max: number) {
 const packItem = (p: PackView) =>
   `<li><a href="/packs/${esc(packSlug(p.id))}">${esc(packName(p))}</a>: ${esc(packLine(p))}. ${n(p.priceBits)} Cardbits (${dollars(p.priceBits)}).${p.limited ? " Limited time." : ""}</li>`;
 
-const NAV = `<nav aria-label="Cardbit"><a href="/">Home</a> · <a href="/packs">Packs</a> · <a href="/chase">Chase Cards</a> · <a href="/shop">Card Shop</a> · <a href="/help">How It Works</a> · <a href="/pass">Pack Pass</a> · <a href="/rewards">Rewards</a> · <a href="/policies">Policies</a></nav>`;
+const NAV = `<nav aria-label="Cardbit"><a href="/">Home</a> · <a href="/packs">Packs</a> · <a href="/chase">Chase Cards</a> · <a href="/trade">Trade Market</a> · <a href="/help">How It Works</a> · <a href="/pass">Pack Pass</a> · <a href="/rewards">Rewards</a> · <a href="/policies">Policies</a></nav>`;
 const HOW = `<p>How it works: buy Cardbits (100 Cardbits = $1), open a pack online and see your card right away. Every card you pull is a physical Pokémon card. Keep it in your vault, ship it to your door (US only) or sell it back for Cardbits. <a href="/help">Read How It Works</a>.</p>`;
 
 export type PageSeo = { html: string; title?: string; description?: string };
@@ -78,11 +78,6 @@ export async function pageSeo(db: PrismaClient, path: string): Promise<PageSeo> 
       if (base === "")
         return { html: `<h1>Open Pokémon Packs Online</h1><p>Cardbit is an online Pokémon pack opening site where every pull is a card you own. Pick a pack, open it online and keep, ship or sell back what you pull.</p><h2>Pokémon Packs</h2>${list}${HOW}${NAV}` };
       return { html: `<h1>Shop Pokémon Packs</h1><p>Open Pokémon card packs online. Every pack holds physical cards from our inventory, with the odds for every tier shown on each pack page.</p>${list}${HOW}${NAV}` };
-    }
-    if (base === "shop" && !parts[1]) {
-      const { singles } = await shopCatalog(db);
-      const names = cardNames(singles as CardLike[], 40);
-      return { html: `<h1>Shop Pokémon Singles</h1><p>Buy Pokémon singles with Cardbits. Each card goes straight to your vault, ready to ship.</p>${names.length ? `<h2>Cards in the Card Shop</h2><ul>${names.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${HOW}${NAV}` };
     }
     if (base === "chase") return { html: `<h1>Chase Cards</h1><p>See the biggest chase cards in every Cardbit pack before you open.</p>${HOW}${NAV}` };
   } catch {

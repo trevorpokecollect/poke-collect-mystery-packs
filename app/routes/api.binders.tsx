@@ -9,7 +9,7 @@
 //   POST {action:"update", id, title?, theme?, forTrade?, public?}  POST {action:"delete", id}
 //   POST {action:"add", id, copyIds}  POST {action:"remove", copyIds}  POST {action:"order", id, copyIds}
 //   POST {action:"settings", wantsShared}
-//   Looking For posts (Dec 13 2026): GET ?market=1 also returns posts; POST {action:"post-create", keys, note}
+//   Looking For posts (Dec 13 2026): GET ?market=1 also returns posts and shop (Cardbit's own singles); POST {action:"post-create", keys, note}
 //   POST {action:"post-close", id}  (each answers with the fresh market)
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
@@ -17,6 +17,7 @@ import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { bindersOn } from "../site/engage/social/flags";
+import { cardbitSingles } from "../site/store/cardbit-singles.server";
 import { SocialError } from "../site/engage/social/friends.server";
 import { closePost, createPost, marketPosts } from "../site/engage/social/trade-posts.server";
 import { binderAction, binderSummary, myBinders, searchTradeBinders, tradeMarket, tradeMatches } from "../site/engage/social/binders.server";
@@ -42,8 +43,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
     // Browsing the Trade Market needs no account; a signed-in viewer's own cards are left out and Want List cards marked.
     const v = await currentCustomer(db, request);
     const ok = v && !v.closedAt && !v.frozenAt ? v.id : null;
-    const [market, posts] = await Promise.all([tradeMarket(db, ok), marketPosts(db, ok)]);
-    return json({ ...market, posts });
+    // shop: the singles Cardbit itself sells (Dec 30 2026, was the Card Shop page). A failed read only hides that section.
+    const [market, posts, shop] = await Promise.all([tradeMarket(db, ok), marketPosts(db, ok), cardbitSingles(db).catch(() => [])]);
+    return json({ ...market, posts, shop });
   }
   const q = new URL(request.url).searchParams;
   const lookup = q.has("search") || q.has("key");

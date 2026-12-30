@@ -7,7 +7,7 @@
 //   The owner gets a bell notice only ("A collector wants to trade for your X"), at most one per card per day.
 // - Asking also saves the printing to the asker's Want List, so the existing Trade Market alert (bell + email) tells
 //   them if the owner puts it in a public Open To Trades binder. The card must still be in the owner's vault.
-// - A card that was sold back is back in Cardbit's stock (the sheet points to packs / the Card Shop); a card that was
+// - A card that was sold back is back in Cardbit's stock (the sheet points to packs / Buy From Cardbit in the Trade Market); a card that was
 //   shipped has left Cardbit. Neither can be asked for.
 // - Signed in, account open and not on hold, not your own card, not blocked either way. One ask per card per collector,
 //   and at most ASK_DAILY asks a day. Values are never shown beyond what Live Pulls already shows.
@@ -62,7 +62,7 @@ export async function pullCard(db: Db, copyId: string, viewerId: string | null) 
     asks,
     canAsk: status === "vault" && !mine,
     tradeHref: onTrade && !mine ? `/trade?q=${encodeURIComponent(p.card.name)}` : null,
-    shopHref: forSale ? "/shop" : null,
+    shopHref: forSale ? "/trade#buy-from-cardbit" : null,
   };
 }
 

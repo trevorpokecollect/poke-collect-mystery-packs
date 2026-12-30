@@ -64,7 +64,7 @@
     { id: 'packs', href: '/packs', label: 'Packs' },
     { id: 'pokedex', href: '/pokedex', label: 'Pokédex' },
     { id: 'rewards', href: '/rewards', label: 'Rewards', orb: true },
-    { id: 'cards', href: '/shop', label: 'Cards', cards: true },
+    { id: 'cards', href: '/trade', label: 'Cards', cards: true },
     { id: 'account', href: '/account', label: 'Account', account: true },
   ];
   // Cards (Trevor, Dec 13 2026: "I cannot even find the chase section anywhere on mobile... change the Card Shop button
@@ -347,7 +347,6 @@
   // Cards menu icons (Dec 13 2026): same neon line style as the Rewards menu, in Latch cyan.
   const NEON = d => ({ svg: '<svg class="cb-neon" width="28" height="28" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="#00E6E1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">' + d + '</svg>' });
   const I_VAULT = NEON('<rect x="3.4" y="4.2" width="17.2" height="15" rx="2.2" fill="#00E6E1" fill-opacity=".16"/><circle cx="12" cy="11.7" r="3.3"/><path d="M12 8.4v1.3M12 13.7V15M8.7 11.7h1.3M14 11.7h1.3M6.6 19.2v1.4M17.4 19.2v1.4" stroke-width="1.5"/>');
-  const I_SHOP = NEON('<rect x="8.2" y="3.4" width="11" height="15" rx="1.8" fill="#00E6E1" fill-opacity=".1" stroke-width="1.5" opacity=".7"/><rect x="4.8" y="5.8" width="11" height="15" rx="1.8" fill="#00E6E1" fill-opacity=".16"/><path d="M10.3 10.6l1.1 2.2 2.4.35-1.75 1.7.42 2.4-2.17-1.14-2.17 1.14.42-2.4-1.75-1.7 2.4-.35z" fill="#fff" fill-opacity=".9" stroke="#fff" stroke-width=".9"/>');
   const I_CHASE = NEON('<circle cx="12" cy="12" r="8" fill="#00E6E1" fill-opacity=".16"/><circle cx="12" cy="12" r="4.2"/><circle cx="12" cy="12" r="1.2" fill="#fff" stroke="#fff"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4" stroke-width="1.6"/>');
   const I_TRADE = NEON('<rect x="2.8" y="5" width="7.4" height="10.2" rx="1.4" fill="#00E6E1" fill-opacity=".16"/><rect x="13.8" y="8.8" width="7.4" height="10.2" rx="1.4" fill="#00E6E1" fill-opacity=".16"/><path d="M11.4 6.4h4.8l-1.7-1.7M12.6 17.6H7.8l1.7 1.7" stroke="#fff" stroke-width="1.6"/>');
   // My BitBots row (Trevor, Dec 12 2026: "an actual bitbot", then "get rid of the circle around the bitbot and make it
@@ -467,11 +466,10 @@
       const signedIn = !!document.querySelector('.cbb-me');
       m.innerHTML =
         SVG_ROW('vault', I_VAULT, 'My Vault', signedIn ? 'Your Cards, Sell Back & Ship' : 'Sign In to See Your Cards', '', '/vault') +
-        SVG_ROW('shop', I_SHOP, 'Card Shop', 'Buy Singles With Cardbits', '', '/shop') +
-        SVG_ROW('chase', I_CHASE, 'Chase', 'Top Cards & Your Want List', '', '/chase') +
-        SVG_ROW('trade', I_TRADE, 'Trade Market', 'Every Card Up for Trade', '', '/trade');
+        SVG_ROW('trade', I_TRADE, 'Trade Market', 'Trade With Collectors, Buy Singles', '', '/trade') +
+        SVG_ROW('chase', I_CHASE, 'Chase', 'Top Cards & Your Want List', '', '/chase');
       const cur = location.pathname.replace(/^\/+/, '').split('/')[0].toLowerCase();
-      const here = { shop: 'shop', 'card-shop': 'shop', singles: 'shop', vault: 'vault', binder: 'vault', chase: 'chase', friends: 'trade', trade: 'trade' }[cur];
+      const here = { shop: 'trade', 'card-shop': 'trade', singles: 'trade', vault: 'vault', binder: 'vault', chase: 'chase', friends: 'trade', trade: 'trade' }[cur];
       const it = here && m.querySelector('[data-item="' + here + '"]');
       if (it) it.setAttribute('aria-current', 'page');
     } else {

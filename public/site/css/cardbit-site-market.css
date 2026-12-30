@@ -238,3 +238,27 @@ html.cbmk-lock{overflow:hidden}
   .cbmk-sheet-t h2{font-size:24px}
 }
 .cbmk-sheet-who>span.cbmk-who-go{flex-direction:row;min-width:auto}
+
+/* Buy From Cardbit (Dec 30 2026, was the Card Shop): one slim row that scrolls sideways; See All opens it into a grid. */
+.cbmk-shop{margin:0 0 16px;padding:12px 0 12px 14px;border:1px solid var(--mk-line);border-radius:16px;background:var(--mk-panel);scroll-margin-top:84px;outline:none}
+.cbmk-shop-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-right:14px}
+#cardbit-store .cbmk-shop h2{margin:0;font:800 18px/1.2 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
+.cbmk-shop h2 small{font:700 13px 'Atkinson Hyperlegible Next',system-ui,sans-serif;color:var(--mk-muted)}
+.cbmk-shop-sub{margin:2px 14px 10px 0;color:var(--mk-muted);font-size:13.5px}
+.cbmk-shop-row{list-style:none;margin:0;padding:2px 14px 4px 2px;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#36494d transparent}
+.cbmk-shop-row li{flex:0 0 232px;min-width:0;scroll-snap-align:start}
+.cbmk-shop-row.is-all{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));overflow:visible}
+.cbmk-buy{display:flex;align-items:center;gap:11px;height:100%;box-sizing:border-box;padding:8px;border:1px solid var(--mk-line);border-radius:12px;background:var(--mk-high);color:var(--mk-text);text-decoration:none}
+.cbmk-buy:is(:hover,:focus-visible){border-color:var(--mk-cyan);box-shadow:0 0 0 1px var(--mk-cyan);outline:none}
+.cbmk-buy-pic{flex:none;width:62px}
+.cbmk-buy-pic img{display:block;width:100%;aspect-ratio:63/88;object-fit:contain;border-radius:4px}
+.cbmk-buy-t{display:flex;flex-direction:column;gap:1px;min-width:0}
+.cbmk-buy-t>:is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbmk-buy-t b{font:800 14.5px/1.25 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
+.cbmk-buy-t small{color:var(--mk-muted);font-size:12px}
+.cbmk-price{display:flex;align-items:center;gap:5px;margin-top:4px;font:800 15px 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif}
+.cbmk-sell{margin-top:22px}
+@media (max-width:640px){.cbmk-shop-row li{flex-basis:212px}.cbmk-shop-row.is-all{grid-template-columns:1fr}}
+/* The store's own p{margin:0} was winning: these lines sat right against the boxes under them. */
+#cardbit-store p:is(.cbmk-lead,.cbmk-note,.cbmk-count){margin:0 0 12px}
+#cardbit-store .cbmk-shop p.cbmk-shop-sub{margin:2px 14px 10px 0}

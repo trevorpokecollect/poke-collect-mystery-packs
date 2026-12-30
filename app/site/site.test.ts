@@ -25,7 +25,7 @@ describe("Cardbit site pages", () => {
     expect(html).toMatch(/cardbit-site-appnav\.js\?v=/);
     expect(html).toMatch(/cardbit-site-appnav\.css\?v=/);
     const nav = readFileSync(new URL("../../public/site/js/cardbit-site-appnav.js", import.meta.url), "utf8");
-    for (const href of ["/packs", "/pokedex", "/shop", "/account", "/rewards", "/pass"]) expect(nav).toContain(`href: '${href}'`);
+    for (const href of ["/packs", "/pokedex", "/trade", "/account", "/rewards", "/pass"]) expect(nav).toContain(`href: '${href}'`);
     expect(nav).not.toContain("href: '/chase'"); // Chase moved to My Account (Trevor, Dec 3 2026)
     const values = readFileSync(new URL("../../public/site/assets/cardbit-value-view.js", import.meta.url), "utf8");
     expect(values).toContain("unit.textContent=' Cardbits'"); // screen readers still hear the unit

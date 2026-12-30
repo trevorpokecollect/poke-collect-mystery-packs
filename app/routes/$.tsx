@@ -7,6 +7,7 @@ import type { LoaderFunctionArgs } from "react-router";
 import { redirect } from "react-router";
 import { SITE_ENABLED, htmlResponse, notFound, storefrontShell } from "../site/shell.server";
 import { shareFor } from "../site/share.server";
+import { bindersOn } from "../site/engage/social/flags";
 import { isPublicPath } from "../site/seo.server";
 import { gatePage } from "../site/waitlist/gate.server";
 import { linksResponse } from "../site/waitlist/links.server";
@@ -50,6 +51,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   if (legacy) return new Response(null, { status: 301, headers: { Location: legacy } });
   if (path === "links") return linksResponse(); // Instagram bio links: open to everyone, even in coming-soon mode
   { const gated = gatePage(request); if (gated) return gated; }
+  // The Card Shop's list became "Buy From Cardbit" in the Trade Market (Trevor, Dec 30 2026). A single's own page stays at
+  // /shop/<id>. 302, not 301: browsers keep a 301, which would make this hard to undo.
+  if (path === "shop" && bindersOn()) throw redirect(SHOP_HOME);
   const title = PAGES[base];
   if (!title) return htmlResponse(storefrontShell({ title: "Page Not Found · cardbit", data: { "data-not-found": "1" } }), 404);
   void request;
@@ -64,6 +68,9 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const share = shareFor(path, pageTitle);
   return htmlResponse(storefrontShell({ title: pageTitle, share: seo.description ? { ...share, description: seo.description } : share, indexPath, seo: seoBlock(seo.html) }));
 };
+
+/** Where the old Card Shop list lives now. */
+export const SHOP_HOME = "/trade#buy-from-cardbit";
 
 /** Everyday addresses that aren't pages of their own. Exported for tests. */
 export const COMMON_PATHS: Record<string, string> = {

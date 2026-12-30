@@ -29,7 +29,7 @@
     const o = (api.ctx.state()?.openings || []).find(x => String(x.id) === String(c.openingId));
     return o ? 'pack:' + o.packId : 'pack:';
   };
-  const originLabel = key => key === 'shop' ? 'Card Shop' : api.packTitle({ id: key.slice(5) });
+  const originLabel = key => key === 'shop' ? 'Bought From Cardbit' : api.packTitle({ id: key.slice(5) });
   const at = c => Date.parse(c.acquiredAt || c.at || '') || 0;
   const value = c => Number(c.buybackBits) || 0;
   const SORTS = [['newest', 'Newest First'], ['oldest', 'Oldest First'], ['value-high', 'Cardbits: High to Low'], ['value-low', 'Cardbits: Low to High'], ['name', 'Name A to Z']];

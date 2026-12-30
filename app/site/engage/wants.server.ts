@@ -81,7 +81,7 @@ export async function checkWantAlerts(deps: EmailDeps, now = new Date()) {
     const flipped = await db.siteWant.updateMany({ where: { customerId: w.customerId, cardKey: w.cardKey, available: w.available }, data: { available } });
     if (!available || flipped.count !== 1) continue;
     const inPack = hits.find((c) => c.status === "POOLED");
-    const where = inPack ? `In the ${packName.get(inPack.packId ?? "") ?? "a"} pack pool` : "In the Card Shop";
+    const where = inPack ? `In the ${packName.get(inPack.packId ?? "") ?? "a"} pack pool` : "For sale from Cardbit in the Trade Market";
     const list = fresh.get(w.customerId) ?? [];
     list.push({ title: hits[0].title, href: `${base}/chase/${encodeURIComponent(w.cardKey)}`, where, image: hits[0].image });
     fresh.set(w.customerId, list);

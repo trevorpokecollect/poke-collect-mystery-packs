@@ -89,11 +89,12 @@ const navLink = (to: string, label: string, current: string) =>
   `<a class="cb-navlink" href="/${to}"${current === to ? ' aria-current="page"' : ""}><span class="cb-nav-icon cb-nav-${to}" aria-hidden="true"></span><span>${label}</span></a>`;
 const userIcon = '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c1-5 5-7 9-7s8 2 9 7m-5-14a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg>';
 // Chase left the header for My Account (Trevor, Dec 3 2026); Pokédex takes its place beside Packs.
-// "Card Shop" became "Cards" (Dec 13 2026): appnav.js turns it into a drop-down (My Vault, Card Shop, Chase, Trade Market).
+// "Card Shop" became "Cards" (Dec 13 2026): appnav.js turns it into a drop-down (My Vault, Trade Market, Chase).
+// The Card Shop left the menus on Dec 30 2026 (Trevor): its singles are "Buy From Cardbit" in the Trade Market.
 export function siteHeader(current = ""): string {
   return `<a href="#cbp-main" class="cb-skip">Skip to Content</a><header class="cb-header"><div class="cb-wrap cb-head">` +
     `<a class="cb-brand" href="/" aria-label="Cardbit Home"><span class="cb-lockup"><img class="cb-logo-exact" alt="" src="${fastUrl("brand-lockup.webp")}"></span></a>` +
-    `<nav aria-label="Shop" class="cb-nav">${navLink("packs", "Packs", current)}${navLink("pokedex", "Pokédex", current)}${navLink("shop", "Cards", current)}${navLink("help", "How It Works", current)}${navLink("partners", "Partners", current)}${navLink("pass", "Pack Pass", current).replace('class="cb-navlink"', 'class="cb-navlink cb-nav-passlink"')}</nav>` +
+    `<nav aria-label="Shop" class="cb-nav">${navLink("packs", "Packs", current)}${navLink("pokedex", "Pokédex", current)}${navLink("shop", "Cards", current).replace('href="/shop"', 'href="/trade"')}${navLink("help", "How It Works", current)}${navLink("partners", "Partners", current)}${navLink("pass", "Pack Pass", current).replace('class="cb-navlink"', 'class="cb-navlink cb-nav-passlink"')}</nav>` +
     `<nav aria-label="Account" class="cb-account"><a class="cb-wallet-link" href="/cardbits?cb_buy=" aria-label="Buy Cardbits"><span class="cb-buy-label">Buy Cardbits</span><span class="cb-balance"><img alt="" width="19" height="19" style="object-fit:contain" src="${fastUrl("bits-card-emblem.webp")}"><span data-wallet-balance>0</span></span></a>` +
     `<a class="cb-sparks-link" href="/sparks" aria-label="Sparks" hidden><img alt="" width="20" height="20" src="${assetUrl("cardbit-sparks.svg")}"><span data-sparks-balance>0</span></a>` +
     `<a class="cb-binder-link" aria-label="My Account" href="/account">${userIcon}<span>My Account</span></a></nav></div></header>`;
@@ -103,7 +104,7 @@ const DISCORD_LINK = '<div class="cb-foot-socials"><a class="cb-foot-social" hre
  *  footer() in cardbit-storefront.js (scripts/site/patches/ui-polish.json). */
 export function siteFooter(): string {
   return `<footer class="cb-footer"><div class="cb-wrap"><div class="cb-foot-main"><div><img alt="cardbit" width="135" height="27" loading="lazy" src="${fastUrl("brand-lockup.webp")}"><p>Hosted by Poke-Collect</p></div>` +
-    `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/shop">Card Shop</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/gift-cards">Gift Cards</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a><a href="/bitbots">BitBots</a>${newYearLive() ? '<a href="/new-year">New Year Countdown</a>' : '<a href="/holiday">Holiday Event</a>'}${mewPublic() ? '<a href="/mew">Mew Giveaway</a>' : ""}</div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
+    `<nav class="cb-foot-groups" aria-label="Footer"><div class="cb-foot-col"><h2 class="cb-foot-h">Shop</h2><a href="/packs">Browse Packs</a><a href="/chase">Chase</a><a href="/trade">Trade Market</a><a href="/ship-together">Ship Together</a><a href="/pass">Pack Pass</a><a href="/cardbits">Buy Cardbits</a><a href="/gift-cards">Gift Cards</a><a href="/help#hiw-sell-own">Sell Your Cards</a></div><div class="cb-foot-col"><h2 class="cb-foot-h">Rewards</h2><a href="/rewards">Rewards</a><a href="/sparks">Spark Shop</a><a href="/leaderboard">Leaderboard</a><a href="/bitbots">BitBots</a>${newYearLive() ? '<a href="/new-year">New Year Countdown</a>' : '<a href="/holiday">Holiday Event</a>'}${mewPublic() ? '<a href="/mew">Mew Giveaway</a>' : ""}</div><div class="cb-foot-col"><h2 class="cb-foot-h">Help &amp; Trust</h2><a href="/help">How It Works</a><a href="/verified-shuffle">Verified Shuffle</a><a href="/policies">Policies</a><a href="/account/limits">Limits &amp; Breaks</a><a href="/partners">Partners</a><a href="mailto:Support@cardbit.com">Contact Us</a></div></nav></div>` +
     `<div class="cb-foot-end"><span>Cardbit, LLC · Madison, Alabama</span>${DISCORD_LINK}</div></div></footer>`;
 }
 // Fills the header wallet from the signed-in account (0 when signed out).
@@ -164,7 +165,7 @@ export function pokedexPage(): string {
  *  from GET /api/binders?market=1. */
 export function marketPage(): string {
   const body = `<div id="cardbit-store" data-mode="site" class="cb-standalone">${siteHeader()}` +
-    `<main id="cbp-main" class="cb-wrap cbmk" data-market tabindex="-1"><p class="cb-kicker">Cards for Cards</p><h1>Trade Market</h1><p class="cbmk-status" role="status">Loading Cards Up for Trade…</p></main>` +
+    `<main id="cbp-main" class="cb-wrap cbmk" data-market tabindex="-1"><p class="cb-kicker">Collector to Collector</p><h1>Trade Market</h1><p class="cbmk-status" role="status">Loading Cards Up for Trade…</p></main>` +
     `${siteFooter()}</div>${walletScript}<script>window.cardbitPlan=${planClientJson()}</script>${passTag()}${marketTag()}`;
   return page("Trade Market", "Browse every Pokémon card collectors have put up for trade on Cardbit. Search, filter and trade cards for cards.", body, STYLES, "/trade");
 }

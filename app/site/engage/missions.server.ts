@@ -162,8 +162,8 @@ export const MISSIONS: Mission[] = [
   ]),
   M("Shop", "topup-1", "Powered Up", "Buy Cardbits for the first time.", "topups", 1, 25, 150),
   ...tiers("Shop", "singles", "singles", [
-    ["single-1", "Card Shopper", "Buy a single from the Card Shop.", 1, 15, 100],
-    ["singles-10", "Shop Regular", "Buy 10 singles from the Card Shop.", 10, 75, 300],
+    ["single-1", "Card Shopper", "Buy a single from Cardbit in the Trade Market.", 1, 15, 100],
+    ["singles-10", "Shop Regular", "Buy 10 singles from Cardbit in the Trade Market.", 10, 75, 300],
   ]),
   M("Shop", "sparkshop-1", "Spark Redeemer", "Get a card in the Spark Shop.", "sparkShop", 1, 25, 0),
   M("Shop", "pass-1", "Pack Pass Member", "Start a Pack Pass plan.", "pass", 1, 50, 250),

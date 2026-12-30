@@ -42,6 +42,7 @@ describe("Partners page (Dec 4 2026)", () => {
     expect(bell.indexOf("'Sell Your Cards'")).toBeGreaterThan(bell.indexOf("'My Account &amp; Vault'"));
     expect(bell.indexOf("'Sell Your Cards'")).toBeLessThan(bell.indexOf("'Friends &amp; Trades'"));
     expect(bell).toContain("https://poke-collect.com/apps/buylist?utm_source=cardbit&amp;utm_medium=referral&amp;utm_campaign=account-menu");
-    expect(bell).toContain("'cardbit:storefront-rendered', ensureShopStrip");
+    // "Have Cards to Sell?" moved from the Card Shop to the foot of the Trade Market (Dec 30 2026).
+    expect(readFileSync(new URL("../../public/site/js/cardbit-site-market.js", import.meta.url), "utf8")).toContain("utm_campaign=trade-strip");
   });
 });
