@@ -154,6 +154,45 @@ describe("list pack rules", () => {
     expect(r.tiers.Mythic).toBe(1);
   });
 
+  // Dec 30 2026: two Legendaries came back to Chase, every cheaper card was already on its list, and the value steering
+  // traded its Espeon (54,600), the only Mythic, for a Legendary. The list stayed full, so no Mythic came back either.
+  const nearly = (common: number) => {
+    const vals = [...Array.from({ length: 81 }, () => common), ...Array.from({ length: 61 }, () => 5200), ...Array.from({ length: 40 }, () => 7000), ...Array.from({ length: 11 }, () => 11_000), ...Array.from({ length: 6 }, (_, i) => 20_000 + i * 20), 54_600];
+    return vals.map((v, i): ListCard => ({ id: `n${i}`, key: `n${i}`, v, jp: false, others: 1 }));
+  };
+  const keep = (cards: ListCard[], current: ListCard[]) =>
+    pickList({ rule: { ...LIST_RULES.chase, size: 200 }, priceBits: 6000, cards, current: current.map((c) => c.id), seen: new Map(), yesterday: null, now: 0, rand: seeded() });
+  const spare: ListCard = { id: "spare", key: "spare", v: 20_400, jp: false, others: 1 };
+
+  it("the value steering never trades away the last Mythic while the value is in its range", () => {
+    const on = nearly(3600);
+    const ev = listEvPct(on, 6000)!;
+    expect(ev).toBeGreaterThan(97.5);
+    expect(ev).toBeLessThan(98.89);
+    const r = keep([...on, spare], on);
+    expect(r.tiers.Mythic).toBe(1);
+    expect(r.ids).toContain("n199");
+  });
+
+  it("still gives the last Mythic up when nothing else brings the value back into its range", () => {
+    const on = nearly(3800);
+    expect(listEvPct(on, 6000)!).toBeGreaterThan(98.89);
+    expect(keep([...on, spare], on).ids).not.toContain("n199");
+  });
+
+  it("a full list without a Mythic makes room for one that is in stock", () => {
+    const on = nearly(3800), mythic = on.pop()!;
+    const current = [...on, { ...spare, v: 11_000 }];
+    const cheap = Array.from({ length: 60 }, (_, i): ListCard => ({ id: `p${i}`, key: `p${i}`, v: 2400 + i, jp: false, others: 1 }));
+    const r = keep([...current, ...cheap, mythic], current);
+    expect(r.ids).toHaveLength(200);
+    expect(r.tiers.Mythic).toBe(1);
+    expect(r.evPct!).toBeGreaterThan(95);
+    expect(r.evPct!).toBeLessThan(98.89);
+    // With none in stock nothing leaves the list.
+    expect(keep([...current, ...cheap], current).tiers.Mythic).toBeUndefined();
+  });
+
   it("Collector's Mythic is a single no other pack on sale can draw", () => {
     const base = stock(120).filter((c) => c.v < 10_000);
     const shared = { id: "shared", key: "shared", v: 12_000, jp: false, others: 1 };
