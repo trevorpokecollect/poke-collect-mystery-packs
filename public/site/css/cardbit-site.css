@@ -2636,6 +2636,7 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
    share one row: a lineup of what is in packs right now, a big title with one short line, and the button. */
 #cardbit-store .cbi-bar.cbi-slim.cbi-half{--bar:#ff4fdc;--bar-rgb:255,43,214;grid-template-columns:auto minmax(0,1fr) auto;gap:22px;height:92px;padding:0 18px 0 10px;border:1.5px solid var(--bar);background:radial-gradient(420px 150px at 210px 60%,rgba(var(--bar-rgb),.5),transparent 72%),linear-gradient(100deg,rgba(var(--bar-rgb),.2),rgba(var(--bar-rgb),.06) 60%),#0a0d12;box-shadow:0 0 0 3px rgba(var(--bar-rgb),.13),0 0 26px rgba(var(--bar-rgb),.32)}
 #cardbit-store .cbi-bar.cbi-restock.cbi-slim{--bar:#19e6df;--bar-rgb:4,221,214}
+#cardbit-store .cbi-bar.cbi-friday.cbi-slim{--bar:#ff8a2a;--bar-rgb:255,122,26}
 #cardbit-store .cbi-slim .cbs-art{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;width:auto;height:92px;margin:0}
 #cardbit-store .cbi-slim .cbs-art img{display:block;width:auto;max-width:none;filter:drop-shadow(0 5px 8px #000b) drop-shadow(0 0 7px rgba(var(--bar-rgb),.75))}
 #cardbit-store .cbs-boxes{align-items:flex-end!important;padding:0 4px 7px}
@@ -2655,6 +2656,10 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
 #cardbit-store .cbi-bar.cbi-restock.cbi-slim .cbi-text b{color:#7ff7f1}
 #cardbit-store .cbi-bar.cbi-slim .cbi-side{width:auto;margin:0;flex-direction:row;align-items:center;gap:12px}
 #cardbit-store .cbi-bar.cbi-slim .cbi-go{min-width:154px;min-height:42px}
+#cardbit-store .cbi-friday .cbs-art{width:150px;overflow:hidden}
+#cardbit-store .cbi-friday .cbs-art img{height:138px;transform:rotate(-7deg)}
+#cardbit-store .cbi-bar.cbi-friday.cbi-slim .cbi-copy h2{background-image:linear-gradient(180deg,#fff 26%,#ffb066)}
+#cardbit-store .cbi-bar.cbi-friday.cbi-slim .cbi-text b{color:#ffc48c}
 @media (max-width:1100px) and (min-width:761px){
   #cardbit-store .cbi-bar.cbi-slim.cbi-half{gap:14px}
   #cardbit-store .cbi-bar.cbi-slim .cbs-art > :nth-child(n+4){display:none}
@@ -2675,6 +2680,8 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
   #cardbit-store .cbs-cards a:first-child{margin-left:0}
   #cardbit-store .cbs-cards img{height:74px}
   #cardbit-store .cbs-cards .is-slab img{height:80px}
+  #cardbit-store .cbi-friday .cbs-art img{height:112px}
+  #cardbit-store .cbi-bar.cbi-friday.cbi-slim .cbi-text b span{display:inline-flex}
   #cardbit-store .cbi-bar.cbi-slim .cbi-copy{grid-column:2;grid-row:1;align-self:end}
   #cardbit-store .cbi-bar.cbi-slim .cbi-copy h2{font-size:min(25px,6.4vw);white-space:nowrap}
   #cardbit-store .cbi-bar.cbi-slim .cbi-text{margin-top:2px;font-size:min(12.2px,3.1vw);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2740,4 +2747,20 @@ button.cbpr-freepack:hover, button.cbpr-freepack:focus-visible { border-color:#7
   #cardbit-store .cbi-twice .cbi-side{grid-column:1/-1;width:auto;margin:0;flex-direction:row;align-items:center;gap:8px}
   #cardbit-store .cbi-twice .cbi-u{min-width:38px;padding:3px 2px}#cardbit-store .cbi-twice .cbi-u b{font-size:16px}#cardbit-store .cbi-twice .cbi-u small{font-size:9px}
   #cardbit-store .cbi-twice .cbi-go{flex:1 1 0;min-width:0;min-height:44px;font-size:16px}
+}
+/* Friday Five day (Dec 30 2026): three bars above the packs, so on phones the gold Top-Up Bonus lies down: art left, text right. */
+@media (max-width:760px){
+  #cardbit-store .cbi-bar.cbi-gold.cbi-gold-low{grid-template-columns:104px minmax(0,1fr);justify-items:stretch;align-items:center;gap:8px 12px;padding:12px;text-align:left}
+  #cardbit-store .cbi-gold-low .cbi-art,#cardbit-store .cbi-bar.cbi-gold-low:not(.cbi-half) .cbt-burst{width:104px;height:104px;margin:0}
+  #cardbit-store .cbi-gold-low .cbt-pct{font-size:15px;padding:3px 9px}
+  #cardbit-store .cbi-gold-low .cbi-copy{text-align:left;max-width:none}
+  #cardbit-store .cbi-gold-low .cbi-kicker{font-size:9.5px;letter-spacing:.1em;margin-bottom:3px}
+  #cardbit-store .cbi-gold-low .cbi-copy h2{font-size:min(21.5px,5.5vw);white-space:nowrap}
+  #cardbit-store .cbi-gold-low .cbi-text{font-size:12.5px;line-height:1.3;margin-top:3px}
+  #cardbit-store .cbi-gold-low .cbt-ex{margin:3px 0 0}
+  #cardbit-store .cbi-gold-low .cbi-side{grid-column:1/-1;width:auto;margin:0;flex-direction:row;align-items:center;gap:8px}
+  #cardbit-store .cbi-gold-low .cbi-u{min-width:38px;padding:4px 3px}
+  #cardbit-store .cbi-gold-low .cbi-u b{font-size:16px}
+  #cardbit-store .cbi-gold-low .cbi-u small{font-size:8px}
+  #cardbit-store .cbi-gold-low .cbi-go{flex:1 1 0;min-width:0;min-height:40px;padding:6px 8px}
 }

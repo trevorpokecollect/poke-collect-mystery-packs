@@ -1317,6 +1317,20 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(h.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       link('packs/'+enc(p.id),'Open the Box'+icon('arrow',16),'cb-primary cbi-go')+'</div></section>';
   }
+  /* SITE: the Friday Five banner above the packs (Trevor, Dec 30 2026: "banners on the website"): the slim row Box Hunt has, in the
+     pack's orange. It comes and goes with the pack itself (state.packs), so it can never show without it, and hides itself at
+     midnight. While only staff see the pack, staff can look at it with ?banner=friday. */
+  function fridayBar() {
+    const p = site() ? (state.packs || []).find(x => x.id === FRIDAY) : null;
+    if (!p || window.CardbitBarsPaused || (p.staffTest && !/[?&]banner=friday\b/.test(location.search))) return '';
+    const to = p.limited?.until, ms = Date.parse(to || '') - Date.now(), two = v => String(Math.floor(v)).padStart(2,'0'), href = 'packs/'+enc(p.id);
+    if (!(ms > 0)) return '';
+    const unit = (v, l) => '<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
+    return '<section class="cbi-bar cbi-friday cbi-slim" aria-label="Friday Five">'+link(href, '<img alt="" src="'+esc(wrapperThumb(p))+'" width="480" height="536" decoding="async">', 'cbs-art', 'tabindex="-1" aria-hidden="true"')+
+      '<div class="cbi-copy"><h2>Friday Five</h2><p class="cbi-text"><b>5 Cards for '+Number(p.priceBits).toLocaleString('en-US')+' Cardbits</b> <span>'+(p.staffTest ? 'Staff Preview' : 'Fridays Only, Until Midnight CT')+'</span></p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(to)+'">'+unit(ms/3600000,'Hrs')+unit(ms%3600000/60000,'Min')+unit(ms%60000/1000,'Sec')+'</div>'+
+      link(href, 'Open the Pack'+icon('arrow',16), 'cb-primary cbi-go')+'</div></section>';
+  }
   /* SITE: Massive Restock banner above the packs (Trevor, Dec 29 2026: "Let's make a banner on the website for massive
      restocks"). state.bigRestock lists the best new cards and slabs that are in a pack right now, so a pulled card drops
      off by itself. Each card opens the pack it is in. No countdown: the cards don't leave when the banner does. */
@@ -1718,13 +1732,15 @@
     // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.
     // Pack Pass first month off (Dec 21 2026): Trevor asked for its own bar tonight, on top of the others.
     // Massive Restock (Trevor, Dec 29 2026: "So it will have 3 tonight"): on top of the two, closest to the packs.
-    const rb=restockBar(); if (rb) show=show.concat([['restock',rb]]);
+    // Friday Five (Dec 30 2026): under the Top-Up Bonus, never counted toward the two. Massive Restock waits when that would make four.
+    const ff=fridayBar(); if (ff) { const i=show.findIndex(b=>b[0]==='topup'); show=[...show.slice(0,i+1),['friday',ff],...show.slice(i+1)].map(b=>b[0]==='topup'?[b[0],b[1].replace(' cbi-gold"',' cbi-gold cbi-gold-low"')]:b); } // three bars: the gold one is low on phones
+    const rb=ff&&show.length>2?'':restockBar(); if (rb) show=show.concat([['restock',rb]]);
     const pb=passOffBar(); if (pb) show=show.concat([['passoff',pb]]);
     const hb=holidayBar(); if (hb) show=show.concat([['holiday',hb]]);
     // Monday Madness (Dec 28 2026): the countdown to it, then its own banner. First in the row, never counted toward the two, so no
     // other bar steps aside for it.
     const mb=lurkBar()||madnessBar(); if (mb) show=[['madness',mb],...show];
-    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='madness'||b[0]==='inv'||b[1].includes(' cbi-gold"')?b[1]:half(b[1])).join('')+'</div>':'';
+    return show.length?'<div class="cbi-bars">'+show.map(b=>b[0]==='madness'||b[0]==='inv'||/ cbi-gold[" ]/.test(b[1])?b[1]:half(b[1])).join('')+'</div>':'';
   }
   const heroLitePhone = (() => {
     let full = false;
