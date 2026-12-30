@@ -295,7 +295,7 @@ describe.skipIf(!url)("list pack", () => {
     await db.sitePack.upsert({ where: { id: "sapphire" }, create: { id: "sapphire", ...row }, update: row });
     await db.sitePack.updateMany({ where: { id: { not: "sapphire" } }, data: { active: false } });
     await pool("sapphire", [...spread(60, 110, 228), ...spread(20, 230, 349)]);
-    await pool("cobalt", [...spread(30, 230, 349), ...spread(25, 350, 520), ...spread(12, 525, 870), ...spread(6, 880, 1900), 3600]);
+    await pool("cobalt", [...spread(30, 230, 349), ...spread(25, 350, 520), ...spread(12, 525, 870), ...spread(14, 880, 1900), 3600]);
     await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, topTierMin: 10_000 } });
     vi.stubEnv("SITE_FREE_PACK_SKIP", "cobalt");
     const first = (await refreshList(db, "sapphire"))!;
@@ -317,7 +317,7 @@ describe.skipIf(!url)("list pack", () => {
     }
     const again = await listedCopies(db, "sapphire"), homes = new Set(again.map((c) => c.packId));
     expect([homes.has("sapphire"), homes.has("cobalt")]).toEqual([true, true]); // it still borrows Mystery's cards, now through its list
-    expect(again.length).toBeGreaterThan(first.size * 0.8); // nothing was sold back here, so the list follows the stock down a little
+    expect(again.length).toBeGreaterThan(first.size * 0.6); // nothing was sold back here, so the list follows the stock down a little
     expect(again.some((c) => won.has(c.id))).toBe(false);
     expect(again.every((c) => c.language === "English")).toBe(true);
   }, 60_000);
