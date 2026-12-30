@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { CARDBIT_SHOP as shop } from "../lib/cardbit.server";
 import { newSeed } from "./draw";
-import { discordEntriesFor, shareEntriesFor } from "./site-rates.server";
+import { doubleNote, freeBoost } from "../site/promos/mew-mode";
+import { SITE_GIVEAWAY_SHOP, discordEntriesFor, shareEntriesFor } from "./site-rates.server";
 import { drawWindow, giveawayRegionOk, isSocial, paidEntries, SOCIAL } from "./rules";
 
 /** On unless SITE_GIVEAWAY_WHATNOT_USERNAME=off (then a tap on the invite unlocks the step again, as before Dec 19 2026). */
@@ -116,6 +117,8 @@ export async function enterOrBonus(
     if (!cfg?.enabled) throw Error("The daily giveaway is paused.");
     const now = new Date(),
       { day } = await activeRound(tx, now, store);
+    // Hours when every action counts twice (Trevor, Dec 30 2026); cardbit.com only.
+    const x = store === SITE_GIVEAWAY_SHOP ? freeBoost(now.getTime()) : 1;
     if (
       body.intent === "enter" &&
       body.expectedDay != null &&
@@ -189,7 +192,8 @@ export async function enterOrBonus(
         customerId,
         key: "whatnot:" + customerId,
         kind: "whatnot",
-        entries: SOCIAL.whatnot.entries,
+        entries: SOCIAL.whatnot.entries * x,
+        ...doubleNote(x),
       }, store);
       return;
     }
@@ -200,7 +204,8 @@ export async function enterOrBonus(
         customerId,
         key: "whatnot:" + customerId,
         kind: "whatnot",
-        entries: SOCIAL.whatnot.entries,
+        entries: SOCIAL.whatnot.entries * x,
+        ...doubleNote(x),
       }, store);
       if (bonus.day !== day) {
         const used = await tx.cardbitGiveawayEvent.findUnique({
@@ -219,10 +224,11 @@ export async function enterOrBonus(
         customerId,
         key,
         kind: "daily",
-        entries: 1,
+        entries: x,
+        ...doubleNote(x),
       }, store);
       if (entry.voided) throw Error("Your entry is under review.");
-      return { day, entered: true, dailyEntries: 1 };
+      return { day, entered: true, dailyEntries: entry.entries };
     }
     if (!tapped || tapped.voided) throw Error("Enter today's giveaway first.");
     if (
@@ -236,7 +242,8 @@ export async function enterOrBonus(
         customerId,
         key: network + ":" + customerId,
         kind: network,
-        entries: network === "discord" ? discordEntriesFor(day) : SOCIAL[network].entries,
+        entries: (network === "discord" ? discordEntriesFor(day) : SOCIAL[network].entries) * x,
+        ...doubleNote(x),
       }, store);
       return;
     }
@@ -247,7 +254,8 @@ export async function enterOrBonus(
         customerId,
         key: "share:" + day + ":" + customerId,
         kind: "share",
-        entries: share,
+        entries: share * x,
+        ...doubleNote(x),
       }, store);
       return;
     }

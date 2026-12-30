@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { siteRates } from "../../giveaway/site-rates.server";
 import { createEvent, EventError } from "../engage/events.server";
 import { SITE_GIVEAWAY_SHOP as shop, setSiteGiveaway, siteFundEntries } from "./promos.server";
@@ -25,6 +25,7 @@ const open = () => setSiteGiveaway(db, "test", { enabled: true, rulesUrl: "https
 describe.skipIf(!url)("Double Giveaway Entries event", () => {
   let a: Awaited<ReturnType<typeof db.siteCustomer.create>>;
   beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-05T18:00:00Z") }); // away from Dec 30 2026, when every action counts twice
     execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" });
   });
   beforeEach(async () => {
@@ -32,6 +33,7 @@ describe.skipIf(!url)("Double Giveaway Entries event", () => {
     a = await db.siteCustomer.create({ data: { email: "a@boost.test", name: "Ann A" } });
   });
   afterAll(async () => {
+    vi.useRealTimers();
     await wipe();
     await db.$disconnect();
   });

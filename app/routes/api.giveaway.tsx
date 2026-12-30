@@ -60,6 +60,8 @@ async function handle(request: Request, mutate: boolean) {
     // Double Giveaway Entries (Dec 17 2026): the window shows the boosted paid rate and a tag; staff see an upcoming one.
     const boost = await boostView(db, customer?.email ?? null).catch(() => null);
     if (boost) Object.assign(view, { purchaseEntries: view.purchaseEntries * boost.multiplier, entryBoost: boost });
+    // Hours when every action counts twice (Dec 30 2026): the window shows what each one adds right now.
+    if (boost?.all && boost.live) Object.assign(view, { shareEntries: view.shareEntries * 2, discordEntries: view.discordEntries * 2, freeBoost: 2 });
     // The big Whatnot button (Dec 26 2026), for accounts that have it; a failed lookup leaves today's step.
     const sample = !mutate && new URL(request.url).searchParams.get("whatnot") === "preview" ? whatnotStepPreview(view, customer) : null;
     const step = sample ? sample.whatnotStep : await whatnotStep(db, customer, view, { request }).catch(() => null);

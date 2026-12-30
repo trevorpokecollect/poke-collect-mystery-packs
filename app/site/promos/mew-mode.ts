@@ -43,9 +43,20 @@ export const MEW_ONCE = 100; // text alerts and a linked Discord account, once e
 export const MEW_DOUBLE_DAYS: readonly string[] = ["2026-12-26", "2027-01-15", "2027-01-28"];
 /** Double entries for part of a day (Trevor, Dec 29 2026: "let's do double giveaway entries from 4pm to midnight on cardbit top ups",
  *  "for the RGB mew giveaway"). Purchases count twice inside the hours; a postcard received at any time that day does too. */
-export const MEW_DOUBLE_HOURS: readonly { day: string; from: number; to: number }[] = [
+export const MEW_DOUBLE_HOURS: readonly { day: string; from: number; to: number; all?: true }[] = [
   { day: "2026-12-29", from: Date.UTC(2026, 11, 29, 22), to: Date.UTC(2026, 11, 30, 6) }, // 4 PM to midnight CT
+  // all: every way to earn entries counts twice, in this giveaway AND the Daily Giveaway (Trevor, Dec 30 2026: "Let's do double
+  // daily giveaway entries and double mew entries, but for all actions", "Starting at noon").
+  { day: "2026-12-30", from: Date.UTC(2026, 11, 30, 18), to: Date.UTC(2026, 11, 31, 6), all: true }, // 12 PM to midnight CT
 ];
+/** The hours when every action counts twice in both giveaways, or undefined. */
+export const doubleAll = (at: number) => MEW_DOUBLE_HOURS.find((w) => w.all && at >= w.from && at < w.to);
+/** Multiplier for everything that isn't a purchase or a postcard (those two have mewBoost and mewMailBoost). */
+export const freeBoost = (at: number) => (doubleAll(at) ? 2 : 1);
+/** Same for the Whatnot entries that come with a postcard: the whole Central day it was received. */
+export const mailFreeBoost = (day: string) => (MEW_DOUBLE_HOURS.some((w) => w.all && w.day === day) ? 2 : 1);
+/** The note on a doubled row; mewDoubleCatchUp skips rows that have one. */
+export const doubleNote = (x: number, note?: string) => (x > 1 ? { note: `${note ? note + " · " : ""}Double Entries x${x}` } : note ? { note } : {});
 const doubleHours = (at?: number) => (at === undefined ? undefined : MEW_DOUBLE_HOURS.find((w) => at >= w.from && at < w.to));
 /** Entry multiplier for a purchase credited on one Central day, at one moment of it. */
 export const mewBoost = (day: string, at?: number) => (MEW_DOUBLE_DAYS.includes(day) || doubleHours(at) ? 2 : 1);
