@@ -12,6 +12,7 @@ import type { PrismaClient } from "@prisma/client";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { siteOrigin } from "../core/auth.server";
+import { fridayMode } from "../core/friday";
 import { MADNESS_ID, madnessMode } from "../core/madness";
 import type { EventKind } from "../engage/events.server";
 import { spotlightEvents } from "../engage/spotlight.server";
@@ -308,6 +309,18 @@ export const EVENT_POSTS: readonly EventPost[] = [
     chatOnly: true,
     pin: { until: "2027-01-01T22:05:00Z", link: "/cardbits", label: "Buy Cardbits" },
     live: (env) => Boolean(hunt(env, "2027-01-01")),
+    event: "topup_bonus",
+  },
+  // The first Friday Five. Waits until customers can buy it (SITE_FRIDAY=on), so nothing names it before Trevor's OK.
+  {
+    id: "2027-01-01-friday-five",
+    at: "2027-01-01T18:06:00Z",
+    until: "2027-01-01T21:00:00Z",
+    body: "New pack! The Friday Five is here: 5 different cards from across the site for 2,500 Cardbits, sold only on Fridays. Get yours until midnight CT, with +20% Bonus Cardbits on every top-up today. cardbit.com",
+    art: ["fri-friday-five.jpg"],
+    pin: { until: "2027-01-01T22:05:00Z", link: "/packs/friday-five", label: "Open a Friday Five" },
+    live: (env, now) => fridayMode(now, env) === "on",
+    pack: "friday-five",
     event: "topup_bonus",
   },
   {

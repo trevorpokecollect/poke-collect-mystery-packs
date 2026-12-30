@@ -40,7 +40,7 @@ describe("event post copy", () => {
   });
   it("goes out at the CT times Trevor approved", () => {
     const ct = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "short", hour: "numeric", minute: "2-digit" });
-    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM", "Tue 9:05 AM", "Tue 4:05 PM", "Tue 10:00 PM", "Wed 9:05 AM", "Wed 12:06 PM", "Wed 4:05 PM", "Wed 10:00 PM", "Thu 9:05 AM", "Thu 4:05 PM", "Thu 11:05 PM", "Fri 9:05 AM", "Fri 4:05 PM", "Fri 10:00 PM"]);
+    expect(EVENT_POSTS.map((p) => ct(p.at).replace(/\s/g, " "))).toEqual(["Thu 4:05 PM", "Thu 7:45 PM", "Fri 11:05 AM", "Fri 6:05 PM", "Sat 10:05 AM", "Sun 12:05 PM", "Sun 4:05 PM", "Sun 8:05 PM", "Sun 10:30 PM", "Mon 9:05 AM", "Mon 4:05 PM", "Mon 8:05 PM", "Mon 10:00 PM", "Tue 9:05 AM", "Tue 4:05 PM", "Tue 10:00 PM", "Wed 9:05 AM", "Wed 12:06 PM", "Wed 4:05 PM", "Wed 10:00 PM", "Thu 9:05 AM", "Thu 4:05 PM", "Thu 11:05 PM", "Fri 9:05 AM", "Fri 12:06 PM", "Fri 4:05 PM", "Fri 10:00 PM"]);
   });
   it("pings @everyone at most twice a day (Trevor, Dec 26 2026)", () => {
     const days = new Map<string, number>();
@@ -202,6 +202,26 @@ describe.skipIf(!url)("event posts", () => {
     expect(await run(party.at, on)).toEqual([]);
     expect(await run(last.at, on)).toEqual([`${last.id}: discord posted`, `${last.id}: pinned`]);
     expect(sent(f)).toHaveLength(2);
+  });
+
+  it("posts the Friday Five once at noon, and only when customers can buy it", async () => {
+    const p = EVENT_POSTS.find((x) => x.id === "2027-01-01-friday-five")!, f = ok();
+    const run = (SITE_FRIDAY: string, iso = p.at) => runEventPosts(db, f, { ...env, SITE_FRIDAY, SITE_FRIDAY_FROM: "2027-01-01T12:00:00-06:00" }, at(iso, 1), [p]);
+    const row = { kind: "topup_bonus", title: "20%", multiplier: 20, startsAt: at("2027-01-01T06:00:00Z"), endsAt: at("2027-01-02T06:00:00Z") };
+    await db.siteEvent.deleteMany({ where: { id: "evt_post_five" } });
+    await db.siteEvent.create({ data: { id: "evt_post_five", ...row } });
+    const was = await db.sitePack.findUnique({ where: { id: "friday-five" }, select: { active: true } });
+    if (was) await db.sitePack.update({ where: { id: "friday-five" }, data: { active: true } });
+    else await db.sitePack.create({ data: { id: "friday-five", title: "Friday Five", priceBits: 2500, cardsPerPack: 5, active: true } });
+    expect((await run("staff"))[0]).toContain("waiting");
+    expect((await run("off"))[0]).toContain("waiting");
+    expect(await run("on", "2027-01-01T17:59:00Z")).toEqual([]);
+    expect(await run("on")).toEqual([`${p.id}: discord posted`, `${p.id}: pinned`]);
+    expect(await run("on")).toEqual([]);
+    expect(sent(f).map((m) => m.allowed_mentions.parse)).toEqual([["everyone"]]);
+    if (was) await db.sitePack.update({ where: { id: "friday-five" }, data: was });
+    else await db.sitePack.delete({ where: { id: "friday-five" } });
+    await db.siteEvent.deleteMany({ where: { id: "evt_post_five" } });
   });
 
   it("posts Friday's Box Hunt once, and only with the hunt and the 20% on", async () => {
