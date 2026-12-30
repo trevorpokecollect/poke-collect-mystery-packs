@@ -75,6 +75,16 @@ describe.skipIf(!url)("Level Rewards", () => {
     return clawLevelRewards(tx, customerId, key);
   });
 
+  it("lists what Levels 5 to 50 unlock, by level and with nothing to claim (Dec 30 2026)", async () => {
+    const v = (await levelRewardsView(db, await mk(8_480)))!; // Level 30
+    expect(v.early.map((s) => s.level)).toEqual([5, 10, 15, 20, 25, 30, 35, 40, 45, 50]);
+    expect(v.early.filter((s) => s.reached).at(-1)?.level).toBe(30);
+    expect(v.early[0]).toMatchObject({ xpAt: 80, spin: { name: "Ember Spin" }, rank: "Collector", extras: ["Streak Saver", "Hmm Emote"] });
+    expect(v.early[0].icons.map((i) => i.name)).toEqual(["Zappix", "Cryobyte", "Gloopix"]);
+    expect(v.nextEarly).toMatchObject({ label: "Level 35", xpAway: 5_090, pct: 0 });
+    expect(v.ready).toHaveLength(0);
+    expect((await levelRewardsView(db, await mk(42_400)))!.nextEarly).toBeNull();
+  });
   it("pays every level already passed once, however the claim is sent", async () => {
     const c = await mk(150_252); // Level 70, like the top account on Dec 30
     const v = (await levelRewardsView(db, c))!;

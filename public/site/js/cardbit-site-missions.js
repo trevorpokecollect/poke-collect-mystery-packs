@@ -278,7 +278,7 @@
   }
 
 
-  // ---- /rewards: Level Rewards (Trevor, Dec 30 2026): Levels 51 to 100 ----
+  // ---- /rewards: Level Rewards (Trevor, Dec 30 2026): Levels 5 to 100 ----
   // One-time Bonus Cardbits for every level past 50, a new BitBot every 5 levels, ranks and rings every 10, free
   // shipments from Level 60 and stars after 100. Data: /api/missions .levelRewards (app/site/rewards/level-rewards.server.ts);
   // null while the new levels aren't open to this collector, and then there is no tab.
@@ -295,26 +295,38 @@
       (state === 'ready' ? '<button type="button" class="cb-primary cblw-claim" data-lw-claim="' + s.step + '" aria-label="Claim the Level ' + s.level + ' Reward">Claim</button>'
         : '<span class="cblw-state">' + (state === 'done' ? '✓ Claimed' : 'Locked') + '</span>') + '</li>';
   }
+  // Levels 5 to 50 (Trevor, Dec 30 2026): Daily Spins, BitBots, ranks and emotes that open by themselves at the level.
+  const lwGives = s => [s.spin ? s.spin.name : '', s.icons.length > 1 ? s.icons.length + ' New BitBots' : s.icons.length ? s.icons[0].name : '', s.rank ? s.rank + ' Rank' : ''].filter(Boolean).join(' + ');
+  function lwEarly(s) {
+    const many = s.icons.length > 1;
+    const lines = [many ? s.icons.map(i => i.name).join(', ') : '', s.rank ? s.rank + ' Rank' : '', ...s.extras].filter(Boolean);
+    return '<li class="cblw-stop is-early is-' + (s.reached ? 'done' : 'ahead') + '"><span class="cblw-lv">Level ' + s.level + '</span>' +
+      '<span class="cblw-art' + (many ? ' is-trio' : '') + '">' + s.icons.slice(0, 3).map(i => '<img src="' + esc(i.url) + '?v=1" alt="" loading="lazy" decoding="async">').join('') + '</span>' +
+      '<b class="cblw-name">' + esc(many ? s.icons.length + ' New BitBots' : s.icons.length ? s.icons[0].name : 'Level ' + s.level) + '</b>' +
+      (s.spin ? '<span class="cblw-bits cblw-spin"><img src="/site/assets/cardbit-spin-' + esc(s.spin.id) + '-still.svg?v=1" alt="" width="26" height="26" loading="lazy" decoding="async">' + esc(s.spin.name) + '</span>' : '') +
+      lines.map(x => '<span class="cblw-extra">' + esc(x) + '</span>').join('') +
+      '<span class="cblw-state">' + (s.reached ? '✓ Unlocked' : 'Locked') + '</span></li>';
+  }
   function renderLevels(el, note) {
     const lr = data && data.levelRewards;
     if (!lr) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
     // Keep the road where the collector left it when a claim redraws the section.
     const old = el.querySelector('.cblw-road'), left = old ? old.scrollLeft : null;
-    const nx = lr.next, gives = [fmt(nx.bits) + ' Bonus Cardbits', nx.icon ? nx.icon.name : '', nx.rank ? nx.rank + ' Rank' : ''].filter(Boolean).join(' + ');
+    const nx = lr.nextEarly || lr.next, gives = lr.nextEarly ? lwGives(nx) : [fmt(nx.bits) + ' Bonus Cardbits', nx.icon ? nx.icon.name : '', nx.rank ? nx.rank + ' Rank' : ''].filter(Boolean).join(' + ');
     const levels = lr.ready.filter(s => !s.star), stars = lr.ready.length - levels.length;
     const what = [levels.length ? (levels.length === 1 ? levels[0].label : 'Levels ' + levels[0].level + ' to ' + levels[levels.length - 1].level) : '', stars ? lwPlural(stars, 'Star') : ''].filter(Boolean).join(' and ');
-    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-levels">Level Rewards</h2><p class="cbr-muted">Bonus Cardbits for Every Level Past 50, a New BitBot Every 5 Levels, and a New Rank and Ring Every 10 From Level 60.</p></div>' +
+    el.innerHTML = '<div class="cbr-section-head"><div><h2 id="rw-levels">Level Rewards</h2><p class="cbr-muted">A New BitBot Every 5 Levels, Daily Spins and Ranks on the Way to Level 50, Then Bonus Cardbits for Every Level Past It.</p></div>' +
       '<div class="cbms-side"><p class="cbms-tally"><b>Level ' + lr.level + (lr.stars ? ' ★' + fmt(lr.stars) : '') + '</b> ' + esc(lr.rank) + '</p></div></div>' +
       (lr.ready.length ? '<div class="cblw-ready"><img src="/site/assets/cardbit-bits-card-emblem.png" alt="" width="64" height="64"><div><small>Ready to Claim</small><b>' + fmt(lr.readyBits) + ' Bonus Cardbits</b><span>From ' + esc(what) + '</span></div>' +
         '<button type="button" class="cb-primary" data-lw-claim="all">' + (lr.ready.length > 1 ? 'Claim All (' + lr.ready.length + ')' : 'Claim') + '</button></div>' : '') +
       '<p role="status" class="cbms-status">' + esc(note || '') + '</p>' +
       '<div class="cblw-next"><p><b>' + fmt(nx.xpAway) + ' XP</b> to ' + esc(nx.label) + '</p><span>' + esc(gives) + '</span><div class="cbms-bar" role="progressbar" aria-label="Progress to ' + esc(nx.label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + nx.pct + '"><span style="width:' + Math.max(2, nx.pct) + '%"></span></div></div>' +
-      '<h3 class="cblw-h">The Road to Level 100</h3><ol class="cblw-road" tabindex="0" aria-label="Big Level Rewards">' + lr.road.map(lwRoad).join('') + '</ol>' +
-      '<ul class="cblw-perks"><li><b>' + fmt(lr.small.bits) + ' Cardbits</b><span>At Every Level in Between</span></li>' +
+      '<h3 class="cblw-h">The Road to Level 100</h3><ol class="cblw-road" tabindex="0" aria-label="Level Rewards From Level 5 to Level 100">' + lr.early.map(lwEarly).join('') + lr.road.map(lwRoad).join('') + '</ol>' +
+      '<ul class="cblw-perks"><li><b>' + fmt(lr.small.bits) + ' Cardbits</b><span>For Each Level in Between, After Level 50</span></li>' +
       '<li><b>' + (lr.ship.perMonth ? lr.ship.left + ' of ' + lr.ship.perMonth + ' Left This Month' : 'Free Shipments') + '</b><span>' + (lr.ship.perMonth ? 'Free ' + (lr.ship.perMonth === 1 ? 'Shipment' : 'Shipments') + ' From Your Level, Used by Itself' : '1 a Month From Level 60, 2 From Level 75') + '</span></li>' +
       '<li><b>★ Every ' + fmt(lr.star.xp) + ' XP</b><span>After Level 100: a Star and ' + fmt(lr.star.bits) + ' Cardbits, With No Limit</span></li></ul>' +
-      '<p class="cbr-muted cbml-fine">Each Level Reward Pays Once. If a Pack Is Reversed and You Drop Below a Level, Its Bonus Cardbits Are Taken Back. Free Shipments Reset on the 1st (Central) and Don’t Carry Over. <a href="/policies#level-rewards">Details</a></p>';
+      '<p class="cbr-muted cbml-fine">Rewards Up to Level 50 Unlock by Themselves. Each Bonus Cardbits Reward Pays Once. If a Pack Is Reversed and You Drop Below a Level, Its Bonus Cardbits Are Taken Back. Free Shipments Reset on the 1st (Central) and Don’t Carry Over. <a href="/policies#level-rewards">Details</a></p>';
     const road = el.querySelector('.cblw-road');
     if (left != null) road.scrollLeft = left;
     else lwCenter(el);

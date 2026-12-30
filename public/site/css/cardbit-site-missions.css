@@ -794,6 +794,12 @@
 .cblw-stop.is-done { border-color:rgba(0,230,225,.4); }
 .cblw-stop.is-done .cblw-state { color:var(--ms-cyan); }
 .cblw-stop.is-ahead .cblw-art { opacity:.8; }
+.cblw-art.is-trio > img { position:absolute; width:60px; height:60px; }
+.cblw-art.is-trio > img:nth-child(1) { top:2px; left:29px; }
+.cblw-art.is-trio > img:nth-child(2) { bottom:4px; left:0; }
+.cblw-art.is-trio > img:nth-child(3) { bottom:4px; right:0; }
+.cblw-spin { display:inline-flex; align-items:center; gap:5px; }
+.cblw-spin img { width:26px; height:26px; }
 .cblw-perks { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:14px 0 0; padding:0; list-style:none; }
 .cblw-perks li { padding:12px 14px; border:1px solid #22343a; border-radius:12px; background:#0b1719; }
 .cblw-perks b { display:block; color:#fff; font:800 15px/1.25 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif; }
