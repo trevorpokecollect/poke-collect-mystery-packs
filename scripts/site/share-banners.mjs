@@ -80,4 +80,7 @@ if (want('booster-box'))
 // Monday Madness (Dec 27 2026): five different items per box, sold on Mondays only.
 if (want('madness-box'))
   await shot('cardbit-share-madness-box.png', page({ glow: '#a855ff', title: 'Monday<br><span>Madness</span>', sub: '5 Items In Every Box: Graded Slabs, Singles or Sealed Products. Only on Mondays.', stage: `<img class="hero" src="${data('cardbit-latch-pack-madness-box.webp')}" alt="" style="width:400px;right:70px;top:-50px">` }));
+// Friday Five (Dec 30 2026): five singles per pack, sold on Fridays only.
+if (want('friday-five'))
+  await shot('cardbit-share-friday-five.png', page({ glow: '#ff7a1a', title: 'Friday<br><span>Five</span>', sub: '5 Cards In Every Pack, Pulled From Across the Site. Only on Fridays.', stage: `<img class="hero" src="${data('cardbit-latch-pack-friday-five.webp')}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
 await browser.close();

@@ -5,6 +5,7 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
+import { withFridayCopy } from "../site/core/friday";
 import { withMadnessCopy } from "../site/core/madness";
 import { SHUFFLE_HOW } from "../site/play/shuffle-copy";
 import { FairInputError, fairView, packProof, rotateSeed, setClientSeed } from "../site/play/fair.server";
@@ -150,7 +151,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
   if (!customerId) {
     return simplePage(
       "Verified Shuffle",
-      `${css}<h1>Verified Shuffle</h1><p class="sub">Every pack opening can be checked by you.</p>${proofHtml}${withMadnessCopy(SHUFFLE_HOW)}
+      `${css}<h1>Verified Shuffle</h1><p class="sub">Every pack opening can be checked by you.</p>${proofHtml}${withFridayCopy(withMadnessCopy(SHUFFLE_HOW))}
        <a class="btn" href="/sign-in?return_to=${encodeURIComponent(proof ? `${PATH}?pack=${proof.packId}` : PATH)}">Sign In to See Your Seeds</a>${verifierScript()}`,
       "",
       { index: PATH, description: "Verified Shuffle: how every Cardbit pack opening can be checked, with the seeds and pool behind each pull." },
@@ -181,7 +182,7 @@ async function page(customerId: string | null, flash?: { ok?: string; error?: st
        <button class="mini" name="op" value="client">Save</button></div></form>
      <form method="post"><button class="btn" name="op" value="rotate">Reveal &amp; New Seed</button>
        <p class="fine">Shows the current secret seed so you can verify past openings, then starts a fresh one.</p></form>
-     <h2>${proof ? `Your ${esc(proof.title)} Openings` : "Your Openings"}</h2>${ops}${proof ? `<p class="fine"><a href="${PATH}">See all your openings</a></p>` : ""}${withMadnessCopy(SHUFFLE_HOW)}${back}${verifierScript()}`,
+     <h2>${proof ? `Your ${esc(proof.title)} Openings` : "Your Openings"}</h2>${ops}${proof ? `<p class="fine"><a href="${PATH}">See all your openings</a></p>` : ""}${withFridayCopy(withMadnessCopy(SHUFFLE_HOW))}${back}${verifierScript()}`,
   );
 }
 

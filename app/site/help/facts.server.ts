@@ -2,6 +2,7 @@
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
 import { LADDER, LIST_PACK_NAMES, LIST_RULES, listMode, slabFillsMythic } from "../store/pick-list";
+import { FRIDAY_ID, fridayAnnounced, fridayHour, withFridayCopy } from "../core/friday";
 import { MADNESS_ID, madnessAnnounced, withMadnessCopy } from "../core/madness";
 import { shareHitConfig } from "../engage/share-hit.server";
 import { replayOn } from "../engage/replay.server";
@@ -65,6 +66,10 @@ function lineupFacts(): string[] {
   if (madnessAnnounced()) {
     const mix = LIST_RULES[MADNESS_ID];
     out.push(`- Monday Madness is a mystery box sold ONLY on Mondays, Central Time, until midnight CT, and it leaves the Packs page the rest of the week. It costs 3,500 Cardbits ($35) and holds ${mix.mix!.items} different items pulled from across the site. Each item can be a graded slab, a single or a factory-sealed product: a booster pack, or sometimes a tin, blister, bundle, collection or Elite Trainer Box, never a booster box (a box isn't promised one of each), never two of the same item in one box and never more than ${mix.mix!.maxJapanese} Japanese items in one box. The five items in a box always add up to at least ${mix.mix!.minBox.toLocaleString("en-US")} Cardbits: a box worth less is never given, it is picked again before the result is saved (the minimum is for the whole box; a single item can be worth less). It draws from a published list (not every item on Cardbit is on it); its page lists everything a box can hold right now. Odds show two ways: Each Item (odds for each of the ${mix.mix!.items} items, adds up to 100%) and Per Box (chance of at least one item of that tier in a box), plus the chance of at least one slab, sealed product or single per box. It opens with a box animation and plays only the stored result. Items go to My Vault: keep, ship or sell back at the offer shown at the time. Sealed packs never count toward the Pokédex.`);
+  }
+  if (fridayAnnounced()) {
+    const five = LIST_RULES[FRIDAY_ID].mix!, h = fridayHour();
+    out.push(`- Friday Five is a pack sold ONLY on Fridays, Central Time, from ${h === 12 ? "noon" : h === 0 ? "midnight" : `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`} until midnight CT, and it leaves the Packs page the rest of the week. It costs 2,500 Cardbits ($25) and holds ${five.items} different singles (raw cards: no graded slabs, no sealed products) pulled from across the site, English or Japanese, Modern or Vintage, in any condition: never two of the same card in one pack and never more than ${five.maxJapanese} Japanese cards in one pack. The five cards always add up to at least ${five.minBox.toLocaleString("en-US")} Cardbits: a pack worth less is never given, it is picked again before the result is saved (the minimum is for the whole pack; a single card can be worth less, and Sell Back pays less than Cardbit values). It draws from a published list (not every card on Cardbit is on it); its page lists every card a pack can hold right now. Odds show two ways: Each Card (adds up to 100%) and Per Pack (chance of at least one card of that tier in a pack). It never comes from a Free Pack or a Welcome Pack.`);
   }
   if (leftLineup("amethyst")) out.push("- The Wildcard Pack left the Packs page on Dec 26 2026 and can't be bought. Cards already pulled from it are unaffected. Its remaining cards were moved into the Pixel Pack and the Sapphire Pack on Dec 26.");
   for (const [id, name] of Object.entries(LIST_PACK_NAMES)) {
@@ -356,7 +361,7 @@ export function siteFacts(plansOpen: boolean): string {
       : []),
     "",
     "## Verified Shuffle (cardbit.com/verified-shuffle)",
-    htmlToText(withMadnessCopy(SHUFFLE_HOW)),
+    htmlToText(withFridayCopy(withMadnessCopy(SHUFFLE_HOW))),
     "- Every pack page has a Provably Fair badge (under the pack name) that opens cardbit.com/verified-shuffle?pack=<pack>: that pack's draw rule, current published pool version, the SHA-256 fingerprint of every card ID in it, a Card List link, a Check the Hash button that recomputes the fingerprint in the browser, how many paid openings carry a Verified Shuffle record, and (signed in) the customer's own openings of that pack.",
   ];
   if (plansOpen) {

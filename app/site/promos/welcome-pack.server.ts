@@ -20,6 +20,7 @@ import { freePackCheckState, signupWatchMode } from "./signup-watch.server";
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { isEscapeLock, notEscapeLocked, packEnded, SLAB_ALWAYS } from "../core/restock.server";
+import { FRIDAY_ID } from "../core/friday";
 import { isTestEmail, testCustomerIds } from "../core/test-accounts.server";
 import { priceKey } from "../core/stock.server";
 import { distinctPacks, maxDistinctPacks } from "../play/fair.server";
@@ -160,10 +161,11 @@ export async function slabInvasionKinds(db: Db): Promise<Map<string, string[]>> 
 /**
  * Packs no free pack ever lands on, whether or not they're on sale (Trevor, Dec 27 2026: "Make sure the free packs don't draw
  * booster"). Covers the Welcome Pack and every Free Pack, also one earned earlier and opened days later.
+ * Friday Five (five cards worth at least 1,100 together, Dec 30 2026) never comes up either, whatever the setting says.
  * SITE_FREE_PACK_SKIP = pack names in the address (/packs/<name>) or ids, comma separated, in place of this list; "none" leaves no pack out.
  */
 export const freePackSkips = (env: Record<string, string | undefined> = process.env): ReadonlySet<string> =>
-  new Set((env.SITE_FREE_PACK_SKIP?.trim() || "booster").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).map((s) => PACK_SLUGS[s] ?? s)); // the Booster Pack's id is "prism"
+  new Set([FRIDAY_ID, ...(env.SITE_FREE_PACK_SKIP?.trim() || "booster").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).map((s) => PACK_SLUGS[s] ?? s)]); // the Booster Pack's id is "prism"
 
 /** Whether a pack can ever come up on the Welcome Pack / Free Pack Spin (before stock): the reel shows only these. */
 export function freeSpinKind(p: { id: string; active?: boolean; priceBits: number; style?: string | null; itemKinds?: unknown }, invasion: Map<string, string[]>, env: Record<string, string | undefined> = process.env) {
