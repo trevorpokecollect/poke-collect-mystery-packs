@@ -2079,6 +2079,9 @@ main.cbr-page, main#cbp-main, main#rewards-main, main#board-main { min-height: c
   #cardbit-store .cb-shelf:has(> article.cb-pack-tile:nth-of-type(9)) .cb-edition-buy button.cb-tile-buy{font-size:13px;padding:5px 9px 5px 10px}
   #cardbit-store .cb-shelf:has(> article.cb-pack-tile:nth-of-type(9)) .cb-tile-pre{display:none}
 }
+/* "Friday Five" goes on two lines where one is too narrow, never "Friday ..." (Dec 30 2026). */
+#cardbit-store [data-edition-info="friday-five"] .cb-edition-buy .cb-tile-head h3{white-space:normal;line-height:1.05}
+#cardbit-store[data-chase-style="beside"] [data-edition-info="friday-five"] .cb-edition-name .cb-tile-head h3{white-space:normal;line-height:1.05}
 @media (max-width:730px){
   #cardbit-store .cb-shelf > .cb-box-tile{display:none}
   #cardbit-store .cb-shelf > .cb-feature-box{grid-column:1/-1;margin:0}

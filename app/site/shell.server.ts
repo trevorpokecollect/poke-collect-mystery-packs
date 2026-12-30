@@ -401,7 +401,7 @@ function portfolioLateTag(): string {
 }
 
 /** 480 px pack wrappers for shelves and the pack page portrait. The opening and share pictures keep the full files. */
-export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit", "holiday-box", "slab", "booster-box", "madness-box", "pixel", "crown", "sapphire", "vintage"] as const;
+export const PACK_THUMB_IDS = ["mystery", "booster", "gold", "japanese", "wildcard", "grail", "chase", "collector", "bit", "holiday-box", "slab", "booster-box", "madness-box", "friday-five", "pixel", "crown", "sapphire", "vintage"] as const;
 const packThumbs = () => Object.fromEntries(PACK_THUMB_IDS.map((id) => [id, fastUrl(`pack-${id}.webp`)]));
 
 /** Head hints: body + heading fonts, and the pack picture on a pack page (it's the biggest thing on screen). */
@@ -561,7 +561,8 @@ function storefrontShellHtml({ title = "cardbit · Packs and Singles", data = {}
     // Shelf order (Trevor, Dec 15 2026 9:08 AM CT): the Booster Mystery Box leads (top left of the desktop rows; on phones
     // its banner sits at the top). Collector, then Chase come right under it while they are on sale (asked for on
     // Dec 25 2026: "put collector pack at the top just below booster mystery", "Then chase below collector"), then the others.
-    "data-order": "madness-box,booster-box,collector,chase,pixel,grail,bit,crown,sapphire,vintage,mystery,booster,gold,japanese,wildcard",
+    // Friday Five leads the shelf on Fridays (Dec 30 2026).
+    "data-order": "madness-box,friday-five,booster-box,collector,chase,pixel,grail,bit,crown,sapphire,vintage,mystery,booster,gold,japanese,wildcard",
     "data-animate-header": "true",
     "data-autoplay-hero": "true",
     // Shop Packs on phones: Top Chases sit beside each pack (cardbit-site.css). Remove for the 3-card row under it.

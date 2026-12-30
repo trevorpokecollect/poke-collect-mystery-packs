@@ -33,7 +33,7 @@
     return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : Math.max(1, m) + 'm';
   }
   const when = iso => new Date(iso).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
-  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack', 'booster-box': 'Booster Mystery Box', 'madness-box': 'Monday Madness' };
+  const PACKS = { cobalt: 'Mystery Pack', prism: 'Booster Pack', gold: 'Gold Pack', ember: 'Japanese Pack', amethyst: 'Wildcard Pack', 'booster-box': 'Booster Mystery Box', 'madness-box': 'Monday Madness', 'friday-five': 'Friday Five Pack' };
   const onPack = id => PACKS[id] ? ' on ' + PACKS[id] + (/Box$/.test(PACKS[id]) ? 'es' : 's') : ' on Every Paid Pack';
   // Same wording as dealText() in app/site/engage/events.server.ts (12 Days of Cardbit deals, Dec 2026).
   function what(e) {
@@ -206,7 +206,7 @@
         if (h1) {
           let b = h1.parentElement.querySelector('.cbe-limited-chip');
           if (!b) { b = document.createElement('p'); b.className = 'cbe-limited-chip'; h1.after(b); }
-          const t = p.id === 'madness-box' ? '⏳ Mondays Until Midnight CT · ' + left(p.until) + ' Left' : '⏳ ' + esc(p.label) + (/\b(Edition|Only)$/i.test(p.label) ? '' : ' Edition') + ' · Available for ' + left(p.until) + ' More';
+          const t = p.id === 'madness-box' ? '⏳ Mondays Until Midnight CT · ' + left(p.until) + ' Left' : p.id === 'friday-five' ? '⏳ Fridays Until Midnight CT · ' + left(p.until) + ' Left' : '⏳ ' + esc(p.label) + (/\b(Edition|Only)$/i.test(p.label) ? '' : ' Edition') + ' · Available for ' + left(p.until) + ' More';
           if (b.innerHTML !== t) b.innerHTML = t;
         }
       }
@@ -233,6 +233,8 @@
   function stockLabel(p) {
     // Staff Test (Dec 8 2026): switched off for customers; only staff and test accounts see this pack.
     if (p.staffTest) return { cls: 'is-staff', text: 'Staff Test', html: 'Staff<span class="cbe-x"> Test</span>' };
+    // Friday Five borrows its cards all day, so it always looks restocked; and its number of packs is never shown.
+    if (p.id === 'friday-five') return null;
     const left = Number(p.remaining);
     if (!Number.isFinite(left) || left <= 0) return null;
     if (left <= LOW_STOCK) return { cls: 'is-low', text: 'Only ' + left.toLocaleString('en-US') + ' Left' };

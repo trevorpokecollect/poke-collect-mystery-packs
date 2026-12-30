@@ -86,6 +86,10 @@ startPickListClock(db);
 import { startMadnessClock } from "./core/madness.server";
 startMadnessClock(db);
 
+// Friday Five (Trevor, Dec 30 2026): on sale every Friday, noon to midnight CT. SITE_FRIDAY unset = off sale.
+import { startFridayClock } from "./core/friday.server";
+startFridayClock(db);
+
 // Headline giveaway prize hold (Trevor, Dec 23 2026: the green Mew): keeps it out of the Card Shop and every pack.
 // SITE_PRIZE_HOLD=off returns it to Drafts.
 import { startPrizeHoldClock } from "./promos/prize-hold.server";

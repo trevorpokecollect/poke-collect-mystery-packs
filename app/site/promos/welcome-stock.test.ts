@@ -34,7 +34,7 @@ describe("Welcome Pack stock (Trevor, Dec 6 2026)", () => {
     const pack = { id: "prism", active: true, priceBits: 1200, itemKinds: ["card"] };
     expect(freeSpinKind(pack, new Map())).toBe(false); // the reel doesn't show it either
     expect(freeSpinKind(pack, new Map(), { SITE_FREE_PACK_SKIP: "none" })).toBe(true);
-    expect([...freePackSkips({ SITE_FREE_PACK_SKIP: " Booster, gold " })]).toEqual(["prism", "gold"]);
+    expect([...freePackSkips({ SITE_FREE_PACK_SKIP: " Booster, gold " })]).toEqual(["friday-five", "prism", "gold"]); // Friday Five never comes up, whatever is set
   });
   it("keeps packs during a live Slab Invasion (kinds before the event) and reads singles only", async () => {
     let where: unknown = null;

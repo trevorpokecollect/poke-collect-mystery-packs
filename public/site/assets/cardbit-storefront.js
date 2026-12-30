@@ -28,7 +28,9 @@
     /* SITE: Booster Mystery Box (Trevor, Dec 8 2026): five different sealed booster packs per box. */
     'booster-box': { name: 'Booster Mystery Box', slug: 'booster-box', hue: '#45e3ec', line: 'Five Sealed Booster Packs', detail: 'A Cardbit Box Holding Five Sealed Booster Packs.' },
     /* SITE: Monday Madness (Trevor, Dec 27 2026): Mondays only; five items drawn from singles, slabs and booster packs across the site. */
-    'madness-box': { name: 'Monday Madness', slug: 'madness-box', hue: '#a855ff', line: 'Five Slabs, Singles or Sealed Products', detail: 'A Violet Cardbit Box With a Slab, Two Singles and Two Booster Packs Fanned Out of the Top.' }
+    'madness-box': { name: 'Monday Madness', slug: 'madness-box', hue: '#a855ff', line: 'Five Slabs, Singles or Sealed Products', detail: 'A Violet Cardbit Box With a Slab, Two Singles and Two Booster Packs Fanned Out of the Top.' },
+    /* SITE: Friday Five (Trevor, Dec 30 2026): Fridays only; five singles drawn from every pack. */
+    'friday-five': { name: 'Friday Five', slug: 'friday-five', hue: '#ff7a1a', line: 'Five English or Japanese Singles', detail: 'Latch Raises Both Arms Under Five Glowing Cards on Hot Orange Foil.' }
   };
   const poolBySlug = new Map(Object.entries(editions).map(([pool, edition]) => [edition.slug, pool]));
   const editionProducts = {cobalt:'10414094975138',prism:'10414095007906',gold:'10414095040674',ember:'10414095073442',amethyst:'10414095106210'};
@@ -86,7 +88,8 @@
     'holiday-box':['pokemon','modern','vintage','english','japanese'],
     slab:['pokemon','psa','cgc','bgs','tag','modern','vintage','english','japanese'],
     'booster-box':['pokemon','booster-packs','modern','vintage','english','japanese'],
-    'madness-box':['pokemon','booster-packs','psa','cgc','tag','modern','vintage','english','japanese']
+    'madness-box':['pokemon','booster-packs','psa','cgc','tag','modern','vintage','english','japanese'],
+    'friday-five':['pokemon','modern','vintage','english','japanese']
   };
   // Staff-picked pack.tags win; a pack with none (or not loaded) shows its default chips.
   function categoryTags(id, compact=false) {
@@ -422,9 +425,10 @@
   const CHASE_SLOTS = 3;
   let chaseClaims = null;
   /* SITE (Dec 28 2026): Monday Madness draws from every pack, so it sits outside this rule. Its own five are the box's real
-     biggest hits (Gold held the 40,500 Umbreon ex, so the box led with a 10,697 card), and it never takes one off a pack. */
+     biggest hits (Gold held the 40,500 Umbreon ex, so the box led with a 10,697 card), and it never takes one off a pack.
+     Friday Five the same (Dec 30 2026). */
   function sharedChases() {
-    const all = state?.packs || [], packs = all.filter(p => p.id !== MADNESS);
+    const all = state?.packs || [], packs = all.filter(p => p.id !== MADNESS && p.id !== 'friday-five');
     const sig = packs.map(p => p.id + ':' + p.remaining + ':' + (p.cards || []).length + ':' + p.priceBits).join('|');
     if (chaseClaims && chaseClaims.packs === all && chaseClaims.sig === sig) return chaseClaims.byPack;
     const lists = new Map(packs.map(p => [p.id, ownChases(p, Infinity)]));
@@ -595,6 +599,8 @@
      full-width banner, on phones and computers. Three tags say what a box can hold, the same on the banner and the box page
      (Trevor, Dec 28 2026: 'just be like tags that say "Slabs - Sealed - Singles"'). On computers the banner is one low row. */
   const MADNESS = 'madness-box';
+  /* SITE: Friday Five (Trevor, Dec 30 2026: "make it friday exclusive"): a normal five-card pack tile, first on the shelf, Fridays only. */
+  const FRIDAY = 'friday-five';
   const madnessTags = '<ul class="cb-mad-tags" aria-label="What Can Be Inside"><li>Slabs</li><li>Sealed</li><li>Singles</li></ul>';
   const madnessBox = () => site() ? (state.packs || []).find(p => p.id === MADNESS) || null : null;
   const BOX_COPY = {
@@ -2902,7 +2908,7 @@
     const controls = /* SITE: quantity picker, Trevor Nov 30 2026 */ (site() && available && window.CardbitMultiPack ? window.CardbitMultiPack.picker(pack) : '') + checkout + (available ? link('demo/' + enc(pack.id), icon('play',15) + demoOpeningLabel,'cb-secondary') : '');
     const factLabels = [isBox ? 'Box Size' : 'Pack Size','Pool Size','Price'];
     /* SITE: the pack count shows only once it is low, as "Only N Left" (under 100 packs) (Trevor, Dec 5 2026). */
-    const lowStock = site() && pack.id !== MADNESS /* no box counts (Trevor, Dec 25 2026) */ && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
+    const lowStock = site() && pack.id !== MADNESS /* no box counts (Trevor, Dec 25 2026) */ && pack.id !== FRIDAY /* its list refills all day */ && Number(pack.remaining) > 0 && Number(pack.remaining) < LOW_STOCK;
     const poolFact = !site() ? '<div><small>' + factLabels[1] + '</small><b>' + plural(pack.remaining, 'pack') + '</b></div>' :
       lowStock ? '<div class="cb-fact-low"><small>' + (isBox ? 'Boxes' : 'Packs') + ' Left</small><b>Only ' + number(pack.remaining) + ' Left</b></div>' : '';
     const factsMarkup = (isBox && pack.id !== MADNESS ? kindOdds(pack) : '') + '<div class="cb-facts' + (site() && !poolFact ? ' cb-facts-2' : '') + '"><div><small>' + factLabels[0] + '</small><b>' + plural(count, isBox ? (pack.boosterOnly ? 'booster pack' : 'item') : slabOnly ? 'slab' : 'card') +
@@ -2921,7 +2927,7 @@
 
     return '<div class="cb-wrap cb-page" data-fixture-odds>' + bread('packs', 'All Packs') + '<div class="cb-detail cb-detail-with-odds">' + portrait + intro +
       '</div>' + (/* SITE */ site() && !walkthrough ? topChaseSpot(pack, inStock) : '') + '<section class="cb-pool"><div class="cb-section-head"><div>' +
-      '<h2>' + (isBox ? 'Inside This Box' : 'Inside This Edition') + '</h2></div>' + (/* SITE */ site() && (pack.id === MADNESS || !(remaining > 0 && remaining < LOW_STOCK)) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
+      '<h2>' + (isBox ? 'Inside This Box' : 'Inside This Edition') + '</h2></div>' + (/* SITE */ site() && (pack.id === MADNESS || pack.id === FRIDAY || !(remaining > 0 && remaining < LOW_STOCK)) ? '' : '<span>' + plural(remaining, 'eligible copy') + '</span>') + '</div>' +
       poolNote + tiles + fullList + (/* SITE: sealed boosters have no card condition */ site() && !pack.boosterOnly ? conditionGuide(pack) : '') + '</section>' + pages.detailsForPack(pack,pack,odds,path+'/pool') + (/* SITE */ site() ? restockHistory(pack) : '') + '</div>';
   }
   /* SITE (Trevor, Dec 6 2026): Top Chase bar on one-card pack pages: a slim bar with the highest Card Shop price card
@@ -3375,9 +3381,9 @@
         /* SITE: a pack that was sold and has ended (server sets data-pack-ended, Dec 11 2026) says so, with Shop Packs. */
         const ended=!p&&root.dataset.packEnded&&root.dataset.packEndedId===id?root.dataset.packEnded:'';
         /* Monday Madness is back every week (Dec 28 2026). */
-        const back=ended&&id===MADNESS;
-        body=p?packDetail(p,sub==='walkthrough'):back?empty('Back Next Monday',ended+' Is Sold Only on Mondays. Items Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):ended?empty('This Pack Has Ended',ended+' Is No Longer For Sale. Cards Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):missing();
-        title=p?packTitle(p)+' pack':back?'Back Next Monday':ended?'This Pack Has Ended':'Unavailable Pack';}
+        const back=ended&&(id===MADNESS||id===FRIDAY);
+        body=p?packDetail(p,sub==='walkthrough'):back&&id===FRIDAY?empty('Back Next Friday',ended+' Is Sold Only on Fridays. Cards Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):back?empty('Back Next Monday',ended+' Is Sold Only on Mondays. Items Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):ended?empty('This Pack Has Ended',ended+' Is No Longer For Sale. Cards Already Opened From It Stay in Their Owners’ Vaults.','Shop Packs','packs','pack'):missing();
+        title=p?packTitle(p)+' pack':back?(id===FRIDAY?'Back Next Friday':'Back Next Monday'):ended?'This Pack Has Ended':'Unavailable Pack';}
       else if(base==='demo'&&appSeriesEnabled({id})){
         body='<section class="cb-wrap cb-page" data-series-pool>'+bread('packs/'+id,packTitle({id}))+'<h1>'+esc(packTitle({id}))+' Opening</h1><p class="cb-sub" data-series-source role="status">Loading This Product’s Card Pool…</p><div data-series-opening></div></section>';
         title='Open a '+packTitle({id})+' pack';
