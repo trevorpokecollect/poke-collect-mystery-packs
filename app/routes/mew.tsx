@@ -46,7 +46,7 @@ const page = (p: Omit<MewPage, "card" | "bits">, extra = "", err?: string, statu
 /** The "+50 Entries!" note after a claim's redirect. Only amounts a claim can add are shown. */
 const justAdded = (request: Request) => {
   const n = Number(new URL(request.url).searchParams.get("added"));
-  return [MEW_DAILY, MEW_DAILY + MEW_WEEK_BONUS, MEW_ONCE, MEW_WHATNOT].includes(n) ? n : undefined;
+  return [MEW_DAILY, MEW_DAILY + MEW_WEEK_BONUS, MEW_ONCE, MEW_WHATNOT].some((v) => v === n || v * 2 === n) ? n : undefined;
 };
 
 type Customer = Awaited<ReturnType<typeof currentCustomer>>;

@@ -31,7 +31,7 @@ import { MEGA_SHOP } from "./holiday.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
 import { smsJoined } from "./sms-consent";
 import { openedInvite } from "./whatnot-step.server";
-import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, MEW_DOUBLE_HOURS, mewBoost, mewBoostEnds, mewLive, mewMailBoost, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewPushMode, mewWhatnotMode, mewWhatnotOn } from "./mew-mode";
+import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, MEW_DOUBLE_HOURS, doubleAll, doubleNote, freeBoost, mailFreeBoost, mewBoost, mewBoostEnds, mewLive, mewMailBoost, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewPushMode, mewWhatnotMode, mewWhatnotOn } from "./mew-mode";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -97,8 +97,9 @@ export async function mewFriendEntries(tx: Tx, topup: { id: string; customerId: 
   await mewRound(tx);
   if ((await tx.cardbitGiveawayEvent.count({ where: { shop: MEW_SHOP, customerId, kind: "friend", voided: false } })) >= MEW_FRIEND_MAX) return;
   await ensurePerson(tx, customerId);
-  await post(tx, { day: MEW_DAY, customerId, key: "friend:" + topup.id, kind: "friend", entries: MEW_FRIEND, note: `Friend ${topup.customerId}` }, MEW_SHOP);
-  await addNotice(tx, customerId, { kind: "giveaway", title: `+${MEW_FRIEND} Mew Giveaway Entries`, body: "A friend you invited made their first top-up.", href: "/mew", dedupeKey: `mew-2027-friend-${topup.id}` });
+  const x = freeBoost(now.getTime()), entries = MEW_FRIEND * x;
+  await post(tx, { day: MEW_DAY, customerId, key: "friend:" + topup.id, kind: "friend", entries, ...doubleNote(x, `Friend ${topup.customerId}`) }, MEW_SHOP);
+  await addNotice(tx, customerId, { kind: "giveaway", title: `+${entries.toLocaleString("en-US")} Mew Giveaway Entries`, body: "A friend you invited made their first top-up.", href: "/mew", dedupeKey: `mew-2027-friend-${topup.id}` });
 }
 
 /** A refunded or charged-back top-up loses its entries, and so does the friend who invited that collector. After the drawing
@@ -117,7 +118,7 @@ export async function voidMewFundEntries(tx: Tx, topupId: string) {
 export async function mewDoubleCatchUp(db: PrismaClient, now = new Date()) {
   let fixed = 0;
   for (const w of MEW_DOUBLE_HOURS) {
-    if (now.getTime() < w.from || now.getTime() > w.to + 3_600_000) continue;
+    if (w.all || now.getTime() < w.from || now.getTime() > w.to + 3_600_000) continue; // all: doubleAllCatchUp
     fixed += await db.$transaction(async (tx) => {
       await lockDesk(tx, MEW_SHOP);
       const { count } = await tx.cardbitGiveawayEvent.updateMany({
@@ -126,6 +127,26 @@ export async function mewDoubleCatchUp(db: PrismaClient, now = new Date()) {
       });
       return count;
     });
+  }
+  return fixed;
+}
+
+/** The same for the hours when every action counts twice, in both giveaways. Closed drawings are left alone. */
+export async function doubleAllCatchUp(db: PrismaClient, now = new Date()) {
+  let fixed = 0;
+  for (const w of MEW_DOUBLE_HOURS) {
+    if (!w.all || now.getTime() < w.from || now.getTime() > w.to + 3_600_000) continue;
+    for (const shop of [MEW_SHOP, SITE_GIVEAWAY_SHOP])
+      fixed += await db.$transaction(async (tx) => {
+        await lockDesk(tx, shop);
+        const open = (await tx.cardbitGiveawayRound.findMany({ where: { shop, closedAt: null, closesAt: { gt: new Date(w.from) } }, select: { day: true } })).map((x) => x.day);
+        const rows = await tx.cardbitGiveawayEvent.findMany({
+          where: { shop, day: { in: open }, kind: { in: ["purchase", "daily", "week", "friend", "texts", "whatnot", "facebook", "instagram", "discord", "share"] }, actor: null, postedAt: { gte: new Date(w.from), lt: new Date(w.to) }, OR: [{ note: null }, { NOT: { note: { contains: "Double " } } }] },
+          select: { id: true, entries: true, note: true },
+        });
+        for (const e of rows) await tx.cardbitGiveawayEvent.update({ where: { id: e.id }, data: { entries: e.entries * 2, ...doubleNote(2, e.note ?? undefined) } });
+        return rows.length;
+      }, { timeout: 30_000 });
   }
   return fixed;
 }
@@ -181,12 +202,13 @@ export async function claimMew(db: PrismaClient, customer: Entrant, input: { reg
         if (others >= MEW_ACCOUNTS_PER_IP)
           throw new MewError(`Today's Free Entries Are Used Up on This Internet Connection (${MEW_ACCOUNTS_PER_IP} Accounts per Connection). Try From Another Connection Today.`, 429);
       }
-      await tx.siteAdventClaim.create({ data: { event: MEW_EVENT, customerId, door, day, ipKey, entries: MEW_DAILY } });
-      await post(tx, { day: MEW_DAY, customerId, key: `daily:${day}:${customerId}`, kind: "daily", entries: MEW_DAILY }, MEW_SHOP);
+      const x = freeBoost(now.getTime());
+      await tx.siteAdventClaim.create({ data: { event: MEW_EVENT, customerId, door, day, ipKey, entries: MEW_DAILY * x } });
+      await post(tx, { day: MEW_DAY, customerId, key: `daily:${day}:${customerId}`, kind: "daily", entries: MEW_DAILY * x, ...doubleNote(x) }, MEW_SHOP);
       const claims = await tx.siteAdventClaim.count({ where: { event: MEW_EVENT, customerId } });
-      if (claims % MEW_WEEK_DAYS) return { entries: MEW_DAILY, replay: false };
-      await post(tx, { day: MEW_DAY, customerId, key: `week:${claims / MEW_WEEK_DAYS}:${customerId}`, kind: "week", entries: MEW_WEEK_BONUS }, MEW_SHOP);
-      return { entries: MEW_DAILY + MEW_WEEK_BONUS, replay: false };
+      if (claims % MEW_WEEK_DAYS) return { entries: MEW_DAILY * x, replay: false };
+      await post(tx, { day: MEW_DAY, customerId, key: `week:${claims / MEW_WEEK_DAYS}:${customerId}`, kind: "week", entries: MEW_WEEK_BONUS * x, ...doubleNote(x) }, MEW_SHOP);
+      return { entries: (MEW_DAILY + MEW_WEEK_BONUS) * x, replay: false };
     },
     { timeout: 20_000 },
   );
@@ -213,9 +235,10 @@ export async function claimMewOnce(db: PrismaClient, customer: Entrant, what: Me
         proof = smsJoined(m) ? m!.smsPhone : null;
       } else proof = (await tx.siteDiscordLink.findUnique({ where: { customerId }, select: { discordUserId: true } }))?.discordUserId;
       if (!proof) throw new MewError(what === "texts" ? "Join Cardbit text alerts first, then claim your entries." : "Link your Discord account first, then claim your entries.");
-      const event = await post(tx, { day: MEW_DAY, customerId, key: `${what}:${sha(proof)}`, kind: what, entries: MEW_ONCE }, MEW_SHOP);
+      const x = freeBoost(now.getTime());
+      const event = await post(tx, { day: MEW_DAY, customerId, key: `${what}:${sha(proof)}`, kind: what, entries: MEW_ONCE * x, ...doubleNote(x) }, MEW_SHOP);
       if (event.customerId !== customerId) throw new MewError(`That ${what === "texts" ? "phone number" : "Discord account"} already earned entries on another Cardbit account.`);
-      return { entries: MEW_ONCE, replay: false };
+      return { entries: MEW_ONCE * x, replay: false };
     },
     { timeout: 20_000 },
   );
@@ -273,10 +296,11 @@ export async function claimMewWhatnot(db: PrismaClient, customer: Entrant & { em
       const taken =
         (await tx.cardbitGiveawayPerson.count({ where: { ...other, shop: { in: [MEW_SHOP, SITE_GIVEAWAY_SHOP] }, whatnotUsernameKey: named.key } })) ||
         (await tx.siteWhatnotClaim.count({ where: { ...other, usernameKey: named.key } }));
-      const event = taken ? null : await post(tx, { day: MEW_DAY, customerId, key: `whatnot:${sha(named.key)}`, kind: "whatnot", entries: MEW_WHATNOT }, MEW_SHOP);
+      const x = freeBoost(now.getTime());
+      const event = taken ? null : await post(tx, { day: MEW_DAY, customerId, key: `whatnot:${sha(named.key)}`, kind: "whatnot", entries: MEW_WHATNOT * x, ...doubleNote(x) }, MEW_SHOP);
       if (event?.customerId !== customerId) throw new MewWhatnotNameError("That Whatnot username is already linked to another Cardbit account.");
       await tx.cardbitGiveawayPerson.update({ where: personKey(customerId), data: { whatnotAt: now, whatnotUsername: named.name, whatnotUsernameKey: named.key } });
-      return { entries: MEW_WHATNOT, replay: false };
+      return { entries: MEW_WHATNOT * x, replay: false };
     },
     { timeout: 20_000 },
   );
@@ -293,8 +317,9 @@ export async function mewMailIn(tx: Tx, e: { customerId: string; ref: string; re
   await post(tx, { day: MEW_DAY, customerId: e.customerId, key: "mail:" + e.ref, kind: "mail-in", entries, actor: e.actor, note: `Postcard ${e.ref} received ${e.receivedOn}` }, MEW_SHOP);
   // The Whatnot entries without Whatnot: once per person, by postcard or on /mew, never both (Official Rules G2).
   if (mewWhatnotOn(e.now.getTime()) && !(await tx.cardbitGiveawayEvent.findFirst({ where: { shop: MEW_SHOP, customerId: e.customerId, kind: "whatnot" } }))) {
-    await post(tx, { day: MEW_DAY, customerId: e.customerId, key: "whatnot-mail:" + e.customerId, kind: "whatnot", entries: MEW_WHATNOT, actor: e.actor, note: `With postcard ${e.ref}, no Whatnot needed` }, MEW_SHOP);
-    entries += MEW_WHATNOT;
+    const x = mailFreeBoost(e.receivedOn);
+    await post(tx, { day: MEW_DAY, customerId: e.customerId, key: "whatnot-mail:" + e.customerId, kind: "whatnot", entries: MEW_WHATNOT * x, actor: e.actor, ...doubleNote(x, `With postcard ${e.ref}, no Whatnot needed`) }, MEW_SHOP);
+    entries += MEW_WHATNOT * x;
   }
   return { entries };
 }
@@ -318,11 +343,11 @@ export async function mewMine(db: Db, customerId: string, now = new Date()) {
  *  that opened the /mew preview (sample numbers). The bar goes away two days after the drawing. */
 export async function mewBar(db: Db, customer: Pick<SiteCustomer, "id" | "email"> | null, cookie: string | null, now = new Date()) {
   const push = mewPushMode() === "on" || (mewPushMode() === "staff" && isTestEmail(customer?.email));
-  const base = { closesAt: new Date(MEW_CLOSES_UTC).toISOString(), drawAt: new Date(MEW_DRAW_UTC).toISOString(), per100: MEW_PER_100, daily: MEW_DAILY, push };
+  const base = { closesAt: new Date(MEW_CLOSES_UTC).toISOString(), drawAt: new Date(MEW_DRAW_UTC).toISOString(), per100: MEW_PER_100, daily: MEW_DAILY * freeBoost(now.getTime()), push };
   if (mewPublic(now.getTime())) {
     if (now.getTime() >= MEW_BAR_ENDS_UTC) return null;
     const mine = customer ? await mewMine(db, customer.id, now) : null;
-    return { ...base, phase: mewPhase(now.getTime()), boost: mewBoost(cardbitDay(now), now.getTime()), boostEndsAt: mewBoostEnds(cardbitDay(now), now.getTime()), entries: mine?.entries ?? 0, claimed: mine?.claimed ?? false };
+    return { ...base, phase: mewPhase(now.getTime()), boost: mewBoost(cardbitDay(now), now.getTime()), all: !!doubleAll(now.getTime()), boostEndsAt: mewBoostEnds(cardbitDay(now), now.getTime()), entries: mine?.entries ?? 0, claimed: mine?.claimed ?? false };
   }
   if (mewMode() === "off" || !mewPreviewCookie(cookie) || !isTestEmail(customer?.email)) return null;
   return { ...base, phase: "open" as const, boost: 1, entries: 1550, claimed: false, preview: true };
@@ -337,6 +362,8 @@ export async function ensureMewNotice(db: PrismaClient, customerId: string, now 
   if (mewWhatnotOn(now.getTime()) && !(await db.siteNotice.count({ where: { dedupeKey: `${customerId}:mew-2027-whatnot` } })) && !(await db.cardbitGiveawayEvent.count({ where: { shop: MEW_SHOP, customerId, kind: "whatnot" } })))
     return addNotice(db, customerId, { kind: "giveaway", title: `New: +${MEW_WHATNOT.toLocaleString("en-US")} Mew Giveaway Entries`, body: "Join Whatnot, or add the username you already have. It's free, optional and counts once.", href: "/mew#mw-whatnot", dedupeKey: "mew-2027-whatnot" });
   if (mewBoost(day, now.getTime()) < 2) return null;
+  if (doubleAll(now.getTime()))
+    return addNotice(db, customerId, { kind: "giveaway", title: "Double Giveaway Entries Until Midnight CT", body: `Every $1 of Cardbits adds ${MEW_PER_100 * 2} Mew and ${MEW_PER_100 * 2} Daily Giveaway entries. Free entries count twice too.`, href: "/mew", dedupeKey: `mew-2027-2x-${day}` });
   if (mewBoost(day) < 2)
     return addNotice(db, customerId, { kind: "giveaway", title: "Double Mew Giveaway Entries Tonight", body: `Every $1 of Cardbits adds ${MEW_PER_100 * 2} entries until midnight CT.`, href: "/mew", dedupeKey: `mew-2027-2x-${day}` });
   return addNotice(db, customerId, { kind: "giveaway", title: "Double Entry Day: Mew Giveaway", body: `Every $1 of Cardbits adds ${MEW_PER_100 * 2} entries today, and your ${MEW_DAILY} free entries are ready.`, href: "/mew", dedupeKey: `mew-2027-2x-${day}` });
@@ -359,6 +386,7 @@ export async function mewView(db: PrismaClient, customerId: string | null, now =
   return {
     phase: mewPhase(now.getTime()),
     boost: mewBoost(cardbitDay(now), now.getTime()),
+    freeBoost: freeBoost(now.getTime()),
     commitment: round?.commitment ?? null,
     drawn: !!round?.closedAt,
     seed: round?.closedAt ? round.seed : null,
@@ -521,7 +549,7 @@ export function startMewClock(db: PrismaClient) {
     const now = Date.now();
     if (mewLive(now) && MEW_DOUBLE_HOURS.some((w) => now >= w.from && now <= w.to + 3_600_000))
       void onceAcrossCopies(db, "mew-double-catch-up", 60_000, async () => {
-        const n = await mewDoubleCatchUp(db);
+        const n = (await mewDoubleCatchUp(db)) + (await doubleAllCatchUp(db));
         if (n) console.log(`[mew] doubled ${n} earlier top-ups`);
       }).catch((err) => console.error("[mew] double catch-up failed", (err as Error).message));
     if (now < MEW_DRAW_UTC || now > MEW_DRAW_UTC + 7 * 86_400_000 || mewMode() !== "on") return;

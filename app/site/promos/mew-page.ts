@@ -15,6 +15,8 @@ const num = (n: number) => n.toLocaleString("en-US");
 export type OnceState = "join" | "ready" | "claimed";
 export type MewPage = {
   phase: MewPhase; boost: number;
+  /** 2 while every action counts twice (mew-mode.ts doubleAll). */
+  freeBoost?: number;
   now: number; skew?: number; // skew: how far a staff preview's clock is from the real one
   signedIn: boolean; entries: number; claimed: boolean; needsDetails: boolean; held: boolean;
   claims: number; friends: number; texts: OnceState; discord: OnceState; invite: string | null; // invite: this collector's code
@@ -163,6 +165,10 @@ const claimForm = (cls: string, label: string, what = "") => `<form method="post
 
 const fan = `<span class="mw-fan" aria-hidden="true">${["gold", "booster", "crown"].map((n) => `<img src="${fastUrl(`pack-${n}-side.webp`)}" alt="" width="96" height="173" decoding="async">`).join("")}</span>`;
 
+const free = (p: MewPage) => p.freeBoost ?? 1;
+/** "+100 Entries", with the usual number struck out while everything counts twice. */
+const amt = (p: MewPage, n: number) => `${free(p) > 1 ? `<s>+${num(n)}</s>` : ""}+${num(n * free(p))}`;
+
 /** The banner's action for where this collector is right now. */
 function heroAction(p: MewPage) {
   if (p.won === "awarded") return `<a class="mw-btn" href="/vault">See It in Your Vault</a>`;
@@ -179,8 +185,8 @@ function heroAction(p: MewPage) {
   if (p.claimed) return `<p class="mw-done" role="status">✓ Claimed Today. Back at Midnight CT</p><a class="mw-btn s" href="#mw-ways">Get More Entries</a>`;
   if (p.needsDetails)
     return `<form method="post" class="mw-join"><div><label for="mw-state">Your State</label><select id="mw-state" name="state" required><option value="">Choose…</option>${STATES.map((s) => `<option>${s}</option>`).join("")}</select></div>
-      <label class="age"><input type="checkbox" name="age" value="on" required> I'm 18 or older and live in the US.</label><button class="mw-btn">Enter Free: +${MEW_DAILY} Entries</button></form>`;
-  return `${claimForm("mw-btn", `Claim ${MEW_DAILY} Free Entries`)}<a class="mw-btn s" href="#mw-ways">More Ways to Enter</a>`;
+      <label class="age"><input type="checkbox" name="age" value="on" required> I'm 18 or older and live in the US.</label><button class="mw-btn">Enter Free: +${MEW_DAILY * free(p)} Entries</button></form>`;
+  return `${claimForm("mw-btn", `Claim ${MEW_DAILY * free(p)} Free Entries`)}<a class="mw-btn s" href="#mw-ways">More Ways to Enter</a>`;
 }
 
 function heroText(p: MewPage): [string, string] {
@@ -201,20 +207,20 @@ function ways(p: MewPage) {
   const x = p.boost, per$ = MEW_PER_100 * x;
   // Seven boxes: the days claimed since the last bonus. Right after a 7th claim all seven stay lit until tomorrow.
   const mod = p.claims % MEW_WEEK_DAYS, lit = p.claimed && p.claims && !mod ? MEW_WEEK_DAYS : mod, next = p.claimed ? -1 : lit;
-  const week = `<ol class="mw-week" aria-label="${lit} of ${MEW_WEEK_DAYS} days claimed">${Array.from({ length: MEW_WEEK_DAYS }, (_, i) => `<li class="${i < lit ? "on" : i === next && p.signedIn ? "now" : ""}">${i === MEW_WEEK_DAYS - 1 ? `+${MEW_WEEK_BONUS}` : i < lit ? "✓" : i + 1}</li>`).join("")}</ol>`;
-  const claim = !p.signedIn ? signIn(p, "mw-mini", "Sign In") : p.claimed ? `<span class="mw-mini off">✓ Claimed Today</span>` : p.needsDetails ? `<a class="mw-mini" href="#mw-top">Enter Free</a>` : claimForm("mw-mini", `Claim ${MEW_DAILY} Free Entries`);
+  const week = `<ol class="mw-week" aria-label="${lit} of ${MEW_WEEK_DAYS} days claimed">${Array.from({ length: MEW_WEEK_DAYS }, (_, i) => `<li class="${i < lit ? "on" : i === next && p.signedIn ? "now" : ""}">${i === MEW_WEEK_DAYS - 1 ? `+${MEW_WEEK_BONUS * free(p)}` : i < lit ? "✓" : i + 1}</li>`).join("")}</ol>`;
+  const claim = !p.signedIn ? signIn(p, "mw-mini", "Sign In") : p.claimed ? `<span class="mw-mini off">✓ Claimed Today</span>` : p.needsDetails ? `<a class="mw-mini" href="#mw-top">Enter Free</a>` : claimForm("mw-mini", `Claim ${MEW_DAILY * free(p)} Free Entries`);
   const once = (what: "texts" | "discord", state: OnceState, href: string, label: string) =>
-    !p.signedIn ? signIn(p, "mw-mini", "Sign In") : state === "claimed" ? `<span class="mw-mini off">✓ ${MEW_ONCE} Entries Added</span>` : state === "ready" ? (p.needsDetails ? `<a class="mw-mini" href="#mw-top">Enter Free First</a>` : claimForm("mw-mini p", `Claim ${MEW_ONCE} Entries`, what)) : `<a class="mw-mini" href="${href}">${label}</a>`;
+    !p.signedIn ? signIn(p, "mw-mini", "Sign In") : state === "claimed" ? `<span class="mw-mini off">✓ Entries Added</span>` : state === "ready" ? (p.needsDetails ? `<a class="mw-mini" href="#mw-top">Enter Free First</a>` : claimForm("mw-mini p", `Claim ${MEW_ONCE * free(p)} Entries`, what)) : `<a class="mw-mini" href="${href}">${label}</a>`;
   const invite = p.invite ? `<button type="button" class="mw-mini" data-mw-invite="${esc(p.invite)}">Share My Invite Link</button>` : p.signedIn ? `<a class="mw-mini" href="/rewards#invite">Invite a Friend</a>` : signIn(p, "mw-mini", "Sign In");
   return `<h2 id="mw-ways">Get More Entries</h2><ul class="mw-ways">
     <li class="big buy">${icon(ART("icon-buy"))}<div><span class="mw-amt">${x > 1 ? `<s>+${MEW_PER_100}</s>` : ""}+${per$} Entries per $1</span><h3>Buy Cardbits</h3></div><p>No limit, and you still spend every Cardbit on packs and cards.</p>
       <div class="mw-act mw-amts">${BUY_BITS.map((b) => (b === 2500 && p.promoBits) || b).map((b) => `<button type="button" data-mw-buy="${b}" aria-label="Buy $${b / 100} of Cardbits, adds ${num((b / 100) * per$)} entries">$${b / 100}<small>+${num((b / 100) * per$)}</small></button>`).join("")}</div></li>
-    <li class="big">${icon(ART("icon-daily"))}<div><span class="mw-amt">+${MEW_DAILY} Entries Every Day</span><h3>Free Daily Entries</h3></div><p>One free tap a day. Every ${MEW_WEEK_DAYS}th day you claim adds ${MEW_WEEK_BONUS} more.</p>
+    <li class="big">${icon(ART("icon-daily"))}<div><span class="mw-amt">${free(p) > 1 ? `${amt(p, MEW_DAILY)} Entries Today` : `+${MEW_DAILY} Entries Every Day`}</span><h3>Free Daily Entries</h3></div><p>One free tap a day. Every ${MEW_WEEK_DAYS}th day you claim adds ${MEW_WEEK_BONUS * free(p)} more.</p>
       <div class="mw-act">${week}${claim}</div></li>
     ${whatnotWay(p)}
-    <li>${icon("/site/img/badges/friend-1.webp")}<div><span class="mw-amt">+${MEW_FRIEND} Entries per Friend</span><h3>Invite Friends</h3></div><p>When a new friend's first top-up is $20 or more.${p.friends ? ` <b>${p.friends} of ${MEW_FRIEND_MAX} so far.</b>` : ""}</p><div class="mw-act">${invite}</div></li>
-    <li>${icon(ART("icon-texts"))}<div><span class="mw-amt">+${MEW_ONCE} Entries Once</span><h3>Get Text Alerts</h3></div><p>Hear about drops and events first.</p><div class="mw-act">${once("texts", p.texts, "/welcome", "Join Text Alerts")}</div></li>
-    <li>${icon("/site/assets/cardbit-giveaway-discord.png")}<div><span class="mw-amt">+${MEW_ONCE} Entries Once</span><h3>Link Your Discord</h3></div><p>The live drawing happens there.</p><div class="mw-act">${once("discord", p.discord, "/account/discord", "Link Discord")}</div></li></ul>`;
+    <li>${icon("/site/img/badges/friend-1.webp")}<div><span class="mw-amt">${amt(p, MEW_FRIEND)} Entries per Friend</span><h3>Invite Friends</h3></div><p>When a new friend's first top-up is $20 or more.${p.friends ? ` <b>${p.friends} of ${MEW_FRIEND_MAX} so far.</b>` : ""}</p><div class="mw-act">${invite}</div></li>
+    <li>${icon(ART("icon-texts"))}<div><span class="mw-amt">${amt(p, MEW_ONCE)} Entries Once</span><h3>Get Text Alerts</h3></div><p>Hear about drops and events first.</p><div class="mw-act">${once("texts", p.texts, "/welcome", "Join Text Alerts")}</div></li>
+    <li>${icon("/site/assets/cardbit-giveaway-discord.png")}<div><span class="mw-amt">${amt(p, MEW_ONCE)} Entries Once</span><h3>Link Your Discord</h3></div><p>The live drawing happens there.</p><div class="mw-act">${once("discord", p.discord, "/account/discord", "Link Discord")}</div></li></ul>`;
 }
 
 /**
@@ -225,13 +231,13 @@ function ways(p: MewPage) {
 function whatnotWay(p: MewPage) {
   const w = p.whatnot;
   if (!w) return "";
-  const open = w.state === "name" || !!w.error, claim = `Claim ${num(MEW_WHATNOT)} Entries`;
+  const open = w.state === "name" || !!w.error, claim = `Claim ${num(MEW_WHATNOT * free(p))} Entries`;
   const form = `<form method="post" class="mw-wnf"><input type="hidden" name="what" value="whatnot">${w.error ? `<p class="err" id="mw-wn-err" role="alert">${esc(w.error)}</p>` : ""}<label for="mw-wn-name">Your Whatnot Username</label><input id="mw-wn-name" name="username" value="${esc(w.typed ?? w.name ?? "")}" placeholder="@yourname" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" required${w.error ? ` aria-invalid="true" aria-describedby="mw-wn-err"` : ""}><button class="mw-mini p">${claim}</button></form>`;
   const join = `<a class="mw-wnb" href="${SOCIAL.whatnot.href}" target="_blank" rel="noopener" data-mw-wn data-place="${MEW_WHATNOT_PLACE}"><img src="/site/assets/cardbit-giveaway-whatnot.png" alt="" width="26" height="26"><span data-mw-wn-label>${open ? "Open Whatnot Again" : "Join Whatnot, Get $25"}</span></a>`;
-  const act = !p.signedIn ? signIn(p, "mw-mini", "Sign In") : w.state === "claimed" ? `<span class="mw-mini off">✓ ${num(MEW_WHATNOT)} Entries Added</span>` : p.needsDetails ? `<a class="mw-mini" href="#mw-top">Enter Free First</a>`
+  const act = !p.signedIn ? signIn(p, "mw-mini", "Sign In") : w.state === "claimed" ? `<span class="mw-mini off">✓ Entries Added</span>` : p.needsDetails ? `<a class="mw-mini" href="#mw-top">Enter Free First</a>`
     : w.state === "ready" && !w.error ? `<form method="post"><input type="hidden" name="what" value="whatnot"><button class="mw-mini p">${claim}</button></form><p>For your Whatnot account <b>@${esc(w.name ?? "")}</b>.</p>`
       : `${form}${join}<p data-mw-before>Then come back here and type your Whatnot username. Already on Whatnot? Tap it too.</p>`;
-  return `<li class="wn" id="mw-whatnot"${open ? " data-open" : ""}><img class="mw-ico" src="/site/assets/cardbit-giveaway-whatnot.png" alt="" width="72" height="72" loading="lazy" decoding="async"><div><span class="mw-amt">+${num(MEW_WHATNOT)} Entries Once</span><h3>Sign Up for Whatnot</h3></div><p>That's ${MEW_WHATNOT / MEW_DAILY} days of free entries at once. It's free and optional, and new Whatnot buyers get $25 to spend there.</p><div class="mw-act">${act}</div></li>`;
+  return `<li class="wn" id="mw-whatnot"${open ? " data-open" : ""}><img class="mw-ico" src="/site/assets/cardbit-giveaway-whatnot.png" alt="" width="72" height="72" loading="lazy" decoding="async"><div><span class="mw-amt">${amt(p, MEW_WHATNOT)} Entries Once</span><h3>Sign Up for Whatnot</h3></div><p>That's ${MEW_WHATNOT / MEW_DAILY} days of free entries at once. It's free and optional, and new Whatnot buyers get $25 to spend there.</p><div class="mw-act">${act}</div></li>`;
 }
 
 export function mewHtml(p: MewPage) {
@@ -249,7 +255,7 @@ export function mewHtml(p: MewPage) {
   return `<style>${MEW_CSS}</style><div class="mw" id="mw-top">${p.added ? `<p class="mw-pop" role="status">+${num(p.added)} Entries!</p>` : ""}
   <section class="mw-hero${open && p.signedIn && !p.held && (p.claimed ? p.freePack : p.needsDetails) ? " more" : open && !p.signedIn && p.guestPack ? " new" : ""}"><div class="mw-scene"><picture><source media="(max-width:760px)" srcset="${ART("hero-tall")}"><img src="${ART("hero-wide")}" alt="" width="2000" height="1000" fetchpriority="high"></picture>
       <div class="mw-card"><span class="mw-tilt"><span class="mw-face"><img src="${esc(p.card)}" alt="RGB Mew card, Mew G/RGB from the Pokémon 30th Celebration set" width="660" height="920" decoding="async" fetchpriority="high"></span></span></div></div>
-    <div class="mw-copy">${open ? `<p class="mw-kick"><span class="mw-chip">Free to Enter</span>${p.boost > 1 ? `<span class="mw-chip x2">Double Entries Today</span>` : ""}</p>` : ""}
+    <div class="mw-copy">${open ? `<p class="mw-kick"><span class="mw-chip">Free to Enter</span>${p.boost > 1 ? `<span class="mw-chip x2">${free(p) > 1 ? "2× Every Entry Until Midnight CT" : "Double Entries Today"}</span>` : ""}</p>` : ""}
       <h1>${title}</h1><p class="mw-sub">${sub}</p><div class="mw-cta">${heroAction(p)}</div></div></section>
   ${bar}
   ${open ? ways(p) : ""}

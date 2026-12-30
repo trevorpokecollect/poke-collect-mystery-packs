@@ -62,6 +62,8 @@
     return drawDay() <= DISCORD_BOOST_DEFAULT ? DISCORD_BOOST_DEFAULT : null;
   }
   function discordRate() { return integer(view?.discordEntries) ? view.discordEntries : discordBoostUntil() ? 100 : 50; }
+  // Every action counts twice for a few hours (Dec 30 2026): the server sends freeBoost and already doubles discord, share and purchase.
+  function freeX() { return view?.freeBoost === 2 ? 2 : 1; }
   function shortDate(day) {
     const [y, m, d] = day.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('en-US', { month:'short', day:'numeric', timeZone:'UTC' });
@@ -416,7 +418,7 @@
     el('intro').textContent = intros[key] || (already ? t.joined_note : view.whatnotDone ? t.daily_intro : t.first_visit);
     el('join-label').textContent = captions[key] || (already ? t.joined : t.join);
     el('free').hidden = Boolean(key);
-    el('free').textContent = already ? '✓' : '+1';
+    el('free').textContent = already ? '✓' : '+' + freeX();
     join.toggleAttribute('data-joined', Boolean(already));
     join.setAttribute('aria-disabled', String(Boolean(already || writing || ['loading','paused','held'].includes(key))));
     const preferences = el('preferences');
@@ -441,7 +443,7 @@
     if (lock || (!view?.entered && activeExtra !== 'purchase')) { activeExtra = ''; el('extra').hidden = true; }
     const done = { whatnot:view?.whatnotDone, facebook:view?.claimed?.includes('facebook'),
       instagram:view?.claimed?.includes('instagram'), discord:view?.claimed?.includes('discord'), share:Boolean(view?.byKind?.share) };
-    const rates = { whatnot:100, facebook:50, instagram:50, discord:discordRate(), share:view?.shareEntries ?? 100, referral:view?.referralEntries ?? 500, purchase:integer(view?.purchaseEntries) ? view.purchaseEntries : 5 }; // entries per 100 paid Cardbits: 10 from the Dec 14 2026 drawing (Trevor, Dec 8 2026), the server sends the period's rate
+    const rates = { whatnot:100 * freeX(), facebook:50 * freeX(), instagram:50 * freeX(), discord:discordRate(), share:view?.shareEntries ?? 100, referral:view?.referralEntries ?? 500, purchase:integer(view?.purchaseEntries) ? view.purchaseEntries : 5 }; // entries per 100 paid Cardbits: 10 from the Dec 14 2026 drawing (Trevor, Dec 8 2026), the server sends the period's rate
     cards.forEach(card => {
       const method = card.dataset.cbgMethod, completed = Boolean(done[method]);
       card.toggleAttribute('data-complete', completed);
@@ -485,7 +487,7 @@
     if (view.day !== day) { showSample(view); throw new Error(t.change_day); }
     const kind = body.intent === 'social' ? body.network : body.intent === 'enter' ? 'daily' : body.intent;
     const once = ['whatnot','facebook','instagram','discord'].includes(kind);
-    const amount = { whatnot:100, facebook:50, instagram:50, discord:discordRate(), daily:1, share:view.shareEntries }[kind];
+    const amount = { whatnot:100 * freeX(), facebook:50 * freeX(), instagram:50 * freeX(), discord:discordRate(), daily:freeX(), share:view.shareEntries }[kind];
     if (!amount || (once && view.claimed.includes(kind)) || view.byKind[kind]) return;
     if (kind === 'daily' && !view.whatnotDone || !['whatnot','daily'].includes(kind) && !view.entered) throw new Error(t.join_first);
     if (once) sampleRecord.claimed.push(kind);

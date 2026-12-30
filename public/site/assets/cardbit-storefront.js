@@ -1624,6 +1624,7 @@
     if (window.CardbitBarsPaused) return ''; // Pause Bars staff switch (Dec 17 2026)
     const g=state.giveawayBoost, x=Math.round(Number(g?.multiplier)||0);
     if (!g||x<2) return '';
+    if (g.all) return doubleAllBar(g);
     const to=g.live?g.endsAt:g.startsAt, ms=Math.max(0,Date.parse(to)-Date.now()), two=v=>String(v).padStart(2,'0');
     if (!ms&&!g.live) return '';
     const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>';
@@ -1641,6 +1642,22 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(g.live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<div class="cbi-btns"><button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button>'+
       '<button type="button" class="cb-secondary cbi-go2" data-giveaway-open aria-controls="cb-daily-giveaway">See the Prize</button></div></div></section>';
+  }
+  /* SITE: every action counts twice in both giveaways (Trevor, Dec 30 2026: "double daily giveaway entries and double mew
+     entries, but for all actions", "create a banner for that", "Emphasize that buying cardbits is still the focus"). Buying
+     leads: the headline number is what $1 adds, Buy Cardbits is the bright button, and the free ways are the last line.
+     Burst art made in ChatGPT (Cardbit project). */
+  function doubleAllBar(g) {
+    const to=g.live?g.endsAt:g.startsAt, ms=Math.max(0,Date.parse(to)-Date.now()), two=v=>String(v).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(v,l)=>'<span class="cbi-u"><b>'+two(v)+'</b><small>'+l+'</small></span>', mew=!!state.mew;
+    return '<section class="cbi-bar cbi-twice" aria-label="Double Giveaway Entries"><div class="cbi-art" aria-hidden="true">'+
+      (mew?'<img class="cbtw-mew" alt="" src="https://product-images.tcgplayer.com/fit-in/400x400/717608.jpg" decoding="async">':'')+
+      '<img class="cbtw-stack" alt="" src="/site/img/events/topup-stack.webp" decoding="async"><span class="cbtw-x">2×</span></div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(g.live?'Today Only · Ends at Midnight CT':'Staff Preview · Starts at Noon CT')+'</p><h2>Buy Cardbits, Get <em>2× Entries</em></h2>'+
+      '<p class="cbi-text"><b>Every $1 = 20 Daily Giveaway'+(mew?' + 20 RGB Mew':'')+' Entries.</b> <span>Every Free Way to Enter Counts 2× Too.</span></p></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="'+(g.live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
   }
   /* SITE: Gold Rush bar above the packs (Trevor, Dec 16 2026: "make a gold rush banner like we did for the other events
      like the box hunt. Showing the new bitbot and the other gold rush promos"). The Box Hunt bar's shape in gold: Prospix
@@ -1687,7 +1704,9 @@
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
     if (show.length>2) { const rank=['xmas','party','frenzy','rush','hunt','freepack','present','stock','surge','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // Double XP + Double Sparks (Dec 27 2026): Trevor asked for its own bar, so it doesn't count toward the two either.
-    const db=doubleBar(); if (db) { const i=show.findIndex(b=>b[0]==='topup'); show=[...show.slice(0,i+1),['double',db],...show.slice(i+1)]; }
+    const db=state.giveawayBoost?.all&&state.bigRestock&&show.length>1?'':doubleBar(); if (db) { // never four bars: Massive Restock, Power Surge and the entries bar leave no room
+      const i=show.findIndex(b=>b[0]==='topup'); show=[...show.slice(0,i+1),['double',db],...show.slice(i+1)]; }
+    if (state.giveawayBoost?.all) show=[...show.filter(b=>b[0]==='entries'),...show.filter(b=>b[0]!=='entries')]; // first in the row: buying Cardbits is the focus (Trevor, Dec 30 2026)
     // One wrapper (Trevor, Dec 18 2026 10:55 AM CT: "too much empty space between the two banners"): the home stack is a
     // grid with a 72px row gap, so two loose bars sat 82px apart; inside one item they sit 10px apart.
     // The 12 Days deal bar (Dec 21 2026) took over from the top holiday ribbon, so it doesn't count toward the two.
@@ -2145,6 +2164,7 @@
   /* Shop Packs has no promotions strip, so on a Double Entry Day the same bar sits right above the packs there. */
   function mewPacksBar() {
     const m=state?.mew;
+    if (state.giveawayBoost?.all) return ''; // its own bar above the packs says it for both giveaways (Dec 30 2026)
     if (state.bigRestock) return ''; // three banners above the packs is the most (Trevor, Dec 29 2026); the Buy window still says 2\u00d7
     return m?.push&&m.phase==='open'&&m.boost>1&&Date.parse(m.boostEndsAt)>Date.now()&&!window.CardbitBarsPaused?'<div class="cbx-gw-packs">'+mewBar()+'</div>':'';
   }
