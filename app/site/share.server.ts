@@ -1,3 +1,4 @@
+import { FRIDAY_ID, fridayAnnounced } from "./core/friday";
 import { HOME_SHARE, type Share } from "./shell.server";
 
 // Link-preview text per page (banners in public/site/share/). Pages not listed use the home preview.
@@ -35,7 +36,8 @@ export const PACK_SLUGS: Record<string, string> = { mystery: "cobalt", booster: 
 export function shareFor(path: string, title: string): Share {
   const [base, id = ""] = path.split("/");
   const key = base === "packs" ? PACK_SLUGS[id.toLowerCase().replace(/-edition$/, "")] || id.toLowerCase() : "";
-  const pack = PACK_SHARE[key];
+  // Its link preview says nothing until customers can know about it.
+  const pack = key === FRIDAY_ID && !fridayAnnounced() ? undefined : PACK_SHARE[key];
   if (pack)
     return {
       title: key === "holiday-box" || key === "slab" || key === "booster-box" || key === "madness-box" || key === "friday-five" ? `${pack.name} · cardbit` : `${pack.name} Edition Pack · cardbit`,
