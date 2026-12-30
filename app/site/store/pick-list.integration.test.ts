@@ -15,7 +15,7 @@ import { CATALOG_KEY, storeAction, storeState } from "./store.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
-const PACKS = ["collector", "gold", "cobalt", "crown", "amethyst"];
+const PACKS = ["collector", "gold", "cobalt", "crown", "amethyst", "sapphire"];
 const wipe = async () => {
   await db.siteRequest.deleteMany();
   await db.siteOpeningFair.deleteMany();
@@ -284,4 +284,41 @@ describe.skipIf(!url)("list pack", () => {
     expect(await refreshList(db, "crown")).toMatchObject({ why: "rules" });
     expect((await db.sitePack.findUniqueOrThrow({ where: { id: "crown" } })).tierRules).toMatchObject([{ min: 0 }, { min: 1560 }, { min: 2400 }, { min: 3600 }, { min: 6000 }, { min: 24_000 }]);
   }, 30_000);
+
+  // Free packs land on Sapphire more than on most packs (Trevor, Dec 30 2026: "that one relies on the free packs").
+  it("free packs draw from a ladder pack's list, one after the other, while it refills", async () => {
+    vi.stubEnv("SITE_LIST_PACKS", "sapphire:on");
+    vi.stubEnv("SITE_BLEND_PACKS", "");
+    vi.stubEnv("SITE_WELCOME_PACK", "on");
+    vi.stubEnv("SITE_WELCOME_SIGNUP", "off");
+    const row = { title: "Sapphire Pack", priceBits: 350, cardsPerPack: 1, active: true, kind: "pack", sortOrder: 5, itemKinds: ["card"] };
+    await db.sitePack.upsert({ where: { id: "sapphire" }, create: { id: "sapphire", ...row }, update: row });
+    await db.sitePack.updateMany({ where: { id: { not: "sapphire" } }, data: { active: false } });
+    await pool("sapphire", [...spread(60, 110, 228), ...spread(20, 230, 349)]);
+    await pool("cobalt", [...spread(30, 230, 349), ...spread(25, 350, 520), ...spread(12, 525, 870), ...spread(6, 880, 1900), 3600]);
+    await db.sitePack.update({ where: { id: "cobalt" }, data: { active: true, topTierMin: 10_000 } });
+    vi.stubEnv("SITE_FREE_PACK_SKIP", "cobalt");
+    const first = (await refreshList(db, "sapphire"))!;
+    expect(first.evPct!).toBeLessThan(98.89);
+    const won = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      const listed = new Set((await readList(db, "sapphire"))!.ids);
+      const c = await buyer(`free${i}@list.test`, 1);
+      const res = (await storeAction(db, c, { action: "welcome-open", requestId: randomUUID() } as never)) as { openingId: string; packId: string };
+      expect(res.packId).toBe("sapphire");
+      const got = await db.siteCopy.findMany({ where: { ownerId: c.id }, select: { id: true, language: true } });
+      expect(got).toHaveLength(1);
+      expect(listed.has(got[0].id)).toBe(true);
+      expect(won.has(got[0].id)).toBe(false);
+      won.add(got[0].id);
+      const fair = await db.siteOpeningFair.findUniqueOrThrow({ where: { openingId: res.openingId } });
+      expect((fair.poolVersions as { packId: string }[])[0].packId).toBe("list:sapphire");
+      if (i % 4 === 3) await refreshList(db, "sapphire", { force: true });
+    }
+    const again = await listedCopies(db, "sapphire"), homes = new Set(again.map((c) => c.packId));
+    expect([homes.has("sapphire"), homes.has("cobalt")]).toEqual([true, true]); // it still borrows Mystery's cards, now through its list
+    expect(again.length).toBeGreaterThan(first.size * 0.8); // nothing was sold back here, so the list follows the stock down a little
+    expect(again.some((c) => won.has(c.id))).toBe(false);
+    expect(again.every((c) => c.language === "English")).toBe(true);
+  }, 60_000);
 });
