@@ -3066,7 +3066,7 @@
       return '<div class="cb-wrap cb-page cbs-page">'+bread('shop','Trade Market')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+
         cardViewer(c,zoom)+'</div><div class="cb-detail-copy cbs-copy">'+chips+'<h1>'+esc(title)+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+(c.number?' <span>· #'+esc(c.number)+'</span>':'')+'</p>'+
         '<div class="cbs-buy"><div class="cbs-price-row"><h2 class="cb-price">'+price+'</h2>'+stock+'</div>'+
-        '<div class="cbs-actions'+(trade?'':' solo')+'">'+buy+trade+'</div>'+(trade?'<p class="cbx-hint">Trade In Vault Cards sells back cards from your vault toward this card in one step.</p>':'')+sell+'</div>'+
+        '<div class="cbs-actions'+(trade?'':' solo')+'">'+buy+trade+'</div>'+(trade?'<p class="cbx-hint">Trade In Vault Cards sells back cards from your vault toward this '+(slab?'slab':'card')+' in one step.</p>':'')+sell+'</div>'+
         perks+'<h2 class="cbs-h">'+(slab?'Slab Details':'Card Details')+'</h2>'+facts([['Grade',grade],['Cert Number',slab?c.certNumber:''],['Set',c.set],['Card Number',c.number],['Printing',c.printing],['Language',pages.language(c.language)],['Condition',slab?'':c.condition],['Rarity',c.rarity]])+
         '</div></div>'+pages.variantList(c)+related+'</div>';
     }
