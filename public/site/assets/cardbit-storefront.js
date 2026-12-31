@@ -3038,7 +3038,7 @@
     const retail = retailAmount(c);
     const canBuy = retail != null && c.priceBits === retail;
     const price = retail == null ? 'Price Pending' : money(retail);
-    const buy = canBuy ? purchaseControl('buy',c.id,retail,c.available>0,'Buy This Card') :
+    const buy = canBuy ? purchaseControl('buy',c.id,retail,c.available>0,/* SITE */ c.kind==='slab'?'Buy This Slab':'Buy This Card') :
       '<button class="cb-primary" type="button" disabled>Price Unavailable</button>';
     /* SITE card page (Trevor, Dec 1 2026): Buy and Trade side by side, chips, stock, sell-back offer, what you get, card details, more from the set. */
     if (site()) {
@@ -3048,7 +3048,9 @@
       const title = (num && full.replace(new RegExp('\\s+[-\u2013]\\s+#?'+safe+'(?:/[A-Za-z0-9-]+)?(?=\\s*(?:\\(|$))'),'').trim()) || full;
       const condShort = {'near mint':'NM','lightly played':'LP','moderately played':'MP','heavily played':'HP','damaged':'DMG'}[String(c.condition||'').toLowerCase()];
       const chip = (t,cls='') => t ? '<span class="cbs-chip'+cls+'">'+esc(t)+'</span>' : '';
-      const chips = '<div class="cbs-chips">'+(c.tier?'<span class="cbs-chip cbs-tier" data-tier="'+esc(c.tier)+'">'+esc(c.tier)+'</span>':'')+chip(condShort?condShort+' · '+c.condition:c.condition)+chip(c.printing)+chip(pages.language(c.language))+chip(c.rarity)+'</div>';
+      /* SITE (Trevor, Dec 31 2026): a graded slab for sale. Its own pictures, grade and cert; there is one of each. */
+      const slab = c.kind==='slab', grade = slab ? [c.grader,c.grade].filter(Boolean).join(' ') || 'Graded Slab' : '';
+      const chips = '<div class="cbs-chips">'+(c.tier?'<span class="cbs-chip cbs-tier" data-tier="'+esc(c.tier)+'">'+esc(c.tier)+'</span>':'')+(slab?chip(grade)+chip('Graded Slab'):chip(condShort?condShort+' · '+c.condition:c.condition))+chip(c.printing)+chip(pages.language(c.language))+chip(c.rarity)+'</div>';
       const left = Number(c.available)||0;
       const stock = left<=0 ? '<span class="cbs-stock out">Sold Out</span>' : '<span class="cbs-stock">'+(left===1?'Only 1 Left':number(left)+' In Stock')+'</span>';
       const trade = canBuy&&left>0&&account() ? '<button type="button" class="cb-secondary cbx-open" data-exchange="'+esc(c.id)+'" data-price="'+retail+'" data-name="'+esc(full)+'">Trade In Vault Cards</button>' : '';
@@ -3056,7 +3058,7 @@
       const perks = '<ul class="cbs-perks">'+
         '<li>'+icon('binder',20)+'<div><b>Goes Straight to My Vault</b><span>Hold it, sell it back or ship it whenever you like.</span></div></li>'+
         '<li>'+icon('ship',20)+'<div><b>Ships From Our Vault</b><span>600 Cardbits per shipment, free with 30+ cards or 10,000+ Cardbits of cards. US only, processed within 48 hours.</span></div></li>'+
-        '<li>'+icon('single',20)+'<div><b>Condition Checked by Our Team</b><span>Your copy is graded '+esc(c.condition||'Near Mint')+'. The picture is a stock image, so centering and wear on your copy may differ.</span></div></li></ul>';
+        '<li>'+icon('single',20)+(slab?'<div><b>This Exact Slab</b><span>The picture shows the slab you get, with the same grade and cert number.</span></div>':'<div><b>Condition Checked by Our Team</b><span>Your copy is graded '+esc(c.condition||'Near Mint')+'. The picture is a stock image, so centering and wear on your copy may differ.</span></div>')+'</li></ul>';
       const more = (state.singles||[]).filter(x=>String(x.id)!==String(c.id)&&x.available>0&&x.name!==c.name);
       const fromSet = more.filter(x=>x.set&&x.set===c.set);
       const picks = (fromSet.length?fromSet:more).slice(0,5);
@@ -3065,7 +3067,7 @@
         cardViewer(c,zoom)+'</div><div class="cb-detail-copy cbs-copy">'+chips+'<h1>'+esc(title)+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+(c.number?' <span>· #'+esc(c.number)+'</span>':'')+'</p>'+
         '<div class="cbs-buy"><div class="cbs-price-row"><h2 class="cb-price">'+price+'</h2>'+stock+'</div>'+
         '<div class="cbs-actions'+(trade?'':' solo')+'">'+buy+trade+'</div>'+(trade?'<p class="cbx-hint">Trade In Vault Cards sells back cards from your vault toward this card in one step.</p>':'')+sell+'</div>'+
-        perks+'<h2 class="cbs-h">Card Details</h2>'+facts([['Set',c.set],['Card Number',c.number],['Printing',c.printing],['Language',pages.language(c.language)],['Condition',c.condition],['Rarity',c.rarity]])+
+        perks+'<h2 class="cbs-h">'+(slab?'Slab Details':'Card Details')+'</h2>'+facts([['Grade',grade],['Cert Number',slab?c.certNumber:''],['Set',c.set],['Card Number',c.number],['Printing',c.printing],['Language',pages.language(c.language)],['Condition',slab?'':c.condition],['Rarity',c.rarity]])+
         '</div></div>'+pages.variantList(c)+related+'</div>';
     }
     return '<div class="cb-wrap cb-page">'+bread('shop','Shop Singles')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+
@@ -3092,7 +3094,7 @@
   function copyDetail(c){
     const held=isHeld(c);
     // No TCGplayer market or retail values on customer pages (Trevor, Nov 30 2026); only the Vault total shows market value.
-    return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+cardViewer(c,'',true)+'</div><div class="cb-detail-copy"><p class="cb-kicker">'+(/* SITE */ c.status==='shipped'?'Shipped Copy':inVault(c)?'Vault Copy':'Sold Back Copy')+'</p><h1>'+esc(cardName(c))+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+'</p>'+vaultStatusIcon(c)+valueLine(c)+facts(/* SITE slab value (Dec 9 2026) */ c.kind==='slab'?[['Slab Value',Number(c.priceBits)>0?money(c.priceBits):''],['Grade',String((c.grader||'')+' '+(c.grade||'')).trim()],['Cert Number',c.certNumber],['Origin',c.openingId?'Pack Opening':/* SITE: the Card Shop sells raw singles only */ c.kind==='slab'||c.kind==='sealed'?'Prize':'Cardbit Shop'],['Copy Reference',c.id]]:[['Condition',c.condition],['Printing',c.printing],['Origin',c.openingId?'Pack Opening':/* SITE: the Card Shop sells raw singles only */ c.kind==='slab'||c.kind==='sealed'?'Prize':'Cardbit Shop'],['Copy Reference',c.id]])+(held?'<p class="cb-detail-desc">This Copy Is Already in Your Vault. Keep It Here, Accept an Available Buyback Offer, or Request Shipping.</p><div class="cb-copy-actions">'+link('binder',icon('check',16)+'Keep in My Vault','cb-primary')+(Number.isFinite(c.buybackBits)&&c.buybackBits>0?btn('review','Sell Back · '+money(c.buybackBits),'cb-secondary','data-action="buyback" data-id="'+esc(c.id)+'"'):'')+link('ship-together/select/'+enc(c.id),icon('ship',16)+'Request Shipping','cb-secondary')+'</div>':'<p class="cb-detail-desc">'+(c.status==='shipping'?'Your Shipping Selection Is Saved. No Postage Has Been Purchased.':/* SITE */ c.status==='shipped'?'This Copy Has Shipped to You.':'You Sold This Copy Back for Cardbits. It Is No Longer in Your Vault.')+'</p>')+/* SITE Share Your Pull from My Vault (Dec 4 2026) */(site()&&c.openingId?'<div class="cb-actions cb-share-copy">'+btn('share-copy','Share This Card','cb-secondary','data-id="'+esc(c.id)+'"')+'</div>':'')+(c.status==='shipping'?link('shipments/'+enc(c.shipRequestId||'copy-'+c.id),'View Shipment '+icon('arrow',15),'cb-textlink'):'')+(c.openingId?link('openings/'+enc(c.openingId),'View Original Opening '+icon('arrow',15),'cb-textlink'):'')+'</div></div></div>';
+    return '<div class="cb-wrap cb-page">'+bread('binder','My Vault')+'<div class="cb-detail"><div class="cb-detail-stage cb-single-stage">'+cardViewer(c,'',true)+'</div><div class="cb-detail-copy"><p class="cb-kicker">'+(/* SITE */ c.status==='shipped'?'Shipped Copy':inVault(c)?'Vault Copy':'Sold Back Copy')+'</p><h1>'+esc(cardName(c))+'</h1><p class="cb-edition-line">'+esc(cardSet(c))+'</p>'+vaultStatusIcon(c)+valueLine(c)+facts(/* SITE slab value (Dec 9 2026) */ c.kind==='slab'?[['Slab Value',Number(c.priceBits)>0?money(c.priceBits):''],['Grade',String((c.grader||'')+' '+(c.grade||'')).trim()],['Cert Number',c.certNumber],['Origin',c.openingId?'Pack Opening':/* SITE: slabs can be bought too (Dec 31 2026) */ (c.kind==='slab'&&!c.bought)||c.kind==='sealed'?'Prize':'Cardbit Shop'],['Copy Reference',c.id]]:[['Condition',c.condition],['Printing',c.printing],['Origin',c.openingId?'Pack Opening':/* SITE: slabs can be bought too (Dec 31 2026) */ (c.kind==='slab'&&!c.bought)||c.kind==='sealed'?'Prize':'Cardbit Shop'],['Copy Reference',c.id]])+(held?'<p class="cb-detail-desc">This Copy Is Already in Your Vault. Keep It Here, Accept an Available Buyback Offer, or Request Shipping.</p><div class="cb-copy-actions">'+link('binder',icon('check',16)+'Keep in My Vault','cb-primary')+(Number.isFinite(c.buybackBits)&&c.buybackBits>0?btn('review','Sell Back · '+money(c.buybackBits),'cb-secondary','data-action="buyback" data-id="'+esc(c.id)+'"'):'')+link('ship-together/select/'+enc(c.id),icon('ship',16)+'Request Shipping','cb-secondary')+'</div>':'<p class="cb-detail-desc">'+(c.status==='shipping'?'Your Shipping Selection Is Saved. No Postage Has Been Purchased.':/* SITE */ c.status==='shipped'?'This Copy Has Shipped to You.':'You Sold This Copy Back for Cardbits. It Is No Longer in Your Vault.')+'</p>')+/* SITE Share Your Pull from My Vault (Dec 4 2026) */(site()&&c.openingId?'<div class="cb-actions cb-share-copy">'+btn('share-copy','Share This Card','cb-secondary','data-id="'+esc(c.id)+'"')+'</div>':'')+(c.status==='shipping'?link('shipments/'+enc(c.shipRequestId||'copy-'+c.id),'View Shipment '+icon('arrow',15),'cb-textlink'):'')+(c.openingId?link('openings/'+enc(c.openingId),'View Original Opening '+icon('arrow',15),'cb-textlink'):'')+'</div></div></div>';
   }
   function topupControl(amount){
     const demo=isDemoShopper(),bonus=demo ? topupBonus(amount) : 0;
@@ -3269,7 +3271,7 @@
     const copyName=item?cardName(item):'';
     const text={
       open:['Open '+(item&&packTitle(item))+'?',plural(item?.cardsPerPack || 5,'card')+' Will Be Saved to Your Vault.','Confirm & Open'],
-      buy:['Buy This Card?',copyName+' Will Go Straight to Your Vault.','Confirm Purchase'],
+      buy:[item?.kind==='slab'?'Buy This Slab?':'Buy This Card?',copyName+' Will Go Straight to Your Vault.','Confirm Purchase'],
       buyback:['Sell Back to Cardbit?',copyName+' Will Return to Cardbit. The Cardbits Will Be Added to Your Balance.','Accept Buyback'],
       ship:['Request Shipping?',copyName+' Will Be Marked for Shipping and Will No Longer Be Available for Buyback. No Postage Is Purchased Here.','Confirm Request'],
       topup:['Add Cardbits?','This Credits Your Collector Profile. No Payment Is Taken.','Add '+money(amount)]

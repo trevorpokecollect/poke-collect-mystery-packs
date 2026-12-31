@@ -24,7 +24,7 @@ import { applyLedger, balanceOf, InsufficientCardbits } from "../core/ledger.ser
 import { noteShortfall } from "../marketing/klaviyo.server";
 import { priceKey } from "../core/stock.server";
 import { memo } from "../core/memo.server";
-import { pooledIn, shelfCopies } from "./shelf-copies.server";
+import { pooledIn, shelfCopies, onSaleWhere } from "./shelf-copies.server";
 import { AGE_REQUIRED, ageConfirmed } from "../../lib/cardbit-age.server";
 import { LimitReached, PlayPaused, assertNotPaused, assertWithinLimits, playStateFor } from "../play/limits.server";
 import { bestPack, floorPacks } from "../play/draw-floor";
@@ -106,6 +106,10 @@ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-
 
 export const singleKey = (c: Pick<SiteCopy, "printingKey" | "condition">) =>
   "s_" + createHash("sha256").update(`${c.printingKey}|${c.condition}`).digest("hex").slice(0, 20);
+
+/** What the shop sells under one id: every copy of a card in one condition, or one graded slab (each has its own cert). */
+export const saleKey = (c: Pick<SiteCopy, "id" | "kind" | "printingKey" | "condition">) =>
+  c.kind === "slab" ? "s_" + createHash("sha256").update(`slab|${c.id}`).digest("hex").slice(0, 20) : singleKey(c);
 
 type Price = { retailBits: number | null; buybackBits: number | null };
 type Prices = Map<string, Price>;
@@ -369,7 +373,7 @@ async function loadShopCatalog(db: PrismaClient) {
 
   const groups = new Map<string, { copy: SiteCopy; available: number }>();
   for (const c of forSale) {
-    const k = singleKey(c);
+    const k = saleKey(c);
     const g = groups.get(k);
     if (g) g.available++;
     else groups.set(k, { copy: c, available: 1 });
@@ -608,6 +612,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     status: c.ownerId === customer.id ? (c.status === "VAULTED" ? "held" : c.status === "SHIP_LOCKED" ? "shipping" : c.status === "SHIPPED" ? "shipped" : "returned") : "returned",
     openingId: c.openingId,
     position: c.position,
+    bought: !c.openingId && !c.acquiredVia && !openingPack.has(c.orderId ?? ""), // from Buy From Cardbit (a slab can be too since Dec 31 2026)
     giveawayPrize: c.acquiredVia === "giveaway", // Daily Giveaway prize: ships free (Dec 8 2026)
     shipRequestId: shipmentOf.get(c.id) ?? null,
     at: c.updatedAt.toISOString(),
@@ -1002,8 +1007,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
       const buySingle = async (singleId: string | undefined, expected: number | undefined, ledgerKey: string, note?: string) => {
         // Pools pull from Active listings too (Trevor, Nov 30 2026), so a copy staged for a restock is not for sale.
         // The id is a hash of the printing and condition, so find its copies on a light read, then load only those.
-        const onSale = { status: "FOR_SALE", restockId: null, kind: "card" };
-        const ids = (await tx.siteCopy.findMany({ where: onSale, select: { id: true, printingKey: true, condition: true } })).filter((c) => singleKey(c) === singleId).map((c) => c.id);
+        const onSale = onSaleWhere;
+        const ids = (await tx.siteCopy.findMany({ where: onSale, select: { id: true, kind: true, printingKey: true, condition: true } })).filter((c) => saleKey(c) === singleId).map((c) => c.id);
         const group = ids.length ? await tx.siteCopy.findMany({ where: { ...onSale, id: { in: ids } }, orderBy: [{ slot: "asc" }, { pocket: "asc" }] }) : [];
         if (!group.length) throw new StoreError("sold_out", "This single is no longer available.");
         // Claim one copy before charging. The claim is conditional (still Active, unstaged, unowned), so a pool

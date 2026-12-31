@@ -360,13 +360,15 @@ export const savedCopies = () => [...reservedCopies()];
  *  anyway"): singles that stay for sale. No automatic fill, refill, swap or Reshuffle takes one back into a pack while it is
  *  listed. Staff still can, and once it has been sold and sold back (autoRestock) it is a normal card again. */
 export const shopKeepIds = (env: Record<string, string | undefined> = process.env) => (env.SITE_SHOP_KEEP ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-/** `staff` = a pick by hand or by id: singles kept for sale count as free too. */
+/** `staff` = a pick by hand or by id: singles kept for sale and slabs on sale count as free too. A slab is only on sale when
+ *  staff put it there (Trevor, Dec 31 2026), so no automatic fill, nightly swap or event takes it back into a pack. */
 export const unpooledFree = (staff = false): Prisma.SiteCopyWhereInput => {
   const saved = [...reservedCopies()];
   const kept = staff ? [] : shopKeepIds();
   const and: Prisma.SiteCopyWhereInput[] = [
     ...(saved.length ? [{ id: { notIn: saved } }] : []),
     ...(kept.length ? [{ NOT: { id: { in: kept }, status: "FOR_SALE", autoRestock: false } }] : []),
+    ...(staff ? [] : [{ NOT: { kind: "slab", status: "FOR_SALE" } }]),
   ];
   return { status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null, ...(and.length ? { AND: and } : {}) };
 };
