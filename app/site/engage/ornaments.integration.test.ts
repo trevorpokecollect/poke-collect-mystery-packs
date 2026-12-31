@@ -1,7 +1,7 @@
 // Holiday Tree (Dec 2026): each paid pack hangs an ornament; 12 finish Full Tree and unlock Baublebit. Runs against TEST_DATABASE_URL.
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimMission, missionsView } from "./missions.server";
 import { HOLIDAY_TREE, ORNAMENTS, ornamentsHung, treeView } from "./ornaments.server";
 import { openingRewards } from "../rewards/rewards.server";
@@ -68,10 +68,27 @@ describe.skipIf(!url)("Holiday Tree", () => {
     expect((await rewardsView(db, "cardbit-site", me.id)).icons.find((i) => i.id === "baublebit")?.unlocked).toBe(true);
     await setAvatar(db, "cardbit-site", me.id, { iconId: "baublebit" });
     expect((await db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: "cardbit-site", customerId: me.id } } }))?.iconId).toBe("baublebit");
-    // After the event: the tree stays for those who claimed it, and is gone for everyone else.
-    const after = new Date(HOLIDAY_TREE.endUtc + 1000);
-    expect(await treeView(db, me.id, after)).toMatchObject({ open: false, claimed: true });
-    const other = await db.siteCustomer.create({ data: { email: "other@tree.test" } });
-    expect(await treeView(db, other.id, after)).toBeNull();
+  });
+
+  it("leaves Rewards at midnight CT on January 1, except for a full tree that isn't claimed yet", async () => {
+    const lastMs = new Date(HOLIDAY_TREE.endUtc - 1), midnight = new Date(HOLIDAY_TREE.endUtc);
+    expect(midnight.toISOString()).toBe("2027-01-01T06:00:00.000Z"); // 12:00 AM CT
+    expect(await treeView(db, me.id, lastMs)).toMatchObject({ open: true, hung: 0 });
+    expect(await treeView(db, me.id, midnight)).toBeNull(); // no ornaments
+    await open(11);
+    expect(await treeView(db, me.id, lastMs)).toMatchObject({ open: true, hung: 11, full: false });
+    expect(await treeView(db, me.id, midnight)).toBeNull(); // unfinished
+    await open(1, { createdAt: midnight }); // a January pack doesn't finish the tree
+    expect(await treeView(db, me.id, midnight)).toBeNull();
+    await open(1, { createdAt: lastMs });
+    expect(await treeView(db, me.id, midnight)).toMatchObject({ open: false, hung: 12, full: true, claimed: false });
+    // The site clock past midnight: the mission is still listed, and the claim still pays out.
+    vi.useFakeTimers({ now: HOLIDAY_TREE.endUtc + 3_600_000, toFake: ["Date"] });
+    try {
+      expect((await missionsView(db, me.id)).missions.find((x) => x.id === HOLIDAY_TREE.id)).toMatchObject({ state: "ready" });
+      expect(await claimMission(db, me.id, HOLIDAY_TREE.id)).toMatchObject({ already: false });
+      expect(await treeView(db, me.id)).toBeNull(); // claimed: nothing left
+      expect((await rewardsView(db, "cardbit-site", me.id)).icons.find((i) => i.id === "baublebit")?.unlocked).toBe(true);
+    } finally { vi.useRealTimers(); }
   });
 });
