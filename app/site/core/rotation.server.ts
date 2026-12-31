@@ -227,10 +227,10 @@ const dropType = (m: Record<string, number>, c: RuleCard) => {
 };
 
 /** A pack's running totals while single cards are swapped in and out of it. */
-type PoolInfo = { pack: Pack; floors: number[]; retail: number; n: number; mix: Record<string, number>; keys: Map<string, number>; unit: number };
-type PoolItem<C> = { c: C; v: number; owner: string | null };
+export type PoolInfo = { pack: Pack; floors: number[]; retail: number; n: number; mix: Record<string, number>; keys: Map<string, number>; unit: number };
+export type PoolItem<C> = { c: C; v: number; owner: string | null };
 
-function poolInfo<C extends RotCard>(p: Pack, cards: C[] | undefined, valueOf: Map<string, number>): PoolInfo | null {
+export function poolInfo<C extends RotCard>(p: Pack, cards: C[] | undefined, valueOf: Map<string, number>): PoolInfo | null {
   const floors = routeFloors(p);
   if (!cards?.length || !floors) return null;
   const keys = new Map<string, number>();
@@ -241,7 +241,7 @@ function poolInfo<C extends RotCard>(p: Pack, cards: C[] | undefined, valueOf: M
 }
 
 /** Can card `x` replace card `y` in pack `i`? Same tier, Pool Rules, copy cap and mix caps. */
-function canReplace<C extends RotCard>(i: PoolInfo, x: PoolItem<C>, y: PoolItem<C>) {
+export function canReplace<C extends RotCard>(i: PoolInfo, x: PoolItem<C>, y: PoolItem<C>) {
   if (floorTier(x.v, i.floors) !== floorTier(y.v, i.floors)) return false;
   if (autoBreak(i.pack, x.c, x.v)) return false;
   const k = x.c.printingKey;
@@ -250,7 +250,7 @@ function canReplace<C extends RotCard>(i: PoolInfo, x: PoolItem<C>, y: PoolItem<
 }
 
 /** Put `inn` in pack `i` where `out` was (totals and the card list). */
-function replaceIn<C extends RotCard>(i: PoolInfo, list: C[], inn: PoolItem<C>, out: PoolItem<C>) {
+export function replaceIn<C extends RotCard>(i: PoolInfo, list: C[], inn: PoolItem<C>, out: PoolItem<C>) {
   i.retail += inn.v - out.v;
   i.mix = addType(dropType(i.mix, out.c), inn.c);
   i.keys.set(out.c.printingKey, (i.keys.get(out.c.printingKey) ?? 1) - 1);
@@ -621,7 +621,7 @@ export function planRotation<C extends RotCard>(
 // ---------- Database ----------
 
 /** The shared-pool packs on sale (SITE_BLEND_PACKS) as the planner needs them. */
-function sharedPools(packs: Pack[]): SharedPool[] {
+export function sharedPools(packs: Pack[]): SharedPool[] {
   return packs.flatMap((p) => {
     const from = blendConfig().get(p.id);
     if (!from?.length || !p.active) return [];

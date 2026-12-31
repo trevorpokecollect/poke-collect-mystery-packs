@@ -11,6 +11,7 @@ import { takeToken } from "../site/core/guard.server";
 import { SITE_ENABLED, htmlResponse, notFound } from "../site/shell.server";
 import { sparkShopPage, type SparkShopView } from "../site/pages.server";
 import { SparkShopError, redeemSparkCard, sparkBalance, sparkShopCards } from "../site/rewards/spark-shop.server";
+import { sparkRefreshConfig } from "../site/rewards/spark-refresh.server";
 import { siteSparksOn } from "../site/rewards/rewards.server";
 import { PlayPaused, assertNotExcluded } from "../site/play/limits.server";
 import { gateApi, gatePage } from "../site/waitlist/gate.server";
@@ -29,8 +30,9 @@ function sameOrigin(request: Request) {
 
 async function view(customerId: string | null, extra: Partial<SparkShopView> = {}): Promise<SparkShopView> {
   const open = siteSparksOn();
+  const refresh = sparkRefreshConfig();
   const [cards, balance] = await Promise.all([open ? sparkShopCards(db) : [], customerId && open ? sparkBalance(db, customerId) : null]);
-  return { open, signedIn: Boolean(customerId), balance, cards, ...extra };
+  return { open, signedIn: Boolean(customerId), balance, cards, refreshDays: refresh && !refresh.dry ? refresh.days : null, ...extra };
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {

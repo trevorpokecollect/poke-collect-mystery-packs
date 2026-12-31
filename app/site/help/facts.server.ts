@@ -246,7 +246,7 @@ export function siteFacts(plansOpen: boolean): string {
     `- When a paid pack's pulled sell-back value is below the Cardbits paid, you earn Sparks equal to ${SPARK_RATE_PERCENT}% of the difference. Daily Spins can also give Sparks.`,
     "- Sparks have no cash value, can't be transferred, and are spent only in the Spark Shop.",
     `- The Spark Shop is at cardbit.com/sparks (also the Sparks balance in the header). Each card has its own price: about ${n(SPARKS_PER_CARDBIT * 100)} Sparks for every $1 of the card's Cardbit price (${SPARKS_PER_CARDBIT} Sparks per Cardbit), so a 200-Cardbit card costs ${n(200 * SPARKS_PER_CARDBIT)} Sparks. Prices follow card prices and are shown before you confirm.`,
-    "- A Spark Shop card goes to My Vault and can be kept, shipped or sold back like any other card. A redemption is final (Sparks aren't returned). Stock is limited and changes as staff restock it.",
+    "- A Spark Shop card goes to My Vault and can be kept, shipped or sold back like any other card. A redemption is final (Sparks aren't returned). Stock is limited. Every 3 days, overnight, the cards still in the shop are swapped for different ones from the packs, so a card someone is saving for may leave; a few can stay.",
     "",
     "## Buying several packs at once (pack pages, signed in)",
     `- Each pack page has a Quantity picker: 3x, 5x and 10x buttons plus a -/+ stepper, up to ${MAX_PACKS_PER_ORDER} packs of that pack per purchase (fewer if fewer packs are left). The total in Cardbits shows above the Buy button.`,

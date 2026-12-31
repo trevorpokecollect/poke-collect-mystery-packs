@@ -369,6 +369,8 @@ export function startPermanentSlabsClock(db: PrismaClient) {
         // The nightly swap first, so the top-up after it sees the new slabs.
         const { maybeSwapSlabs } = await import("./slab-swap.server");
         await maybeSwapSlabs(db).catch((e) => console.error("[slab-swap] failed", (e as Error).message));
+        const { maybeRefreshSparkShop } = await import("../rewards/spark-refresh.server");
+        await maybeRefreshSparkShop(db).catch((e) => console.error("[spark-refresh] failed", (e as Error).message));
         return syncPermanentSlabs(db);
       });
     } catch (e) {

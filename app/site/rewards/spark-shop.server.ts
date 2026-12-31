@@ -121,7 +121,7 @@ export async function redeemSparkCard(db: PrismaClient, customerId: string, key:
       if (!pool || pool.kind !== "sparks") throw new SparkShopError("off", "The Spark Shop is not open yet.", 404);
       const copies = await tx.siteCopy.findMany({ where: { packId: SPARK_SHOP_POOL, status: "POOLED", ownerId: null, demo: false }, orderBy: { id: "asc" } });
       const mine = copies.filter((c) => shopKey(c.printingKey, c.condition) === key);
-      if (!mine.length) throw new SparkShopError("sold_out", "That card was just redeemed by someone else. Pick another one.", 409);
+      if (!mine.length) throw new SparkShopError("sold_out", "That card is no longer in the Spark Shop. Pick another one.", 409);
       const [value] = await copyValues(tx, [mine[0]]);
       const price = salePrice(value, await sparkSalePct(tx, true));
       if (price == null) throw new SparkShopError("sold_out", "That card isn't available right now. Pick another one.", 409);
