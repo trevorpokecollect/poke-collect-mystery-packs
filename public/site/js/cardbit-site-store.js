@@ -81,10 +81,15 @@
   // Player card on pack pages: level, XP bar, what this pack earns, Cardbits and Sparks.
   // Mirrors app/lib/cardbit-levels.ts (XP_RULES, xpForLevel, RANKS, SPINNER_TIERS).
   const LEVEL_XP = [0, 10, 25, 50, 80, 120, 180, 250, 330, 420, 540, 670, 830, 1010, 1200, 1420, 1670, 1930, 2220, 2540, 2940, 3370, 3850, 4370, 4930, 5540, 6200, 6910, 7670, 8480, 9370, 10330, 11340, 12420, 13570, 14790, 16080, 17440, 18880, 20400, 22120, 23940, 25860, 27880, 30020, 32260, 34610, 37090, 39680, 42400];
-  const xpForLevel = level => LEVEL_XP[Math.min(Math.max(Math.floor(level), 1), 50) - 1];
-  const levelForXp = xp => { let l = 1; while (l < 50 && xp >= xpForLevel(l + 1)) l++; return l; };
+  // Levels 51 to 100 (Dec 30 2026): 3,000 XP for 51, then 250 more each level. Open to this collector only when the server
+  // sends a next level at 50 or above, so a level is never promised past what their account shows.
+  for (let step = 3000; LEVEL_XP.length < 100; step += 250) LEVEL_XP.push(LEVEL_XP[LEVEL_XP.length - 1] + step);
+  const xpForLevel = level => LEVEL_XP[Math.min(Math.max(Math.floor(level), 1), 100) - 1];
+  const levelForXp = (xp, cap = 50) => { let l = 1; while (l < cap && xp >= xpForLevel(l + 1)) l++; return l; };
+  const topLevel = lv => (lv.level >= 50 && lv.nextLevelXp != null ? 100 : 50);
+  const starTag = lv => (lv.stars ? ' ★' + lv.stars : '');
   const packXp = bits => Math.round((Number(bits) || 0) * 0.01);
-  const ranks = [[50, 'Mythic'], [40, 'Legend'], [30, 'Vaultkeeper'], [20, 'Archivist'], [10, 'Curator'], [5, 'Collector'], [1, 'Rookie']];
+  const ranks = [[100, 'Infinite'], [90, 'Eternal'], [80, 'Immortal'], [70, 'Celestial'], [60, 'Titan'], [50, 'Mythic'], [40, 'Legend'], [30, 'Vaultkeeper'], [20, 'Archivist'], [10, 'Curator'], [5, 'Collector'], [1, 'Rookie']];
   const spins = [[5, 'Ember Spin'], [10, 'Frost Spin'], [20, 'Gold Rush Spin'], [30, 'Dragon Spin'], [40, 'Prism Spin']];
   const ppNum = n => Number(n || 0).toLocaleString('en-US');
   const escText = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,15 +110,15 @@
       if (!lv) return '<section class="cbpp" aria-label="Your Player Card"><div class="cbpp-stats">' + bits + sparks + '</div></section>';
       const rank = (ranks.find(([min]) => lv.level >= min) || [1, 'Rookie'])[1];
       const pct = lv.nextLevelXp ? Math.min(100, Math.round(lv.levelXp / lv.nextLevelXp * 1000) / 10) : 100;
-      const after = levelForXp(lv.xp + gain);
+      const after = levelForXp(lv.xp + gain, topLevel(lv));
       const unlock = lv.unlock && lv.unlock.level ? [lv.unlock.level, lv.unlock.name] : spins.find(([min]) => min > lv.level);
       let note;
       if (lv.nextLevelXp == null) note = 'Max Level Reached.';
       else if (after > lv.level) note = 'Opening This Pack Takes You to Level ' + after + '.';
-      else note = ppNum(lv.toNext) + ' XP to Level ' + (lv.level + 1) + '.';
+      else note = ppNum(lv.toNext) + ' XP to ' + (lv.nextLabel || 'Level ' + (lv.level + 1)) + '.';
       if (unlock) note += ' Level ' + unlock[0] + ' Unlocks ' + (/Spin$/.test(unlock[1]) ? 'the ' : '') + unlock[1] + ' (' + ppNum(Math.max(0, xpForLevel(unlock[0]) - lv.xp)) + ' XP Away).';
       const passNote = bonus ? '<p class="cbpp-pass">Includes Your ' + escText(bonus.name) + ' Pack Pass Bonus: +' + bonus.xpPct + '% XP and +' + bonus.sparksPct + '% Sparks.</p>' : '';
-      return '<section class="cbpp" aria-label="Your Player Card"><div class="cbpp-head"><span class="cbpp-level"><small>Level</small>' + lv.level + '</span>' +
+      return '<section class="cbpp" aria-label="Your Player Card"><div class="cbpp-head"><span class="cbpp-level"><small>Level</small>' + lv.level + starTag(lv) + '</span>' +
         '<div class="cbpp-who"><b>' + escText(acct.name) + '</b><small>' + rank + '</small></div></div>' +
         '<div class="cbpp-bar" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(pct) + '">' +
         '<i style="width:' + pct + '%"></i><i class="cbpp-bar-next" style="left:' + pct + '%;width:' +
@@ -282,12 +287,12 @@
       const xp = el('div', 'cbpr-xp');
       const head = el('div', 'cbpr-xp-head');
       const gain = el('b', 'cbpr-xp-gain', '+' + fmt(earnedXp) + ' XP');
-      const lvl = el('span', 'cbpr-level', 'Level ' + level.level);
+      const lvl = el('span', 'cbpr-level', 'Level ' + level.level + starTag(level));
       head.append(gain, lvl);
       const bar = el('div', 'cbpr-bar'); const fill = el('i'); bar.append(fill);
       bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Level Progress');
       bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(level.nextLevelXp || 1)); bar.setAttribute('aria-valuenow', String(level.nextLevelXp ? level.levelXp : 1));
-      const note = el('small', 'cbpr-note', level.nextLevelXp ? fmt(level.levelXp) + ' / ' + fmt(level.nextLevelXp) + ' XP to Level ' + (level.level + 1) : 'Max Level');
+      const note = el('small', 'cbpr-note', level.nextLevelXp ? fmt(level.levelXp) + ' / ' + fmt(level.nextLevelXp) + ' XP to ' + (level.nextLabel || 'Level ' + (level.level + 1)) : 'Max Level');
       // Next Unlock (Dec 6 2026): the next level that unlocks something and how far away it is.
       const nextUp = level.unlock && level.unlock.level ? el('small', 'cbpr-unlock', 'Level ' + level.unlock.level + ' Unlocks ' + level.unlock.name + ' · ' + fmt(level.unlock.xpAway != null ? level.unlock.xpAway : Math.max(0, xpForLevel(level.unlock.level) - (level.xp || 0))) + ' XP Away') : null;
       // The member's icon (with any Pack Pass frame) beside the XP (Trevor, Nov 30).
@@ -300,10 +305,10 @@
       row.append(xp);
       const before = first?.level;
       if (first && before && !reduced()) {
-        const ups = Math.max(0, level.level - before.level);
+        const ups = Math.max(0, level.level + (level.stars || 0) - before.level - (before.stars || 0));
         fill.style.width = pct(before) + '%';
         gain.textContent = '+0 XP';
-        lvl.textContent = 'Level ' + before.level;
+        lvl.textContent = 'Level ' + before.level + starTag(before);
         const t0 = performance.now(), dur = 1400;
         const tick = now => {
           const k = Math.min(1, (now - t0) / dur);
@@ -316,9 +321,9 @@
           fill.style.width = '100%';
           setTimeout(() => {
             fill.style.transition = 'none'; fill.style.width = '0%';
-            lvl.textContent = 'Level ' + level.level;
+            lvl.textContent = 'Level ' + level.level + starTag(level);
             box.classList.add('is-level-up');
-            const badge = el('span', 'cbpr-level-up', 'Level Up!'); head.append(badge);
+            const badge = el('span', 'cbpr-level-up', level.level > before.level ? 'Level Up!' : 'New Star!'); head.append(badge);
             void fill.offsetWidth; fill.style.transition = ''; fill.style.width = pct(level) + '%';
           }, 760);
         }, 350);

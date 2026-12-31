@@ -5,7 +5,7 @@
 //   and around the card. Default is the character of the member's icon; "off" turns it off.
 // Looks only: never changes what is pulled, and nobody else's openings or the live pulls feed change.
 // Art: scripts/site/emotes/make-sleeves.mjs -> public/site/img/pass/sleeves/.
-import { ICONS } from "../../lib/cardbit-levels";
+import { levelCap, visibleIcons } from "../../lib/cardbit-levels";
 import { passIcon } from "./pass-icons";
 
 export const PASS_SLEEVES = [
@@ -63,6 +63,17 @@ export const REVEAL_FX: Record<string, { element: string; colors: [string, strin
   pulsaroo: { element: "water", colors: ["#3DE6D0", "#A0FFF2", "#FFFFFF"] },
   voltara: { element: "electric", colors: ["#9A5CFF", "#4DE8FF", "#FFFFFF"] },
   supernoxx: { element: "mythic", colors: ["#FFB84D", "#FF6F9A", "#FFFFFF"] },
+  // Wave 4: Levels 55 to 100 (Dec 30 2026)
+  orbitick: { element: "mythic", colors: ["#7FA8FF", "#FFC27A", "#FFFFFF"] },
+  vaultitan: { element: "steel", colors: ["#FF9D5C", "#FFD9B8", "#4DE8FF"] },
+  abyssonar: { element: "water", colors: ["#1FD6C4", "#8CFFE9", "#FFE27A"] },
+  astrolynx: { element: "night", colors: ["#8C7BFF", "#FFD98A", "#FFFFFF"] },
+  meteorix: { element: "fire", colors: ["#FF5A2B", "#FFB03D", "#FFE9A8"] },
+  tempestor: { element: "electric", colors: ["#5CC8FF", "#FFE45C", "#FFFFFF"] },
+  solaraph: { element: "holo", colors: ["#FFB42E", "#FFE58A", "#FFFFFF"] },
+  eclipsar: { element: "shadow", colors: ["#FF7A4D", "#FFC9A0", "#B98CFF"] },
+  quasarix: { element: "psychic", colors: ["#C44DFF", "#4DF0FF", "#FFFFFF"] },
+  cosmonarch: { element: "mythic", colors: ["#7DF3EA", "#FF8BD8", "#FFE38A"] },
 };
 
 const proUp = (tier: string | null | undefined) => tier === "pro" || tier === "ultimate";
@@ -90,7 +101,7 @@ export function openingStyle(saved: Saved | null | undefined, tier: string | nul
 }
 
 /** "My Opening Style" picker data for the Rewards page. */
-export function stylePicker(saved: Saved | null | undefined, tier: string | null | undefined) {
+export function stylePicker(saved: Saved | null | undefined, tier: string | null | undefined, cap = levelCap()) {
   const auto = iconCharacter(saved?.iconId);
   return {
     unlocked: proUp(tier),
@@ -98,6 +109,6 @@ export function stylePicker(saved: Saved | null | undefined, tier: string | null
     reveal: saved?.revealFx === "off" ? "off" : saved?.revealFx && saved.revealFx in REVEAL_FX ? saved.revealFx : null,
     autoReveal: auto,
     sleeves: PASS_SLEEVES.map((s) => ({ id: s.id, name: s.name, ultimate: s.ultimate, url: sleeveUrl(s.id), unlocked: sleeveAllowed(s.id, tier) })),
-    characters: ICONS.filter((i) => i.id in REVEAL_FX).map((i) => ({ id: i.id, name: i.name, element: REVEAL_FX[i.id].element, colors: REVEAL_FX[i.id].colors })),
+    characters: visibleIcons(cap).filter((i) => i.id in REVEAL_FX).map((i) => ({ id: i.id, name: i.name, element: REVEAL_FX[i.id].element, colors: REVEAL_FX[i.id].colors })),
   };
 }

@@ -14,6 +14,7 @@ import { recentlyBought, unlocksView } from "../site/engage/unlocks.server";
 import { unlockedWindowView } from "../site/promos/unlocked-window.server";
 import { hasOffer } from "../site/promos/buyer-offers";
 import { tourPrompt, tourRewardLeft } from "../site/promos/tour.server";
+import { LevelRewardError, claimLevelRewards, levelRewardsView } from "../site/rewards/level-rewards.server";
 import { MilestoneError, claimMilestones, milestoneView } from "../site/promos/milestones.server";
 import { PotwError, potwView, votePotw } from "../site/engage/pull-of-week.server";
 import { GoalError, claimCommunityGoal, communityGoalsView } from "../site/engage/community-goals.server";
@@ -48,16 +49,17 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // milestones: Collector Milestones card on /rewards (Dec 6 2026), app/site/promos/milestones.server.ts.
   // goals + potw: Community tab (Dec 6 2026). xpGuide: every way to earn XP for the How to Earn XP section (Dec 7 2026),
   // app/site/rewards/xp-guide.server.ts. All read at the same time (Dec 21 2026): one after another took over a second.
-  const [view, milestones, goals, potw, guide, open, slug] = await Promise.all([
+  const [view, milestones, levelRewards, goals, potw, guide, open, slug] = await Promise.all([
     missionsView(db, customer.id),
     milestoneView(db, customer.id).catch(() => null),
+    levelRewardsView(db, customer.id).catch((e) => { console.error("[level-rewards] view", (e as Error).message); return null; }), // Levels 51 to 100 (Dec 30 2026)
     communityGoalsView(db, customer.id).catch(() => null),
     potwView(db, customer.id).catch(() => null),
     xpGuide(db).catch(() => null),
     unlocked(db, customer),
     customer.profileSlug ?? ensureSlug(db, customer.id),
   ]);
-  return json({ ...view, milestones, goals, potw, xpGuide: guide, topupLocked: !open, votesLocked: !open && (await communityAccess(db, customer)) === "locked", profile: "/collector/" + slug });
+  return json({ ...view, milestones, levelRewards, goals, potw, xpGuide: guide, topupLocked: !open, votesLocked: !open && (await communityAccess(db, customer)) === "locked", profile: "/collector/" + slug });
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -67,7 +69,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const customer = await currentCustomer(db, request);
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (customer.frozenAt) return json({ error: "This account is on hold. Contact Support@cardbit.com.", code: "account_frozen" }, 403);
-  const input = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; cents?: unknown; week?: unknown; n?: unknown } | null;
+  const input = (await request.json().catch(() => null)) as { action?: unknown; id?: unknown; cents?: unknown; step?: unknown; week?: unknown; n?: unknown } | null;
   // Pull of the Week vote {action:"potw", id: copyId}: one per collector per week; needs the first top-up, like chat.
   if (input?.action === "potw" && typeof input.id === "string") {
     const { lock } = await communityLock(db, customer, "Pull of the Week Votes"); // opens with the free pack (SITE_FREE_CHAT)
@@ -99,6 +101,18 @@ export async function action({ request }: ActionFunctionArgs) {
       return json({ milestoneClaim: { claimed: claim.claimed, bits: claim.bits, balance: claim.balance }, milestones: await milestoneView(db, customer.id) });
     } catch (e) {
       if (e instanceof MilestoneError) return json({ error: e.message, code: e.code }, e.code === "off" ? 404 : 409);
+      throw e;
+    }
+  }
+  // Level Rewards (Dec 30 2026): {action:"level", step} claims one reached level or star; no step claims all of them.
+  if (input?.action === "level") {
+    const step = input.step == null ? null : Number(input.step);
+    if (step !== null && !Number.isSafeInteger(step)) return json({ error: "Pick a Level Reward." }, 400);
+    try {
+      const claim = await claimLevelRewards(db, customer.id, step);
+      return json({ levelClaim: { claimed: claim.claimed, bits: claim.bits, balance: claim.balance }, levelRewards: await levelRewardsView(db, customer.id) });
+    } catch (e) {
+      if (e instanceof LevelRewardError) return json({ error: e.message, code: e.code }, e.code === "off" ? 404 : 409);
       throw e;
     }
   }

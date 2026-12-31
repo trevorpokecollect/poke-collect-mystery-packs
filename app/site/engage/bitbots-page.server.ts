@@ -7,7 +7,7 @@
  * Equip and idle style use the same POST /api/rewards {action:"avatar"} as the Rewards page; a finished mission is
  * claimed with POST /api/missions {action:"claim"}. No new server rules: unlocks are still judged by iconUnlocked().
  */
-import { ICONS, IDLE_STYLES, LEVEL_XP, iconFile, type Icon } from "../../lib/cardbit-levels";
+import { IDLE_STYLES, LEVEL_XP, MAX_LEVEL, iconFile, levelCap, visibleIcons, type Icon } from "../../lib/cardbit-levels";
 
 export type Shelf = "level" | "mission" | "pass";
 export const SHELVES: { id: Shelf; title: string; blurb: string }[] = [
@@ -15,6 +15,8 @@ export const SHELVES: { id: Shelf; title: string; blurb: string }[] = [
   { id: "mission", title: "Mission BitBots", blurb: "Finish the mission, claim it on Rewards, and the BitBot is yours to keep for good." },
   { id: "pass", title: "Pack Pass BitBots", blurb: "One exclusive BitBot per plan. Higher plans include the lower plans' BitBots. Usable while your plan is active." },
 ];
+/** With Levels 51 to 100 open, the level shelf runs to Level 100. */
+const blurbOf = (s: (typeof SHELVES)[number], cap: number) => (s.id === "level" && cap >= MAX_LEVEL ? s.blurb.replace("Mythic Latch at Level 50", "Cosmonarch at Level 100") : s.blurb);
 export const shelfOf = (i: Icon): Shelf => (i.pass ? "pass" : i.mission ? "mission" : "level");
 const PASS_NAME: Record<string, string> = { plus: "Plus", pro: "Pro", ultimate: "Ultimate" };
 
@@ -32,8 +34,8 @@ export type BotView = {
   xpNeeded: number | null; limited: boolean; still: string; idles: Record<string, string>;
 };
 
-export function bitbotList(stillUrl: (file: string) => string): BotView[] {
-  return ICONS.filter((i) => !i.subscription).map((i) => ({
+export function bitbotList(stillUrl: (file: string) => string, cap = levelCap()): BotView[] {
+  return visibleIcons(cap).filter((i) => !i.subscription).map((i) => ({
     id: i.id,
     name: i.name,
     shelf: shelfOf(i),
@@ -60,12 +62,12 @@ function tile(b: BotView): string {
 }
 
 /** The page body inside the site chrome. signedIn only changes the starting copy; the script fills the rest. */
-export function bitbotsMain(bots: BotView[], signedIn: boolean): string {
+export function bitbotsMain(bots: BotView[], signedIn: boolean, cap = levelCap()): string {
   const total = bots.length;
   const shelves = SHELVES.map((s) => {
     const list = bots.filter((b) => b.shelf === s.id);
     return `<section class="bb-shelf" data-shelf="${s.id}" aria-labelledby="bb-h-${s.id}"><div class="bb-shelf-head"><h2 id="bb-h-${s.id}">${s.title}</h2><span class="bb-shelf-count" data-shelf-count>${list.length} BitBots</span></div>` +
-      `<p class="bb-blurb">${s.blurb}</p>${s.id === "pass" ? `<p class="bb-blurb"><a href="/pass">See Pack Pass Plans</a></p>` : ""}<ul class="bb-grid" role="list">${list.map(tile).join("")}</ul></section>`;
+      `<p class="bb-blurb">${blurbOf(s, cap)}</p>${s.id === "pass" ? `<p class="bb-blurb"><a href="/pass">See Pack Pass Plans</a></p>` : ""}<ul class="bb-grid" role="list">${list.map(tile).join("")}</ul></section>`;
   }).join("");
   const hero =
     `<section class="bb-hero" aria-labelledby="bb-title"><div class="bb-hero-bot${signedIn ? "" : " is-on"}" data-bb-equipped aria-hidden="true"><img src="${esc(bots[0].idles.aura)}" alt="" width="160" height="160"></div>` +

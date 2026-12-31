@@ -217,14 +217,14 @@
     avatar($('[data-rw-avatar]'), data);
     /* SITE */ window.CardbitPass?.frame($('[data-rw-avatar]'), data.ring || (data.pass && data.pass.tier), { small: false, noScarf: !!data.noScarf });
     $('[data-rw-rank]').textContent = data.rank || 'Rookie';
-    $('[data-rw-level]').textContent = 'Level ' + data.level;
+    $('[data-rw-level]').textContent = 'Level ' + data.level + /* SITE */ (data.stars ? ' ★' + data.stars : '');
     const bar = $('[data-rw-bar]'), pct = data.nextLevelXp ? Math.min(100, (data.levelXp / data.nextLevelXp) * 100) : 100;
     bar.setAttribute('aria-valuemax', String(data.nextLevelXp || data.levelXp || 1));
     bar.setAttribute('aria-valuenow', String(data.levelXp));
     bar.setAttribute('aria-valuetext', fmt(data.xp) + ' XP');
     $('[data-rw-fill]').style.width = pct + '%';
     $('[data-rw-xp]').textContent = data.nextLevelXp ? fmt(data.levelXp) + ' / ' + fmt(data.nextLevelXp) + ' XP' : fmt(data.xp) + ' XP';
-    $('[data-rw-next]').textContent = data.nextLevelXp ? /* SITE */ fmt(Math.max(0, data.nextLevelXp - data.levelXp)) + ' XP to Level ' + (data.level + 1) : 'Max Level';
+    $('[data-rw-next]').textContent = data.nextLevelXp ? /* SITE */ fmt(Math.max(0, data.nextLevelXp - data.levelXp)) + ' XP to ' + (data.nextLabel || 'Level ' + (data.level + 1)) : 'Max Level';
     /* SITE */ // Next Unlock (Dec 6 2026): a showcase of the next level reward in the level card (art, name, XP away).
     { const main = root.querySelector('.cbr-hero-main'); let nu = root.querySelector('[data-rw-unlock]');
       if (!nu && main) { nu = el('div', 'cbr-next'); nu.setAttribute('data-rw-unlock', ''); main.append(nu); }

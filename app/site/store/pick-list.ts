@@ -12,6 +12,7 @@
 // Pure data and helpers, no database.
 
 import { leftLineup, returningPacks } from "../core/lineup";
+import { FRIDAY_ID, fridayMode } from "../core/friday";
 import { MADNESS_ID, madnessMode } from "../core/madness";
 import type { MixRule } from "./pick-mix";
 import { MYTHIC } from "./tiers";
@@ -184,6 +185,34 @@ export const LIST_RULES: Record<string, ListRule> = {
       spare: { below: 300, share: 0.15 },
     },
   },
+  // Friday Five (Trevor, Dec 30 2026: "a pack that worked like madness where it draws from every pack and is 2500 cardbits
+  // instead, with a 1100 floor"; he picked "102% value, 1,100 floor"). Five singles, so a card's share is 500 and the tiers
+  // are the ladder at that. Which days it runs: core/friday.ts, not SITE_LIST_PACKS.
+  [FRIDAY_ID]: {
+    size: 400, aimPct: 102, loPct: 100, hiPct: 104, minBits: 100, maxBits: 15_000, singleMaxBits: 15_000,
+    // Cutoffs that give this list the shares of the ladder (about 41 / 26 / 20 / 8 / 4.6 / 0.6 on Dec 30's cards).
+    tiers: [
+      { name: "Common", pct: 40, min: 0 },
+      { name: "Uncommon", pct: 29, min: 300 },
+      { name: "Rare", pct: 18, min: 450 },
+      { name: "Epic", pct: 9, min: 750 },
+      { name: "Legendary", pct: 3.7, min: 1250 },
+      { name: MYTHIC, pct: 0.3, min: 5000 },
+    ],
+    maxJapanesePct: 60, newPerDayPct: 0, maxPacks: 99,
+    mix: {
+      items: 5, maxJapanese: 3, minBox: 1100, stopOver: 3,
+      bulk: { below: 500, english: 150, japanese: 80, sealedEach: 0, cardEach: 1 },
+      wins: { lo: 1250, hi: 2500, boxes: 0.28, sealedEach: 0, cardEach: 1, slabs: { hi: 0, count: 0, stock: 0 } },
+      bands: [{ kind: "card", lo: 500, hi: 1250, each: 1 }],
+      hits: [
+        { lo: 10_000, hi: 15_001, share: 0.3, stock: 0, singles: true },
+        { lo: 5000, hi: 10_000, share: 0.4, stock: 0, singles: true },
+        { lo: 2500, hi: 5000, share: 0.3, stock: 0, singles: true },
+      ],
+      spare: { below: 325, share: 0.3 },
+    },
+  },
   // On the ladder (Trevor, Dec 26 2026). Each one is switched on by itself in SITE_LIST_PACKS, staff first, with his OK.
   // Sizes are what each pack held that night; the cheapest card and the Japanese limits are the packs' own from before.
   crown: ladderRule(2500, { size: 660, fromX: 0.36, maxJapanesePct: 40, slabsAlways: true }),
@@ -253,6 +282,7 @@ export function listRule(packId: string, priceBits: number): ListRule {
 export function listMode(packId: string | null | undefined, env: Env = process.env, now = new Date()): ListMode {
   if (!packId || !LIST_RULES[packId]) return "off";
   if (packId === MADNESS_ID) return madnessMode(now, env);
+  if (packId === FRIDAY_ID) return fridayMode(now, env);
   for (const part of (env.SITE_LIST_PACKS ?? "").split(/[;,]/)) {
     const [id, mode] = part.split(":").map((s) => s.trim().toLowerCase());
     if (id !== packId) continue;
@@ -328,6 +358,8 @@ export type PickInput = {
   now: number;
   /** The rules themselves changed: pick the whole list again instead of topping up the one in force. */
   repick?: boolean;
+  /** Cards over their tier's share give up their places to tiers that are short and have cards in stock. */
+  rebalance?: boolean;
   /** Steer only when the EV is further than this from the aim (points). */
   driftPct?: number;
   rand?: () => number;
@@ -337,6 +369,12 @@ export type PickResult = { ids: string[]; added: string[]; removed: string[]; ev
 const HOUR = 3600_000;
 /** The tier cutoffs shown and frozen on pulls. */
 export const listTierRules = (rule: ListRule) => rule.tiers.map(({ name, min }) => ({ name, min }));
+
+/** How far a list is from its tier shares: the percent of its cards that sit in a tier that is over its share. */
+export const tierGapPct = (rule: ListRule, r: { ids: readonly string[]; tiers: Record<string, number> }) =>
+  r.ids.length ? rule.tiers.reduce((n, t) => n + Math.max(0, (100 * (r.tiers[t.name] ?? 0)) / r.ids.length - t.pct), 0) : 0;
+/** A list further off than this is brought back to its shares at its next check. */
+export const TIER_GAP_MAX = 3;
 
 export function listEvPct(cards: readonly { v: number }[], priceBits: number) {
   return cards.length && priceBits > 0 ? (100 * cards.reduce((s, c) => s + c.v, 0)) / (cards.length * priceBits) : null;
@@ -399,6 +437,20 @@ export function pickList(input: PickInput): PickResult {
     put(c);
   }
   const before = new Set(input.current);
+  // A full list that lost its Mythic makes room for the next one in stock, instead of waiting for somebody to pull a card.
+  if (list.size >= rule.size && tiers[top].name === MYTHIC && count(top) < want[top] && fits.some((c) => !c.slab && tierOf(c.v) === top && free(c))) {
+    const over = tiers.map((_, i) => count(i) - want[i]).map((n, i) => (i === top ? -Infinity : n));
+    const from = over.indexOf(Math.max(...over));
+    const out = [...list.values()].filter((c) => !c.slab && tierOf(c.v) === from).sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!)[0];
+    if (out) drop(out);
+  }
+
+  // Tiers that drifted from their share, brought back as far as the stock allows (tierGapPct says when).
+  if (input.rebalance) {
+    const short = tiers.reduce((n, _, i) => n + Math.max(0, Math.min(want[i] - count(i), new Set(fits.filter((c) => !c.slab && tierOf(c.v) === i && open(c)).map((c) => c.key)).size)), 0);
+    const extra = tiers.flatMap((_, i) => [...list.values()].filter((c) => !c.slab && tierOf(c.v) === i).sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!).slice(0, Math.max(0, count(i) - want[i])));
+    extra.sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!).slice(0, short).forEach(drop);
+  }
 
   // Hours since the printing was last on the list; a card that was never on it is the freshest.
   const rest = (c: ListCard) => { const s = seen.get(c.key); return s == null ? Infinity : (now - s) / HOUR; };
@@ -452,10 +504,16 @@ export function pickList(input: PickInput): PickResult {
     const pool = fits.filter((c) => !c.slab && open(c));
     const noMore = tiers.map((_, i) => full(i));
     // Singles make room for the slabs; a slab only gives its place back when no single can bring the EV in.
-    for (const [sameTier, slab] of [[true, false], [false, false], [true, true], [false, true]]) {
+    // The last Mythic stays (Dec 30 2026: Chase's Espeon was traded for a Legendary): it only goes when nothing else can
+    // bring the EV back into its range.
+    const lastTop = tiers[top].name === MYTHIC && count(top) <= want[top];
+    const evNow = listEvPct(on, priceBits) ?? rule.aimPct;
+    const outside = evNow < rule.loPct || evNow > rule.hiPct;
+    for (const [sameTier, slab, giveTop] of [[true, false], [false, false], [true, true], [false, true], ...(outside ? [[false, false, true], [false, true, true]] : [])]) {
       for (const x of on) {
         if (!!x.slab !== slab || x.first) continue;
         const tx = tierOf(x.v);
+        if (!sameTier && !giveTop && lastTop && tx === top) continue;
         const cost = before.has(x.id) ? 0.35 : 0;
         for (const y of pool) {
           const dv = y.v - x.v;

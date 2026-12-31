@@ -1,6 +1,7 @@
 /**
  * Cardbit levels, XP and Latch & the BitBots icons. Pure rules shared by the server and tests.
- * XP never has cash value and never converts to Cardbits.
+ * XP never has cash value and can't be traded in. Levels 51 and up come with one-time Bonus Cardbits
+ * (Trevor, Dec 30 2026; app/site/rewards/level-rewards.server.ts).
  */
 
 /**
@@ -14,7 +15,19 @@ export const XP_RULES = {
   dailyCheckIn: 5,
 } as const;
 
-export const MAX_LEVEL = 50;
+/**
+ * Levels 51 to 100 (Trevor, Dec 30 2026: "people have already maxed out to level 50 ... more levels and rewards").
+ * SITE_LEVELS_100: "on" = everyone, "staff" = staff accounts only (everyone else still stops at 50), anything else = off.
+ * Every function below takes the level cap; left out, it is what customers see right now. Pages that know who is looking
+ * ask app/site/rewards/level-cap.server.ts, so staff can preview the new levels.
+ */
+export const MAX_LEVEL = 100;
+export const OLD_MAX_LEVEL = 50;
+export const levels100Mode = (env: Record<string, string | undefined> = process.env): "on" | "staff" | "off" => {
+  const v = (env.SITE_LEVELS_100 ?? "").trim().toLowerCase();
+  return v === "on" || v === "staff" ? v : "off";
+};
+export const levelCap = (env: Record<string, string | undefined> = process.env) => (levels100Mode(env) === "on" ? MAX_LEVEL : OLD_MAX_LEVEL);
 
 /**
  * Total XP needed to reach a level (Trevor, Dec 6 2026: "scale back all of the levels", card "About 5x lighter").
@@ -24,31 +37,44 @@ export const MAX_LEVEL = 50;
  * Level 50 is 42,400. Every level needs less XP than before (nobody drops a level) and each step is at least as big as
  * the one before it.
  */
-export const LEVEL_XP = [0, 10, 25, 50, 80, 120, 180, 250, 330, 420, 540, 670, 830, 1010, 1200, 1420, 1670, 1930, 2220, 2540, 2940, 3370, 3850, 4370, 4930, 5540, 6200, 6910, 7670, 8480, 9370, 10330, 11340, 12420, 13570, 14790, 16080, 17440, 18880, 20400, 22120, 23940, 25860, 27880, 30020, 32260, 34610, 37090, 39680, 42400] as const;
+const XP_TO_50 = [0, 10, 25, 50, 80, 120, 180, 250, 330, 420, 540, 670, 830, 1010, 1200, 1420, 1670, 1930, 2220, 2540, 2940, 3370, 3850, 4370, 4930, 5540, 6200, 6910, 7670, 8480, 9370, 10330, 11340, 12420, 13570, 14790, 16080, 17440, 18880, 20400, 22120, 23940, 25860, 27880, 30020, 32260, 34610, 37090, 39680, 42400] as const;
+/** Level 51 is 3,000 XP past Level 50 and each step after that is 250 XP bigger: 60 is 83,650, 75 is 192,400, 100 is 498,650. */
+export const LEVEL_XP: readonly number[] = (() => {
+  const out: number[] = [...XP_TO_50];
+  for (let step = 3_000; out.length < MAX_LEVEL; step += 250) out.push(out[out.length - 1] + step);
+  return out;
+})();
+/** After Level 100: a star for every further 25,000 XP, with no end. */
+export const STAR_XP = 25_000;
+export const starsForXp = (xp: number, cap = levelCap()) => (cap < MAX_LEVEL ? 0 : Math.max(0, Math.floor((xp - LEVEL_XP[MAX_LEVEL - 1]) / STAR_XP)));
 export function xpForLevel(level: number) {
   const l = Math.min(Math.max(Math.floor(level), 1), MAX_LEVEL);
   return LEVEL_XP[l - 1];
 }
 
-export function levelForXp(xp: number) {
+export function levelForXp(xp: number, cap = levelCap()) {
   let level = 1;
-  while (level < MAX_LEVEL && xp >= xpForLevel(level + 1)) level++;
+  while (level < cap && xp >= xpForLevel(level + 1)) level++;
   return level;
 }
 
-export function levelProgress(xp: number) {
+export function levelProgress(xp: number, cap = levelCap()) {
   const safe = Math.max(0, Math.floor(xp));
-  const level = levelForXp(safe);
-  const floor = xpForLevel(level);
-  const next = level < MAX_LEVEL ? xpForLevel(level + 1) : null;
+  const level = levelForXp(safe, cap);
+  const stars = starsForXp(safe, cap);
+  const floor = xpForLevel(level) + stars * STAR_XP;
+  const next = level < cap ? xpForLevel(level + 1) : cap >= MAX_LEVEL ? floor + STAR_XP : null;
   return {
     xp: safe,
     level,
+    /** Stars earned past Level 100, and what the XP bar is filling toward ("Level 51", "Star 1"). */
+    stars,
+    nextLabel: next === null ? null : level < cap ? `Level ${level + 1}` : `Star ${stars + 1}`,
     levelXp: safe - floor,
     nextLevelXp: next === null ? null : next - floor,
     toNext: next === null ? 0 : next - safe,
     /** The next level that unlocks something, and what (Next Unlock bar, Dec 6 2026). Null at the top. */
-    unlock: withXpAway(nextUnlock(level), safe),
+    unlock: withXpAway(nextUnlock(level, cap), safe),
   };
 }
 const withXpAway = (u: ReturnType<typeof nextUnlock>, xp: number) => (u ? { ...u, xpAway: Math.max(0, xpForLevel(u.level) - xp) } : null);
@@ -83,6 +109,11 @@ export const RANKS = [
   { minLevel: 30, name: "Vaultkeeper" },
   { minLevel: 40, name: "Legend" },
   { minLevel: 50, name: "Mythic" },
+  { minLevel: 60, name: "Titan" },
+  { minLevel: 70, name: "Celestial" },
+  { minLevel: 80, name: "Immortal" },
+  { minLevel: 90, name: "Eternal" },
+  { minLevel: 100, name: "Infinite" },
 ] as const;
 export const rankFor = (level: number) => [...RANKS].reverse().find((r) => level >= r.minLevel)!.name;
 
@@ -124,6 +155,17 @@ export const ICONS: Icon[] = [
   { id: "mindloop", name: "Mindloop", minLevel: 40 },
   { id: "latch-shadow", name: "Latch Shadow", minLevel: 45 },
   { id: "latch-mythic", name: "Latch Mythic", minLevel: 50 },
+  // Wave 4 (Trevor, Dec 30 2026): Levels 51 to 100, a new BitBot every 5 levels.
+  { id: "orbitick", name: "Orbitick", minLevel: 55 },
+  { id: "vaultitan", name: "Vaultitan", minLevel: 60 },
+  { id: "abyssonar", name: "Abyssonar", minLevel: 65 },
+  { id: "astrolynx", name: "Astrolynx", minLevel: 70 },
+  { id: "meteorix", name: "Meteorix", minLevel: 75 },
+  { id: "tempestor", name: "Tempestor", minLevel: 80 },
+  { id: "solaraph", name: "Solaraph", minLevel: 85 },
+  { id: "eclipsar", name: "Eclipsar", minLevel: 90 },
+  { id: "quasarix", name: "Quasarix", minLevel: 95 },
+  { id: "cosmonarch", name: "Cosmonarch", minLevel: 100 },
   // Holiday Tree (Dec 2026): exclusive, unlocked only by claiming the Full Tree mission (app/site/engage/ornaments.server.ts).
   { id: "baublebit", name: "Baublebit", minLevel: 1, mission: "winter-full-tree-2026" },
   // Round 3 (Trevor, Dec 11 2026: "another round of bitbots", 12 missions + 3 Pack Pass; harder missions per Trevor 11:27 PM CT).
@@ -149,6 +191,8 @@ export const ICONS: Icon[] = [
   { id: "voltara", name: "Voltara", minLevel: 1, pass: "pro", how: "Pack Pass Pro and Up" },
   { id: "supernoxx", name: "Supernoxx", minLevel: 1, pass: "ultimate", how: "Pack Pass Ultimate" },
 ];
+/** BitBots to list anywhere: the Level 55 to 100 ones stay hidden until those levels are open to whoever is looking. */
+export const visibleIcons = (cap = levelCap()) => ICONS.filter((i) => i.minLevel <= cap);
 /** Still icon file per BitBot: the Latches are WebP renders, the rest are SVG. */
 export const iconFile = (id: string) => `cardbit-icon-${id}${id.startsWith("latch") ? ".webp" : ".svg"}`;
 /** BitBot idle animations (Dec 4 2026): every BitBot has three; "still" turns motion off. null = the default (Aura). */
@@ -274,8 +318,8 @@ export function previousDay(day: string) {
  * Next Unlock (Trevor, Dec 6 2026: make rewards feel achievable): the first level above `level` that unlocks something,
  * named by the best thing it unlocks (a Daily Spin first, then a BitBot icon, then a rank). Null once nothing is left.
  */
-export function nextUnlock(level: number): { level: number; name: string; kind: "spin" | "icon" | "rank" | "saver"; id?: string } | null {
-  for (let l = Math.max(1, Math.floor(level)) + 1; l <= MAX_LEVEL; l++) {
+export function nextUnlock(level: number, cap = levelCap()): { level: number; name: string; kind: "spin" | "icon" | "rank" | "saver"; id?: string } | null {
+  for (let l = Math.max(1, Math.floor(level)) + 1; l <= cap; l++) {
     const spin = SPINNER_TIERS.find((t) => t.minLevel === l);
     if (spin) return { level: l, name: spin.name, kind: "spin", id: spin.id };
     const icon = ICONS.find((i) => i.minLevel === l && !i.subscription && !i.mission && !i.pass);

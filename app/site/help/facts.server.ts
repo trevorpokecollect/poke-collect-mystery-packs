@@ -2,6 +2,7 @@
 // levels, spins, Sparks, Pack Pass, limits and the Verified Shuffle match what the site actually does.
 // Never includes card values, tier value cutoffs, EV or retail prices (internal only).
 import { LADDER, LIST_PACK_NAMES, LIST_RULES, listMode, slabFillsMythic } from "../store/pick-list";
+import { FRIDAY_ID, fridayAnnounced, fridayHour, withFridayCopy } from "../core/friday";
 import { MADNESS_ID, madnessAnnounced, withMadnessCopy } from "../core/madness";
 import { shareHitConfig } from "../engage/share-hit.server";
 import { replayOn } from "../engage/replay.server";
@@ -11,7 +12,7 @@ import { firstShipOn } from "../promos/first-ship.server";
 import { signupLockOn } from "../promos/promos.server";
 import { spinLockOn, topupLockOn } from "../promos/unlock.server";
 import { firstPackCap, firstPackOn } from "../promos/first-pack.server";
-import { HOUR_OFFER } from "../promos/hour-offer.server";
+import { FIRST_HOUR, HOUR_OFFER } from "../promos/hour-offer.server";
 import { ROUND_TWO, offerCopyOn, packWord, roundTwoBackDates, tourReward, twoPackBits } from "../promos/buyer-offers";
 import { firstTopupConfig } from "../promos/first-topup.server";
 import { firstCodeFact } from "../promos/first-code.server";
@@ -28,7 +29,7 @@ import { NEW_YEAR_ACCOUNTS_PER_IP } from "../promos/new-year.server";
 import { EMOTES, sourceLabel } from "../play/emotes";
 import { pullReactOn } from "../play/pull-react.server";
 import type { PrismaClient } from "@prisma/client";
-import { ICONS, MAX_LEVEL, RANKS, SPINNER_TIERS, XP_RULES, xpForLevel } from "../../lib/cardbit-levels";
+import { MAX_LEVEL, RANKS, levelCap, visibleIcons, SPINNER_TIERS, XP_RULES, xpForLevel } from "../../lib/cardbit-levels";
 import { SPARK_RATE_PERCENT, SPARKS_PER_CARDBIT } from "../../lib/cardbit-sparks";
 import { STREAK_CARD_BONUS } from "../../lib/cardbit-spinner";
 import { SPIN_ACCOUNTS_PER_IP, SPIN_STREAK } from "../../lib/cardbit-spinner.server";
@@ -66,6 +67,10 @@ function lineupFacts(): string[] {
     const mix = LIST_RULES[MADNESS_ID];
     out.push(`- Monday Madness is a mystery box sold ONLY on Mondays, Central Time, until midnight CT, and it leaves the Packs page the rest of the week. It costs 3,500 Cardbits ($35) and holds ${mix.mix!.items} different items pulled from across the site. Each item can be a graded slab, a single or a factory-sealed product: a booster pack, or sometimes a tin, blister, bundle, collection or Elite Trainer Box, never a booster box (a box isn't promised one of each), never two of the same item in one box and never more than ${mix.mix!.maxJapanese} Japanese items in one box. The five items in a box always add up to at least ${mix.mix!.minBox.toLocaleString("en-US")} Cardbits: a box worth less is never given, it is picked again before the result is saved (the minimum is for the whole box; a single item can be worth less). It draws from a published list (not every item on Cardbit is on it); its page lists everything a box can hold right now. Odds show two ways: Each Item (odds for each of the ${mix.mix!.items} items, adds up to 100%) and Per Box (chance of at least one item of that tier in a box), plus the chance of at least one slab, sealed product or single per box. It opens with a box animation and plays only the stored result. Items go to My Vault: keep, ship or sell back at the offer shown at the time. Sealed packs never count toward the Pokédex.`);
   }
+  if (fridayAnnounced()) {
+    const five = LIST_RULES[FRIDAY_ID].mix!, h = fridayHour();
+    out.push(`- Friday Five is a pack sold ONLY on Fridays, Central Time, from ${h === 12 ? "noon" : h === 0 ? "midnight" : `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`} until midnight CT, and it leaves the Packs page the rest of the week. It costs 2,500 Cardbits ($25) and holds ${five.items} different singles (raw cards: no graded slabs, no sealed products) pulled from across the site, English or Japanese, Modern or Vintage, in any condition: never two of the same card in one pack and never more than ${five.maxJapanese} Japanese cards in one pack. The five cards always add up to at least ${five.minBox.toLocaleString("en-US")} Cardbits: a pack worth less is never given, it is picked again before the result is saved (the minimum is for the whole pack; a single card can be worth less, and Sell Back pays less than Cardbit values). It draws from a published list (not every card on Cardbit is on it); its page lists every card a pack can hold right now. Odds show two ways: Each Card (adds up to 100%) and Per Pack (chance of at least one card of that tier in a pack). It never comes from a Free Pack or a Welcome Pack.`);
+  }
   if (leftLineup("amethyst")) out.push("- The Wildcard Pack left the Packs page on Dec 26 2026 and can't be bought. Cards already pulled from it are unaffected. Its remaining cards were moved into the Pixel Pack and the Sapphire Pack on Dec 26.");
   for (const [id, name] of Object.entries(LIST_PACK_NAMES)) {
     const rule = LIST_RULES[id];
@@ -86,7 +91,8 @@ function lineupFacts(): string[] {
 
 /** Stable facts (same text all deploy, so it sits in the cached prompt). */
 export function siteFacts(plansOpen: boolean): string {
-  const levelSteps = [2, 5, 10, 20, 30, 40, 50].map((l) => `Level ${l}: ${n(xpForLevel(l))} XP`).join("; ");
+  const cap = levelCap(), high = cap >= MAX_LEVEL, ICONS = visibleIcons(cap); // Levels 51 to 100 once they are open to everyone
+  const levelSteps = [2, 5, 10, 20, 30, 40, 50, ...(high ? [51, 60, 70, 75, 80, 90, 100] : [])].map((l) => `Level ${l}: ${n(xpForLevel(l))} XP`).join("; ");
   const states = EXCLUDED_STATES.map((c) => STATE_LABEL[c] ?? c);
   const lines = [
     // These first sections come from the same constants checkout, the region check and the waitlist bonus use,
@@ -125,6 +131,9 @@ export function siteFacts(plansOpen: boolean): string {
       : []),
     ...(offerCopyOn("hour")
       ? [`- One-Hour Bonus: accounts that have never bought Cardbits may get it once, when they tap Not Now on the last step of the new-collector tour, or close the Buy Cardbits window they opened there without paying: +${HOUR_OFFER.pct}% bonus Cardbits on their first Cardbits purchase, up to ${n(HOUR_OFFER.capBits)}, if checkout starts within ${HOUR_OFFER.minutes} minutes. A countdown shows at the top of the site and in the Buy Cardbits window. It takes the place of the First Top-Up Bonus and is never paid with Double Cardbits, but it adds to a Top-Up Bonus event of any size, Christmas Day's 20% included: $10 during a 10% event = 1,000 + ${n(HOUR_OFFER.pct * 10)} + 100. Accounts that have ever set a limit, a cool-off or a self-exclusion aren't offered it. Once it ends it can't be restarted, by staff or by asking here. Policies: cardbit.com/policies#one-hour-bonus.`]
+      : []),
+    ...(offerCopyOn("first-hour")
+      ? [`- First-Hour Double Cardbits: some new accounts that never bought Cardbits get +${FIRST_HOUR.pct}% bonus Cardbits on their first Cardbits purchase, up to ${n(FIRST_HOUR.capBits)}, if checkout starts within ${FIRST_HOUR.minutes} minutes after they open their free Welcome Pack ($10 = 2,000, $50 = 10,000). It starts by itself and a countdown shows on the free pack's results, at the top of the site and in the Buy Cardbits window. Not every account has it: if a member doesn't see the countdown, theirs doesn't, and it can't be added, by staff or by asking here. It takes the place of the +20% First Top-Up Bonus and the One-Hour Bonus, and a Top-Up Bonus event counts toward it instead of adding. Once it ends it can't be restarted; a first purchase after it gets the First Top-Up Bonus. Accounts that have ever set a limit, a cool-off or a self-exclusion aren't offered it. Once per person; gift cards don't count; a refund or chargeback takes it back. Policies: cardbit.com/policies#first-hour-double.`]
       : []),
     ...(offerCopyOn("round-two")
       ? [`- Round Two Bonus: accounts shown this offer get +${n(ROUND_TWO.bits)} bonus Cardbits on one top-up of $${ROUND_TWO.minDollars} or more started within ${ROUND_TWO.hours} hours of their first Cardbits purchase. A countdown shows at the top of the site, on pack results and in the Buy Cardbits window. Not every account has it; accounts that have ever set a top-up or spend limit, a cool-off or a self-exclusion don't. Once per person; adds to Top-Up Bonus events, but with a promo code they get the bigger of the two; gift cards and Pack Pass don't count; a refund or chargeback takes it back. Policies: cardbit.com/policies#round-two.`]
@@ -183,11 +192,14 @@ export function siteFacts(plansOpen: boolean): string {
     "## Levels and XP (cardbit.com/rewards)",
     `- XP comes from paid pack openings: ${XP_RULES.perCardbitsSpent * 100} XP per 100 Cardbits spent ($1 = 100 Cardbits). A daily check-in gives ${XP_RULES.dailyCheckIn} XP. Free spins and free openings don't earn pack XP. Cardbits from sell-backs count the same as any others when spent on packs. On November 30, 2026 pack XP was halved and the XP needed for each level was raised (doubled through Level 30, less above it); everyone's existing XP was doubled at the same time, so no one lost a level.`,
     "- Rewards → Earn XP (cardbit.com/rewards#xp) lists every XP source with live amounts and progress; send people there.",
-    "- XP has no cash value and never turns into Cardbits.",
-    `- Levels go from 1 to ${MAX_LEVEL}. Total XP needed: ${levelSteps}.`,
+    high
+      ? "- XP has no cash value and can't be traded in for Cardbits. Levels 51 and up come with one-time Bonus Cardbits (Level Rewards below)."
+      : "- XP has no cash value and never turns into Cardbits.",
+    ...(high ? ["- Level Rewards (since Dec 2026; Rewards > Level Rewards, cardbit.com/rewards#level-rewards): one-time Bonus Cardbits for every level past 50, claimed there: 500 at most levels, 1,500 at 55, 65, 85 and 95, 2,500 at 60, 70, 80 and 90, 5,000 at 75, 10,000 at 100 (51,000 in all), plus a new BitBot every 5 levels and a new rank and animated Level Ring at 60, 70, 80, 90 and 100. After Level 100 every 25,000 XP adds a star and 2,500 Bonus Cardbits, no limit. One free shipment a month from Level 60, two from Level 75 (Central calendar month, used by itself on a shipment that would pay the fee, no carry-over). Levels passed before this began can be claimed too. No new Daily Spin: the six spins stop at Level 40. If a pack is reversed and XP drops below a claimed level, those Bonus Cardbits are taken back."] : []),
+    `- Levels go from 1 to ${cap}. Total XP needed: ${levelSteps}.`,
     `- Every level got about 5x easier on Dec 6 2026 (Level 2 at 10 XP, Ember Spin at Level 5 = 80 XP, Frost Spin at Level 10 = 420 XP, Gold Rush Spin at Level 20 = 2,540, Dragon Spin at Level 30 = 8,480, Prism Spin at Level 40 = 20,400, Level 50 = 42,400; nobody lost a level). Pack results, pack pages and the Rewards level card show the next unlock ("Level 5 Unlocks Ember Spin · 45 XP Away").`,
-    `- Ranks shown beside the level: ${RANKS.map((r) => `${r.name} (Level ${r.minLevel})`).join(", ")}.`,
-    `- BitBot icons (the characters are called BitBots; the set is "Latch & the BitBots", formerly "Latch & Friends"): ${ICONS.filter((i) => !i.mission && !i.pass).map((i) => `${i.name} (Level ${i.minLevel})`).join(", ")}, plus Baublebit, a holiday ornament BitBot unlocked only by filling the Holiday Tree (Dec 2026 event), Prospix, a gold-nugget miner BitBot unlocked only by the Gold Rush limited mission (open 5 paid Gold Packs from 6 PM to midnight Central on Wed Dec 16 2026; claimable any time once finished), and Majestro, a crowned royal BitBot unlocked only by the Crown Rush limited mission (open 5 paid Crown Packs from the Crown Pack launch at 5:05 PM to midnight Central on Fri Dec 18 2026; Demo Openings and free openings don't count; claimable any time once finished). Since Dec 12 2026 there are also 12 mission BitBots, each unlocked by claiming one harder mission on the Rewards page: ${ICONS.filter((i) => i.mission && i.how && i.id !== "prospix" && i.id !== "majestro").map((i) => `${i.name} (${i.how})`).join(", ")}. Mission BitBots are permanent once the mission is claimed. Three Pack Pass BitBots are usable only while subscribed: ${ICONS.filter((i) => i.pass).map((i) => `${i.name} (${i.how})`).join(", ")}; if the plan ends, the icon switches back to initials until the member renews and picks it again. Members can also pick a color for their initials instead. There are 40 BitBots: 22 by level (six to pick at Level 1, then a new one every 5 levels up to Latch Mythic at Level 50), Baublebit, Prospix, Majestro, 12 mission BitBots and 3 Pack Pass BitBots. Each member picks an idle animation for their BitBot on the Rewards page: Aura (floats while its element orbits it; the default), Playful (looks around, giggles and winks), Hyped (jumps, then shades on) or Still. Idle animations are free and cosmetic, and play everywhere the icon shows (header, chat, Live Pulls, Leaderboard, friends, profile). Emotes play when the owner reacts.`,
+    `- Ranks shown beside the level: ${RANKS.filter((r) => r.minLevel <= cap).map((r) => `${r.name} (Level ${r.minLevel})`).join(", ")}.`,
+    `- BitBot icons (the characters are called BitBots; the set is "Latch & the BitBots", formerly "Latch & Friends"): ${ICONS.filter((i) => !i.mission && !i.pass).map((i) => `${i.name} (Level ${i.minLevel})`).join(", ")}, plus Baublebit, a holiday ornament BitBot unlocked only by filling the Holiday Tree (Dec 2026 event), Prospix, a gold-nugget miner BitBot unlocked only by the Gold Rush limited mission (open 5 paid Gold Packs from 6 PM to midnight Central on Wed Dec 16 2026; claimable any time once finished), and Majestro, a crowned royal BitBot unlocked only by the Crown Rush limited mission (open 5 paid Crown Packs from the Crown Pack launch at 5:05 PM to midnight Central on Fri Dec 18 2026; Demo Openings and free openings don't count; claimable any time once finished). Since Dec 12 2026 there are also 12 mission BitBots, each unlocked by claiming one harder mission on the Rewards page: ${ICONS.filter((i) => i.mission && i.how && i.id !== "prospix" && i.id !== "majestro").map((i) => `${i.name} (${i.how})`).join(", ")}. Mission BitBots are permanent once the mission is claimed. Three Pack Pass BitBots are usable only while subscribed: ${ICONS.filter((i) => i.pass).map((i) => `${i.name} (${i.how})`).join(", ")}; if the plan ends, the icon switches back to initials until the member renews and picks it again. Members can also pick a color for their initials instead. There are ${high ? 50 : 40} BitBots: ${high ? 32 : 22} by level (six to pick at Level 1, then a new one every 5 levels up to ${high ? "Cosmonarch at Level 100" : "Latch Mythic at Level 50"}), Baublebit, Prospix, Majestro, 12 mission BitBots and 3 Pack Pass BitBots. Each member picks an idle animation for their BitBot on the Rewards page: Aura (floats while its element orbits it; the default), Playful (looks around, giggles and winks), Hyped (jumps, then shades on) or Still. Idle animations are free and cosmetic, and play everywhere the icon shows (header, chat, Live Pulls, Leaderboard, friends, profile). Emotes play when the owner reacts.`,
     "",
     "## Emotes (reactions, since December 1, 2026)",
     `- BitBots page (cardbit.com/bitbots): every BitBot in one collection book grouped as Level, Mission and Pack Pass BitBots, the member's collected count, how to get each one with their progress, a Closest to Unlocking row, and Equip + idle animation for owned BitBots. A finished mission BitBot can be claimed there too. Link it when someone asks how to get a BitBot.`,
@@ -352,7 +364,7 @@ export function siteFacts(plansOpen: boolean): string {
       : []),
     "",
     "## Verified Shuffle (cardbit.com/verified-shuffle)",
-    htmlToText(withMadnessCopy(SHUFFLE_HOW)),
+    htmlToText(withFridayCopy(withMadnessCopy(SHUFFLE_HOW))),
     "- Every pack page has a Provably Fair badge (under the pack name) that opens cardbit.com/verified-shuffle?pack=<pack>: that pack's draw rule, current published pool version, the SHA-256 fingerprint of every card ID in it, a Card List link, a Check the Hash button that recomputes the fingerprint in the browser, how many paid openings carry a Verified Shuffle record, and (signed in) the customer's own openings of that pack.",
   ];
   if (plansOpen) {

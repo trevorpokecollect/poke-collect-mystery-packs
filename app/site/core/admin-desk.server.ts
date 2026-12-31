@@ -17,6 +17,7 @@ import { reversePopperForOpening } from "../promos/party-poppers.server";
 import { reverseFirstPackForOpening } from "../promos/first-pack.server";
 import type { Prisma, PrismaClient, SiteCustomer } from "@prisma/client";
 import { applyLedger, balanceOf, InsufficientCardbits } from "./ledger.server";
+import { clawLevelRewards } from "../rewards/level-rewards.server";
 import { reverseOpeningRewards } from "../rewards/rewards.server";
 import { ORDER_TYPES, type OrderType } from "./orders-desk.server";
 import { nameLoggedPacks, packNamer } from "./pack-names";
@@ -128,6 +129,7 @@ export async function reversePack(db: PrismaClient, actor: string, input: { open
       await reverseXmasForOpening(tx, o.id, o.customerId, reason);
       await reversePopperForOpening(tx, o.id, o.customerId, reason);
       await reverseFirstPackForOpening(tx, o.id, reason);
+      await clawLevelRewards(tx, o.customerId, o.id); // last: every XP this pack earned is gone by now (Dec 30 2026)
       await tx.siteStaffAction.create({
         data: { action: "reverse_pack", actor, customerId: o.customerId, orderType: "PACK", orderRef: o.id, reason, requestId, detail: { refundedBits, copyIds: cards.map((c) => c.id) } },
       });

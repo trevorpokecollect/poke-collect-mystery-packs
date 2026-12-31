@@ -1,3 +1,4 @@
+import { FRIDAY_ID, fridayAnnounced } from "./core/friday";
 import { HOME_SHARE, type Share } from "./shell.server";
 
 // Link-preview text per page (banners in public/site/share/). Pages not listed use the home preview.
@@ -28,15 +29,18 @@ export const PACK_SHARE: Record<string, { name: string; line: string }> = {
   "booster-box": { name: "Booster Mystery Box", line: "Five different sealed Pokémon booster packs per box" },
   // Monday Madness (Dec 27 2026): sold on Mondays only.
   "madness-box": { name: "Monday Madness", line: "A mystery box sold only on Mondays: five Pokémon items in every box, each one a graded slab, a single or a sealed product" },
+  // Friday Five (Dec 30 2026): sold on Fridays only.
+  "friday-five": { name: "Friday Five", line: "Five Pokémon cards in every pack, sold only on Fridays" },
 };
 export const PACK_SLUGS: Record<string, string> = { mystery: "cobalt", booster: "prism", japanese: "ember", wildcard: "amethyst" };
 export function shareFor(path: string, title: string): Share {
   const [base, id = ""] = path.split("/");
   const key = base === "packs" ? PACK_SLUGS[id.toLowerCase().replace(/-edition$/, "")] || id.toLowerCase() : "";
-  const pack = PACK_SHARE[key];
+  // Its link preview says nothing until customers can know about it.
+  const pack = key === FRIDAY_ID && !fridayAnnounced() ? undefined : PACK_SHARE[key];
   if (pack)
     return {
-      title: key === "holiday-box" || key === "slab" || key === "booster-box" || key === "madness-box" ? `${pack.name} · cardbit` : `${pack.name} Edition Pack · cardbit`,
+      title: key === "holiday-box" || key === "slab" || key === "booster-box" || key === "madness-box" || key === "friday-five" ? `${pack.name} · cardbit` : `${pack.name} Edition Pack · cardbit`,
       description: `${pack.line}. Open it online on Cardbit, then keep it in your vault, ship it or sell it back.`,
       image: `cardbit-share-${key}.png`,
       path: "/" + path,

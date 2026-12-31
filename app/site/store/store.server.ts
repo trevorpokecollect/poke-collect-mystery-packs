@@ -9,6 +9,7 @@ import { payShipReady } from "../shipping/wire.server";
 import { pullCollectors, type PullCollector } from "../engage/profiles.server";
 import { emoteStillUrl, emoteUrl, groupReactions } from "../play/emotes";
 import { pullReactFor } from "../play/pull-react.server";
+import { levelShipCount } from "../rewards/level-rewards.server";
 import { buybackBonusFor, memberBuyback, passFreeShip } from "../play/pass-perks.server";
 import { freshSinceStart, promoExtra, sellBackPromo, type SellBackPromo } from "./sellback-bonus";
 import { saleCopyIds } from "./sale-copies.server";
@@ -54,6 +55,7 @@ import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus 
 import { hasOffer, LOOP, twoPackBits } from "../promos/buyer-offers";
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { doubleOffer } from "../promos/first-double.server";
+import { startFirstHour } from "../promos/hour-offer.server";
 import { firstCodes } from "../promos/first-code.server";
 import { roundTwoOffer } from "../promos/round-two.server";
 import { bigRestockView } from "../promos/big-restock.server";
@@ -529,6 +531,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     // still waiting on Claim; Dec 18 2026: the ship page asked for the 600 fee while Rewards showed 2 waiting).
     firstShipFree(db, customer.id).catch(() => null).then(async (first) => {
       if (first?.status === "ready") return { ...first, source: "first" as const };
+      const lv = await levelShipCount(db, customer.id).catch(() => 0); // Level 60+: free shipments each month (Dec 30 2026)
+      if (lv > 0) return { status: "ready" as const, spentCents: first?.spentCents ?? 0, needCents: 0, source: "level" as const, count: lv };
       const n = await milestoneShipCount(db, customer.id).catch(() => 0);
       return n > 0 ? { status: "ready" as const, spentCents: first?.spentCents ?? 0, needCents: 0, source: "milestone" as const, count: n } : first;
     }),
@@ -1095,6 +1099,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (!pack) throw new StoreError("sold_out", "Welcome Packs are out of stock right now. Check back soon.");
         const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Welcome Pack: " + pack.title }, pool, false, async () => {});
         if (browserId) await tx.siteOpening.update({ where: { id: one.openingId }, data: { welcomeBrowser: browserId } });
+        await startFirstHour(tx, customer); // Double Cardbits for the next hour, for the accounts that have it (Dec 30 2026)
         result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, welcome: true } };
       } else if (a.action === "topup-spin-open") {
         // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): one per account per topup_spin event, the

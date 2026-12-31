@@ -7,7 +7,7 @@ import db from "../db.server";
 import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { LevelError, dailyCheckIn, rewardsView, setAvatar } from "../lib/cardbit-levels.server";
-import { iconUnlocked } from "../lib/cardbit-levels";
+import { iconUnlocked, levelForXp } from "../lib/cardbit-levels";
 import { SpinError, dailySpin, spinStreakView } from "../lib/cardbit-spinner.server";
 import { AGE_REQUIRED, ageConfirmed, confirmAge } from "../lib/cardbit-age.server";
 import { PlayPaused, assertNotExcluded } from "../site/play/limits.server";
@@ -15,10 +15,11 @@ import { activeTier } from "../site/play/subscriptions.server";
 import { isPassIcon, passIcon, passPicker, shownIcon } from "../site/play/pass-icons";
 import { emoteView } from "../site/play/emotes.server";
 import { isRevealChoice, isSleeveId, sleeveAllowed, stylePicker } from "../site/play/pass-style";
-import { isRingChoice, ringLock, ringPicker, savedRing, wonRingValue } from "../site/play/pass-rings";
+import { isRingChoice, levelRings, ringLock, ringPicker, savedRing, wonRingValue } from "../site/play/pass-rings";
 import { wonRings } from "../site/engage/leaderboard-rings.server";
 import { collectorRings } from "../site/promos/milestones.server";
 import { SITE_SHOP, siteLeaderboardOn, siteLevelsOn, siteWeeklyStandings } from "../site/rewards/rewards.server";
+import { levelCapForEmail, levelCapFor } from "../site/rewards/level-cap.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { PLAN } from "../site/play/plan-brand";
 import { clientIp, defaultGeoLookup } from "../site/region.server";
@@ -64,10 +65,10 @@ function memberInitials(customer: { name: string | null; email: string }): strin
   return ((first[0] || "") + (last[0] || "")).toUpperCase() || "?";
 }
 
-/** Rings this collector may pick beyond the free and plan rings: claimed Collector Rings and this week's won rings. */
-async function ownedRings(customerId: string) {
+/** Rings this collector may pick beyond the free and plan rings: Level Rings at their level, claimed Collector Rings and this week's won rings. */
+async function ownedRings(customerId: string, level: number) {
   const [collector, won] = await Promise.all([collectorRings(db, customerId), wonRings(db, customerId).catch(() => new Map<string, Date>())]);
-  return Object.assign(new Set<string>([...collector, ...won.keys()]), { until: won });
+  return Object.assign(new Set<string>([...collector, ...won.keys(), ...levelRings(level)]), { until: won });
 }
 
 // Rewards view plus the Pack Pass emotes and frame (emotes unlock while a plan's perks apply).
@@ -75,14 +76,15 @@ async function viewWithClub(customerId: string, timing?: Timing) {
   const tm = <T,>(name: string, p: Promise<T>) => (timing ? timing.time(name, p) : p);
   // Speed pass (Dec 8 2026): everything below only needs the customer id, so it runs as one round of queries instead of
   // seven in a row (this endpoint took ~1.1 s for signed-in members and every page asks for it).
-  const [view, tier, saved, hats, earned, owned, tree, emotes] = await Promise.all([
-    tm("view", rewardsView(db, SITE_SHOP, customerId, new Date(), undefined, timing?.mark)),
+  const cap = await levelCapFor(db, customerId); // Levels 51 to 100 (SITE_LEVELS_100)
+  const [view, tier, saved, hats, earned, ringsFor, tree, emotes] = await Promise.all([
+    tm("view", rewardsView(db, SITE_SHOP, customerId, new Date(), undefined, timing?.mark, cap)),
     tm("tier", activeTier(db, customerId)),
     tm("style", db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId } }, select: { sleeveId: true, revealFx: true, ringId: true } })),
     // Santa Hat (Dec 2026): earned by the winter mission, worn on the member's icon everywhere.
     tm("hats", hatHolders(db, [customerId])),
     tm("earned", hatEarners(db, [customerId])),
-    tm("rings", ownedRings(customerId)), // Collector Rings (Milestones) + won rings (Leaderboard, Pull of the Week)
+    tm("rings", ownedRings(customerId, 0)), // Collector Rings (Milestones) + won rings (Leaderboard, Pull of the Week)
     // Holiday Tree (Dec 2026): every paid pack hangs an ornament; 12 fill it and unlock Baublebit (Full Tree mission).
     tm("tree", treeView(db, customerId)),
     tm("emotes", emoteView(db, customerId)),
@@ -112,8 +114,9 @@ async function viewWithClub(customerId: string, timing?: Timing) {
   };
   // Icon Rings (Dec 5 2026): ring is what shows now ("" = the default plan frame; never null so the header badge update
   // merge, which skips nulls, still clears an old ring). The header badge and the Rewards avatar read it.
-  const rings = ringPicker(saved?.ringId, tier?.id, owned);
-  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level, new Set(view.icons.filter((i) => i.mission && i.unlocked).map((i) => i.mission!))), tree, emotes, style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id) };
+  const owned = new Set<string>([...ringsFor, ...levelRings(view.level)]);
+  const rings = ringPicker(saved?.ringId, tier?.id, owned, cap);
+  return { ...view, spinStreak, hat, noScarf: hats.noScarf.has(customerId), looks, ring: rings.shown ?? "", rings, pass: passPicker(tier?.id, true, view.level, new Set(view.icons.filter((i) => i.mission && i.unlocked).map((i) => i.mission!)), cap), tree, emotes, style: stylePicker({ ...saved, iconId: view.avatar.iconId }, tier?.id, cap) };
 }
 
 export async function action({ request }: ActionFunctionArgs) {
@@ -153,7 +156,7 @@ export async function action({ request }: ActionFunctionArgs) {
     }
     // Old emote icon ids (from a cached page) save as the same BitBot's still icon: characters are idle by default.
     if (input?.action === "avatar" && isPassIcon(input.iconId)) {
-      await setAvatar(db, SITE_SHOP, customer.id, { iconId: passIcon(input.iconId)!.character, color: input.color });
+      await setAvatar(db, SITE_SHOP, customer.id, { iconId: passIcon(input.iconId)!.character, color: input.color }, undefined, levelCapForEmail(customer.email));
       return json(await viewWithClub(customer.id));
     }
     // Icon Ring (Dec 5 2026): free rings for everyone, animated rings by plan, "none" for no ring, null for the default.
@@ -161,7 +164,8 @@ export async function action({ request }: ActionFunctionArgs) {
       const ring = input.ring ?? null;
       if (ring !== null && !isRingChoice(ring)) return json({ error: "Pick a Ring." }, 400);
       if (ring !== null) {
-        const owned = await ownedRings(customer.id);
+        const xp = (await db.cardbitProfile.findUnique({ where: { shop_customerId: { shop: SITE_SHOP, customerId: customer.id } }, select: { xp: true } }))?.xp ?? 0;
+        const owned = await ownedRings(customer.id, levelForXp(xp, levelCapForEmail(customer.email)));
         const lock = ringLock(ring, (await activeTier(db, customer.id))?.id, owned);
         if (lock) return json({ error: lock.text, code: "ring_locked" }, 403);
         // A won ring is saved with when it ends, so it stops showing everywhere on its own.
@@ -201,7 +205,7 @@ export async function action({ request }: ActionFunctionArgs) {
       return json(await viewWithClub(customer.id));
     }
     if (input?.action === "avatar") {
-      await setAvatar(db, SITE_SHOP, customer.id, { iconId: input.iconId, color: input.color, idle: input.idle }, (await activeTier(db, customer.id))?.id);
+      await setAvatar(db, SITE_SHOP, customer.id, { iconId: input.iconId, color: input.color, idle: input.idle }, (await activeTier(db, customer.id))?.id, levelCapForEmail(customer.email));
       return json(await viewWithClub(customer.id));
     }
     return json({ error: "Unknown action." }, 400);

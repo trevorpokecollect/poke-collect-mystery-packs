@@ -5,7 +5,7 @@
 // the Legendary emotes are for Ultimate only. Frames show around a member's icon in chat, on the
 // leaderboard, in the header and on the Rewards page. Trevor (Nov 25): Plus gets the frame only; emotes
 // start at Pro, so each tier adds something.
-import { ICONS, IDLE_ICON_URLS, iconUnlocked } from "../../lib/cardbit-levels";
+import { ICONS, IDLE_ICON_URLS, iconUnlocked, levelCap, visibleIcons } from "../../lib/cardbit-levels";
 import { RING_NAMES, RING_SM_URLS, RING_URLS } from "./pass-rings";
 
 export const PASS_EMOTES = [
@@ -83,13 +83,13 @@ export function passIconLock(id: unknown, tier: string | null | undefined, level
 }
 
 /** Emote picker data for the Rewards page, grouped by character. `level` adds the character level locks. */
-export function passPicker(tier: string | null | undefined, frame = true, level: number | null = null, missions?: ReadonlySet<string>) {
+export function passPicker(tier: string | null | undefined, frame = true, level: number | null = null, missions?: ReadonlySet<string>, cap = levelCap()) {
   return {
     tier: isPassTier(tier) ? tier : null,
     frame: frame && isPassTier(tier) ? PASS_FRAME_URLS[tier] : null,
     emotes: PASS_EMOTES.map((e) => ({ id: e.id, name: e.name, ultimate: e.ultimate })),
-    characters: ICONS.map((i) => {
-      const levelOk = level == null ? (!i.mission || Boolean(missions?.has(i.mission))) && iconUnlocked(i, 50, undefined, i.pass ? tier : undefined) : iconUnlocked(i, level, missions, tier);
+    characters: visibleIcons(cap).map((i) => {
+      const levelOk = level == null ? (!i.mission || Boolean(missions?.has(i.mission))) && iconUnlocked(i, cap, undefined, i.pass ? tier : undefined) : iconUnlocked(i, level, missions, tier);
       return {
         id: i.id,
         name: i.name,
