@@ -75,6 +75,9 @@
     : p.kind === 'big' || p.kind === 'sealed' ? 'It’s in Your Vault' : 'Added to Your Balance';
   const plate = p => IMG + (p.kind === 'sparks' ? 'reward-sparks' : p.kind === 'free_pack' ? 'reward-free-pack' : p.kind === 'bits_big' ? 'reward-cardbits-big' : 'reward-cardbits') + '.webp';
   const pic = p => p.image || IMG + 'sealed-pack.webp';
+  // Loaded while the popper still shakes, so the prize is there when it bursts (Dec 31 2026).
+  const warm = src => { const m = new Image(); m.src = src; return m; };
+  const reward = src => { const m = img('', src); m.width = 600; m.height = 800; return m; }; // the size keeps its place while it loads
   const RANK = ['sparks', 'bits', 'bits_big', 'free_pack', 'sealed', 'big'];
 
   /* ---------- the popper after the reveal ---------- */
@@ -88,6 +91,7 @@
     else batch = [queue.shift()];
     const best = batch.reduce((a, b) => RANK.indexOf(b.kind) > RANK.indexOf(a.kind) ? b : a), big = best.kind === 'big', many = batch.length > 1, still = calm();
     const ov = el('div', 'cbny' + (big ? ' is-big' : '') + (still ? ' is-still' : ''));
+    for (const p of batch) warm(p.kind === 'big' || p.kind === 'sealed' ? pic(p) : plate(p));
     const win = el('div', 'cbny-win'); win.setAttribute('role', 'status'); win.setAttribute('aria-live', 'polite');
     const pop = el('div', 'cbny-pop'); pop.setAttribute('aria-hidden', 'true'); pop.append(img('is-a', IMG + 'popper.webp'), img('is-b', IMG + 'popped.webp'));
     ov.append(pop, el('div', 'cbny-flash'), win); document.body.append(ov);
@@ -99,7 +103,7 @@
         for (const t of totals(batch)) { const li = el('li'); li.append(img('', t.src), el('b', '', t.text)); list.append(li); }
         win.append(list);
       } else if (big || best.kind === 'sealed') win.append(img('cbny-prize', pic(best)), el('b', 'cbny-name', line(best)));
-      else { const card = el('div', 'cbny-card'), q = el('div', 'cbny-plq'); q.append(el('b', '', best.kind === 'free_pack' ? 'Free Pack' : '+' + fmt(best.amount)), el('small', '', best.kind === 'free_pack' ? 'Random Pack' : best.kind === 'sparks' ? 'Bonus Sparks' : 'Bonus Cardbits')); card.append(img('', plate(best)), q); win.append(card); }
+      else { const card = el('div', 'cbny-card'), q = el('div', 'cbny-plq'); q.append(el('b', '', best.kind === 'free_pack' ? 'Free Pack' : '+' + fmt(best.amount)), el('small', '', best.kind === 'free_pack' ? 'Random Pack' : best.kind === 'sparks' ? 'Bonus Sparks' : 'Bonus Cardbits')); card.append(reward(plate(best)), q); win.append(card); }
       win.append(el('p', 'cbny-s', many ? 'All of It Is Yours Already' : where(best)));
       ov.classList.add('is-hit');
     };
@@ -198,6 +202,7 @@
   let count = null, partyOn = false;
   function countdown(left, pill) {
     if (!count) {
+      warm(IMG + 'reward-free-pack.webp');
       count = el('div', 'cbny-count' + (pill ? ' is-pill' : '')); count.setAttribute('role', 'timer');
       count.append(el('p', 'cbny-k', 'Counting Down to 2027'), el('b', 'cbny-num', ''));
       count.addEventListener('click', () => count?.classList.add('is-pill'));
@@ -240,7 +245,9 @@
     const shop = el('a', 'cb-primary', 'Shop Packs'); shop.href = '/packs';
     win.append(el('b', 'cbny-t', 'Happy New Year!'), gift, row); row.append(shop); ov.append(sky, win, x); document.body.append(ov);
     const stop = effects(ov, 'fireworks');
-    const close = () => { if (!ov.isConnected) return; stop(); ov.remove(); document.removeEventListener('keydown', onKey); back?.focus?.(); flushNews(); };
+    // A page opened just after midnight can show the site's own free pack window too: one offer is enough.
+    const twice = setInterval(() => { if (document.querySelector('dialog.cbws[open]')) close(); }, 300);
+    const close = () => { clearInterval(twice); if (!ov.isConnected) return; stop(); ov.remove(); document.removeEventListener('keydown', onKey); back?.focus?.(); flushNews(); };
     const onKey = e => {
       if (e.key === 'Escape') close();
       if (e.key !== 'Tab') return;
@@ -250,7 +257,7 @@
     x.focus({ preventScroll: true });
     answer.then(r => {
       if (r !== 'given' || !ov.isConnected) return;
-      const card = el('div', 'cbny-card'), q = el('div', 'cbny-plq'); q.append(el('b', '', 'Free Pack'), el('small', '', 'From Cardbit')); card.append(img('', IMG + 'reward-free-pack.webp'), q);
+      const card = el('div', 'cbny-card'), q = el('div', 'cbny-plq'); q.append(el('b', '', 'Free Pack'), el('small', '', 'From Cardbit')); card.append(reward(IMG + 'reward-free-pack.webp'), q);
       gift.append(card, el('p', 'cbny-s', 'Thanks for Partying With Us. This One Is On Us.'));
       const go = el('button', 'cb-primary', 'Open My Free Pack'), later = el('button', 'cb-secondary', 'Later'); go.type = later.type = 'button';
       go.addEventListener('click', async () => { if (await openFree(go)) return; close(); window.CardbitMultiPack.openFree(); });

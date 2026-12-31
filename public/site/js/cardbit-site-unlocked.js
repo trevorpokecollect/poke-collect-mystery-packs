@@ -108,7 +108,7 @@
       '<p class="cbuw-lede">Thanks for Your First Purchase. Here’s Everything That’s Yours Now.</p></div>' +
       (v.lines.length ? '<section class="cbuw-card cbuw-bits" aria-labelledby="cbuw-bits-h"><h3 id="cbuw-bits-h" class="cbuw-h">Cardbits Added</h3><ul class="cbuw-lines">' + linesHtml(v) + '</ul>' +
         '<div class="cbuw-total"><span>Total Added</span><b class="cbuw-amt">' + BITS(24) + '<span data-cbuw-count="' + v.total + '">+' + fmt(v.total) + '</span></b></div>' +
-        '<p class="cbuw-bal">Your Balance Is Now <b class="cbuw-amt">' + BITS(15) + fmt(v.balance) + ' Cardbits</b></p></section>' : '') +
+        '<p class="cbuw-bal">Your Balance Is Now <b class="cbuw-amt" data-cb-plain>' + BITS(15) + fmt(v.balance) + ' Cardbits</b></p></section>' : '') +
       rewardsHtml(v) + featuresHtml(v) +
       '<div class="cbuw-foot"><button type="button" class="cbuw-btn cbuw-go" data-cbuw="close">Keep Collecting</button>' +
       '<p class="cbuw-fine"><a href="/policies#first-topup-unlocks">What Your First Top-Up Unlocks</a></p></div>';
