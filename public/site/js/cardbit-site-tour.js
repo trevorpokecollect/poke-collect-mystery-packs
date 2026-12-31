@@ -181,7 +181,7 @@
   // ---- The last step: what the first top-up adds and opens -------------------------------------------------
   const quote = () => data.quotes.find(q => q.cents === pickedCents) || data.quotes[0];
   function linesHtml(q) {
-    const o = data.offer, ends = o?.boost && o.endsAt && !late ? '<small>Ends ' + esc(new Date(o.endsAt).toLocaleString('en-US', { ...(o.pct === 100 ? { weekday: 'long' } : {}), hour: 'numeric', minute: '2-digit' })) + '</small>' : ''; // the clock says it there
+    const o = data.offer, ends = o?.boost && o.endsAt && !late ? '<small>Ends ' + esc(new Date(o.endsAt).toLocaleString('en-US', { ...(Date.parse(o.endsAt) - Date.now() > 12 * 36e5 ? { weekday: 'long' } : {}), hour: 'numeric', minute: '2-digit' })) + '</small>' : ''; // the clock says it there
     const rows = q.lines.map(l => '<li class="is-' + esc(l.key) + '"><span>' + esc(l.label) + (l.key === 'first' ? ends : '') + '</span><b>' + (l.key === 'topup' ? '' : '+') + fmt(l.bits) + '</b></li>');
     if (data.freePack && q.cents >= data.freePack.minDollars * 100) rows.push('<li class="is-pack"><span>Free Pack</span><b>+1</b></li>');
     return rows.join('');
@@ -373,7 +373,7 @@
       const a = window.CardbitStoreContext?.state?.()?.account;
       if (a?.firstTopup) { Object.assign(a.firstTopup, { pct: o.pct, capBits: o.capBits, endsAt: o.endsAt, basePct: o.basePct || 20, boost: true, stacks: !!o.stacks }); delete a.firstTopup.twoPackBits; a.buy25 = true; }
     } catch (e) { /* the next page has it */ }
-    if (preview) document.cookie = 'cb_offer=hour.' + Math.floor(Date.parse(o.endsAt) / 1000) + '; path=/; max-age=3600; samesite=lax; secure';
+    if (preview) document.cookie = 'cb_offer=' + (o.pct === 100 ? 'firsthour.' : 'hour.') + Math.floor(Date.parse(o.endsAt) / 1000) + '; path=/; max-age=3600; samesite=lax; secure';
     window.dispatchEvent(new Event('cardbit:hour-offer'));
   }
   function onClick(e) {

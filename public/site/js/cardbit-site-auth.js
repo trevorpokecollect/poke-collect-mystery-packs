@@ -542,7 +542,7 @@
       { key: 'more', label: 'New Collector', bits: twoPackBonus(bits) },
       { key: 'locked', label: 'Unlocked', bits: un.signup + un.sell },
     ].filter(p => p.bits > 0);
-    return { cents: bits, total: parts.reduce((sum, p) => sum + p.bits, 0), parts, opens: liveAcct()?.firstOpens || null };
+    return { cents: bits, total: parts.reduce((sum, p) => sum + p.bits, 0), parts, opens: liveAcct()?.firstOpens || null, ...(f.boost && f.endsAt ? { timed: { name: Number(f.pct) === 100 ? 'Double Cardbits' : '+' + num(f.pct) + '% Bonus', endsAt: f.endsAt } } : {}) };
   };
   const twoPackLine = () => {
     const f = firstTopup(), o = twoPackOffer();
@@ -721,8 +721,12 @@
     const un = ok ? unlockNow() : { signup: 0, sell: 0 };
     const gets = bits + ft + mb + tp + r2 + un.signup + un.sell;
     q('[data-cbs-bits]').textContent = ok ? num(gets) : '—';
-    if (S.quick) { q('[data-cbs-why]').textContent = 'Includes ' + num(gets - S.amount) + ' in Bonuses and Rewards'; q('.cbs-why').hidden = !ok || gets <= S.amount; }
     const extra = ok ? bits - S.amount : 0, dbl = ft + evb > 0 && !!boosted() && !boosted().stacks;
+    if (S.quick) { // Double Cardbits says how long it has left (First-Hour Double Cardbits, Dec 30 2026); the amount is in You Get and the list below
+      const why = dbl ? 'Includes Double Cardbits · ' + countdown(boosted().endsAt) + ' Left' : 'Includes ' + num(gets - S.amount) + ' in Bonuses and Rewards', el = q('[data-cbs-why]');
+      if (el.dataset.is !== why) { el.dataset.is = why; el.innerHTML = why; }
+      q('.cbs-why').hidden = !ok || gets <= S.amount;
+    }
     const parts = [].concat(extra - evb > 0 ? [num(extra - evb) + ' Bonus'] : [], dbl ? [num(ft + evb) + ' Double Cardbits Bonus'] : evb > 0 ? [num(evb) + ' Today’s Bonus'] : [], ft > 0 && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp > 0 ? [num(tp) + ' New Collector Bonus'] : [], r2 > 0 ? [num(r2) + ' Round Two Bonus'] : [], mb > 0 ? [num(mb) + ' Top-Up Boost'] : [],
       un.signup > 0 ? [num(un.signup) + ' Sign-Up Cardbits Unlocked'] : [], un.sell > 0 ? [num(un.sell) + ' Locked Cardbits Unlocked'] : []);
     if (un.signup + un.sell > 0) parts.unshift(num(bits - extra) + ' Cardbits');
@@ -1374,7 +1378,7 @@
   // "A very slim banner at the top of the page for new accounts that lets them know their first top-up gets the 20%
   // bonus + 500." Shows while the account has never bought Cardbits (state.account.firstTopup). The X hides it for
   // this visit. CardbitTopupLock tells other scripts whether rewards, chat, trades and spins wait for a top-up.
-  const TOPBAR_HIDE = 'cardbit:topup-bar-hidden';
+  const TOPBAR_HIDE = 'cardbit:topup-bar-hidden'; // '1', or the end of the limited-time bonus it was closed on: a new one shows again
   const liveAccount = () => { try { return window.CardbitStoreContext?.state?.()?.account || null; } catch { return null; } };
   window.CardbitTopupLock = Object.freeze({
     locked: () => !!liveAccount()?.topupLock,
@@ -1412,7 +1416,7 @@
       '<button type="button" class="cbx-topbar-x" data-cbx-topbar-x="first" aria-label="Hide for Now">×</button>' };
   }
   function barView() {
-    const f = session.get(TOPBAR_HIDE) ? null : firstTopup(), two = f ? twoPackOffer() : null;
+    const own = firstTopup(), hid = session.get(TOPBAR_HIDE), f = hid && !(own?.boost && own.endsAt && hid !== own.endsAt) ? null : own, two = f ? twoPackOffer() : null;
     const wb = session.get(BUYBACK_HIDE) ? null : welcomeBuyback();
     if (f?.boost) {
       const head = Number(f.pct) === 100 ? 'Double Cardbits' : '+' + num(f.pct) + '% Bonus';
@@ -1502,7 +1506,7 @@
     if (!x) return;
     const k = x.dataset.cbxTopbarX;
     if (k === 'round-two') local.set(ROUND_TWO_HIDE, roundTwo()?.endsAt);
-    session.set(k === 'buyback' ? BUYBACK_HIDE : k === 'round-two' ? ROUND_TWO_HIDE : TOPBAR_HIDE, '1'); topupBar();
+    session.set(k === 'buyback' ? BUYBACK_HIDE : k === 'round-two' ? ROUND_TWO_HIDE : TOPBAR_HIDE, (k === 'first' && firstTopup()?.boost && firstTopup().endsAt) || '1'); topupBar();
   });
 
   // The storefront asks signed-out shoppers to sign in with its own small dialog that links to

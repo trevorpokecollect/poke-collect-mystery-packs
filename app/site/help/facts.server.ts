@@ -12,7 +12,7 @@ import { firstShipOn } from "../promos/first-ship.server";
 import { signupLockOn } from "../promos/promos.server";
 import { spinLockOn, topupLockOn } from "../promos/unlock.server";
 import { firstPackCap, firstPackOn } from "../promos/first-pack.server";
-import { HOUR_OFFER } from "../promos/hour-offer.server";
+import { FIRST_HOUR, HOUR_OFFER } from "../promos/hour-offer.server";
 import { ROUND_TWO, offerCopyOn, packWord, roundTwoBackDates, tourReward, twoPackBits } from "../promos/buyer-offers";
 import { firstTopupConfig } from "../promos/first-topup.server";
 import { firstCodeFact } from "../promos/first-code.server";
@@ -131,6 +131,9 @@ export function siteFacts(plansOpen: boolean): string {
       : []),
     ...(offerCopyOn("hour")
       ? [`- One-Hour Bonus: accounts that have never bought Cardbits may get it once, when they tap Not Now on the last step of the new-collector tour, or close the Buy Cardbits window they opened there without paying: +${HOUR_OFFER.pct}% bonus Cardbits on their first Cardbits purchase, up to ${n(HOUR_OFFER.capBits)}, if checkout starts within ${HOUR_OFFER.minutes} minutes. A countdown shows at the top of the site and in the Buy Cardbits window. It takes the place of the First Top-Up Bonus and is never paid with Double Cardbits, but it adds to a Top-Up Bonus event of any size, Christmas Day's 20% included: $10 during a 10% event = 1,000 + ${n(HOUR_OFFER.pct * 10)} + 100. Accounts that have ever set a limit, a cool-off or a self-exclusion aren't offered it. Once it ends it can't be restarted, by staff or by asking here. Policies: cardbit.com/policies#one-hour-bonus.`]
+      : []),
+    ...(offerCopyOn("first-hour")
+      ? [`- First-Hour Double Cardbits: some new accounts that never bought Cardbits get +${FIRST_HOUR.pct}% bonus Cardbits on their first Cardbits purchase, up to ${n(FIRST_HOUR.capBits)}, if checkout starts within ${FIRST_HOUR.minutes} minutes after they open their free Welcome Pack ($10 = 2,000, $50 = 10,000). It starts by itself and a countdown shows on the free pack's results, at the top of the site and in the Buy Cardbits window. Not every account has it: if a member doesn't see the countdown, theirs doesn't, and it can't be added, by staff or by asking here. It takes the place of the +20% First Top-Up Bonus and the One-Hour Bonus, and a Top-Up Bonus event counts toward it instead of adding. Once it ends it can't be restarted; a first purchase after it gets the First Top-Up Bonus. Accounts that have ever set a limit, a cool-off or a self-exclusion aren't offered it. Once per person; gift cards don't count; a refund or chargeback takes it back. Policies: cardbit.com/policies#first-hour-double.`]
       : []),
     ...(offerCopyOn("round-two")
       ? [`- Round Two Bonus: accounts shown this offer get +${n(ROUND_TWO.bits)} bonus Cardbits on one top-up of $${ROUND_TWO.minDollars} or more started within ${ROUND_TWO.hours} hours of their first Cardbits purchase. A countdown shows at the top of the site, on pack results and in the Buy Cardbits window. Not every account has it; accounts that have ever set a top-up or spend limit, a cool-off or a self-exclusion don't. Once per person; adds to Top-Up Bonus events, but with a promo code they get the bigger of the two; gift cards and Pack Pass don't count; a refund or chargeback takes it back. Policies: cardbit.com/policies#round-two.`]
