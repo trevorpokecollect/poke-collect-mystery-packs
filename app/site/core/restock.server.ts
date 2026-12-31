@@ -356,9 +356,19 @@ let reservedCopies: () => ReadonlySet<string> = () => new Set();
 export const registerReservedCopies = (fn: () => ReadonlySet<string>) => { reservedCopies = fn; };
 /** The saved copies right now (ids): a Fresh Shuffle also leaves one that is already in a pool where it is. */
 export const savedCopies = () => [...reservedCopies()];
-export const unpooledFree = (): Prisma.SiteCopyWhereInput => {
+/** SITE_SHOP_KEEP="<copy id>,<copy id>" (Trevor, Dec 31 2026: "We can move some cards to the shop since people want that
+ *  anyway"): singles that stay for sale. No automatic fill, refill, swap or Reshuffle takes one back into a pack while it is
+ *  listed. Staff still can, and once it has been sold and sold back (autoRestock) it is a normal card again. */
+export const shopKeepIds = (env: Record<string, string | undefined> = process.env) => (env.SITE_SHOP_KEEP ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+/** `staff` = a pick by hand or by id: singles kept for sale count as free too. */
+export const unpooledFree = (staff = false): Prisma.SiteCopyWhereInput => {
   const saved = [...reservedCopies()];
-  return { status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null, ...(saved.length ? { AND: [{ id: { notIn: saved } }] } : {}) };
+  const kept = staff ? [] : shopKeepIds();
+  const and: Prisma.SiteCopyWhereInput[] = [
+    ...(saved.length ? [{ id: { notIn: saved } }] : []),
+    ...(kept.length ? [{ NOT: { id: { in: kept }, status: "FOR_SALE", autoRestock: false } }] : []),
+  ];
+  return { status: { in: UNPOOLED_STATUSES }, ownerId: null, restockId: null, ...(and.length ? { AND: and } : {}) };
 };
 const isUnpooled = (status: string) => UNPOOLED_STATUSES.includes(status);
 
@@ -474,7 +484,7 @@ export async function stageRestock(db: PrismaClient, actor: string, packId: stri
     const events: Prisma.SiteCopyEventCreateManyInput[] = [];
     const restock = await stagedRestock(tx, packId);
     const where: Prisma.SiteCopyWhereInput =
-      mode === "add" ? unpooledFree() : { status: "POOLED", packId, ownerId: null, restockId: null };
+      mode === "add" ? unpooledFree(true) : { status: "POOLED", packId, ownerId: null, restockId: null };
     let staged = 0;
     const blocked: { id: string; reason: string }[] = [];
     // Pool rules (Trevor, Nov 25): eligibility, value range and mix caps, checked against the pool as it will be

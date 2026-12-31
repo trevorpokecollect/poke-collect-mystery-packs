@@ -61,7 +61,8 @@ describe("planPermanentSlabs", () => {
     expect(planTrim(pool, extras, 10, 95, evOf)).toEqual([]);
   });
   it("reads the config, dry run included", () => {
-    expect(permanentSlabConfig({ SITE_PERMANENT_SLABS: "dry:grail=13, gold=10,x=0,bad" })).toEqual({ dry: true, counts: new Map([["grail", 13], ["gold", 10]]) });
+    expect(permanentSlabConfig({ SITE_PERMANENT_SLABS: "dry:grail=13, gold=10,x=0,bad" })).toEqual({ dry: true, counts: new Map([["grail", 13], ["gold", 10]]), hand: new Set() });
+    expect(permanentSlabConfig({ SITE_PERMANENT_SLABS: "gold=17,pixel=11:hand" })).toEqual({ dry: false, counts: new Map([["gold", 17], ["pixel", 11]]), hand: new Set(["pixel"]) });
     expect(permanentSlabConfig({}).counts.size).toBe(0);
   });
 });
@@ -115,6 +116,19 @@ describe.skipIf(!url)("Permanent slabs", () => {
     const more = await slab(4600);
     await syncPermanentSlabs(db, NOW);
     expect(await get(more.id)).toMatchObject({ status: "POOLED", packId: "ps-big" });
+  });
+
+  it("a :hand pack may hold slabs, but the clock puts none in and takes none out", async () => {
+    process.env.SITE_PERMANENT_SLABS = "ps-big=3:hand,ps-small=2";
+    const mine = await slab(4500);
+    for (const v of [5000, 4800, 4600, 4400]) await slab(v);
+    await syncPermanentSlabs(db, NOW);
+    expect(await slabsIn("ps-big")).toHaveLength(0);
+    expect(await slabsIn("ps-small")).toHaveLength(2);
+    expect((await packRow("ps-big")).itemKinds).toEqual(["card", SLAB_ALWAYS]);
+    await db.siteCopy.update({ where: { id: mine.id }, data: { status: "POOLED", packId: "ps-big" } });
+    await syncPermanentSlabs(db, NOW);
+    expect((await slabsIn("ps-big")).map((c) => c.id)).toEqual([mine.id]);
   });
 
   it("slabs a Slab Invasion left behind go back in batches that keep EV in band", async () => {
