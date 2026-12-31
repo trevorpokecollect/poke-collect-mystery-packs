@@ -257,6 +257,23 @@ describe.skipIf(!url)("list pack", () => {
     } finally { vi.useRealTimers(); }
   }, 30_000);
 
+  it("Sapphire lists the graded slabs in its own pool, never the ones in another pack's", async () => {
+    vi.stubEnv("SITE_LIST_PACKS", "sapphire:on");
+    vi.stubEnv("SITE_BLEND_PACKS", "");
+    await db.sitePack.upsert({ where: { id: "sapphire" }, create: { id: "sapphire", title: "Sapphire Pack", priceBits: 350, cardsPerPack: 1, active: true, kind: "pack", sortOrder: 9, itemKinds: ["card", "slab-always"] }, update: { priceBits: 350, active: true, itemKinds: ["card", "slab-always"] } });
+    try {
+      await pool("gold", [...spread(80, 110, 225), ...spread(60, 230, 345), ...spread(40, 350, 520), ...spread(20, 525, 870), ...spread(8, 900, 2000), 1555, 1666]);
+      await db.siteCopy.updateMany({ where: { packId: "gold", retailBits: { in: [1555, 1666] } }, data: { kind: "slab", grader: "PSA", videoReadyAt: new Date() } });
+      const [own] = await db.siteCopy.findMany({ where: { retailBits: 1555 } }), [other] = await db.siteCopy.findMany({ where: { retailBits: 1666 } });
+      await db.siteCopy.update({ where: { id: own.id }, data: { packId: "sapphire" } });
+      const run = (await refreshList(db, "sapphire"))!;
+      expect(run.evPct!).toBeLessThan(98.89);
+      const listed = (await readList(db, "sapphire"))!.ids;
+      expect(listed).toContain(own.id);
+      expect(listed).not.toContain(other.id);
+    } finally { await db.siteCopy.deleteMany({ where: { packId: "sapphire" } }); await db.sitePack.deleteMany({ where: { id: "sapphire" } }); }
+  }, 30_000);
+
   // The tier ladder (Trevor, Dec 26 2026): every pack on the same multiples of its price, one pack at a time, staff first.
   it("a shared-pool pack on the ladder: staff see the list first, then it is what everyone draws, on cutoffs that follow the list price", async () => {
     vi.stubEnv("SITE_LIST_PACKS", "crown:staff");

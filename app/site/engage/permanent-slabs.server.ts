@@ -10,6 +10,7 @@
    language caps and the pool safety check still apply to every slab. Nothing automatic adds other slabs to these packs or
    takes these out (SLAB_ALWAYS marker in SitePack.itemKinds, autoBreak in restock.server.ts).
    Config: SITE_PERMANENT_SLABS="grail=13,gold=10,crown=5". "dry:grail=13,..." logs the plan and changes nothing. A pack
+   with ":hand" ("pixel=11:hand", Dec 31 2026) may hold slabs, but only staff put them in; the nightly swap still trades them. A pack
    left out (or set to 0) sends its permanent slabs back to Drafts. Unset = nothing in any pack.
    Slabs left over from a Slab Invasion (more than the pack's number, under its Epic tier) go back to Drafts here too, in
    the largest batches that keep EV in band: the event's own clean-up is all or nothing, once (Dec 22 2026, 77 stuck in Grail).
@@ -34,16 +35,20 @@ export const EV_ROOM = 0.3;
 /** A pack whose restock was refused waits this long before the next try (each refusal emails an alert). */
 export const RETRY_HOURS = 3;
 
-export type SlabConfig = { dry: boolean; counts: Map<string, number> };
+/** `hand` = packs whose slabs staff put in: the clock marks the pack so it can hold slabs, but adds and swaps none itself. */
+export type SlabConfig = { dry: boolean; counts: Map<string, number>; hand: Set<string> };
 export function permanentSlabConfig(env: Record<string, string | undefined> = process.env): SlabConfig {
   const raw = (env.SITE_PERMANENT_SLABS ?? "").trim();
   const dry = /^dry:/i.test(raw);
   const counts = new Map<string, number>();
+  const hand = new Set<string>();
   for (const part of raw.replace(/^dry:/i, "").split(",")) {
-    const m = /^\s*([a-z0-9-]+)\s*=\s*(\d{1,3})\s*$/i.exec(part);
-    if (m && Number(m[2]) > 0) counts.set(m[1], Number(m[2]));
+    const m = /^\s*([a-z0-9-]+)\s*=\s*(\d{1,3})(:hand)?\s*$/i.exec(part);
+    if (!m || !(Number(m[2]) > 0)) continue;
+    counts.set(m[1], Number(m[2]));
+    if (m[3]) hand.add(m[1]);
   }
-  return { dry, counts };
+  return { dry, counts, hand };
 }
 const activeCount = (packId: string) => { const c = permanentSlabConfig(); return c.dry ? 0 : c.counts.get(packId) ?? 0; };
 
@@ -317,7 +322,7 @@ export async function syncPermanentSlabs(db: PrismaClient, now = new Date()) {
         await writeState(db, state);
       }
     }
-    if (have >= want || !left.length) continue;
+    if (have >= want || !left.length || cfg.hand.has(pack.id)) continue;
     if (!cfg.dry) {
       if ((state.retryAt?.[pack.id] ?? "") > now.toISOString()) continue;
       // A staff member's half-built restock is left alone.

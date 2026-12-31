@@ -60,7 +60,7 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   const lends = new Map(pools.filter((p) => isBlend(p.id) && p.id !== packId && listMode(p.id, process.env, now) !== "on").map((p) => [p.id, rule.ladder ? ladderTiers(p.priceBits).find((t) => t.name === "Epic")!.min : 0]));
   const homes = pools.filter((p) => lends.get(p.id) !== 0).map((p) => p.id);
   // A pack that always has graded slabs (Trevor, Dec 21 2026) lists the ones in the pools at any time, not just a Slab Invasion's.
-  const slabHomes = homes.filter((id) => !lends.has(id) && (rule.slabsAlways || slabPacks.includes(id)));
+  const slabHomes = homes.filter((id) => !lends.has(id) && (rule.slabsAlways || (rule.slabsOwn && id === packId) || slabPacks.includes(id)));
   const rows = await db.siteCopy.findMany({
     where: { status: "POOLED", ownerId: null, demo: false, OR: [{ kind: "card", packId: { in: homes } }, ...(slabHomes.length ? [{ kind: "slab", packId: { in: slabHomes } }] : [])] },
     select: { id: true, packId: true, restockId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, name: true, finish: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },

@@ -7,7 +7,7 @@ import { priceKey, receiveSiteIntake } from "./stock.server";
 import { DeskError, fixPooledCopy, movePool, setListing } from "./stock-desk.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
 import { storeAction, storeState } from "../store/store.server";
-import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, keepsMythic, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState, registerReservedCopies } from "./restock.server";
+import { EV_CEILING, copiesFullReason, buildModeOn, emptyPool, setBuildMode, evBand, loopMarginPct, planRebalance, keepsMythic, reshufflePack, autoStageDrafts, publishAllStaged, eligible, eraOf, evPct, poolHashOf, poolVersion, publishRestock, restockHistory, routeCard, runAutoRestock, trimToBand, savePackEv, topTierOf, stageRestock, stagedRestocks, unstageRestock, RestockError, ruleBreak, capBreak, typeCounts, conditionName, conditionOk, allowedConditions, routeRefusal, type PoolState, registerReservedCopies, unpooledFree } from "./restock.server";
 import { reservedCopyIds } from "../engage/spotlight.server";
 import { addPrizeCopies, PRIZE_POOL_NOTE, prizeCandidates, prizeDesk, removePrize } from "../promos/giveaway-prizes.server";
 import { listingGuide } from "./listing-guide.server";
@@ -1144,6 +1144,28 @@ describe.skipIf(!url)("verified restocks", () => {
       await expect(saveRotationSettings(db, { days: 0 }, "t")).rejects.toThrow(RestockError);
     } finally {
       for (const p of prices) await db.sitePack.update({ where: { id: p.id }, data: { priceBits: p.priceBits } });
+    }
+  });
+
+  it("singles kept for sale (SITE_SHOP_KEEP) stay out of every automatic fill until they sell; staff can still stage them", async () => {
+    const [kept, sold, draft] = await stock("KEEP", 3, 900);
+    await db.siteCopy.updateMany({ where: { id: { in: [kept.id, sold.id] } }, data: { status: "FOR_SALE", autoRestock: false } });
+    await db.siteCopy.update({ where: { id: draft.id }, data: { status: "DRAFT", autoRestock: false } });
+    const free = async (staff = false) => (await db.siteCopy.findMany({ where: { id: { in: [kept.id, sold.id, draft.id] }, ...unpooledFree(staff) } })).map((c) => c.id).sort();
+    const all = [kept.id, sold.id, draft.id].sort();
+    try {
+      expect(await free()).toEqual(all);
+      process.env.SITE_SHOP_KEEP = `${kept.id}, ${sold.id},${draft.id}`;
+      expect(await free()).toEqual([draft.id]); // not listed yet: free like any Draft
+      expect(await free(true)).toEqual(all);
+      // Sold and sold back: a normal card again, listed or not.
+      await db.siteCopy.update({ where: { id: sold.id }, data: { autoRestock: true } });
+      expect(await free()).toEqual([sold.id, draft.id].sort());
+      registerReservedCopies(() => new Set([sold.id]));
+      expect(await free()).toEqual([draft.id]);
+    } finally {
+      delete process.env.SITE_SHOP_KEEP;
+      registerReservedCopies(() => reservedCopyIds());
     }
   });
 

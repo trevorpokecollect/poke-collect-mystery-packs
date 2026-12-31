@@ -38,6 +38,9 @@ export type ListRule = {
   ownMythic?: boolean;
   /** The graded slabs that always sit in the pools (Trevor, Dec 21 2026) can be on this list at any time, not only during a Slab Invasion. */
   slabsAlways?: boolean;
+  /** Only the graded slabs in this pack's own pool can be on its list at any time (Sapphire, Dec 31 2026): the other packs'
+   *  slabs would fill every Legendary place of a small, cheap list. */
+  slabsOwn?: boolean;
   /**
    * The list follows the stock instead of a set size (Trevor, Dec 26 2026: "Why is it capped at all?"): every different
    * eligible card but reservePct of them, so some can still change each morning, between min and max. `size` is the
@@ -83,10 +86,10 @@ const FIRST_MYTHIC_X = 1.5;
 const cutoff = (priceBits: number, x: number) => Math.round((priceBits * x) / 5) * 5;
 export const ladderTiers = (priceBits: number): ListTier[] => LADDER.map(({ name, x, pct }) => ({ name, pct, min: cutoff(priceBits, x) }));
 /** `fromX` = the cheapest card on the list, as a multiple of the price. */
-function ladderRule(priceBits: number, r: { size: number; fromX: number; maxJapanesePct: number; slabsAlways?: boolean }): ListRule {
+function ladderRule(priceBits: number, r: { size: number; fromX: number; maxJapanesePct: number; slabsAlways?: boolean; slabsOwn?: boolean }): ListRule {
   return {
     size: r.size, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: cutoff(priceBits, r.fromX), maxBits: cutoff(priceBits, LADDER_TOP_X),
-    tiers: ladderTiers(priceBits), maxJapanesePct: r.maxJapanesePct, newPerDayPct: 90, maxPacks: 3, copies: 3, ladder: { fromX: r.fromX }, ...(r.slabsAlways ? { slabsAlways: true } : {}),
+    tiers: ladderTiers(priceBits), maxJapanesePct: r.maxJapanesePct, newPerDayPct: 90, maxPacks: 3, copies: 3, ladder: { fromX: r.fromX }, ...(r.slabsAlways ? { slabsAlways: true } : {}), ...(r.slabsOwn ? { slabsOwn: true } : {}),
     // As big as the stock allows (Trevor, Dec 26 2026: "I want all pools to be as big as possible") while every tier keeps its share.
     autoSize: { min: 100, max: 900, reservePct: 10 },
   };
@@ -218,7 +221,7 @@ export const LIST_RULES: Record<string, ListRule> = {
   crown: ladderRule(2500, { size: 660, fromX: 0.36, maxJapanesePct: 40, slabsAlways: true }),
   ember: ladderRule(1000, { size: 450, fromX: 0.3, maxJapanesePct: 100, slabsAlways: true }),
   pixel: ladderRule(400, { size: 540, fromX: 0.25, maxJapanesePct: 60 }),
-  sapphire: ladderRule(350, { size: 310, fromX: 100 / 350, maxJapanesePct: 0 }),
+  sapphire: ladderRule(350, { size: 310, fromX: 100 / 350, maxJapanesePct: 0, slabsOwn: true }),
   gold: ladderRule(3500, { size: 540, fromX: 1500 / 3500, maxJapanesePct: 50, slabsAlways: true }),
   cobalt: ladderRule(1000, { size: 880, fromX: 0.3, maxJapanesePct: 0, slabsAlways: true }),
 };
@@ -313,7 +316,7 @@ export const withListCopy = (html: string, on = listsLive(), env: Env = process.
   if (!live.length && listsLive(env)) html = html.replace(/<!--list:start-->(?:(?!<!--list:end-->)[\s\S])*?<!--list:packs-->[\s\S]*?<!--list:end-->/g, "");
   const each = live.filter((id) => (LIST_RULES[id].copies ?? 1) === 1), more = live.filter((id) => !each.includes(id));
   const copies = !more.length ? "Every card on a list is different" : `${each.length ? `Every card on the list of ${packNames(each)} is different; the other lists hold` : "A list holds"} at most ${Math.max(...more.map((id) => LIST_RULES[id].copies!))} copies of the same card`;
-  const holds = live.filter((id) => LIST_RULES[id].slabsAlways || slabFillsMythic(id, env));
+  const holds = live.filter((id) => LIST_RULES[id].slabsAlways || LIST_RULES[id].slabsOwn || slabFillsMythic(id, env));
   const slabs = holds.length ? `${holds.length > 1 ? `The lists of ${packNames(holds)}` : `The ${LIST_PACK_NAMES[holds[0]]}'s list`} can hold a few graded slabs at any time, and more take places on the lists during a Slab Invasion.` : "During a Slab Invasion, graded slabs take some of the places.";
   return html.replace(/<!--list:packs-->/g, live.length > 1 ? `${packNames(live)} each draw` : `${live.length ? packNames(live) : "a list pack"} draws`).replace(/<!--list:copies-->/g, copies).replace(/<!--list:slabs-->/g, slabs).replace(/<!--list:(start|end)-->/g, "");
 };
