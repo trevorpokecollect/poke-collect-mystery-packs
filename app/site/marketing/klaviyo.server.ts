@@ -427,6 +427,8 @@ async function insert(db: PrismaClient, events: NewEvent[]) {
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const singleKeyOf = (printingKey: string, condition: string) =>
   "s_" + createHash("sha256").update(`${printingKey}|${condition}`).digest("hex").slice(0, 20);
+/** A slab for sale has its own page (saleKey in store.server.ts). */
+const slabKeyOf = (id: string) => "s_" + createHash("sha256").update(`slab|${id}`).digest("hex").slice(0, 20);
 const cardProps = (origin: string, c: { printingKey: string; condition: string; title: string; name: string; setName: string; number: string; finish: string; language: string; image: string | null }) => ({
   item_type: "single",
   item_name: c.title || c.name,
@@ -461,9 +463,9 @@ export async function noteShortfall(db: PrismaClient, customer: Pick<SiteCustome
     const p = await db.sitePack.findUnique({ where: { id: action.id }, select: { id: true, title: true, priceBits: true } });
     if (p) props = { ...packProps(cfg.origin, p), needed_cardbits: p.priceBits };
   } else if (action.action === "buy") {
-    const forSale = await db.siteCopy.findMany({ where: { status: "FOR_SALE", demo: false, kind: "card" } });
-    const c = forSale.find((x) => singleKeyOf(x.printingKey, x.condition) === action.id);
-    if (c) props = cardProps(cfg.origin, c);
+    const forSale = await db.siteCopy.findMany({ where: { status: "FOR_SALE", demo: false, kind: { in: ["card", "slab"] } } });
+    const c = forSale.find((x) => (x.kind === "slab" ? slabKeyOf(x.id) : singleKeyOf(x.printingKey, x.condition)) === action.id);
+    if (c) props = c.kind === "slab" ? { ...cardProps(cfg.origin, c), item_url: `${cfg.origin}/shop/${action.id}`, condition_display: [c.grader, c.grade].filter(Boolean).join(" ") } : cardProps(cfg.origin, c);
   }
   if (!props) props = { item_type: action.action === "open" ? "pack" : "single", item_name: null, item_url: `${cfg.origin}/${action.action === "open" ? "packs" : "shop"}/${action.id}` };
   return insert(db, [{ dedupeKey: `shortfall:${customer.id}:${action.id}:${day(now)}`, customerId: customer.id, metric: METRICS.shortfall, properties: { ...base, ...props }, time: now }]);

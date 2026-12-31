@@ -52,7 +52,7 @@
       D = await r.json();
       D.posts = D.posts || [];
       D.shop = D.shop || [];
-      D.shop.forEach(c => { c.hay = (c.name + ' ' + c.set + ' ' + (c.number ? '#' + c.number + ' ' + c.number : '')).toLowerCase(); });
+      D.shop.forEach(c => { c.hay = (c.name + ' ' + c.set + ' ' + (c.number ? '#' + c.number + ' ' + c.number : '') + (c.grade ? ' ' + c.grade + ' slab' : '')).toLowerCase(); });
       D.posts.forEach(p => { p.hay = (p.author.name + ' ' + (p.note || '') + ' ' + p.cards.map(c => c.name + ' ' + c.set + ' ' + (c.number || '')).join(' ')).toLowerCase(); });
       D.cards.forEach(c => { c.hay = (c.name + ' ' + c.set + ' ' + (c.number ? '#' + c.number + ' ' + c.number : '') + ' ' + (D.collectors[c.by]?.name || '')).toLowerCase(); });
       err = '';
@@ -150,11 +150,11 @@
     return '<section class="cbmk-shop" id="' + SHOP_ID + '" tabindex="-1" aria-labelledby="cbmk-shop-h"><div class="cbmk-shop-hd"><h2 id="cbmk-shop-h">Buy From Cardbit' + (list.length ? ' <small>' + fmt(list.length) + '</small>' : '') + '</h2>' +
       (list.length > SHOP_ROW ? '<button type="button" class="cb-textlink" data-mk="shop-all" aria-expanded="' + all + '">' + (all ? 'Show Less' : 'See All') + '</button>' : '') + '</div>' +
       (list.length
-        ? '<p class="cbmk-shop-sub">Singles you can buy with Cardbits. They go straight to My Vault.</p><ul class="cbmk-shop-row' + (all ? ' is-all' : '') + '">' + shown.map(shopTile).join('') + '</ul>'
+        ? '<p class="cbmk-shop-sub">' + (D.shop.some(c => c.grade) ? 'Singles and graded slabs' : 'Singles') + ' you can buy with Cardbits. They go straight to My Vault.</p><ul class="cbmk-shop-row' + (all ? ' is-all' : '') + '">' + shown.map(shopTile).join('') + '</ul>'
         : '<p class="cbmk-shop-sub">No singles for sale right now. New cards go into packs first.</p><a class="cb-secondary" href="/packs">Shop Packs</a>') + '</section>';
   }
   function shopTile(c) {
-    const cond = c.condition + (lang(c.language) !== 'English' ? ' · ' + lang(c.language) : '');
+    const cond = (c.grade || c.condition) + (lang(c.language) !== 'English' ? ' · ' + lang(c.language) : '');
     return '<li><a class="cbmk-buy" href="/shop/' + encodeURIComponent(c.id) + '" aria-label="' + esc(c.name + ', ' + c.set + ', ' + cond + ', ' + fmt(c.priceBits) + ' Cardbits') + '">' +
       '<span class="cbmk-buy-pic">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy" decoding="async">' : '<span class="cbmk-noimg" aria-hidden="true"></span>') + '</span>' +
       '<span class="cbmk-buy-t"><b>' + esc(c.name) + '</b><small>' + esc(c.set) + '</small><small>' + esc(cond) + '</small>' +

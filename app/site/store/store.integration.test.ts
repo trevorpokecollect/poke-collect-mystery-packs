@@ -4,6 +4,9 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { balanceOf, postLedger } from "../core/ledger.server";
 import { priceKey, receiveSiteIntake } from "../core/stock.server";
+import { unpooledFree } from "../core/restock.server";
+import { setListing } from "../core/stock-desk.server";
+import { cardbitSingles } from "./cardbit-singles.server";
 import { sitePortfolio } from "./portfolio.server";
 import { giveDemoPacks, wipeDemo } from "../core/demo.server";
 import { confirmAge } from "../../lib/cardbit-age.server";
@@ -70,6 +73,29 @@ describe.skipIf(!url)("site store", () => {
     await wipe();
     await db.sitePack.updateMany({ data: { active: false, tierRules: undefined } });
     await db.$disconnect();
+  });
+
+  it("sells graded slabs one by one: each cert has its own page, only with a finished picture (Dec 31 2026)", async () => {
+    const intake = (cert: string) => receiveSiteIntake(db, { ...card(`st:slab${cert}`, 1, "Umbreon"), condition: "PSA 9", kind: "slab", grader: "PSA", grade: "9", certNumber: cert, priceBits: 1200, buybackBits: 1080 } as never);
+    const ids = [(await intake("111")).copies[0].id, (await intake("222")).copies[0].id, (await intake("333")).copies[0].id];
+    expect(await db.siteCopy.count({ where: { status: "DRAFT", kind: "slab" } })).toBe(3); // new slabs still wait in Drafts
+    await expect(setListing(db, "t", ids, true)).rejects.toThrow(/finished picture/);
+    await db.siteCopy.updateMany({ where: { id: { in: ids } }, data: { videoReadyAt: new Date() } });
+    expect(await setListing(db, "t", ids.slice(0, 2), true)).toMatchObject({ moved: 2 });
+    const free = async (staff = false) => (await db.siteCopy.findMany({ where: { id: { in: ids }, ...unpooledFree(staff) } })).map((c) => c.id).sort();
+    expect(await free()).toEqual([ids[2]]); // no automatic job takes a slab that is on sale
+    expect(await free(true)).toEqual([...ids].sort());
+    let state = await storeState(db, customer);
+    expect(state.singles.map((c) => [c.available, c.kind, c.priceBits])).toEqual([[1, "slab", 1200], [1, "slab", 1200]]);
+    expect((await cardbitSingles(db)).map((c) => (c as { grade?: string }).grade)).toEqual(["PSA 9", "PSA 9"]);
+    const want = state.singles.find((c) => (c as { certNumber?: string }).certNumber === "222")!;
+    const r = await storeAction(db, customer, { action: "buy", requestId: randomUUID(), id: want.id, amount: 1200 } as never);
+    expect((r as { copyId?: string }).copyId).toBe(ids[1]); // the exact slab on the page
+    expect(await balanceOf(db, customer.id)).toBe(3800);
+    state = await storeState(db, customer);
+    expect(state.singles).toHaveLength(1);
+    await expect(storeAction(db, customer, { action: "buy", requestId: randomUUID(), id: want.id } as never)).rejects.toMatchObject({ code: "sold_out" });
+    expect(await setListing(db, "t", [ids[0]], false)).toMatchObject({ moved: 1 }); // and back to Drafts
   });
 
   it("sells a priced single once, lists stock grouped by printing", async () => {

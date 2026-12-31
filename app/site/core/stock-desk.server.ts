@@ -60,9 +60,12 @@ export async function movePool(db: PrismaClient, actor: string, copyIds: string[
 
 /** Make Draft copies Active (FOR_SALE singles), or take unsold Active copies back to Draft. */
 export async function setListing(db: PrismaClient, actor: string, copyIds: string[], active: boolean) {
-  // Slabs and sealed (Dec 6 2026) are sold through Mystery Boxes; the Card Shop lists raw singles only.
-  if (active && (await db.siteCopy.count({ where: { id: { in: idList(copyIds) }, kind: { in: ["slab", "sealed"] } } })))
-    throw new DeskError("Slabs and sealed product go in Mystery Boxes, not the Card Shop. Unselect them and try again.");
+  // Sealed (Dec 6 2026) is sold through Mystery Boxes only. Graded slabs can be sold on their own (Trevor, Dec 31 2026: "You
+  // can put excess slabs in the card shop") once their picture is finished; the shop hides one without it.
+  if (active && (await db.siteCopy.count({ where: { id: { in: idList(copyIds) }, kind: "sealed" } })))
+    throw new DeskError("Sealed product goes in Mystery Boxes, not the Trade Market. Unselect it and try again.");
+  if (active && (await db.siteCopy.count({ where: { id: { in: idList(copyIds) }, kind: "slab", videoReadyAt: null } })))
+    throw new DeskError("A slab needs its finished picture before it can go on sale. Unselect it and try again.");
   return moveCopies(db, actor, copyIds, active ? "DRAFT" : "FOR_SALE", active ? "FOR_SALE" : "DRAFT", null, active ? "made active" : "moved to drafts");
 }
 

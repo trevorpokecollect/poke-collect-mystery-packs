@@ -20,13 +20,16 @@ const BY_ID_MAX = 2_000;
 
 const onPoolShelf = (c: SiteCopy) => c.status === "POOLED" && c.packId != null;
 // Copies staged for a pack restock are spoken for: hidden from the market until the restock publishes or unstages them.
-// Slabs and sealed are sold only through mystery products, never as Card Shop singles (Trevor, Dec 8 2026).
-const onSaleShelf = (c: SiteCopy) => c.status === "FOR_SALE" && c.restockId == null && c.kind === "card";
+// Graded slabs staff put on sale show too (Trevor, Dec 31 2026: "You can put excess slabs in the card shop"), once their
+// picture is finished. Sealed product is sold only through mystery products.
+const SALE_KINDS = ["card", "slab"];
+export const onSaleWhere = { status: "FOR_SALE", restockId: null, OR: [{ kind: "card" }, { kind: "slab", videoReadyAt: { not: null } }] } satisfies Prisma.SiteCopyWhereInput;
+const onSaleShelf = (c: SiteCopy) => c.status === "FOR_SALE" && c.restockId == null && SALE_KINDS.includes(c.kind) && (c.kind === "card" || c.videoReadyAt != null);
 
 const readWhole = (db: PrismaClient) =>
   Promise.all([
     db.siteCopy.findMany({ where: { status: "POOLED", packId: { not: null } } }),
-    db.siteCopy.findMany({ where: { status: "FOR_SALE", restockId: null, kind: "card" }, orderBy: { createdAt: "asc" } }),
+    db.siteCopy.findMany({ where: onSaleWhere, orderBy: { createdAt: "asc" } }),
   ]);
 
 export async function shelfCopies(db: PrismaClient): Promise<{ pooled: SiteCopy[]; forSale: SiteCopy[] }> {
@@ -37,7 +40,7 @@ export async function shelfCopies(db: PrismaClient): Promise<{ pooled: SiteCopy[
   // Versions first, rows second: a row written in between is kept under its older version, so the next read loads it again.
   const versions = await db.$queryRaw<{ id: string; v: string }[]>`
     SELECT "id", xmin::text || ':' || extract(epoch FROM "updatedAt")::text AS v FROM "SiteCopy"
-    WHERE ("status" = 'POOLED' AND "packId" IS NOT NULL) OR ("status" = 'FOR_SALE' AND "restockId" IS NULL AND "kind" = 'card')
+    WHERE ("status" = 'POOLED' AND "packId" IS NOT NULL) OR ("status" = 'FOR_SALE' AND "restockId" IS NULL AND ("kind" = 'card' OR ("kind" = 'slab' AND "videoReadyAt" IS NOT NULL)))
     ORDER BY "createdAt" ASC`;
   const before = kept;
   const changed = versions.filter((x) => before.get(x.id)?.v !== x.v).map((x) => x.id);
