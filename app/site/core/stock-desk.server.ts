@@ -761,6 +761,7 @@ export async function stockValue(db: PrismaClient) {
  * 1st Edition stamp. Card Broker keeps a stamp-free copy (served at <card broker>/card-image/unlimited/<id>.jpg) and
  * sends new listings with it; this points copies listed earlier at it. Only Unlimited printings of each TCGplayer id
  * change (1st Edition copies keep the stamped picture), every status (vault, pulls, orders and shipments show it too).
+ * Slabs too (Trevor, Dec 31 2026: Rocket's Mewtwo PSA 8): only their stock picture; photos of the slab itself stay.
  */
 export async function setUnlimitedImages(db: PrismaClient, raw: unknown) {
   if (!Array.isArray(raw) || raw.length > 250) throw new DeskError("Send up to 250 pictures at a time.");
@@ -773,7 +774,7 @@ export async function setUnlimitedImages(db: PrismaClient, raw: unknown) {
     const m = url && url.protocol === "https:" && !url.search && !url.hash && image.length <= 300 ? /^\/card-image\/unlimited\/(\d{1,10})\.jpg$/.exec(url.pathname) : null;
     if (!Number.isSafeInteger(id) || id <= 0 || !m || Number(m[1]) !== id) throw new DeskError("Each picture needs its TCGplayer id and its Unlimited picture link.");
     const copies = await db.siteCopy.findMany({
-      where: { tcgplayerId: id, kind: "card", finish: { contains: "Unlimited", mode: "insensitive" }, NOT: { image } },
+      where: { tcgplayerId: id, kind: { in: ["card", "slab"] }, finish: { contains: "Unlimited", mode: "insensitive" }, NOT: { image } },
       select: { id: true },
     });
     if (!copies.length) continue;

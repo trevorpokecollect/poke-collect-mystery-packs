@@ -37,6 +37,15 @@ describe.skipIf(!url)("Unlimited pictures", () => {
     expect(await setUnlimitedImages(db, [{ tcgplayerId: 99999, image: "https://cardbit.cardbroker.app/card-image/unlimited/99999.jpg" }])).toEqual({ updated: 0 });
   });
 
+  it("changes an Unlimited slab's stock picture and keeps the slab's own photos", async () => {
+    const photos = ["https://example.com/front.jpg", "https://example.com/back.jpg"];
+    for (const [key, finish] of [["s:1", "Unlimited Holofoil"], ["s:2", "1st Edition Holofoil"]]) await receiveSiteIntake(db, card(key, finish));
+    await db.siteCopy.updateMany({ data: { kind: "slab", grader: "PSA", grade: "8", photos } });
+    expect(await setUnlimitedImages(db, [{ tcgplayerId: 42382, image: OURS }])).toEqual({ updated: 1 });
+    const rows = await db.siteCopy.findMany({ select: { image: true, photos: true }, orderBy: { finish: "asc" } });
+    expect(rows).toEqual([{ image: TCG, photos }, { image: OURS, photos }]);
+  });
+
   it("refuses links that aren't that card's Unlimited picture", async () => {
     for (const bad of [
       [{ tcgplayerId: 42382, image: "https://cardbit.cardbroker.app/card-image/unlimited/1.jpg" }],
