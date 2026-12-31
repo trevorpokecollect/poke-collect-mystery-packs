@@ -7,7 +7,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { blendState, isBlend } from "../store/blend";
 import { listedCopies, listKey, readList, type PublishedList } from "../store/list-read.server";
-import { autoListSize, LIST_RULES, listEvPct, listMode, listPackIds, listRule, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, TIER_GAP_MAX, tierGapPct, type ListCard, type ListRule } from "../store/pick-list";
+import { autoListSize, ladderTiers, LIST_RULES, listEvPct, listMode, listPackIds, listRule, listTierRules, listVersionId, mythicMin, pickList, slabFillsMythic, TIER_GAP_MAX, tierGapPct, type ListCard, type ListRule } from "../store/pick-list";
 import { pickMix, type MixCard, type MixRule } from "../store/pick-mix";
 import { MYTHIC_MIX_LEN, tierFor } from "../store/tiers";
 import { maxDistinctPacks } from "../play/fair.server";
@@ -53,10 +53,14 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   const back = returningPacks(now, process.env, undefined, SOON_MS);
   const sold = packs.filter((p) => p.kind === "pack" && p.priceBits > 0 && (p.active || back.has(p.id)) && (!packEnded(p, now) || back.has(p.id)));
   const rule = listRule(packId, pack.priceBits);
-  // A shared-pool pack's few own chases hold its EV in range, so they stay its own (until its own list is what it sells).
-  const homes = packs.filter((p) => p.kind === "pack" && p.style !== "box" && (!isBlend(p.id) || p.id === packId || listMode(p.id, process.env, now) === "on")).map((p) => p.id);
+  // A shared-pool pack's own chases hold its EV in range, so they stay its own (until its own list is what it sells). A list on
+  // the ladder can share the rest of its cards, under its Epic cutoff: sold-back cheap cards go to Pixel's pool first, and on
+  // Dec 31 2026 Sapphire's new list, which couldn't draw them, went from 217 to 170 cards in half an hour.
+  const pools = packs.filter((p) => p.kind === "pack" && p.style !== "box");
+  const lends = new Map(pools.filter((p) => isBlend(p.id) && p.id !== packId && listMode(p.id, process.env, now) !== "on").map((p) => [p.id, rule.ladder ? ladderTiers(p.priceBits).find((t) => t.name === "Epic")!.min : 0]));
+  const homes = pools.filter((p) => lends.get(p.id) !== 0).map((p) => p.id);
   // A pack that always has graded slabs (Trevor, Dec 21 2026) lists the ones in the pools at any time, not just a Slab Invasion's.
-  const slabHomes = homes.filter((id) => rule.slabsAlways || slabPacks.includes(id));
+  const slabHomes = homes.filter((id) => !lends.has(id) && (rule.slabsAlways || slabPacks.includes(id)));
   const rows = await db.siteCopy.findMany({
     where: { status: "POOLED", ownerId: null, demo: false, OR: [{ kind: "card", packId: { in: homes } }, ...(slabHomes.length ? [{ kind: "slab", packId: { in: slabHomes } }] : [])] },
     select: { id: true, packId: true, restockId: true, printingKey: true, condition: true, retailBits: true, language: true, era: true, name: true, finish: true, setName: true, kind: true, sealedType: true, videoReadyAt: true },
@@ -101,7 +105,7 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   const isOthersMythic = (c: { id: string; packId: string | null; kind: string | null }) =>
     c.packId != null && (value.get(c.id) ?? 0) >= ((c.kind === "slab" ? ownSlab : ownMythic).get(c.packId) ?? Infinity);
   const cards = rows
-    .filter((c) => c.restockId == null && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || canBeMythic(c)))
+    .filter((c) => c.restockId == null && (value.get(c.id) ?? 0) < (lends.get(c.packId!) ?? Infinity) && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || canBeMythic(c)))
     .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true, ...(named.has(c.id) ? { first: true } : {}) } : {}), ...(chaseOf.has(c.id) ? { chaseOf: true } : {}) }));
   return { pack, cards };
 }

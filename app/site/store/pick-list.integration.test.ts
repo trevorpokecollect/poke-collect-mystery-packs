@@ -15,7 +15,7 @@ import { CATALOG_KEY, storeAction, storeState } from "./store.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
-const PACKS = ["collector", "gold", "cobalt", "crown", "amethyst", "sapphire"];
+const PACKS = ["collector", "gold", "cobalt", "crown", "amethyst", "sapphire", "pixel"];
 const wipe = async () => {
   await db.siteRequest.deleteMany();
   await db.siteOpeningFair.deleteMany();
@@ -337,4 +337,25 @@ describe.skipIf(!url)("list pack", () => {
     expect(again.some((c) => won.has(c.id))).toBe(false);
     expect(again.every((c) => c.language === "English")).toBe(true);
   }, 60_000);
+
+  // Dec 31 2026: sold-back cheap cards go to Pixel's own pool first, so Sapphire's list shrank from 217 to 170 in half an hour.
+  it("a ladder list shares a shared-pool pack's own cards under its Epic cutoff, and never its chases", async () => {
+    vi.stubEnv("SITE_LIST_PACKS", "sapphire:on");
+    vi.stubEnv("SITE_BLEND_PACKS", "pixel=cobalt|lendmax450");
+    const row = (id: string, title: string, priceBits: number) => ({ id, title, priceBits, cardsPerPack: 1, active: true, kind: "pack", sortOrder: 6, itemKinds: ["card"] });
+    for (const r of [row("sapphire", "Sapphire Pack", 350), row("pixel", "Pixel Pack", 400)]) await db.sitePack.upsert({ where: { id: r.id }, create: r, update: r });
+    await db.siteCopy.deleteMany({ where: { packId: { in: ["sapphire", "pixel", "cobalt"] } } });
+    await pool("sapphire", [...spread(110, 110, 228), ...spread(40, 230, 349)]);
+    await pool("cobalt", [...spread(50, 350, 520), ...spread(30, 525, 870), ...spread(20, 880, 1900), 3600]);
+    const small = (await refreshList(db, "sapphire", { force: true }))!;
+    await pool("pixel", [...spread(20, 230, 349), 640, 700, 900, 1200]);
+    const more = (await refreshList(db, "sapphire", { force: true }))!;
+    expect(more.size).toBeGreaterThan(small.size);
+    const shared = (await listedCopies(db, "sapphire")).filter((c) => c.packId === "pixel");
+    expect(shared.length).toBeGreaterThan(0);
+    expect(Math.max(...shared.map((c) => c.retailBits!))).toBeLessThan(600);
+    // A pack that isn't on the ladder keeps its hands off them.
+    await refreshList(db, "collector", { force: true });
+    expect((await listedCopies(db, "collector")).some((c) => c.packId === "pixel")).toBe(false);
+  }, 30_000);
 });
