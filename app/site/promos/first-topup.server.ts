@@ -61,7 +61,7 @@ export type FirstTopupOffer = { pct: number; capBits: number | null; endsAt: str
  *  Normal: added to an event under 20%; with a bigger one the buyer gets the larger of the two (Trevor, Dec 22 2026, for
  *  Christmas Day's 20%), so this pays only what it adds above the event (nothing at 20% vs 20%).
  *  One-Hour Bonus and an email's code: always added to the event (Trevor, Dec 24 2026: "It should add to the bonus not replace it").
- *  Double Cardbits: the event counts toward it, and the usual bonus plus the event is paid when that is more (from about $167 with a
+ *  Double Cardbits (its own days, or an account's first hour): the event counts toward it, and the usual bonus plus the event is paid when that is more (from about $167 with a
  *  10% event, Dec 26 2026). */
 export function firstTopupPart(baseBits: number, eventBits: number, offer: Pick<FirstTopupOffer, "pct" | "capBits" | "boost" | "stacks">, cfg = firstTopupConfig()) {
   const normal = firstTopupAmount(baseBits, cfg), boost = { pct: offer.pct, capBits: offer.capBits ?? 0 };
@@ -71,8 +71,8 @@ export function firstTopupPart(baseBits: number, eventBits: number, offer: Pick<
 }
 
 /**
- * The offer as the collector sees it, or null. `boost` = Double Cardbits (first-double.server.ts), the One-Hour Bonus
- * (hour-offer.server.ts) or an email's code (first-code.server.ts) in place of the normal bonus: one of them, never two. `excludeTopupId` lets the crediting transaction ignore the top-up it
+ * The offer as the collector sees it, or null. `boost` = Double Cardbits (first-double.server.ts), the One-Hour Bonus or First-Hour
+ * Double Cardbits (hour-offer.server.ts) or an email's code (first-code.server.ts) in place of the normal bonus: one of them, never two. `excludeTopupId` lets the crediting transaction ignore the top-up it
  * is crediting right now. Any earlier credited, refunded or charged-back purchase ends the offer.
  */
 export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: Env; excludeTopupId?: string; now?: Date } = {}): Promise<FirstTopupOffer | null> {
@@ -92,7 +92,10 @@ export async function firstTopupOffer(db: Db, customerId: string, opts: { env?: 
     return { pct: dbl.pct, capBits: dbl.capBits, endsAt: dbl.endsAt.toISOString(), boost: true, basePct: cfg.pct };
   const [hour, code] = await Promise.all([hourOffer(db, customerId, now, opts.env), firstCodeOffer(db, customerId, now, { fresh: !!opts.excludeTopupId })]);
   const timed = hour && code ? (code.pct > hour.pct || (code.pct === hour.pct && code.endsAt > hour.endsAt) ? code : hour) : (hour ?? code);
-  if (timed) return { ...timed, boost: true, stacks: true, basePct: cfg.pct };
+  if (timed) {
+    const { stacks = true, ...size } = timed as typeof timed & { stacks?: boolean };
+    return { ...size, boost: true, ...(stacks ? { stacks } : {}), basePct: cfg.pct };
+  }
   if (cfg.hours === 0) return { pct: cfg.pct, capBits: cfg.capBits || null, endsAt: null as string | null };
   const first = await db.siteOpening.findFirst({ where: { customerId, demo: false }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
   if (!first) return null; // the nudge (and the countdown) starts after their first real opening

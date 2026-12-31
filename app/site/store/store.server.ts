@@ -55,6 +55,7 @@ import { firstPackByOpening, firstPackCap, firstPackForOpening, firstPackStatus 
 import { hasOffer, LOOP, twoPackBits } from "../promos/buyer-offers";
 import { firstTopupOffer } from "../promos/first-topup.server";
 import { doubleOffer } from "../promos/first-double.server";
+import { startFirstHour } from "../promos/hour-offer.server";
 import { firstCodes } from "../promos/first-code.server";
 import { roundTwoOffer } from "../promos/round-two.server";
 import { bigRestockView } from "../promos/big-restock.server";
@@ -1098,6 +1099,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         if (!pack) throw new StoreError("sold_out", "Welcome Packs are out of stock right now. Check back soon.");
         const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Welcome Pack: " + pack.title }, pool, false, async () => {});
         if (browserId) await tx.siteOpening.update({ where: { id: one.openingId }, data: { welcomeBrowser: browserId } });
+        await startFirstHour(tx, customer); // Double Cardbits for the next hour, for the accounts that have it (Dec 30 2026)
         result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, welcome: true } };
       } else if (a.action === "topup-spin-open") {
         // Free Pack Spin on a $20+ top-up (Trevor, Dec 16 2026, $5 average): one per account per topup_spin event, the

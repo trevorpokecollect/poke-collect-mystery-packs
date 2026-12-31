@@ -29,6 +29,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const [store, mew] = await Promise.all([storeState(db, customer), mewBar(db, customer, request.headers.get("cookie")).catch((e) => { console.error("[mew] bar", (e as Error).message); return null; })]);
   // New buyer offers (Dec 23 2026): a staff device with the preview on sees them as a new account would (/new-buyer-offers).
   const preview = offerPreview(request.headers.get("cookie"));
-  const state = { ...store, mew, ...(preview && store.account && isTestEmail(store.account.email) ? { account: previewOffers(store.account, preview, Date.now(), process.env, preview === "hour" ? previewHourEnds(request.headers.get("cookie")) : undefined) } : {}) };
+  const state = { ...store, mew, ...(preview && store.account && isTestEmail(store.account.email) ? { account: previewOffers(store.account, preview, Date.now(), process.env, preview === "hour" || preview === "firsthour" ? previewHourEnds(request.headers.get("cookie")) : undefined) } : {}) };
   return json(stateFor(request, state));
 }

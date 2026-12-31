@@ -4,7 +4,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { isTestEmail } from "../core/test-accounts.server";
 import type { Steps } from "../payments/checkout-steps.server";
-import { bankCheckFrom, inOfferHalf, offerMode } from "./buyer-offers";
+import { bankCheckFrom, inOfferHalf, offerMode, firstHourFrom } from "./buyer-offers";
 import { doubleOffer } from "./first-double.server";
 import { FIRST_TOPUP_KEY } from "./first-topup.server";
 import type { TourState } from "./tour.server";
@@ -98,6 +98,51 @@ export async function tourStats(db: PrismaClient): Promise<TourStats> {
   }
   out.buy = buyWindow(windows);
   return out;
+}
+
+export type FirstHourHalf = { people: number; inHour: number; bought: number; cents: number; bonusBits: number };
+export type FirstHourStats = Record<"with" | "without", FirstHourHalf>;
+
+/** The First-Hour Double Cardbits test (SITE_FIRST_HOUR=half), half by half: everyone who opened the free Welcome Pack since
+ *  SITE_FIRST_HOUR_FROM and hadn't bought Cardbits before it. `bonusBits` = the first top-up bonus with the event's part. Null without a start or
+ *  outside the test. */
+export async function firstHourStats(db: PrismaClient): Promise<FirstHourStats | null> {
+  const from = firstHourFrom();
+  if (!from || offerMode("first-hour") !== "half") return null;
+  const packs = await db.siteOpening.findMany({ where: { priceBits: 0, demo: false, promo: null, createdAt: { gte: from } }, orderBy: { createdAt: "asc" }, select: { customerId: true, createdAt: true } });
+  const opened = new Map<string, Date>();
+  for (const p of packs) if (!opened.has(p.customerId)) opened.set(p.customerId, p.createdAt);
+  const ids = [...opened.keys()];
+  const [people, topups, bonuses] = await Promise.all([
+    db.siteCustomer.findMany({ where: { id: { in: ids } }, select: { id: true, email: true } }),
+    db.siteTopup.findMany({ where: { customerId: { in: ids }, kind: "CARDBITS", status: { not: "PENDING" } }, orderBy: { createdAt: "asc" }, select: { id: true, customerId: true, cents: true, createdAt: true, status: true, eventBits: true } }),
+    db.siteLedger.findMany({ where: { idempotencyKey: { in: ids.map((id) => FIRST_TOPUP_KEY + id) } }, select: { ref: true, delta: true } }),
+  ]);
+  const mine = new Map<string, typeof topups>(), bonus = new Map(bonuses.map((b) => [b.ref, b.delta]));
+  for (const t of topups) mine.set(t.customerId, [...(mine.get(t.customerId) ?? []), t]);
+  const empty = (): FirstHourHalf => ({ people: 0, inHour: 0, bought: 0, cents: 0, bonusBits: 0 });
+  const out: FirstHourStats = { with: empty(), without: empty() };
+  for (const { id, email } of people) {
+    const at = opened.get(id)!, all = mine.get(id) ?? [];
+    if (isTestEmail(email) || (all[0] && all[0].createdAt < at)) continue;
+    const half = out[inOfferHalf("first-hour", id) ? "with" : "without"];
+    half.people++;
+    if (!all.length) continue;
+    half.bought++;
+    if (all[0].createdAt.getTime() < at.getTime() + 3600_000) half.inHour++;
+    half.cents += all.filter((t) => t.status === "CREDITED").reduce((n, t) => n + t.cents, 0);
+    half.bonusBits += (bonus.get(all[0].id) ?? 0) + all[0].eventBits;
+  }
+  return out;
+}
+
+export function firstHourStatsHtml(s: FirstHourStats | null) {
+  if (!s) return "";
+  const line = (name: string, h: FirstHourHalf) => {
+    const of = (v: number) => `${num(v)} (${((v / Math.max(1, h.people)) * 100).toFixed(1)}%)`;
+    return `<b>${name}:</b> ${num(h.people)} opened their free pack, ${of(h.inHour)} bought within the hour, ${of(h.bought)} bought so far, ${usd(h.cents)} in total, ${num(h.bonusBits)} Bonus Cardbits on their first top-ups.`;
+  };
+  return `<p>${line("With Double Cardbits", s.with)}<br>${line("Without", s.without)}</p>`;
 }
 
 export type DoubleStats = { buyers: number; cents: number; bonusBits: number; usualBits: number; amounts: { cents: number; count: number }[]; laterCents: number; otherFirst: number; allCents: number };

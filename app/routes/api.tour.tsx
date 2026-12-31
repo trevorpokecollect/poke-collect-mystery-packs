@@ -9,7 +9,7 @@ import { currentCustomer } from "../site/core/auth.server";
 import { json, sameOriginJson, siteOn } from "../site/store/http.server";
 import { gateApi } from "../site/waitlist/gate.server";
 import { isTestEmail } from "../site/core/test-accounts.server";
-import { hasOffer } from "../site/promos/buyer-offers";
+import { hasOffer, offerPreview, previewHourEnds } from "../site/promos/buyer-offers";
 import { TOUR_ACTIONS, TOUR_STEPS, grantTourReward, notNow, recordTour, remindTour, tourData, type TourAction } from "../site/promos/tour.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
@@ -19,7 +19,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
   if (!customer) return json({ error: "Sign In to Cardbit.", code: "sign_in" }, 401);
   if (!hasOffer("tour", customer)) return json({ error: "Not found." }, 404);
   const q = new URL(request.url).searchParams, preview = q.get("preview") === "1" && isTestEmail(customer.email);
-  return json(await tourData(db, customer, { preview, later: q.get("later") === "1" }));
+  const cookie = request.headers.get("cookie"), firstHourEnds = preview && offerPreview(cookie) === "firsthour" ? previewHourEnds(cookie) : null; // First-Hour Double Cardbits, with the clock the preview started
+  return json(await tourData(db, customer, { preview, later: q.get("later") === "1", firstHourEnds }));
 }
 
 export async function action({ request }: ActionFunctionArgs) {

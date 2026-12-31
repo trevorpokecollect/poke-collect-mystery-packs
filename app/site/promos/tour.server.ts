@@ -34,7 +34,7 @@ import { PACK_THUMB_IDS, assetUrl } from "../shell.server";
 import { fastUrl } from "../fast-assets";
 import { hasOffer, LOOP, PREVIEW_SOLD_BITS, tourReward, twoPackBits } from "./buyer-offers";
 import { SHIPPED_HITS } from "./hits";
-import { HOUR_OFFER, startHour } from "./hour-offer.server";
+import { FIRST_HOUR, HOUR_OFFER, startHour } from "./hour-offer.server";
 import { firstPackCap, firstPackOn, firstPackStatus } from "./first-pack.server";
 import { FIRST_SHIP_SPEND_CENTS, firstShipOn } from "./first-ship.server";
 
@@ -103,7 +103,7 @@ export async function tourRewardLeft(db: PrismaClient, customer: Customer, env: 
 }
 
 /** "Not Now" on the last step, or the Buy window it opened closed without paying: what there is to come back to. The limited-time bonus this account already has (Double Cardbits, or
- *  its hour still running), else the One-Hour Bonus starts now, once ever. Null when there is nothing. */
+ *  its hour still running, the free pack's own included), else the One-Hour Bonus starts now, once ever. Null when there is nothing. */
 export async function notNow(db: PrismaClient, customer: Customer, opts: { env?: Env; now?: Date } = {}) {
   const env = opts.env ?? process.env, now = opts.now ?? new Date();
   if ((await unlocked(db, customer)) || !(await welcomeOpeningIds(db, customer.id)).length) return null;
@@ -218,13 +218,13 @@ export function tourChases(packs: readonly PackView[]) {
 }
 
 /** Everything the tour shows for this account. `preview` = a staff device drawing it as a new collector would see it. */
-export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; later?: boolean; now?: Date } = {}) {
+export async function tourData(db: PrismaClient, customer: Customer, opts: { preview?: boolean; later?: boolean; firstHourEnds?: string | null; now?: Date } = {}) {
   const now = opts.now ?? new Date(), preview = !!opts.preview && isTestEmail(customer.email);
   const [open, state, held, offer, event, spin, friend, community, opened, copy, shelfNow, keep, entries, protectedPack, photos, hits] = await Promise.all([
     preview ? Promise.resolve(false) : unlocked(db, customer),
     tourState(db, customer.id),
     preview ? Promise.resolve(PREVIEW_HELD) : heldView(db, customer),
-    preview ? Promise.resolve(previewOffer(opts.later ? now : null)) : firstTopupOffer(db, customer.id, { now }),
+    preview ? Promise.resolve(previewOffer(opts.later ? now : null, opts.firstHourEnds)) : firstTopupOffer(db, customer.id, { now }),
     topupEventView(db, now).catch(() => null),
     topupSpinFor(db, customer.id, now).catch(() => null),
     preview ? Promise.resolve(null) : friendTerms(db, customer.id).catch(() => null),
@@ -278,8 +278,10 @@ export async function tourData(db: PrismaClient, customer: Customer, opts: { pre
 export type TourData = Awaited<ReturnType<typeof tourData>>;
 
 // Staff preview: a new account right after its free pack, the same one buyer-offers.ts previewOffers draws in the Buy window.
-const previewOffer = (hourFrom: Date | null): FirstTopupOffer =>
-  hourFrom
+const previewOffer = (hourFrom: Date | null, firstHourEnds?: string | null): FirstTopupOffer =>
+  firstHourEnds
+    ? { pct: FIRST_HOUR.pct, capBits: FIRST_HOUR.capBits, endsAt: firstHourEnds, boost: true, basePct: firstTopupConfig().pct }
+    : hourFrom
     ? { pct: HOUR_OFFER.pct, capBits: HOUR_OFFER.capBits, endsAt: new Date(hourFrom.getTime() + HOUR_OFFER.minutes * 60_000).toISOString(), boost: true, stacks: true, basePct: firstTopupConfig().pct }
     : { pct: firstTopupConfig().pct, capBits: null, endsAt: null };
 const PREVIEW_HELD = {

@@ -960,7 +960,7 @@
       sfx.musicOff(); npEl?.remove(); Object.assign(W, { dim: 0, beams: 0, raster: null, packAlpha: 0, scanOn: false }); W.core.a = 0; W.ring.a = 0; W.bits.length = 0;
       stage.querySelectorAll('.cbd-card,.cbd-hold').forEach(n => n.remove()); tierlab.classList.remove('on'); setHint(''); rowEl.replaceChildren(); ro.textContent = '';
       skipBtn.hidden = true; if (skipAllBtn) skipAllBtn.hidden = true;
-      let paintTen = null; // "Your First $10" below: half of a card sold here waits for the first top-up
+      let paintTen = null, tenTick = 0; // "Your First $10" below: half of a card sold here waits for the first top-up
       const sb = !quiet && options.sellBack && typeof options.sellBack.offer === 'function' ? options.sellBack : null;
       const box = document.createElement('div'); box.className = 'cbd-summary';
       // The free Welcome Pack's results (Dec 24 2026, first-visit.ts): one card stands large beside its details, the tour starts from
@@ -1124,7 +1124,7 @@
           nudge.classList.add('cbd-nudge-bonus');
           nudge.innerHTML = '<span class="cbd-nudge-top"><b>+' + Number(ft.pct) + '% Bonus Cardbits on Your First Top-Up</b> ' + (Number.isFinite(ends) ? '<span class="cbd-nudge-time">Ends in <i>' + left() + '</i></span>' : '') + '</span>' +
             '<span class="cbd-nudge-sub">$10 Gets ' + fmtBits(1000 + Math.min(Number(ft.capBits) || Infinity, Math.floor(1000 * Number(ft.pct) / 100))) + ' Cardbits. ' + guarantee + '</span>';
-          const tick = Number.isFinite(ends) && setInterval(() => { if (!nudge.isConnected || Date.now() >= ends) { clearInterval(tick); if (Date.now() >= ends) nudge.remove(); return; } const i = nudge.querySelector('.cbd-nudge-time i'); if (i) i.textContent = left(); }, 30000);
+          const tick = Number.isFinite(ends) && setInterval(() => { if (!nudge?.isConnected || Date.now() >= ends) { clearInterval(tick); if (Date.now() >= ends) nudge?.remove(); return; } const i = nudge.querySelector('.cbd-nudge-time i'); if (i) i.textContent = left(); }, 30000);
           buyBtn.setAttribute('aria-label', 'Buy Cardbits. Plus ' + Number(ft.pct) + ' Percent Bonus Cardbits on Your First Top-Up.');
         } else nudge.innerHTML = '<b>First Pack Guarantee</b> ' + guarantee;
       }
@@ -1157,10 +1157,18 @@
         paintTen = () => {
           const t = window.CardbitSiteAuth?.firstTen?.();
           if (!t) { offer.remove(); return; }
-          copy.innerHTML = '<span class="cbd-offer-k">Your First $10 Gets You</span><b class="cbd-offer-t">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(t.total) + ' <span>Cardbits</span></b>';
+          clearInterval(tenTick);
+          // A limited-time bonus (First-Hour Double Cardbits, Dec 30 2026) says how long it has left, and the sum goes back when it ends.
+          const left = () => { const s = Math.max(0, Math.floor((Date.parse(t.timed.endsAt) - Date.now()) / 1000)), h = Math.floor(s / 3600), two = n => String(n).padStart(2, '0'); return (h ? h + ':' + two(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + two(s % 60); };
+          copy.innerHTML = '<span class="cbd-offer-k">' + (t.timed ? esc(t.timed.name) + ' <span class="cbd-ten-in">Ends in </span><b class="cbd-ten-clock" role="timer">' + left() + '</b>' : 'Your First $10 Gets You') + '</span><b class="cbd-offer-t">' + (BITS_ICON ? '<img alt="" src="' + esc(BITS_ICON) + '">' : '') + fmtBits(t.total) + ' <span>Cardbits</span></b>';
           parts.innerHTML = t.parts.map((x, i) => '<li class="is-' + x.key + '"><b>' + (i ? '+' : '') + fmtBits(x.bits) + '</b> <span>' + esc(x.label) + '</span></li>').join('');
           line.hidden = !t.opens; line.textContent = t.opens ? 'Half of New Collectors Open ' + t.opens.packs + ' or More Packs on Their First $' + t.opens.cents / 100 + '.' : '';
           ob.setAttribute('aria-label', 'Top Up $10 and Get ' + fmtBits(t.total) + ' Cardbits');
+          if (t.timed) tenTick = setInterval(() => {
+            const el = copy.querySelector('.cbd-ten-clock');
+            if (!el?.isConnected) { clearInterval(tenTick); return; }
+            if (Date.parse(t.timed.endsAt) <= Date.now()) { clearInterval(tenTick); paintTen(); } else el.textContent = left();
+          }, 1000);
         };
         paintTen();
         for (const e of ['cardbit:tour-reward', 'cardbit:hour-offer']) on(window, e, () => paintTen());

@@ -566,6 +566,7 @@ video.cbd-slab-vid.is-src{opacity:0!important}
 .cbd-offer-ten .cbd-offer-t{display:flex;align-items:center;gap:6px;font-size:26px;line-height:1;white-space:nowrap}
 .cbd-offer-ten .cbd-offer-t img{width:26px;height:26px}.cbd-offer-ten .cbd-offer-t span{font-size:17px}
 :is(#cardbit-store,html) .cbd-offer-ten .cbd-offer-btn{grid-area:1/3;min-height:46px;padding:0 22px;font-size:16px}
+.cbd-ten-clock{color:#fff;font-variant-numeric:tabular-nums}
 .cbd-ten-parts{grid-area:1/2;display:flex;margin:0;padding:6px 0;border-radius:9px;background:rgba(0,230,225,.08);list-style:none}
 .cbd-ten-parts li{flex:1 1 auto;min-width:0;margin:0;padding:0 6px;text-align:center;font:400 12px/1.2 'Cardbit Atkinson','Atkinson Hyperlegible Next',system-ui,sans-serif;color:#b6c4c5}
 .cbd-ten-parts li+li{border-left:1px solid rgba(0,230,225,.22)}
@@ -648,6 +649,7 @@ video.cbd-slab-vid.is-src{opacity:0!important}
   .cbd-offer-ten .cbd-offer-copy{display:flex}
   .cbd-offer-ten .cbd-offer-t{font-size:23px;gap:5px}.cbd-offer-ten .cbd-offer-t img{width:23px;height:23px}.cbd-offer-ten .cbd-offer-t span{font-size:14.5px}
   :is(#cardbit-store,html) .cbd-fit .cbd-actbar .cbd-offer-ten .cbd-offer-btn{grid-area:1/2;flex:none;min-height:44px;padding:0 15px;font-size:15px}
+  .cbd-ten-in{display:none}.cbd-offer-ten .cbd-offer-k{white-space:nowrap}
   .cbd-ten-parts{grid-area:2/1/3/-1;padding:5px 0}.cbd-ten-parts li{padding:0 3px;font-size:10.5px}.cbd-ten-parts b{font-size:13.5px}
   .cbd-free .cbd-offer-ten .cbd-offer-s,.cbd-offer-ten .cbd-offer-s{grid-area:3/1/4/-1;font-size:11.5px;line-height:1.25}
   /* Three small buttons that fit, and stop short of the chat bubble. */
