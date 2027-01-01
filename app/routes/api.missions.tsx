@@ -54,7 +54,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     milestoneView(db, customer.id).catch(() => null),
     levelRewardsView(db, customer.id).catch((e) => { console.error("[level-rewards] view", (e as Error).message); return null; }), // Levels 51 to 100 (Dec 30 2026)
     communityGoalsView(db, customer.id).catch(() => null),
-    potwView(db, customer.id).catch(() => null),
+    potwView(db, customer.id).catch((e) => { console.error("[pull-of-week] view", (e as Error).message); return null; }),
     xpGuide(db).catch(() => null),
     unlocked(db, customer),
     customer.profileSlug ?? ensureSlug(db, customer.id),
