@@ -12,6 +12,7 @@ import { redeemSparkCard, sparkShopCards, SparkShopError } from "./spark-shop.se
 import { saveSiteSpinTier, siteSpinTableView, SpinTableError } from "./spin-table.server";
 import { spinRulesHtml } from "./spin-rules.server";
 import { DEFAULT_SPIN_TABLE } from "../../lib/cardbit-spinner";
+import { SPIN_TOTAL_CAP_BITS, drawSiteSpinCard, spinPrizeTotal, spinPromotion } from "./spin-pools.server";
 
 // Fixture pools here have no Target EV and extreme values; the pool safety check has its own suite (pool-guard.integration.test.ts).
 process.env.SITE_POOL_GUARD ??= "off";
@@ -42,6 +43,12 @@ describe("spin table helpers", () => {
     expect(siteSparkPrice(0)).toBeNull();
   });
 
+  it("the spin prize total is one promotion until Jan 4 2027, then each Monday-to-Sunday week", () => {
+    expect(spinPromotion("2027-01-03")).toEqual({ from: null, to: "2027-01-04" });
+    expect(spinPromotion("2027-01-04")).toEqual({ from: "2027-01-04", to: "2027-01-11" });
+    expect(spinPromotion("2027-01-10")).toEqual({ from: "2027-01-04", to: "2027-01-11" });
+    expect(spinPromotion("2027-03-14")).toEqual({ from: "2027-03-08", to: "2027-03-15" });
+  });
   it("caps spin pools at the Official Rules maximum and reads Fill Rules", () => {
     const spin = { id: "spin-basic", kind: "spin", languages: null, eras: null, minValueBits: null, maxValueBits: null, typeCaps: null };
     const card = { language: "English", era: null, setName: "Paldea" };
@@ -172,6 +179,16 @@ describe.skipIf(!url)("prize pools", () => {
     expect(await db.cardbitSpin.count({ where: { copyId: card.id } })).toBe(2);
   });
 
+  it("a used-up prize total stops cards in that promotion only, and starts again on Monday", async () => {
+    await db.cardbitSpin.create({ data: { shop: SHOP, customerId: customer.id, day: "2027-01-05", tier: "holo", prizeKind: "card", valueBits: SPIN_TOTAL_CAP_BITS } });
+    expect(await spinPrizeTotal(db, SHOP, "2027-01-10")).toBe(SPIN_TOTAL_CAP_BITS);
+    expect(await spinPrizeTotal(db, SHOP, "2027-01-03")).toBe(0);
+    expect(await spinPrizeTotal(db, SHOP, "2027-01-11")).toBe(0);
+    await pool("spin-basic", (await stock("Week", 2, 300)).map((c) => c.id));
+    const draw = (day: string) => db.$transaction((tx) => drawSiteSpinCard(tx, SHOP, customer.id, "basic", randomUUID(), day));
+    expect(await draw("2027-01-10")).toBeNull();
+    expect(await draw("2027-01-11")).toMatchObject({ valueBits: 300 });
+  });
   it("never awards a card over the spin's cap; it pays the top Sparks range instead", async () => {
     await saveSiteSpinTier(db, "basic", [{ kind: "card", weight: 1 }, { kind: "sparks", min: 40, max: 60, weight: 0 }, { kind: "sparks", min: 5, weight: 0 }, { kind: "xp", min: 5, weight: 0 }]);
     const [big] = await stock("TooBig", 1, 900);

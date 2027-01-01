@@ -6,6 +6,7 @@
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteCopy } from "@prisma/client";
 import { priceKey } from "../core/stock.server";
+import { cardbitDay } from "../../lib/cardbit-levels";
 import { ensureBaseline } from "../core/restock.server";
 import { tierFor, tierRules } from "../store/tiers";
 import { cardImage } from "../core/card-image";
@@ -25,8 +26,10 @@ export const SPIN_CARD_CAP_BITS: Record<string, number> = {
   cobalt: 5000,
   holo: 10000,
 };
-/** Official Rules C4: total value of all card prizes during the Program Period ($4,900). */
+/** Official Rules C4: total value of all card prizes in one Daily Spinner Promotion ($4,900). */
 export const SPIN_TOTAL_CAP_BITS = 490_000;
+/** Official Rules A2 and C4: until this Monday the Daily Spinner is one Promotion; from it on, each Monday-to-Sunday week (Central) is its own. */
+export const SPIN_WEEKS_FROM = "2027-01-04";
 
 async function lockPool(tx: Tx, packId: string) {
   await advisoryLock(tx, `site-pack:${packId}`);
@@ -40,9 +43,19 @@ export async function copyValues(db: Db, copies: Pick<SiteCopy, "printingKey" | 
   return copies.map((c) => c.retailBits ?? byKey.get(priceKey(c.printingKey, c.condition)) ?? null);
 }
 
-/** Card prize value already awarded on the site (Official Rules total cap). */
-export async function spinPrizeTotal(db: Db, shop: string) {
-  const r = await db.cardbitSpin.aggregate({ where: { shop, prizeKind: "card" }, _sum: { valueBits: true } });
+/** The Cardbit days of the spin Promotion that holds `day` (Central dates; `to` is the first day after it). */
+export function spinPromotion(day: string) {
+  if (day < SPIN_WEEKS_FROM) return { from: null, to: SPIN_WEEKS_FROM };
+  const noon = Date.parse(day + "T12:00:00Z");
+  const monday = noon - ((new Date(noon).getUTCDay() + 6) % 7) * 86_400_000;
+  const date = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return { from: date(monday), to: date(monday + 7 * 86_400_000) };
+}
+
+/** Card prize value already awarded in the spin Promotion running on `day` (Official Rules total cap). */
+export async function spinPrizeTotal(db: Db, shop: string, day = cardbitDay()) {
+  const { from, to } = spinPromotion(day);
+  const r = await db.cardbitSpin.aggregate({ where: { shop, prizeKind: "card", day: { ...(from ? { gte: from } : {}), lt: to } }, _sum: { valueBits: true } });
   return r._sum.valueBits ?? 0;
 }
 
@@ -50,7 +63,7 @@ export async function spinPrizeTotal(db: Db, shop: string) {
  * Draw one card for a spin, inside the spin's transaction. Only priced copies at or under the spin's cap (and
  * the remaining promotion budget) qualify. Returns null when nothing qualifies (the spin then pays Sparks).
  */
-export async function drawSiteSpinCard(tx: Tx, shop: string, customerId: string, tier: string, spinId: string) {
+export async function drawSiteSpinCard(tx: Tx, shop: string, customerId: string, tier: string, spinId: string, day = cardbitDay()) {
   const packId = spinPoolId(tier);
   const pool = await tx.sitePack.findUnique({ where: { id: packId } });
   if (!pool || pool.kind !== "spin") return null;
@@ -61,7 +74,7 @@ export async function drawSiteSpinCard(tx: Tx, shop: string, customerId: string,
   const cands = await tx.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, orderBy: { id: "asc" } });
   if (!cands.length) return null;
   const values = await copyValues(tx, cands);
-  const budget = SPIN_TOTAL_CAP_BITS - (await spinPrizeTotal(tx, shop));
+  const budget = SPIN_TOTAL_CAP_BITS - (await spinPrizeTotal(tx, shop, day));
   const cap = Math.min(SPIN_CARD_CAP_BITS[tier] ?? 0, budget);
   const ok = cands.map((c, i) => ({ c, v: values[i] })).filter((x) => x.v != null && x.v > 0 && x.v <= cap);
   if (!ok.length) return null;

@@ -187,7 +187,7 @@ export async function dailySpin(
     const spinId = randomUUID();
     if (slice.kind === "card") {
       if (isSite(shop)) {
-        const won = await drawSiteSpinCard(tx, shop, customerId, tier, spinId);
+        const won = await drawSiteSpinCard(tx, shop, customerId, tier, spinId, day);
         if (won) ({ copyId, valueBits } = won);
       } else {
         const pull = await drawSpinCard(tx, shop, customerId, tier, day);
