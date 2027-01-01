@@ -11,6 +11,8 @@
 // - Value band: the copy's shelf value now (its own retail, else today's price for that printing and condition).
 // The database does the counting (Trevor 2026-12-24: Profit loaded slower every day). Card Broker asks for every pull since
 // launch, and reading all of those copies' events into the app took 10-20 seconds and held up the site while it ran.
+// `opened` and `worth` are not MATERIALIZED on purpose: late in a day the planner still expects almost no rows for "today",
+// and then scanned each whole list once per pull (13 s at 10,000 pulls, Dec 31 2026; 0.2 s when it can use their keys).
 // fast-feeds.integration.test.ts checks the query against a step-by-step walk of the same history.
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { testCustomerIds } from "../core/test-accounts.server";
@@ -51,12 +53,12 @@ export async function pullFates(db: PrismaClient, input: ReportInput, deps: Anal
       WHERE "createdAt" >= ${r.start}
         AND ("toStatus" = 'SHIPPED' OR ("toStatus" = 'VAULTED' AND NOT ${held('"fromStatus"')}) OR (${held('"fromStatus"')} AND NOT ${held('"toStatus"')}))
       WINDOW w AS (PARTITION BY "copyId" ORDER BY "createdAt", ctid)
-    ), opened AS MATERIALIZED (
+    ), opened AS (
       SELECT o.id, (o."priceBits" = 0) free FROM "SiteOpening" o
       WHERE NOT o.demo AND o."reversedAt" IS NULL AND o."createdAt" >= ${r.start} AND o."createdAt" < ${r.end}
         AND NOT (o."packId" = ANY(${NOT_PACKS}::text[])) AND o."packId" NOT LIKE 'spin-%'
         AND NOT (o."customerId" = ANY(${ids}::text[]))
-    ), worth AS MATERIALIZED (
+    ), worth AS (
       SELECT c.id, greatest(coalesce(c."retailBits", sp."retailBits", 0), 0) value FROM "SiteCopy" c
       LEFT JOIN "SitePrice" sp ON sp."printingKey" = c."printingKey" || '|' || lower(regexp_replace(btrim(c.condition), '[[:space:]]+', ' ', 'g'))
       WHERE NOT c.demo
