@@ -219,6 +219,9 @@ export const LIST_RULES: Record<string, ListRule> = {
   // On the ladder (Trevor, Dec 26 2026). Each one is switched on by itself in SITE_LIST_PACKS, staff first, with his OK.
   // Sizes are what each pack held that night; the cheapest card and the Japanese limits are the packs' own from before.
   crown: ladderRule(2500, { size: 660, fromX: 0.36, maxJapanesePct: 40, slabsAlways: true }),
+  // Emerald (Trevor, Jan 1 2027, in Collector's place; "favorites is too niche ... it would sell out way too fast", then he
+  // tapped "1,500, every kind of card"): any single of any era, English and Japanese, as many as the ladder allows. Singles only, like Collector.
+  emerald: ladderRule(1500, { size: 600, fromX: 0.4, maxJapanesePct: 40 }),
   ember: ladderRule(1000, { size: 450, fromX: 0.3, maxJapanesePct: 100, slabsAlways: true }),
   pixel: ladderRule(400, { size: 540, fromX: 0.25, maxJapanesePct: 60 }),
   sapphire: ladderRule(350, { size: 310, fromX: 100 / 350, maxJapanesePct: 0, slabsOwn: true }),
@@ -266,7 +269,7 @@ function ladderRoom(rule: ListRule, fits: readonly ListCard[]) {
 
 /** Names as the shop shows them. */
 export const LIST_PACK_NAMES: Record<string, string> = {
-  collector: "Collector Pack", chase: "Chase Pack", crown: "Crown Pack", ember: "Japanese Pack", pixel: "Pixel Pack", sapphire: "Sapphire Pack", gold: "Gold Pack", cobalt: "Mystery Pack",
+  collector: "Collector Pack", chase: "Chase Pack", crown: "Crown Pack", emerald: "Emerald Pack", ember: "Japanese Pack", pixel: "Pixel Pack", sapphire: "Sapphire Pack", gold: "Gold Pack", cobalt: "Mystery Pack",
 };
 /** What the pack page says about languages: English only, a limit on Japanese cards, or nothing (all Japanese). */
 export const listLanguage = (packId: string) => {

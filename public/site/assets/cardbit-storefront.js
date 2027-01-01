@@ -17,6 +17,8 @@
     pixel: { name: 'Pixel Edition', slug: 'pixel', hue: '#ff4fb4', line: 'One English or Japanese Single', detail: 'Latch Leaps Mid-Air With a Glowing Pixel Card on Hot Pink Pixel Foil.' },
     /* SITE: shared-pool packs taking over from Collector + Bit (Trevor, Dec 15 2026): Gold + Collector + Japanese pools (Japanese at most 40%), and English cards of the Bit, Wildcard and Booster pools. */
     crown: { name: 'Crown Edition', slug: 'crown', hue: '#ffc94d', line: 'One Premium English or Japanese Single', detail: 'Latch Holds Up a Glowing Gold Card Under a Crown.' },
+    /* SITE: Emerald Pack (Trevor, Jan 1 2027), in Collector's place: any era, English and Japanese. */
+    emerald: { name: 'Emerald Edition', slug: 'emerald', hue: '#1fe06a', line: 'One English or Japanese Single', detail: 'Latch Leans on a Giant Emerald and Flips a Glowing Green Card.' },
     sapphire: { name: 'Sapphire Edition', slug: 'sapphire', hue: '#4f8dff', line: 'One English Single', detail: 'Latch Holds Up a Glowing Blue Card on Sapphire Foil.' },
     /* SITE: shared-pool Vintage Pack (Trevor, Dec 17 2026): WOTC through Black & White cards of the Gold, Grail, Collector, Mystery and Japanese pools + its own chases. */
     vintage: { name: 'Vintage Edition', slug: 'vintage', hue: '#e0a052', line: 'One Vintage English or Japanese Single', detail: 'Latch Inspects a Worn Vintage Card With a Magnifying Glass on Antique Copper Foil.' },
@@ -83,6 +85,7 @@
     bit:['pokemon','modern','vintage','english','japanese'],
     pixel:['pokemon','modern','vintage','english','japanese'],
     crown:['pokemon','modern','vintage','english','japanese'],
+    emerald:['pokemon','modern','vintage','english','japanese'],
     sapphire:['pokemon','modern','vintage','english'],
     vintage:['pokemon','vintage','english','japanese'],
     'holiday-box':['pokemon','modern','vintage','english','japanese'],

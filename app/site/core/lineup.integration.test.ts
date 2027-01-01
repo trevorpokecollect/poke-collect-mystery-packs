@@ -4,6 +4,7 @@ import { missionsView } from "../engage/missions.server";
 import { siteFacts } from "../help/facts.server";
 import { joinedLineup, leftLineup, lineupStage, returningPacks } from "./lineup";
 import { runLineup } from "./lineup.server";
+import { listMode } from "../store/pick-list";
 import { blendState, retiredSources } from "../store/blend";
 import { freshPacks } from "../engage/new-packs";
 import { listKey } from "../store/list-read.server";
@@ -41,10 +42,24 @@ describe("lineup dates", () => {
     expect(soon("2026-12-28T07:00:00Z")).toEqual([]);
     expect(soon("2026-12-31T07:00:00Z")).toEqual(["grail"]);
   });
+  it("counts Emerald's step only once its list is on for everyone", () => {
+    const env = (v: string) => ({ ...ON, SITE_LIST_PACKS: v }) as unknown as NodeJS.ProcessEnv;
+    const sat = at("2027-01-02T06:00:00Z"), fri = at("2027-01-01T20:00:00Z");
+    for (const v of ["", "emerald:staff", "collector:on"]) {
+      expect(joinedLineup("emerald", sat, env(v))).toBe(false);
+      expect(returningPacks(fri, env(v)).has("emerald")).toBe(false);
+    }
+    expect(listMode("emerald", env("emerald:staff"), sat)).toBe("staff");
+    expect(listMode("emerald", env("collector:on, emerald:on"), fri)).toBe("staff"); // approved, waiting for midnight
+    expect(listMode("emerald", env("collector:on, emerald:on"), sat)).toBe("on");
+    expect(listMode("collector", env("collector:on, emerald:on"), sat)).toBe("off");
+    expect(joinedLineup("emerald", sat, env("emerald:on"))).toBe(true);
+  });
   it("gives the New tag to Collector and Chase only, until they end", () => {
-    const rows = ["collector", "chase", "crown", "sapphire", "gold"].map((id) => ({ id }));
-    expect(freshPacks(rows, at("2026-12-26T06:00:00Z")).map((p) => p.id).sort()).toEqual(["chase", "collector"]);
-    expect(freshPacks(rows, at("2027-01-02T06:00:00Z"))).toEqual([]);
+    const rows = ["collector", "chase", "crown", "sapphire", "gold", "emerald"].map((id) => ({ id }));
+    expect(freshPacks(rows.filter((p) => p.id !== "emerald"), at("2026-12-26T06:00:00Z")).map((p) => p.id).sort()).toEqual(["chase", "collector"]);
+    expect(freshPacks(rows, at("2027-01-02T06:00:00Z")).map((p) => p.id)).toEqual(["emerald"]);
+    expect(freshPacks(rows, at("2027-01-09T06:00:00Z"))).toEqual([]);
   });
 });
 
@@ -225,5 +240,23 @@ describe.skipIf(!url)("lineup steps", () => {
     expect(await read("collector")).toEqual({ ...WEEK, active: false, priceBits: 1500 });
     expect(await read("chase")).toEqual({ ...WEEK, active: false, priceBits: 6000 });
     expect(await read("grail")).toEqual({ active: true, priceBits: 6500, limitedUntil: null, limitedLabel: null, limitedEnds: false });
+  });
+  it("hands Collector's price, cards and restocks to Emerald when Jan 2 starts, without holding up Grail", async () => {
+    const SAT = at("2027-01-02T06:00:10Z"), OPEN = { ...LISTS, SITE_LIST_PACKS: "collector:on,chase:on,emerald:on" } as unknown as NodeJS.ProcessEnv;
+    await pack("emerald", { active: false, priceBits: 1500 });
+    await db.sitePack.update({ where: { id: "emerald" }, data: { autoDrafts: false, targetEvPct: null, staffTest: true } });
+    await db.appValue.deleteMany({ where: { key: listKey("emerald") } });
+    await list("collector", 60);
+    // Still a staff preview: Emerald's step never comes up (Grail waits here only because it has no cards).
+    expect((await runLineup(db, SAT, { ...LISTS, SITE_LIST_PACKS: "collector:on,chase:on,emerald:staff" } as never)).map((r) => r.id)).toEqual(["2027-01-02-grail-back"]);
+    // No list yet: nothing moves.
+    expect((await runLineup(db, SAT, OPEN)).find((r) => r.id === "2027-01-02-emerald")).toMatchObject({ state: "short" });
+    expect(await where()).toEqual({ "collector:POOLED": 60 });
+    await list("emerald", 55);
+    expect((await runLineup(db, SAT, OPEN)).find((r) => r.id === "2027-01-02-emerald")).toMatchObject({ state: "done", moved: { collector: 60 } });
+    expect(await where()).toEqual({ "emerald:POOLED": 60 });
+    expect(await read("emerald")).toEqual({ active: true, priceBits: 1500, limitedUntil: null, limitedLabel: null, limitedEnds: false });
+    expect(await db.sitePack.findUniqueOrThrow({ where: { id: "emerald" }, select: { autoDrafts: true, targetEvPct: true } })).toEqual({ autoDrafts: true, targetEvPct: 97 });
+    expect(await read("collector")).toMatchObject({ active: false });
   });
 });

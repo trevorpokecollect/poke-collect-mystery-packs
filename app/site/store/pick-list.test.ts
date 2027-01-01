@@ -304,6 +304,7 @@ describe("the tier ladder", () => {
     ["cobalt", 1000, [0, 650, 1000, 1500, 2500, 10_000]],
     ["crown", 2500, [0, 1625, 2500, 3750, 6250, 25_000]],
     ["gold", 3500, [0, 2275, 3500, 5250, 8750, 35_000]],
+    ["emerald", 1500, [0, 975, 1500, 2250, 3750, 15_000]],
   ];
   /** `n` cards in every band of a pack's ladder, `each` copies of a printing; the Mythics are only just past the cutoff. */
   function ladderStock(id: string, price: number, n: number, over: Partial<ListCard> = {}, each = 1): ListCard[] {

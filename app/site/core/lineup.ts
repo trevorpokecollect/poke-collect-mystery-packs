@@ -19,8 +19,12 @@ export type LineupPack = {
   emptyTo?: string;
   /** Back on sale: hourly restocks fill its pool again (autoDrafts on). */
   refill?: boolean;
+  /** Automatic restocks steer its pool to this EV (% of the price) from now on. */
+  targetEvPct?: number;
 };
-export type LineupStep = { id: string; at: string; packs: Record<string, LineupPack> };
+/** `list`: the step counts only once SITE_LIST_PACKS has this pack on for everyone ("emerald:on"), so a new pack never goes
+ *  on sale by the clock while it is still a staff preview. */
+export type LineupStep = { id: string; at: string; packs: Record<string, LineupPack>; list?: string };
 
 /** Central time is UTC-6 in winter. */
 const BACK = "2026-12-26T06:00:00Z", OVER = "2027-01-02T06:00:00Z", GRAIL_EMPTY = "2026-12-26T15:15:00Z"; // 12 AM CT Sat Dec 26 to 12 AM CT Sat Jan 2: 7 days
@@ -32,25 +36,34 @@ export const LINEUP: LineupStep[] = [
   { id: "2026-12-26-grail-to-chase", at: GRAIL_EMPTY, packs: { grail: { active: false, emptyTo: "chase" } } },
   // Chase's cards go back to Grail as it returns, so Grail is full from its first minute.
   { id: "2027-01-02-grail-back", at: OVER, packs: { collector: { active: false }, chase: { active: false, emptyTo: "grail" }, grail: { active: true, priceBits: 6500, refill: true } } },
+  // Emerald (Trevor, Jan 1 2027: "We should probably create another pack to fill collector") takes Collector's price, its cards
+  // and its restocks the minute Collector ends. A step of its own, so Grail's return never waits for it.
+  { id: "2027-01-02-emerald", at: OVER, list: "emerald", packs: { collector: { active: false, emptyTo: "emerald" }, emerald: { active: true, priceBits: 1500, refill: true, targetEvPct: 97 } } },
 ];
+
+/** The steps that count under these settings (see LineupStep.list). */
+export const liveSteps = (env: NodeJS.ProcessEnv = process.env, steps = LINEUP) => {
+  const on = (env.SITE_LIST_PACKS ?? "").toLowerCase().split(/[;,]/).map((x) => x.replace(/\s/g, ""));
+  return steps.filter((s) => !s.list || on.includes(`${s.list}:on`));
+};
 
 export const lineupOn = (env: NodeJS.ProcessEnv = process.env) => (env.SITE_LINEUP ?? "").trim().toLowerCase() === "on";
 
 /** Packs a later step puts back on sale (`withinMs`: only the ones back that soon): the morning Fresh Shuffle keeps
  *  trading their cards while they are away. */
 export const returningPacks = (now = new Date(), env: NodeJS.ProcessEnv = process.env, steps = LINEUP, withinMs = Infinity) =>
-  new Set(!lineupOn(env) ? [] : steps.filter((s) => Date.parse(s.at) > now.getTime() && Date.parse(s.at) - now.getTime() <= withinMs).flatMap((s) => Object.entries(s.packs).filter(([, p]) => p.active).map(([id]) => id)));
+  new Set(!lineupOn(env) ? [] : liveSteps(env, steps).filter((s) => Date.parse(s.at) > now.getTime() && Date.parse(s.at) - now.getTime() <= withinMs).flatMap((s) => Object.entries(s.packs).filter(([, p]) => p.active).map(([id]) => id)));
 
 /** Has a step taken this pack off sale (and no later one put it back)? */
 export function leftLineup(packId: string, now = new Date(), env: NodeJS.ProcessEnv = process.env, steps = LINEUP) {
   if (!lineupOn(env)) return false;
-  const past = steps.filter((s) => Date.parse(s.at) <= now.getTime() && s.packs[packId]).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const past = liveSteps(env, steps).filter((s) => Date.parse(s.at) <= now.getTime() && s.packs[packId]).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return past.length > 0 && !past[past.length - 1].packs[packId].active;
 }
 
 /** Has a step put this pack back on sale by now? */
 export function joinedLineup(packId: string, now = new Date(), env: NodeJS.ProcessEnv = process.env, steps = LINEUP) {
-  return lineupOn(env) && !leftLineup(packId, now, env, steps) && steps.some((s) => Date.parse(s.at) <= now.getTime() && s.packs[packId]?.active);
+  return lineupOn(env) && !leftLineup(packId, now, env, steps) && liveSteps(env, steps).some((s) => Date.parse(s.at) <= now.getTime() && s.packs[packId]?.active);
 }
 /** Changes whenever a step passes: for cached copy that names packs. */
-export const lineupStage = (now = new Date(), env: NodeJS.ProcessEnv = process.env, steps = LINEUP) => (lineupOn(env) ? steps.filter((s) => Date.parse(s.at) <= now.getTime()).length : -1);
+export const lineupStage = (now = new Date(), env: NodeJS.ProcessEnv = process.env, steps = LINEUP) => (lineupOn(env) ? liveSteps(env, steps).filter((s) => Date.parse(s.at) <= now.getTime()).length : -1);

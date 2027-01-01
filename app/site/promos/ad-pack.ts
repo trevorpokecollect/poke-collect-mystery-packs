@@ -62,9 +62,9 @@ export function landingLabel(path: string, search: string, cookie: string | null
   return arm ? `${path} (${ARM_NAME[arm]})` : path;
 }
 
-const SMALL = new Set(["mystery", "booster", "gold", "japanese", "wildcard", "grail", "pixel", "crown", "sapphire", "vintage"]); // a 300 px copy exists
+const SMALL = new Set(["mystery", "booster", "gold", "japanese", "wildcard", "grail", "pixel", "crown", "emerald", "sapphire", "vintage"]); // a 300 px copy exists
 /** The packs that can come up, the ones people know first. */
-const ORDER = ["booster", "crown", "pixel", "gold", "mystery", "sapphire", "grail", "japanese", "wildcard", "vintage"];
+const ORDER = ["booster", "crown", "pixel", "gold", "mystery", "emerald", "sapphire", "grail", "japanese", "wildcard", "vintage"];
 export const reelOrder = (slugs: string[]) => [...new Set(slugs)].filter((s) => ORDER.includes(s)).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 /** When the pack list can't be read. */
 export const REEL_FALLBACK = ["gold", "mystery", "japanese", "wildcard"];

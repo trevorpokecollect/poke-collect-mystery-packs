@@ -2,7 +2,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { listedCopies } from "../store/list-read.server";
 import { listMode } from "../store/pick-list";
-import { LINEUP, lineupOn, type LineupPack, type LineupStep } from "./lineup";
+import { LINEUP, lineupOn, liveSteps, type LineupPack, type LineupStep } from "./lineup";
 import { applyRestock, ensureBaseline, lockPack } from "./restock.server";
 
 /** A step this late never runs by itself (a stopped site must not change the shop days afterwards). */
@@ -19,6 +19,7 @@ const change = (to: LineupPack) => ({
   ...(to.active && to.until ? { limitedUntil: new Date(to.until), limitedLabel: "Limited", limitedEnds: true } : to.active || to.keepFilling ? OPEN_ENDED : {}),
   ...(to.listOnly ? { autoDrafts: false, targetEvPct: null } : {}),
   ...(to.emptyTo ? { autoDrafts: false } : to.refill ? { autoDrafts: true } : {}),
+  ...(to.targetEvPct ? { targetEvPct: to.targetEvPct } : {}),
 });
 
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
@@ -48,7 +49,7 @@ class ShortStep extends Error { constructor(readonly result: LineupResult) { sup
 
 export async function runLineup(db: PrismaClient, now = new Date(), env: NodeJS.ProcessEnv = process.env, steps: LineupStep[] = LINEUP): Promise<LineupResult[]> {
   if (!lineupOn(env)) return [];
-  const due = steps.filter((s) => Date.parse(s.at) <= now.getTime() && now.getTime() - Date.parse(s.at) < LINEUP_LATE_MS);
+  const due = liveSteps(env, steps).filter((s) => Date.parse(s.at) <= now.getTime() && now.getTime() - Date.parse(s.at) < LINEUP_LATE_MS);
   if (!due.length) return [];
   const done = new Set((await db.appValue.findMany({ where: { key: { in: due.map((s) => KEY + s.id) } }, select: { key: true } })).map((r) => r.key));
   const out: LineupResult[] = [];

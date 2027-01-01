@@ -71,7 +71,7 @@ export function guardEventSlack(env: NodeJS.ProcessEnv = process.env) {
   return Number.isFinite(n) && n >= 0 && n <= 20 ? n : 5;
 }
 /** Premium packs: 1 Mythic per 200 packs left, Mythics at most 5% of the value. Others: 1 Mythic, at most 3%. */
-export const PREMIUM_MYTHIC_PACKS = ["gold", "grail", "collector", "booster-box"];
+export const PREMIUM_MYTHIC_PACKS = ["gold", "grail", "collector", "emerald", "booster-box"];
 const PREMIUM_RULE: MythicRule = { perPacks: 200, cap: 1, sharePct: 5 };
 const CHEAP_RULE: MythicRule = { perPacks: null, cap: 1, sharePct: 3 };
 /**

@@ -83,4 +83,7 @@ if (want('madness-box'))
 // Friday Five (Dec 30 2026): five singles per pack, sold on Fridays only.
 if (want('friday-five'))
   await shot('cardbit-share-friday-five.png', page({ glow: '#ff7a1a', title: 'Friday<br><span>Five</span>', sub: '5 Cards In Every Pack, Pulled From Across the Site. Only on Fridays.', stage: `<img class="hero" src="${data('cardbit-latch-pack-friday-five.webp')}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
+// Emerald Pack (Jan 2 2027), in the Collector Pack's place.
+if (want('emerald'))
+  await shot('cardbit-share-emerald.png', page({ glow: '#1fe06a', title: 'Emerald<br><span>Edition Pack</span>', sub: 'One Card per Pack. Open It Online, Then Vault, Ship or Sell Back Your Pull.', stage: `<img class="hero" src="${data('cardbit-latch-pack-emerald.webp')}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
 await browser.close();
