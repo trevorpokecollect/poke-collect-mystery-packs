@@ -13,7 +13,7 @@ import { GOLD_RUSH } from "./missions.server";
 export const PREVIEW_LEAD_MS = 8 * 3600_000;
 // 15 h (Dec 26 2026): the Free Pack Chance and the chases start at 10 AM CT, so staff can check them the evening before.
 export const LONG_PREVIEW_MS = 15 * 3600_000;
-const LONG_PREVIEW_KINDS = ["free_pack_chance"];
+const LONG_PREVIEW_KINDS = ["free_pack_chance", "grail_ticket"];
 
 /** Event nights staff can preview from 6 h before the start: Gold Rush (Dec 16 2026) and the Japanese Pack sale
  * (Thu Dec 17 2026 6 PM CT = Dec 18 00:00Z, Trevor: "JP special only"). Add the next night's start here. */

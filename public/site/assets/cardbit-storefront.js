@@ -1480,10 +1480,32 @@
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(f.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }
+  /* SITE: Grail Tickets bar above the packs (Trevor, Dec 31 2026: "Yeah I like the grail ticket"), for the day the Grail Pack
+     returns. state.grailTickets = the live grail_ticket event: what's left and each pack's odds are exactly what the server
+     rolls. It hides itself once every ticket is found. Art: the live Grail wrapper. */
+  function grailTicketBar() {
+    if (window.CardbitBarsPaused) return '';
+    const f=state.grailTickets; if (!f) return '';
+    const ms=Math.max(0,Date.parse(f.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
+    const art='<span class="cbt-burst cbt-grailticket"><img alt="" src="'+esc(wrapperThumb({id:'grail'}))+'" decoding="async"></span>';
+    const odds=(state.packs||[]).filter(p=>f.oneIn?.[p.id]&&!p.staffTest).sort((a,b)=>f.oneIn[a.id]-f.oneIn[b.id]).map(p=>esc(packTitle(p).replace(/ Edition$| Pack$/,''))+' 1 in '+number(f.oneIn[p.id])).join(' · ');
+    return '<section class="cbi-bar cbi-topup cbi-grailticket" aria-label="'+esc(f.title)+'"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">Today Only · Ends at Midnight CT</p><h2>'+esc(f.title)+'</h2>'+
+      '<p class="cbi-text"><b>'+number(f.total)+' Free Grail Packs</b> Are Hidden in Paid Packs. <b>'+number(f.left)+' Left</b>.</p>'+
+      '<div class="cbx-row"><details class="cbx-odds"><summary>Odds</summary><p>'+odds+'</p><p>Bigger Packs Have Better Odds. Each Pack Rolls Once, on Our Server. When They\'re Gone, They\'re Gone.</p></details></div></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(f.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
+  }
   /* The pack page's line for it, with this pack's odds. */
   function freePackNote(pack) {
     const f=site()&&state?.freePackChance, n=f&&Date.parse(f.endsAt)>Date.now()&&Number(f.oneIn?.[pack.id]);
     return n ? '<p class="cb-spotlight cb-freepack"><b>Free Pack Chance</b> <span>1 in '+number(n)+' Comes With a Free Random Pack</span></p>' : '';
+  }
+  function grailTicketNote(pack) {
+    const f=site()&&state?.grailTickets, n=f&&Date.parse(f.endsAt)>Date.now()&&Number(f.oneIn?.[pack.id]);
+    return n ? '<p class="cb-spotlight cb-freepack"><b>Grail Ticket</b> <span>1 in '+number(n)+' Hides a Free Grail Pack</span></p>' : '';
   }
   /* SITE: 12 Days of Cardbit deal bar above the packs (Trevor, Dec 21 2026: "change the holiday event banner that
      currently says 2x XP to a slim banner like the event banners that explains today's bonus"). state.holidayDeal comes
@@ -1716,13 +1738,13 @@
      "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['xmas',xmasBar()],['party',partyBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['surge',surgeBar()],['freepack',freePackBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    const bars=[['xmas',xmasBar()],['grail',grailTicketBar()],['party',partyBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['surge',surgeBar()],['freepack',freePackBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
     // Trevor, Dec 20 2026 10:23 AM CT: "make sure that either bar replaces the double giveaway bar while they're live":
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['xmas','party','frenzy','rush','hunt','freepack','present','stock','surge','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['xmas','grail','party','frenzy','rush','hunt','freepack','present','stock','surge','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // Double XP + Double Sparks (Dec 27 2026): Trevor asked for its own bar, so it doesn't count toward the two either.
     const db=state.giveawayBoost?.all&&state.bigRestock&&show.length>1?'':doubleBar(); if (db) { // never four bars: Massive Restock, Power Surge and the entries bar leave no room
       const i=show.findIndex(b=>b[0]==='topup'); show=[...show.slice(0,i+1),['double',db],...show.slice(i+1)]; }
@@ -2932,7 +2954,7 @@
 
     const path = 'packs/' + enc(pack.id) + (walkthrough ? '/walkthrough' : '');
     const intro = '<div class="cb-detail-copy"><h1>' + esc(edition.name) +
-      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? slabsInsideNote(pack) + freePackNote(pack) + spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (site() && pack.id === MADNESS ? madnessKinds(pack) : '') + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
+      '</h1>' + (countText(pack, true) ? '<p class="cb-count-line">' + esc(countText(pack, true)) + '</p>' : '') + /* SITE */ (site() ? saleLine(pack) : '') + categoryTags(pack.id) + (/* SITE */ site() && !walkthrough ? fairBadge(pack) : '') + tierOddsPanel(tierOddsContent(odds,path+'/pool')) + factsMarkup + (/* SITE */ !walkthrough ? slabsInsideNote(pack) + freePackNote(pack) + grailTicketNote(pack) + spotlightNote(pack) : '') + '<div class="cb-actions">' + controls + link(path+'/pool',isBox ? 'View Box Contents' : slabOnly ? 'View Slab Pool' : 'View Card Pool','cb-secondary') + '</div>' + (site() && pack.id === MADNESS ? madnessKinds(pack) : '') + (/* SITE */ site() && window.CardbitPlayerPanel ? window.CardbitPlayerPanel.html(pack) : '') + '</div>';
 
     const remaining = available ? (pack.remainingCards ?? rows.reduce((sum, card) => sum + (Number(card.remaining) || 0), 0)) : 0;
     const poolNote = odds.message ? '<p class="cb-sub">' + esc(odds.message) + '</p>' : '';

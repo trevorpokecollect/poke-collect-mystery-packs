@@ -359,7 +359,7 @@
     // Christmas Eve (Dec 24 2026): a Golden Ticket and/or a Sealed Pack Drop this pack won (rolled once on the server).
     if (xm) { for (const n of xmasNodes(xm)) row.append(n); if (xmTake(openingId)) playXmas(xm); }
     // Free Pack Chance (Dec 26 2026): this pack came with a Free Pack; a Free Pack's own results point to the next one waiting.
-    if (fpk) { row.append(freePackNode([fpk])); if (fpkTake(openingId) && fpk.state === 'waiting') playFreePacks(1); }
+    if (fpk) { row.append(freePackNode([fpk])); if (fpkTake(openingId) && fpk.state === 'waiting') playFreePacks(1, fpk.grail); }
     else if (more) row.append(freePackNode([{ state: 'waiting' }], more));
     // Holiday Tree (Dec 2026): the ornament this pack hung.
     if (orn) {
@@ -705,33 +705,39 @@
      the paid pack and the Free Pack already waits on the account. This only shows it: a tile on the results, and once,
      after the cards show, a window that goes straight to the Free Pack. */
   const FREE_ART = '/site/img/events/free-packs.webp';
+  // A Grail Ticket (Jan 2 2027) is a Free Pack that is always a Grail Pack: same tile and window, its own words and wrapper.
+  const grailArt = () => window.cardbitPackThumbs?.grail || FREE_ART;
   const freeWaiting = () => { try { const r = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.ready; return r ? Math.max(1, Number(r.left) || 1) : 0; } catch { return 0; } };
   function freePackNode(list, ready) {
     const left = list.filter(f => f.state === 'waiting').length, n = ready || left || list.length;
     const node = el(left ? 'button' : 'div', 'cbpr-stocking cbpr-freepack'), icon = el('img'), text = el('div');
     if (left) { node.type = 'button'; node.setAttribute('data-cbw-open', 'topup'); }
-    icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = FREE_ART;
+    icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = list.some(f => f.grail) ? grailArt() : FREE_ART;
     text.append(el('small', 'cbpr-stocking-kicker', left ? 'Tap to Open' : 'Free Pack'),
       el('b', '', left ? (n > 1 ? n + ' Free Packs!' : 'You Won a Free Pack!') : n > 1 ? 'You Won ' + n + ' Free Packs' : 'You Won a Free Pack'),
       el('small', '', left ? (n > 1 ? 'They Wait in Your Account for 7 Days.' : 'It Waits in Your Account for 7 Days.') : list.every(f => f.state === 'opened') ? (n > 1 ? 'Already Opened. The Cards Are in Your Vault.' : 'Already Opened. The Card Is in Your Vault.') : 'The 7 Days to Open It Are Over.'));
+    if (list.some(f => f.grail)) {
+      text.querySelector('.cbpr-stocking-kicker').textContent = left ? 'Grail Ticket · Tap to Open' : 'Grail Ticket';
+      if (n === 1) text.querySelector('b').textContent = left ? 'You Won a Free Grail Pack!' : 'You Won a Free Grail Pack';
+    }
     if (ready) text.querySelector('b').textContent = n > 1 ? n + ' More Free Packs!' : 'Your Next Free Pack Is Ready';
     node.append(icon, text);
     return node;
   }
   // Moved on before it came up (Open Another, Skip to the next pack): never over the next opening. The banner, the account
   // menu and the window on the next page still have it.
-  function playFreePacks(n) { const at = location.pathname; setTimeout(() => { if (location.pathname === at) showFreePacks(n); }, 900); }
-  function showFreePacks(n) {
+  function playFreePacks(n, grail) { const at = location.pathname; setTimeout(() => { if (location.pathname === at) showFreePacks(n, grail); }, 900); }
+  function showFreePacks(n, grail) {
     // Opened from its tile already, or another window is up: the tile on the results still says it.
     if (!freeWaiting() || document.querySelector('dialog[open]')) return;
     const ov = el('div', 'cbxm cbxm-free' + (reduced() ? ' is-still' : ''));
-    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', n > 1 ? 'You Won ' + n + ' Free Packs' : 'You Won a Free Pack');
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', n > 1 ? 'You Won ' + n + ' Free Packs' : grail ? 'You Found a Grail Ticket' : 'You Won a Free Pack');
     const card = el('div', 'cbxm-card'), pic = el('img', 'cbxm-art'), row = el('div', 'cbxm-row');
-    pic.alt = ''; pic.src = FREE_ART;
-    const go = el('button', 'cb-primary', n > 1 ? 'Open the First One' : 'Open My Free Pack'), later = el('button', 'cb-secondary', 'Later');
+    pic.alt = ''; pic.src = grail ? grailArt() : FREE_ART;
+    const go = el('button', 'cb-primary', n > 1 ? 'Open the First One' : grail ? 'Open My Grail Pack' : 'Open My Free Pack'), later = el('button', 'cb-secondary', 'Later');
     go.type = later.type = 'button'; row.append(go, later);
-    card.append(pic, el('h2', '', n > 1 ? 'You Won ' + n + ' Free Packs!' : 'You Won a Free Pack!'),
-      el('p', '', (n > 1 ? 'Each One Is' : 'It’s') + ' Picked at Random From the Packs on Sale. You Have 7 Days to Open ' + (n > 1 ? 'Them.' : 'It.')), row);
+    card.append(pic, el('h2', '', grail ? 'You Found a Grail Ticket!' : n > 1 ? 'You Won ' + n + ' Free Packs!' : 'You Won a Free Pack!'),
+      el('p', '', grail ? (n > 1 ? 'You Won ' + n + ' Free Packs, and the First One Is a Grail Pack. You Have 7 Days to Open Them.' : 'It Opens One Free Grail Pack. You Have 7 Days to Open It.') : (n > 1 ? 'Each One Is' : 'It’s') + ' Picked at Random From the Packs on Sale. You Have 7 Days to Open ' + (n > 1 ? 'Them.' : 'It.')), row);
     const close = () => { if (!ov.isConnected) return; ov.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = e => { if (e.key === 'Escape') wait(); };
     const wait = () => { window.CardbitMultiPack?.laterFree?.(); close(); };
@@ -753,7 +759,7 @@
       const box = el('div', 'cbm-xmas'); box.append(freePackNode(won.map(o => o.rewards.freePack)));
       slot.replaceWith(box);
       const unseen = won.filter(o => fpkTake(o.id) && o.rewards.freePack.state === 'waiting');
-      if (unseen.length) playFreePacks(unseen.length);
+      if (unseen.length) playFreePacks(unseen.length, unseen.some(o => o.rewards.freePack.grail));
     },
   });
   /* The vault picker: every slab still in the Golden Ticket Vault (read fresh), most valuable first. The server move is

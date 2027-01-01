@@ -63,7 +63,7 @@ export async function topupSpinFor(db: Db, customerId: string, now = new Date(),
   const used = new Set(
     (await db.siteOpening.findMany({ where: { customerId, promo: { in: evs.map((e) => spinPromo(e.id)) } }, select: { promo: true } })).map((o) => o.promo),
   );
-  let ready: { eventId: string; title: string; target: number; minDollars: number; endsAt: string; source?: "stocking"; left?: number } | null = null;
+  let ready: { eventId: string; title: string; target: number; minDollars: number; endsAt: string; source?: "stocking"; left?: number; packId?: string } | null = null;
   let offer: { eventId: string; minDollars: number; target: number; endsAt: string; allDay: boolean; every?: boolean } | null = null;
   for (const e of evs) {
     if (unlimitedSpin(e)) {

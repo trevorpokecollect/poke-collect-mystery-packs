@@ -64,9 +64,9 @@ export function amountFor(kind: StockingKind, priceBits: number, r = randomInt(5
 }
 
 /** A Free Pack waiting on an account. label = which event it came from (none = Stocking Stuffers). */
-type FreeRow = { openingId: string; eventId: string; target: number; at: string; label?: "present" | "chance" | "popper" | "midnight" };
+type FreeRow = { openingId: string; eventId: string; target: number; at: string; label?: "present" | "chance" | "popper" | "midnight" | "grail" };
 /** The Free Pack's own id. One opening can win more than one (Free Pack Chance and a stocking; a popper and midnight), so they never share one. */
-const SPIN_PREFIX: Partial<Record<NonNullable<FreeRow["label"]>, string>> = { chance: "fpk_", popper: "pop_", midnight: "mid_" };
+const SPIN_PREFIX: Partial<Record<NonNullable<FreeRow["label"]>, string>> = { chance: "fpk_", popper: "pop_", midnight: "mid_", grail: "grl_" };
 const spinIdOf = (f: Pick<FreeRow, "openingId" | "label">) => (f.label && SPIN_PREFIX[f.label] ? SPIN_PREFIX[f.label] + f.openingId : stockingSpinId(f.openingId));
 async function freeList(db: Db, customerId: string): Promise<FreeRow[]> {
   const row = await db.appValue.findUnique({ where: { key: freeKey(customerId) } });
@@ -134,7 +134,7 @@ export async function stockingsFor(db: Db, customerId: string, openingIds: strin
   return out;
 }
 
-const FREE_TITLE = { stocking: "Stocking Stuffers Free Pack", present: "Pick a Present Free Pack", chance: "Free Pack", popper: "Party Popper Free Pack", midnight: "New Year Free Pack" } as const;
+const FREE_TITLE = { stocking: "Stocking Stuffers Free Pack", present: "Pick a Present Free Pack", chance: "Free Pack", popper: "Party Popper Free Pack", midnight: "New Year Free Pack", grail: "Grail Ticket" } as const;
 
 /** Every Free Pack won with a pack that can still be opened, oldest first: not used, not expired, its pack not reversed. */
 async function freeWaiting(db: Db, customerId: string, now: Date) {
@@ -146,7 +146,8 @@ async function freeWaiting(db: Db, customerId: string, now: Date) {
     db.siteOpening.findMany({ where: { id: { in: list.map((f) => f.openingId) }, customerId, reversedAt: null }, select: { id: true } }),
   ]);
   const used = new Set(opened.map((o) => o.promo)), valid = new Set(sources.map((o) => o.id));
-  return list.filter((f) => !used.has("topup-spin:" + spinIdOf(f)) && valid.has(f.openingId));
+  // A Grail Ticket (always a Grail Pack) opens before the random ones.
+  return list.filter((f) => !used.has("topup-spin:" + spinIdOf(f)) && valid.has(f.openingId)).sort((a, b) => Number(b.label === "grail") - Number(a.label === "grail"));
 }
 
 /** The oldest unused Free Pack won with a pack (shape of a top-up Free Pack "ready"), or null. */
@@ -155,19 +156,23 @@ export async function stockingFreeReady(db: Db, customerId: string, now = new Da
   const f = waiting[0];
   if (!f) return null;
   const source = f.label ?? "stocking";
-  return { eventId: spinIdOf(f), title: FREE_TITLE[source], target: f.target, minDollars: 0, endsAt: new Date(Date.parse(f.at) + CLAIM_DAYS * 86_400_000).toISOString(), source, left: waiting.length };
+  return { eventId: spinIdOf(f), title: FREE_TITLE[source], target: f.target, minDollars: 0, endsAt: new Date(Date.parse(f.at) + CLAIM_DAYS * 86_400_000).toISOString(), source, left: waiting.length, ...(source === "grail" ? { packId: GRAIL_PACK } : {}) };
 }
 
-export type FreePackWin = { endsAt?: string; state: "waiting" | "opened" | "expired" };
-/** The Free Pack Chance wins of these openings: when each expires, and whether it waits, was opened, or ran out (results and replays). */
+/** The pack a Grail Ticket opens. */
+const GRAIL_PACK = "grail";
+
+export type FreePackWin = { grail?: true; endsAt?: string; state: "waiting" | "opened" | "expired" };
+/** The Free Pack Chance and Grail Ticket wins of these openings: when each expires, and whether it waits, was opened, or ran out (results and replays). */
 export async function freePackWinsFor(db: Db, customerId: string, openingIds: string[], now = new Date()) {
   const out = new Map<string, FreePackWin>();
-  const won = openingIds.length ? (await freeList(db, customerId)).filter((f) => f.label === "chance" && openingIds.includes(f.openingId)) : [];
+  const won = openingIds.length ? (await freeList(db, customerId)).filter((f) => (f.label === "chance" || f.label === "grail") && openingIds.includes(f.openingId)) : [];
   if (!won.length) return out;
   const opened = new Set((await db.siteOpening.findMany({ where: { customerId, promo: { in: won.map((f) => "topup-spin:" + spinIdOf(f)) } }, select: { promo: true } })).map((o) => o.promo));
   for (const f of won) {
     const ends = Date.parse(f.at) + CLAIM_DAYS * 86_400_000;
-    out.set(f.openingId, { endsAt: new Date(ends).toISOString(), state: opened.has("topup-spin:" + spinIdOf(f)) ? "opened" : ends > now.getTime() ? "waiting" : "expired" });
+    if (out.get(f.openingId)?.grail) continue; // one line per pack: the Grail Ticket is the bigger win
+    out.set(f.openingId, { ...(f.label === "grail" ? { grail: true as const } : {}), endsAt: new Date(ends).toISOString(), state: opened.has("topup-spin:" + spinIdOf(f)) ? "opened" : ends > now.getTime() ? "waiting" : "expired" });
   }
   return out;
 }

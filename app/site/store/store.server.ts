@@ -45,6 +45,7 @@ import { holidayForOpening } from "../promos/holiday.server";
 import { surgeForOpening, surgeView } from "../promos/power-surge.server";
 import { stockingForOpening, stockingView } from "../promos/stocking.server";
 import { freePackChanceView, freePackForOpening } from "../promos/free-pack-chance.server";
+import { grailTicketForOpening, grailTicketView } from "../promos/grail-tickets.server";
 import { PresentError, pickPresent, pickPresents, presentView, presentsForOpening } from "../promos/presents.server";
 import { promoIneligibleEmail } from "../shipping/staff.server";
 import { partyView, popperForOpening } from "../promos/party-poppers.server";
@@ -486,6 +487,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Christmas Eve Golden Ticket + Sealed Pack Drop bar (Dec 24 2026); staff see it 12 h early, ticket holders until the deadline.
   // Free Pack Chance bar and each pack's odds (Dec 26 2026); staff preview sees tonight's event early.
   const freePackChance = (preview ? await freePackChanceView(db, packViews, preview).catch(() => null) : null) ?? (await freePackChanceView(db, packViews, now).catch(() => null));
+  // Grail Tickets bar and each pack's odds (Jan 2 2027); staff preview sees the day early.
+  const grailTickets = (preview ? await grailTicketView(db, packViews, preview).catch(() => null) : null) ?? (await grailTicketView(db, packViews, now).catch(() => null));
   const xmasEve = await xmasView(db, packViews.map((p) => ({ id: p.id, priceBits: p.priceBits })), customer?.id ?? null, preview ?? now, process.env, !!preview || (!!customer && isTestEmail(customer.email) && process.env.SITE_STAFF_PREVIEW !== "off")).catch((e) => { console.error("[xmas-eve] view", (e as Error).message); return null; });
   // New Year's Eve Party Poppers bar (Dec 31 2026); staff see it 12 h early.
   const party = await partyView(db, preview ?? now, staffEarly).catch((e) => { console.error("[nye] view", (e as Error).message); return null; });
@@ -513,7 +516,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // The dark countdown in Monday Madness's place before it opens for the first time (Dec 28 2026). It says when, never what.
   const lurk = madnessTeaser(packViews.some((p) => p.id === MADNESS_ID), now);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, lurk, goldRush, topupBonus, giveawayBoost, nightDeals, bigRestock, stocking, surge, doubleDay, freePackChance, present, xmasEve, party, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, lurk, goldRush, topupBonus, giveawayBoost, nightDeals, bigRestock, stocking, surge, doubleDay, freePackChance, grailTickets, present, xmasEve, party, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -634,6 +637,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     surge,
     doubleDay,
     freePackChance,
+    grailTickets,
     present,
     xmasEve,
     party,
@@ -883,13 +887,15 @@ export async function openOnePack(
   const stocking = opts.gift ? null : await stockingForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
   // Free Pack Chance (Dec 26 2026): this pack may come with a Free Pack while the event runs (no-op otherwise).
   const freePack = opts.gift ? false : await freePackForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
+  // Grail Tickets (Jan 2 2027): this pack may hide a free Grail Pack, 10 in all (no-op otherwise).
+  const grailTicket = opts.gift ? false : await grailTicketForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
   // Pick a Present (Dec 22 2026): three hidden presents per paid opening; paid when the member picks one.
   const present = opts.gift || stocking ? null : await presentsForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
   // Christmas Eve Golden Ticket + Sealed Pack Drop (Dec 24 2026): price-weighted rolls, fixed supply (no-op otherwise).
   const xmas = opts.gift ? null : await xmasForOpeningFor(tx, customerId, opening.id, pack, opts.at ?? null);
   // New Year's Eve Party Poppers (Dec 31 2026): one popper with one thing inside per paid opening (no-op otherwise).
   const popper = opts.gift ? null : await popperForOpening(tx, customerId, opening.id, pack, opts.at ?? new Date());
-  return { openingId: opening.id, sealed: opening.sealed, rewards: { ...(popper ? { popper } : {}), xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}), ...(surge ? { surge } : {}), ...(freePack ? { freePack: { state: "waiting" } } : {}), ...(present ? { present } : {}), ...(xmas ? { xmas } : {}) }, copyIds: drawn.map((c) => c.id) };
+  return { openingId: opening.id, sealed: opening.sealed, rewards: { ...(popper ? { popper } : {}), xp: rewards.xp + club.xp, sparks: rewards.sparks + club.sparks, ...(holiday.bitsBack ? { bitsBack: holiday.bitsBack } : {}), ...(holiday.megaEntries ? { megaEntries: holiday.megaEntries } : {}), ...(guarantee ? { guarantee } : {}), ...(stocking ? { stocking } : {}), ...(surge ? { surge } : {}), ...(freePack || grailTicket ? { freePack: { state: "waiting", ...(grailTicket ? { grail: true } : {}) } } : {}), ...(present ? { present } : {}), ...(xmas ? { xmas } : {}) }, copyIds: drawn.map((c) => c.id) };
 }
 
 /** Shown while a pack's EV is over its hard stop (Dec 16 2026). */
@@ -1117,7 +1123,8 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
         let pack: (Awaited<ReturnType<typeof tx.sitePack.findFirstOrThrow>> & { list?: boolean }) | null = null;
         let pool: SiteCopy[] = [];
         for (let tries = 0; tries < 4 && !pack; tries++) {
-          const picked = await pickWelcomePack(tx, process.env, undefined, skip, spin.target);
+          // A Grail Ticket always opens its own pack; if that is out of stock the ticket waits.
+          const picked = spin.packId ? (skip.has(spin.packId) ? null : spin.packId) : await pickWelcomePack(tx, process.env, undefined, skip, spin.target);
           if (!picked) break;
           const row = await tx.sitePack.findFirst({ where: { id: picked, active: true } });
           if (!row) { skip.add(picked); continue; }
@@ -1126,7 +1133,7 @@ function storeTx(db: PrismaClient, customer: SiteCustomer, a: StoreAction, reqId
           if (packEnded(p) || !anyPack(rows, p)) { skip.add(picked); continue; }
           pack = p; pool = rows;
         }
-        if (!pack) throw new StoreError("sold_out", "Free Packs are out of stock right now. Your free pack will wait for you. Check back soon.");
+        if (!pack) throw new StoreError("sold_out", spin.packId ? "Grail Packs are out of stock right now. Your Grail Ticket will wait for you. Check back soon." : "Free Packs are out of stock right now. Your free pack will wait for you. Check back soon.");
         const one = await openOnePack(tx, customer.id, { ...pack, priceBits: 0, title: "Free Pack: " + pack.title }, pool, false, async () => {});
         await tx.siteOpening.update({ where: { id: one.openingId }, data: { promo: spinPromo(spin.eventId) } });
         result = { openingId: one.openingId, sealed: false, packId: pack.id, rewards: { xp: 0, sparks: 0, topupSpin: true } };
