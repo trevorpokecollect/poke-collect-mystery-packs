@@ -474,7 +474,7 @@
       const box = document.createElement('section');
       box.className = 'cbw-pack'; box.setAttribute('data-cbw-pack', 'topup'); box.dataset.free = at; box.setAttribute('aria-label', 'Free Pack');
       box.innerHTML = '<div class="cbw-pack-copy"><p class="cbw-pack-kicker">' + freeKicker(tr) + '</p><h2>' + (Number(tr.left) > 1 ? 'Your ' + Number(tr.left) + ' Free Packs Are Ready' : tr.source === 'grail' ? 'Your Free Grail Pack Is Ready' : 'Your Free Pack Is Ready') + '</h2>' +
-        '<p>' + (tr.source === 'grail' ? 'You Found a Grail Ticket. It Opens a Free Grail Pack' + (Number(tr.left) > 1 ? ', and Your Other Free Packs Are Next.' : '.') : tr.source === 'chance' ? 'You Won It With a Pack You Opened. ' + (Number(tr.left) > 1 ? 'Each One Is' : 'It&rsquo;s') + ' Picked at Random From the Packs on Sale.' : tr.source === 'present' ? 'Your Present Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'popper' ? 'Your Party Popper Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'midnight' ? 'Happy New Year! One Free Pack on Us, Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Go Straight to Your Vault.</p></div>' +
+        '<p>' + (tr.source === 'grail' ? 'You Found a Grail Ticket. It Opens a Free Grail Pack' + (Number(tr.left) > 1 ? ', and Your Other Free Packs Are Next.' : '.') : tr.source === 'chance' ? 'You Won It With a Pack You Opened. ' + (Number(tr.left) > 1 ? 'Each One Is' : 'It&rsquo;s') + ' Picked at Random From the Packs on Sale.' : tr.source === 'present' ? 'Your Prize Box Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'stocking' ? 'You Found a Free Pack in Your Stocking. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'popper' ? 'Your Party Popper Held a Free Pack. It&rsquo;s Picked at Random From the Packs on Sale.' : tr.source === 'midnight' ? 'Happy New Year! One Free Pack on Us, Picked at Random From the Packs on Sale.' : 'Thanks for Topping Up. One Free Pack on Us, Picked at Random From the Packs on Sale.') + ' The Cards Go Straight to Your Vault.</p></div>' +
         '<button type="button" class="cb-primary" data-cbw-open="topup">Get My Free Pack</button>';
       main.prepend(box);
       return;
@@ -593,6 +593,7 @@
     const d = spinDlg = document.createElement('dialog');
     d.className = 'cbws' + (FV ? ' cbws-fv' : ''); d.setAttribute('aria-labelledby', 'cbws-title');
     d._packs = packs.slice(); d._mode = topup ? 'topup' : 'welcome';
+    if (topup && topupReady(s).source === 'grail') d.dataset.go = 'Open My Grail Pack'; else delete d.dataset.go;
     d.innerHTML = '<canvas class="cbws-bg" aria-hidden="true"></canvas>' +
       '<button type="button" class="cbws-x" data-cbws="close" aria-label="Close">×</button>' +
       '<p class="cbws-kicker">' + (topup ? freeKicker(topupReady(s)) + (Number(topupReady(s).left) > 1 ? ' · ' + Number(topupReady(s).left) + ' Free Packs Left' : '') : 'Free Welcome Pack') + '</p>' +
@@ -603,11 +604,11 @@
       '<div class="cbws-msg"><p class="cbws-got" role="status" aria-live="polite" data-cbws-got></p>' +
       '<p class="cbws-err" role="alert" data-cbws-err></p></div>' +
       '<div class="cbws-ts" data-cbws-ts></div>' + (topup ? '' : gateHtml(s)) +
-      '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">' + (topup ? 'Get My Free Pack' : 'Spin') + '</button>' +
+      '<div class="cbws-acts"><button type="button" class="cb-primary cbws-spin" data-cbws="spin">' + (topup ? d.dataset.go || 'Get My Free Pack' : 'Spin') + '</button>' +
       '<button type="button" class="cb-secondary cbws-later" data-cbws="later">Not Now</button></div>' +
       (topup && topupReady(s).source === 'grail' ? '<p class="cbws-fine">Your Grail Ticket Opens One Free Grail Pack. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && topupReady(s).source === 'chance' ? '<p class="cbws-fine">You Won This Free Pack With a Pack You Opened. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
-      (topup && topupReady(s).source === 'present' ? '<p class="cbws-fine">Your Present Held a Free Pack. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
+      (topup && topupReady(s).source === 'present' ? '<p class="cbws-fine">Your Prize Box Held a Free Pack. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && topupReady(s).source === 'stocking' ? '<p class="cbws-fine">You Found a Free Pack in Your Stocking. The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && /^(popper|midnight)$/.test(topupReady(s).source || '') ? '<p class="cbws-fine">' + (topupReady(s).source === 'popper' ? 'Your Party Popper Held a Free Pack.' : 'Happy New Year From Cardbit.') + ' The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
       (topup && !topupReady(s).source ? '<p class="cbws-fine">' + (/\bevery\b/i.test(topupReady(s).title || '') ? 'One Free Pack for Every $' + esc(Number(topupReady(s).minDollars) || 50) + ' Topped Up During the Event.' : 'One Free Pack per Account for a Top-Up of $' + esc(Number(topupReady(s).minDollars) || 20) + ' or More During the Event.') + ' The Pack Is Picked at Random From the Packs on Sale; Premium Packs Like Gold Are Rare. Cards Go Straight to Your Vault.</p>' : '') +
@@ -650,7 +651,7 @@
   function gateMode(d, n) {
     const on = n.email || n.sms, btn = d.querySelector('[data-cbws=spin]');
     d.classList.toggle('is-gate', on);
-    if (btn) btn.textContent = on ? (n.email && n.sms ? 'Join & Unlock My Spin' : 'Unlock My Spin') : 'Spin';
+    if (btn) btn.textContent = on ? (n.email && n.sms ? 'Join & Unlock My Spin' : 'Unlock My Spin') : d.dataset.go || 'Spin';
     if (!on) d.querySelector('[data-cbws-gate]')?.remove();
   }
   /** The window while a free pack waits for its check: what happens next, and one button to close. */
@@ -853,7 +854,7 @@
       tsToken = await botToken(d, 45000);
     }
     if (tsToken === null) {
-      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = topup ? 'Get My Free Pack' : 'Spin'; later.hidden = false;
+      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = topup ? d.dataset.go || 'Get My Free Pack' : 'Spin'; later.hidden = false;
       err.textContent = d._tsErr
         ? 'The Security Check Couldn’t Finish on This Browser. Turn Off Any VPN or Content Blocker, or Try Another Browser, Then Spin Again.'
         : 'Tap the Security Check Box Over the Packs, Then Spin Again.';
@@ -894,7 +895,7 @@
     }
     await ask;
     if (failure || !result?.openingId) {
-      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = topup ? 'Get My Free Pack' : 'Spin'; later.hidden = false;
+      d.dataset.busy = '0'; btn.disabled = false; btn.textContent = topup ? d.dataset.go || 'Get My Free Pack' : 'Spin'; later.hidden = false;
       d._vel = 0; d._pos = Math.round(d._pos); placeReel(d); botReset(d); d._audio?.stopAll();
       const code = failure?.code || failure?.data?.code;
       err.textContent = failure?.message || 'This Could Not Be Opened. Try Again.';

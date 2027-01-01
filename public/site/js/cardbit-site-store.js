@@ -726,7 +726,13 @@
   }
   // Moved on before it came up (Open Another, Skip to the next pack): never over the next opening. The banner, the account
   // menu and the window on the next page still have it.
-  function playFreePacks(n, grail) { const at = location.pathname; setTimeout(() => { if (location.pathname === at) showFreePacks(n, grail); }, 900); }
+  // While Pick a Prize is up for the same pack it waits its turn, never on top of the picker.
+  function playFreePacks(n, grail, at = location.pathname) {
+    setTimeout(() => {
+      if (location.pathname !== at) return;
+      if (presBusy) playFreePacks(n, grail, at); else showFreePacks(n, grail);
+    }, 900);
+  }
   function showFreePacks(n, grail) {
     // Opened from its tile already, or another window is up: the tile on the results still says it.
     if (!freeWaiting() || document.querySelector('dialog[open]')) return;

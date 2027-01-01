@@ -128,6 +128,13 @@ button.cbpr-stocking:hover, button.cbpr-stocking:focus-visible { border-color:#f
 .cbd-fit .cbpr-stocking b { font-size:14px; }
 .cbd-fit .cbpr-stocking small:not(.cbpr-stocking-kicker) { display:none; }
 /* Pick a Present (Dec 22 2026): three wrapped presents after a paid pack (cardbit-site-store.js nextPresent). */
+/* Pick a Prize (Jan 2 2027): site colors instead of the stocking's red. */
+.cbpr-stocking.cbpr-present:not(.is-bits_big,.is-free_pack) { background:#0c1f22; border-color:#19aeb0; }
+.cbpr-stocking.cbpr-present.is-bits_big, .cbpr-stocking.cbpr-present.is-free_pack { background:#0c1f22; }
+.cbpr-stocking.cbpr-present b { color:#fff; }
+.cbpr-stocking.cbpr-present small { color:#bfe0e4; }
+.cbpr-stocking.cbpr-present .cbpr-stocking-kicker { color:#3fe0ff; }
+button.cbpr-stocking.cbpr-present:hover, button.cbpr-stocking.cbpr-present:focus-visible { border-color:#00e6e1; }
 button.cbpr-present.is-waiting { border-color:#00e6e1; box-shadow:0 0 16px rgba(0,230,225,.25); }
 button.cbpr-present.is-waiting b { color:#7ff0ff; }
 .cbgp { position:fixed; inset:0; z-index:2147483000; display:grid; font-family:'Cardbit Atkinson',system-ui,sans-serif; place-items:center; padding:16px; background:rgba(4,10,12,.88); animation:cbsk-in .25s ease-out both; overflow-y:auto; overflow-x:hidden; }

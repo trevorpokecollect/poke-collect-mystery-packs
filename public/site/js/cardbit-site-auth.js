@@ -1142,7 +1142,7 @@
       : '';
     open('Buy Cardbits',
       // Parentheses matter: without them `packHead || head(...) + form` dropped the whole form in Buy & Open (Dec 5 2026 live bug).
-      (packHead || head('Cardbits Wallet', 'Buy Cardbits', (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(), false)) +
+      (packHead || head('Cardbits Wallet', 'Buy Cardbits', (need > 0 ? 'You Need <b>' + num(need) + ' More Cardbits</b> for This.' + (Number.isFinite(bal) ? ' Your Balance: <b>' + num(bal) + ' Cardbits</b>' : '') : Number.isFinite(bal) ? 'Your Balance: <b>' + num(bal) + ' Cardbits</b>' : 'Use Cardbits to Open Packs and Buy Cards.') + mysteryLine() + eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(), false)) +
       '<form class="cbx-form' + (pack ? ' cbx-packmode' : '') + '" data-cbx-form="buy" novalidate>' +
       (pack ? '<details class="cbx-other"><summary>Choose a Different Amount</summary>' : '') +
       '<fieldset class="cbx-packs"><legend class="cbx-sr">Choose an Amount</legend>' + tiles + '</fieldset>' +
@@ -1182,7 +1182,7 @@
     const r2Btn = dlg.querySelector('[data-cbx=round-two]');
     if (r2Btn) r2Btn.hidden = !roundTwo() || p.bits >= Number(roundTwo().minDollars) * 100;
     el.innerHTML = '<span>You Get <b>' + num(p.bits + p.bonus + ev + ft + tp + r2 + mb) + ' Cardbits</b>' + (parts.length > 1 ? ' <small>(' + parts.join(' + ') + ')</small>' : '') +
-      (unlock ? ' <small class="cbx-unlock-line">Plus Your ' + num(unlock) + ' Locked Cardbits Unlock</small>' : '') + (mewLine(p.bits) ? '<small class="cbx-mewline">' + mewLine(p.bits) + '</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
+      (unlock ? ' <small class="cbx-unlock-line">Plus Your ' + num(unlock) + ' Locked Cardbits Unlock</small>' : '') + (mystery(p.bits) ? '<small class="cbs-mystery">Plus a Mystery Bonus: 10% to 50% More</small>' : '') + (mewLine(p.bits) ? '<small class="cbx-mewline">' + mewLine(p.bits) + '</small>' : '') + '</span><b>' + usd(p.cents) + '</b>';
     taxNote();
   }
   // Sales tax (Alabama only, Dec 4 2026): the server lists taxed states in <meta name="cb-tax-states">. The exact
