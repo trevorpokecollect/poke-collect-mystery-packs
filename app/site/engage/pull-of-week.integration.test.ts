@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { priceKey } from "../core/stock.server";
-import { POTW_SLATE, potwShoutout, potwView, votePotw, votedThisWeek } from "./pull-of-week.server";
+import { POTW_SLATE, potwShoutout, potwView, potwWinnerOwner, votePotw, votedThisWeek } from "./pull-of-week.server";
 
 const url = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://localhost/unconfigured_test" } } });
@@ -27,6 +27,7 @@ describe.skipIf(!url)("pull of the week", () => {
   beforeAll(() => { execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" }); });
   beforeEach(async () => {
     await db.sitePlayEvent.deleteMany();
+    await db.sitePull.deleteMany();
     await db.siteCopy.deleteMany();
     await db.siteOpening.deleteMany();
     await db.sitePrice.deleteMany();
@@ -69,5 +70,34 @@ describe.skipIf(!url)("pull of the week", () => {
     await pull("a", "Lapras", 4_999);
     expect(await potwShoutout(db, NOW)).toBeNull();
     expect((await potwView(db, null, NOW)).nominees).toEqual([]);
+  });
+
+  // Jan 1 2027: the week of Dec 21 2026 had 36,605 paid openings, more values than Postgres takes in one query, so its vote never opened.
+  it("opens the vote after a week of more than 32,767 paid openings", async () => {
+    await db.siteCustomer.upsert({ where: { id: "busy" }, update: {}, create: { id: "busy", email: "busy@example.com" } });
+    const ids = Array.from({ length: 33_000 }, (_, i) => `busy${i}`);
+    for (let i = 0; i < ids.length; i += 5_000) await db.siteOpening.createMany({ data: ids.slice(i, i + 5_000).map((id) => ({ id, customerId: "busy", packId: "mystery", priceBits: 1000, createdAt: IN_WEEK })) });
+    await pull("a", "Charizard", 12_000);
+    expect((await potwView(db, null, NOW)).nominees.map((x) => x.name)).toEqual(["Charizard"]);
+    await db.siteOpening.deleteMany({ where: { customerId: "busy" } });
+  }, 60_000);
+
+  it("a hit sold back and pulled again stays with the collector who pulled it that week, on new and older lists", async () => {
+    const a = await pull("a", "Charizard", 12_000, { tier: "Mythic" });
+    await db.sitePull.create({ data: { openingId: a.opening.id, copyId: a.copy.id, customerId: "a", tier: "Mythic", language: "English", era: "Modern" } });
+    const again = async (who: string) => {
+      await db.siteCustomer.upsert({ where: { id: who }, update: {}, create: { id: who, email: who + "@example.com" } });
+      const o = await db.siteOpening.create({ data: { customerId: who, packId: "gold", priceBits: 1000, createdAt: new Date("2026-12-07T15:00:00Z") } });
+      await db.sitePull.create({ data: { openingId: o.id, copyId: a.copy.id, customerId: who, tier: "Legendary", language: "English", era: "Modern" } });
+      await db.siteCopy.update({ where: { id: a.copy.id }, data: { openingId: o.id, pulledTier: "Legendary", ownerId: who } });
+    };
+    await again("b"); // pulled again before the list was made
+    expect((await potwView(db, "a", NOW)).nominees).toMatchObject([{ name: "Charizard", packId: "mystery", tier: "Mythic", mine: true }]);
+    await votePotw(db, "z", a.copy.id, NOW);
+    await again("c"); // and again during the vote
+    const slate = await db.sitePlayEvent.findFirstOrThrow({ where: { kind: POTW_SLATE } });
+    await db.sitePlayEvent.update({ where: { id: slate.id }, data: { detail: { week: "2026-11-30", ids: [a.copy.id] } } }); // as saved before Jan 2 2027
+    expect((await potwView(db, "a", NOW)).nominees).toMatchObject([{ mine: true, votes: 1 }]);
+    expect(await potwWinnerOwner(db, new Date(NOW.getTime() + 7 * 86_400_000))).toMatchObject({ ownerId: "a" });
   });
 });

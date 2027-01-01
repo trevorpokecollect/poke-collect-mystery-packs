@@ -37,6 +37,7 @@ const wipe = async () => {
   await db.siteOpeningFair.deleteMany();
   await db.siteFairSeed.deleteMany();
   await db.siteWant.deleteMany();
+  await db.appValue.deleteMany({ where: { key: "site:want-alerts-checked" } });
   await db.siteOpening.deleteMany();
   await db.sitePrice.deleteMany();
   await db.siteCopyEvent.deleteMany();
@@ -244,6 +245,24 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(get("follow-instagram").state).toBe("claimed");
   });
 
+  it("Jan 2 2027: missions for a pack that's off sale are hidden, unless they're already done", async () => {
+    const ids = async (id: string) => (await missionsView(db, id)).missions.map((m) => m.id);
+    const was = await db.sitePack.findUnique({ where: { id: "prism" }, select: { active: true } });
+    expect(was).not.toBeNull();
+    try {
+      await db.sitePack.update({ where: { id: "prism" }, data: { active: true } });
+      const open = await ids(me.id);
+      await db.sitePack.update({ where: { id: "prism" }, data: { active: false } });
+      const shut = await ids(me.id);
+      const gone = open.filter((x) => !shut.includes(x));
+      expect(gone.length).toBeGreaterThan(0);
+      await db.siteMissionClaim.create({ data: { customerId: me.id, missionId: gone[0] } });
+      expect(await ids(me.id)).toContain(gone[0]);
+    } finally {
+      await db.sitePack.update({ where: { id: "prism" }, data: { active: was!.active } });
+    }
+  });
+
   it("Daily & Weekly missions: count only this period, claim once per period, no badges, Sparks only on paid steps", async () => {
     const { periodView, weekOf, PERIOD_MISSIONS } = await import("./periodic.server");
     expect(weekOf("2026-12-06")).toBe("2026-11-30"); // Sunday -> Monday before
@@ -288,10 +307,37 @@ describe.skipIf(!url)("pre-launch features", () => {
   it("F2 on several app-site copies: two clocks running at once still alert once", async () => {
     await receiveSiteIntake(db, card("fx:want2", 1, "Haunter"));
     const c = await db.siteCopy.findFirstOrThrow();
-    await db.siteWant.create({ data: { customerId: me.id, cardKey: JSON.stringify(wantKeyParts(c)) } });
+    await db.siteWant.create({ data: { customerId: me.id, cardKey: JSON.stringify(wantKeyParts(c)), createdAt: new Date(Date.now() - 86_400_000) } });
     await Promise.all([checkWantAlerts(deps), checkWantAlerts(deps), checkWantAlerts(deps)]);
     expect((await listNotices(db, me.id)).notices.filter((x) => x.kind === "want")).toHaveLength(1);
     expect(await db.siteEmail.count({ where: { kind: "want_restock" } })).toBe(1);
+  });
+
+  it("F2: a card that is here when it's hearted isn't \"back\"; it alerts once it has left and returned", async () => {
+    await receiveSiteIntake(db, card("fx:want3", 1, "Gengar"));
+    const c = await db.siteCopy.findFirstOrThrow();
+    await checkWantAlerts(deps);
+    await db.siteWant.create({ data: { customerId: me.id, cardKey: JSON.stringify(wantKeyParts(c)) } });
+    const alerts = async () => (await listNotices(db, me.id)).notices.filter((x) => x.kind === "want").length;
+    for (const [status, n] of [["FOR_SALE", 0], ["DRAFT", 0], ["FOR_SALE", 1]] as const) {
+      await db.siteCopy.update({ where: { id: c.id }, data: { status } });
+      await checkWantAlerts(deps);
+      expect(await alerts()).toBe(n);
+    }
+    expect(await db.siteEmail.count({ where: { kind: "want_restock" } })).toBe(1);
+  });
+
+  it("F2 reads every saved card, past the oldest 5,000, and the ones never looked at before start quietly", async () => {
+    await receiveSiteIntake(db, card("fx:want4", 1, "Mew"));
+    const c = await db.siteCopy.findFirstOrThrow();
+    const other = await db.siteCustomer.create({ data: { email: "many@feat.test" } });
+    const at = (min: number) => new Date(Date.now() - min * 60_000);
+    await db.siteWant.createMany({ data: Array.from({ length: 5_001 }, (_, i) => ({ customerId: other.id, cardKey: JSON.stringify(["english", "set", String(i), "holofoil"]), createdAt: at(10_000 - i / 10) })) });
+    await db.siteWant.create({ data: { customerId: me.id, cardKey: JSON.stringify(wantKeyParts(c)), createdAt: at(1_000) } });
+    const run = async (status: string) => { await db.siteCopy.update({ where: { id: c.id }, data: { status } }); return checkWantAlerts(deps); };
+    expect(await run("FOR_SALE")).toEqual({ checked: 5_002, alerted: 0 });
+    await run("DRAFT");
+    expect(await run("FOR_SALE")).toEqual({ checked: 5_002, alerted: 1 });
   });
 
   it("invite code typed into the checkout Promo Code box (Dec 11 2026)", async () => {

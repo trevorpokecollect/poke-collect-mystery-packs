@@ -335,14 +335,20 @@ async function metrics(db: PrismaClient, customerId: string) {
   return { value, dex };
 }
 
+/** Packs a mission asks for that can't be bought now (off sale, e.g. the Booster Pack since Dec 2026). */
+async function packsAway(db: PrismaClient) {
+  const ids = [...new Set(MISSIONS.flatMap((m) => (m.metric.startsWith("pack:") ? [m.metric.slice(5)] : [])))];
+  return new Set((await db.sitePack.findMany({ where: { id: { in: ids }, active: false }, select: { id: true } })).map((p) => p.id));
+}
+
 export async function missionsView(db: PrismaClient, customerId: string) {
-  const [{ value, dex }, claims, period, boost] = await Promise.all([metrics(db, customerId), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId), sparkBoost(db)]);
+  const [{ value, dex }, away, claims, period, boost] = await Promise.all([metrics(db, customerId), packsAway(db), db.siteMissionClaim.findMany({ where: { customerId } }), periodView(db, customerId), sparkBoost(db)]);
   const claimed = new Map(claims.map((c) => [c.missionId, c]));
   const now = Date.now();
   const missions = MISSIONS.filter((m) => {
     if (BINDER_MISSIONS.has(m.id) && !bindersOn() && !claimed.has(m.id)) return false; // SITE_BINDERS=off
-    // The Wildcard Pack left the shop: its mission stays only for collectors who finished it.
-    if (m.id === "open-amethyst" && leftLineup("amethyst")) return claimed.has(m.id) || value(m.metric) >= m.goal;
+    // A pack that isn't on sale (Wildcard, Booster): its missions stay only for collectors who finished them, until it's back.
+    if (m.metric.startsWith("pack:") && (away.has(m.metric.slice(5)) || (m.id === "open-amethyst" && leftLineup("amethyst")))) return claimed.has(m.id) || value(m.metric) >= m.goal;
     // Limited missions show only during their window, or once finished (claim any time) or claimed.
     if (!m.limited || (now >= m.limited.startUtc && now < m.limited.endUtc) || claimed.has(m.id)) return true;
     return value(m.metric) >= m.goal;

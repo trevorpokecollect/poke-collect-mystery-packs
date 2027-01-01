@@ -129,6 +129,14 @@ describe.skipIf(!url)("Pack Pass subscriptions", () => {
     let tiers = await activeTiers(db, [customerId, other]);
     expect(tiers.get(customerId)?.id).toBe("pro");
     expect(tiers.has(other)).toBe(false);
+    // Jan 1 2027: a renewal is paid some time after the month ends, so a renewing plan keeps its perks in between (3 days).
+    const ended = async (ms: number, status: string) => {
+      await db.siteSubscription.updateMany({ where: { customerId }, data: { status, currentPeriodEnd: new Date(Date.now() - ms) } });
+      const one = (await activeTier(db, customerId))?.id ?? null;
+      expect((await activeTiers(db, [customerId])).get(customerId)?.id ?? null).toBe(one);
+      return one;
+    };
+    expect([await ended(2 * 3_600_000, "ACTIVE"), await ended(2 * 3_600_000, "PAST_DUE"), await ended(4 * 86_400_000, "ACTIVE"), await ended(2 * 3_600_000, "CANCELED")]).toEqual(["pro", "pro", null, null]);
     await db.siteSubscription.updateMany({ where: { customerId }, data: { status: "CANCELED", currentPeriodEnd: new Date(Date.now() - 60_000) } });
     tiers = await activeTiers(db, [customerId]);
     expect(tiers.size).toBe(0);

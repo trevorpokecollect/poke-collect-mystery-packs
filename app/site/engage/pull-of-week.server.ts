@@ -9,7 +9,8 @@
 // hit is shown on Rewards and in chat. While a vote is open, chat and the home page invite everyone to vote.
 //
 // Storage: SitePlayEvent "potw_vote" {week, copyId} (one live vote per voter per week, serialized per voter),
-// "potw_slate" {week, ids} (customerId "system", written once) and "potw_win" {week, copyId} (written once when a
+// "potw_slate" {week, ids, openings} (customerId "system", written once; openings = copy id -> the opening that pulled
+// it, since a card sold back and pulled again points at its newest opening) and "potw_win" {week, copyId} (written once when a
 // week's vote is first read after it closes). week = Monday of the week the pulls were made (YYYY-MM-DD, Central).
 // Looks only: no Cardbits, Sparks or prize value.
 import type { PrismaClient } from "@prisma/client";
@@ -49,61 +50,100 @@ export type Nominee = { copyId: string; ownerId: string; owner: string; name: st
 export async function nominees(db: PrismaClient, start: Date, end: Date, at = new Date()): Promise<Nominee[]> {
   const key = cardbitDay(new Date(start.getTime() + 12 * 3_600_000));
   const slate = await db.sitePlayEvent.findFirst({ where: { kind: POTW_SLATE, detail: { path: ["week"], equals: key } }, select: { detail: true } });
-  const frozen = slate ? (slate.detail as { ids?: unknown }).ids : null;
-  if (Array.isArray(frozen)) return build(db, frozen.filter((x): x is string => typeof x === "string"));
-  const ids = await pick(db, start, end);
-  if (end.getTime() > at.getTime()) return build(db, ids); // week still running: never freeze early
+  const frozen = slateOf(slate?.detail);
+  if (frozen) return build(db, await withOpenings(db, frozen, start, end));
+  const picked = await pick(db, start, end);
+  if (end.getTime() > at.getTime()) return build(db, picked); // week still running: never freeze early
   const saved = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"potw-slate:" + key}, 0))`;
     const again = await tx.sitePlayEvent.findFirst({ where: { kind: POTW_SLATE, detail: { path: ["week"], equals: key } }, select: { detail: true } });
-    const had = again ? (again.detail as { ids?: unknown }).ids : null;
-    if (Array.isArray(had)) return had.filter((x): x is string => typeof x === "string");
-    await tx.sitePlayEvent.create({ data: { customerId: "system", kind: POTW_SLATE, detail: { week: key, ids, min: POTW_MIN_BITS } } });
-    return ids;
+    const had = slateOf(again?.detail);
+    if (had) return had;
+    await tx.sitePlayEvent.create({ data: { customerId: "system", kind: POTW_SLATE, detail: { week: key, ids: picked.map((x) => x.copyId), openings: Object.fromEntries(picked.map((x) => [x.copyId, x.openingId])), min: POTW_MIN_BITS } } });
+    return picked;
   });
-  return build(db, saved);
+  return build(db, await withOpenings(db, saved, start, end));
 }
 
-/** Copy ids of a pull week's nominees, best first: paid, not reversed, not staff, worth POTW_MIN_BITS+, one per collector. */
-async function pick(db: PrismaClient, start: Date, end: Date): Promise<string[]> {
+/** A nominated pull: the card, and the opening that pulled it that week. */
+type Pick = { copyId: string; openingId: string | null };
+
+const slateOf = (detail: unknown): Pick[] | null => {
+  const d = (detail ?? {}) as { ids?: unknown; openings?: unknown };
+  if (!Array.isArray(d.ids)) return null;
+  const openings = (d.openings ?? {}) as Record<string, unknown>;
+  return d.ids.filter((x): x is string => typeof x === "string").map((copyId) => ({ copyId, openingId: typeof openings[copyId] === "string" ? (openings[copyId] as string) : null }));
+};
+
+/** Lists saved before `openings` was kept: look each card's opening up in the permanent pull record (its first that week). */
+async function withOpenings(db: PrismaClient, picks: Pick[], start: Date, end: Date): Promise<Pick[]> {
+  const need = picks.filter((p) => !p.openingId).map((p) => p.copyId);
+  if (!need.length) return picks;
+  const pulls = await db.sitePull.findMany({ where: { copyId: { in: need } }, select: { copyId: true, openingId: true } });
+  const inWeek = await db.siteOpening.findMany({ where: { id: { in: pulls.map((p) => p.openingId) }, demo: false, priceBits: { gt: 0 }, createdAt: { gte: start, lt: end } }, select: { id: true }, orderBy: { createdAt: "asc" } });
+  const first = new Map<string, string>();
+  for (const o of inWeek) for (const p of pulls) if (p.openingId === o.id && !first.has(p.copyId)) first.set(p.copyId, o.id);
+  return picks.map((p) => ({ ...p, openingId: p.openingId ?? first.get(p.copyId) ?? null }));
+}
+
+/** Most ids one query sends (Postgres stops at 32,767 values; the week of Dec 21 2026 had 36,605 paid openings). */
+const BATCH = 10_000;
+async function inBatches<R>(ids: string[], read: (part: string[]) => Promise<R[]>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < ids.length; i += BATCH) for (const r of await read(ids.slice(i, i + BATCH))) out.push(r);
+  return out;
+}
+
+/** A pull week's nominees, best first: paid, not reversed, not staff, worth POTW_MIN_BITS+, one per collector. */
+async function pick(db: PrismaClient, start: Date, end: Date): Promise<Pick[]> {
   const openings = await db.siteOpening.findMany({
     where: { demo: false, reversedAt: null, priceBits: { gt: 0 }, createdAt: { gte: start, lt: end } },
-    select: { id: true, customerId: true },
+    select: { id: true, customerId: true, createdAt: true },
   });
   if (!openings.length) return [];
   const byId = new Map(openings.map((o) => [o.id, o]));
-  const copies = await db.siteCopy.findMany({
-    where: { openingId: { in: openings.map((o) => o.id) }, demo: false },
-    select: { id: true, openingId: true, printingKey: true, condition: true, retailBits: true, createdAt: true },
-  });
-  const values = await copyValues(db, copies);
-  const big = copies.map((c, i) => ({ c, v: values[i] ?? 0, who: byId.get(c.openingId!)!.customerId })).filter((x) => x.v >= POTW_MIN_BITS);
-  const owners = [...new Set(big.map((x) => x.who))];
+  // The permanent pull record, so a hit sold back and pulled again by someone else still counts for the first collector.
+  const pulls: { copyId: string; openingId: string }[] = await inBatches(openings.map((o) => o.id), (part) => db.sitePull.findMany({ where: { openingId: { in: part } }, select: { copyId: true, openingId: true } }));
+  const recorded = new Set(pulls.map((p) => p.openingId));
+  // Openings with no pull record (from before Dec 17 2026): the cards that still point at them.
+  const rest = await inBatches(openings.filter((o) => !recorded.has(o.id)).map((o) => o.id), (part) => db.siteCopy.findMany({ where: { openingId: { in: part }, demo: false }, select: { id: true, openingId: true } }));
+  for (const c of rest) pulls.push({ copyId: c.id, openingId: c.openingId! });
+  const copies = new Map((await inBatches([...new Set(pulls.map((p) => p.copyId))], async (part) => {
+    const rows = await db.siteCopy.findMany({ where: { id: { in: part }, demo: false }, select: { id: true, printingKey: true, condition: true, retailBits: true } });
+    const values = await copyValues(db, rows);
+    return rows.map((c, i) => ({ id: c.id, v: values[i] ?? 0 }));
+  })).map((c) => [c.id, c.v]));
+  const big = pulls.map((p) => ({ ...p, v: copies.get(p.copyId) ?? 0, o: byId.get(p.openingId)! })).filter((x) => x.v >= POTW_MIN_BITS);
+  const owners = [...new Set(big.map((x) => x.o.customerId))];
   const staff = new Set(
-    owners.length ? (await db.siteCustomer.findMany({ where: { id: { in: owners } }, select: { id: true, email: true } })).filter((c) => promoIneligibleEmail(c.email)).map((c) => c.id) : [],
+    (await inBatches(owners, (part) => db.siteCustomer.findMany({ where: { id: { in: part } }, select: { id: true, email: true } }))).filter((c) => promoIneligibleEmail(c.email)).map((c) => c.id),
   );
-  const ranked = big.filter((x) => !staff.has(x.who)).sort((a, b) => b.v - a.v || a.c.createdAt.getTime() - b.c.createdAt.getTime());
-  const out: string[] = [];
+  const ranked = big.filter((x) => !staff.has(x.o.customerId)).sort((a, b) => b.v - a.v || a.o.createdAt.getTime() - b.o.createdAt.getTime());
+  const out: Pick[] = [];
   const seen = new Set<string>();
   for (const r of ranked) {
-    if (seen.has(r.who)) continue;
-    seen.add(r.who);
-    out.push(r.c.id);
+    // One per collector, and a card pulled twice that week is on the list once (votes are kept per card).
+    if (seen.has(r.o.customerId) || seen.has(r.copyId)) continue;
+    seen.add(r.o.customerId).add(r.copyId);
+    out.push({ copyId: r.copyId, openingId: r.openingId });
     if (out.length >= MAX_NOMINEES) break;
   }
   return out;
 }
 
-/** Nominee cards for copy ids, in that order; a pull whose opening was reversed since drops out. */
-async function build(db: PrismaClient, ids: string[]): Promise<Nominee[]> {
-  if (!ids.length) return [];
-  const copies = await db.siteCopy.findMany({ where: { id: { in: ids } }, select: { id: true, openingId: true, pulledTier: true, name: true, setName: true, image: true, photos: true, kind: true, sealedType: true } });
-  const openings = await db.siteOpening.findMany({ where: { id: { in: copies.map((c) => c.openingId!).filter(Boolean) }, reversedAt: null }, select: { id: true, customerId: true, packId: true } });
-  const oById = new Map(openings.map((o) => [o.id, o]));
+/** Nominee cards, in that order; a pull whose opening was reversed since drops out. */
+async function build(db: PrismaClient, picks: Pick[]): Promise<Nominee[]> {
+  if (!picks.length) return [];
+  const copies = await db.siteCopy.findMany({ where: { id: { in: picks.map((p) => p.copyId) } }, select: { id: true, openingId: true, pulledTier: true, name: true, setName: true, image: true, photos: true, kind: true, sealedType: true } });
   const cById = new Map(copies.map((c) => [c.id, c]));
-  const rows = ids.map((id) => cById.get(id)).filter((c): c is NonNullable<typeof c> => !!c && !!c.openingId && oById.has(c.openingId)).map((c) => ({ c, o: oById.get(c.openingId!)! }));
+  const openingOf = (p: Pick) => p.openingId ?? cById.get(p.copyId)?.openingId ?? "";
+  const openings = await db.siteOpening.findMany({ where: { id: { in: picks.map(openingOf).filter(Boolean) }, reversedAt: null }, select: { id: true, customerId: true, packId: true } });
+  const pulls = await db.sitePull.findMany({ where: { openingId: { in: openings.map((o) => o.id) }, copyId: { in: picks.map((p) => p.copyId) } }, select: { openingId: true, copyId: true, tier: true } });
+  const tierOf = new Map(pulls.map((p) => [p.openingId + p.copyId, p.tier]));
+  const oById = new Map(openings.map((o) => [o.id, o]));
+  const rows = picks.flatMap((p) => { const c = cById.get(p.copyId), o = oById.get(openingOf(p)); return c && o ? [{ c, o }] : []; });
   const names = await displayNames(db, rows.map((r) => r.o.customerId));
-  return rows.map(({ c, o }) => ({ copyId: c.id, ownerId: o.customerId, owner: names.get(o.customerId) ?? "Collector", name: c.name, setName: c.setName, tier: c.pulledTier ?? "Rare", image: copyPicture(c), packId: o.packId }));
+  return rows.map(({ c, o }) => ({ copyId: c.id, ownerId: o.customerId, owner: names.get(o.customerId) ?? "Collector", name: c.name, setName: c.setName, tier: tierOf.get(o.id + c.id) ?? c.pulledTier ?? "Rare", image: copyPicture(c), packId: o.packId }));
 }
 
 const weekOfDetail = (d: unknown) => (d && typeof d === "object" ? (d as { week?: unknown; copyId?: unknown }) : {});

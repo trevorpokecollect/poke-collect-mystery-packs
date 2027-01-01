@@ -1,8 +1,10 @@
 // F2 Want List restock alerts (Trevor, Nov 30 2026). Customers already heart printings into SiteWant (Chase, Card Shop,
 // card pages). Every few minutes this checks each wanted printing: when it goes from unavailable to available (a copy
 // in a live pack pool or listed in the Card Shop), the customer gets one email and a bell notice. Nothing fires again
-// until the printing sells out and comes back. A customer gets at most one alert email per 12 hours (cards that come
+// until the printing sells out and comes back. A card that is here when it is hearted is not "back": its first check only
+// notes that (Jan 1 2027: 3 of 4 hearts got a "Back on Cardbit" alert within minutes for a card that never left). A customer gets at most one alert email per 12 hours (cards that come
 // back together share one email). No values in the alert.
+import type { SiteWant } from "@prisma/client";
 import type { EmailDeps } from "../email/outbox.server";
 import { sendEmail } from "../email/outbox.server";
 import { siteUrl } from "../brand/html";
@@ -40,9 +42,46 @@ export function wantMatches(key: string, c: Parameters<typeof wantKeyParts>[0] &
 
 const ALERT_GAP_MS = 12 * 3600_000;
 
+/** Every saved card, a page at a time (Jan 1 2027: one read of the oldest 5,000 left newer hearts without alerts). */
+async function allWants(db: EmailDeps["db"], page = 5_000) {
+  const out: SiteWant[] = [];
+  for (;;) {
+    const last = out[out.length - 1];
+    const rows = await db.siteWant.findMany({
+      take: page,
+      orderBy: [{ customerId: "asc" }, { cardKey: "asc" }],
+      ...(last ? { skip: 1, cursor: { customerId_cardKey: { customerId: last.customerId, cardKey: last.cardKey } } } : {}),
+    });
+    out.push(...rows);
+    if (rows.length < page) return out;
+  }
+}
+
+const CHECKED_KEY = "site:want-alerts-checked";
+/** How far the clock before Jan 2 2027 read: the oldest 5,000. Newer saved cards were never looked at. */
+const OLD_REACH = 5_000;
+
+/** Cards saved after this time haven't been looked at yet. */
+async function checkedUntil(db: EmailDeps["db"], wants: { createdAt: Date }[], now: Date) {
+  const row = await db.appValue.findUnique({ where: { key: CHECKED_KEY } });
+  const at = row ? new Date(row.value) : null;
+  if (at && !Number.isNaN(at.getTime())) return at;
+  const byAge = wants.map((w) => w.createdAt).sort((a, b) => a.getTime() - b.getTime());
+  return byAge.length > OLD_REACH ? byAge[OLD_REACH - 1] : new Date(now.getTime() - 10 * 60_000);
+}
+
 export async function checkWantAlerts(deps: EmailDeps, now = new Date()) {
   const { db } = deps;
-  const wants = await db.siteWant.findMany({ take: 5000, orderBy: { createdAt: "asc" } });
+  const wants = await allWants(db);
+  const checked = await checkedUntil(db, wants, now);
+  const r = await alertWants(deps, wants, checked, now);
+  const value = now.toISOString();
+  await db.appValue.upsert({ where: { key: CHECKED_KEY }, create: { key: CHECKED_KEY, value }, update: { value } });
+  return r;
+}
+
+async function alertWants(deps: EmailDeps, wants: SiteWant[], checked: Date, now: Date) {
+  const { db } = deps;
   if (!wants.length) return { checked: 0, alerted: 0 };
   // Copies a customer could get right now: listed in the Card Shop, or in a live (active, sold) pack pool.
   const packs = await db.sitePack.findMany({ where: { kind: "pack", active: true }, select: { id: true, title: true } });
@@ -80,6 +119,7 @@ export async function checkWantAlerts(deps: EmailDeps, now = new Date()) {
     // Claim the flip: when several app-site copies run this clock at once, only the one that changed the row alerts.
     const flipped = await db.siteWant.updateMany({ where: { customerId: w.customerId, cardKey: w.cardKey, available: w.available }, data: { available } });
     if (!available || flipped.count !== 1) continue;
+    if (w.createdAt > checked) continue; // first look: it was already here when they saved it
     const inPack = hits.find((c) => c.status === "POOLED");
     const where = inPack ? `In the ${packName.get(inPack.packId ?? "") ?? "a"} pack pool` : "For sale from Cardbit in the Trade Market";
     const list = fresh.get(w.customerId) ?? [];

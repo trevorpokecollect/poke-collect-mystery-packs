@@ -89,6 +89,14 @@ export async function currentSubscription(db: Db, customerId: string) {
 }
 
 /**
+ * When a plan's perks stop. A renewing plan keeps them for GRACE_MS past its paid month: the processor collects a renewal
+ * some time after the month ends, and until that payment arrives the row still shows the old end date (Jan 1 2027, before
+ * the first renewals: perks would have switched off in between). A canceled plan and a staff test pass end on their date.
+ */
+const perksUntil = (s: { status: string; provider: string; currentPeriodEnd: Date | null }) =>
+  (s.currentPeriodEnd?.getTime() ?? 0) + (s.status === "PAST_DUE" || (s.status === "ACTIVE" && s.provider !== COMP_PROVIDER) ? GRACE_MS : 0);
+
+/**
  * Tier whose perks apply right now: paid through the current month (also after a cancel, until the
  * month ends), plus a short grace while a failed renewal is retried.
  */
@@ -98,7 +106,7 @@ export async function activeTier(db: Db, customerId: string, now = new Date()): 
     orderBy: { currentPeriodEnd: "desc" },
   });
   if (!s?.currentPeriodEnd) return null;
-  const until = s.currentPeriodEnd.getTime() + (s.status === "PAST_DUE" ? GRACE_MS : 0);
+  const until = perksUntil(s);
   return until > now.getTime() ? tierById(s.tier) : null;
 }
 
@@ -112,7 +120,7 @@ export async function activeTiers(db: Db, customerIds: string[], now = new Date(
   });
   for (const s of rows) {
     if (out.has(s.customerId) || !s.currentPeriodEnd) continue;
-    const until = s.currentPeriodEnd.getTime() + (s.status === "PAST_DUE" ? GRACE_MS : 0);
+    const until = perksUntil(s);
     const tier = until > now.getTime() ? tierById(s.tier) : null;
     if (tier) out.set(s.customerId, tier);
   }
