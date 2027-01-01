@@ -9,6 +9,7 @@ import { eventsView } from "../site/engage/events.server";
 import { doorRewardAt, holidaySettings, megaOpen, openDoorsOn } from "../site/promos/holiday.server";
 import { cardbitDay } from "../lib/cardbit-levels";
 import { daysTo2027, newYearLive, newYearMode, previewDay } from "../site/promos/new-year-mode";
+import { buildBotLive, buildBotMode, previewParts } from "../site/promos/build-bot-mode";
 import { isTestEmail } from "../site/core/test-accounts.server";
 import { NEW_PACKS, freshPacks } from "../site/engage/new-packs";
 import { currentCustomer } from "../site/core/auth.server";
@@ -39,9 +40,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // /new-year preview gets it, for the day being previewed (it stands in for the Holiday ribbon there).
   let countdown = newYearLive(now.getTime()) ? { left: daysTo2027(now.getTime()) } : null, hol = holiday;
   const pv = countdown || newYearMode() === "off" ? null : previewDay(request.headers.get("cookie"));
+  // Build-A-BitBot ribbon (Jan 2 - 28 2027), the same way: live for everyone, or a staff device previewing it.
+  let buildBot = buildBotLive(now.getTime());
+  const botPv = !buildBot && buildBotMode() !== "off" && previewParts(request.headers.get("cookie")) != null;
   if (/(^|;\s*)cb_site=/.test(request.headers.get("cookie") || "")) {
     const c = await currentCustomer(db, request).catch(() => null);
     if (pv != null && isTestEmail(c?.email)) { countdown = { left: pv }; hol = null; }
+    if (botPv && isTestEmail(c?.email)) { buildBot = true; countdown = null; hol = null; }
     if (c) await loadStaffPreviewStarts(db, now);
     const at = staffPreviewAt(c?.email, now);
     if (at) {
@@ -51,5 +56,5 @@ export async function loader({ request }: LoaderFunctionArgs) {
       shown = [...rows.map((e) => (Date.parse(e.startsAt) <= at.getTime() && Date.parse(e.startsAt) > now.getTime() ? { ...e, live: true, startsAt: now.toISOString() } : e)), ...events.filter((e) => !ids.has(e.id))];
     }
   }
-  return json({ now: now.toISOString(), barsPaused: await barsPaused(db), events: shown, limited, holiday: hol, countdown, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
+  return json({ now: now.toISOString(), barsPaused: await barsPaused(db), events: shown, limited, holiday: hol, countdown, buildBot, fresh: fresh.filter((f) => Date.parse(f.until) > now.getTime()) });
 }

@@ -15,6 +15,7 @@ import manifest from "../assets-manifest.json";
 import { fastUrl } from "../fast-assets";
 import { NEW_PACKS } from "../engage/new-packs";
 import { newYearLive } from "./new-year-mode";
+import { BUILD_BOT_PATH, buildBotLive } from "./build-bot-mode";
 
 const WELCOME_ART = `/site/assets/cardbit-bits-card-emblem.png?v=${(manifest as Record<string, string>)["cardbit-bits-card-emblem.png"]}`;
 const WHATNOT_ART = `/site/assets/cardbit-giveaway-whatnot.png?v=${(manifest as Record<string, string>)["cardbit-giveaway-whatnot.png"]}`;
@@ -40,6 +41,7 @@ export const PROMO_ART = {
   gift: "/site/img/promos/gift.webp?v=560df0495e",
   holiday: "/site/img/holiday/v2/gift-pile.webp?v=46dee570e0", // ChatGPT art (Dec 7 2026, icon rule)
   newYear: "/site/img/new-year/icon-countdown.webp?v=5d7f2254f3", // ChatGPT art (Dec 23 2026)
+  buildBot: "/site/img/build-bot/kitbash.svg?v=828b903ea5", // BitBot drawn in code (promos/build-bot-art.ts)
 };
 
 export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: string = HOLIDAY_PATH, now: Date = new Date()): Promo[] {
@@ -106,6 +108,18 @@ export function homePromos(env: NodeJS.ProcessEnv = process.env, holidayPath: st
       href: "/new-year",
       cta: "Launch Now",
       art: PROMO_ART.newYear,
+    });
+  // Build-A-BitBot takes the same tile from Jan 2 to Jan 28 2027.
+  else if (buildBotLive(now.getTime(), env))
+    list.push({
+      kind: "buildbot",
+      kicker: "Every Day to Jan 28",
+      title: "Build-A-BitBot",
+      short: "Build-A-BitBot",
+      text: "Add a part daily. Get Bonus Cardbits.",
+      href: BUILD_BOT_PATH,
+      cta: "Build Now",
+      art: PROMO_ART.buildBot,
     });
   else if (env.SITE_PROMO_HOLIDAY !== "off")
     list.push({

@@ -243,3 +243,7 @@ html.cb-bars-paused .cbe-bar, html.cb-bars-paused .cbi-bar, html.cb-bars-paused 
 }
 @keyframes cbe-launch { 0%,60% { transform:none; } 61.2% { transform:rotate(-1.5deg); } 62.4% { transform:rotate(1.5deg); } 63.6% { transform:rotate(-2deg); } 64.8% { transform:rotate(2deg); } 66% { transform:rotate(-1.5deg); } 67.5% { transform:translateY(2px); animation-timing-function:cubic-bezier(.55,0,.9,.55); } 78% { transform:translateY(-88px); animation-timing-function:step-end; } 82% { transform:translateY(46px); animation-timing-function:cubic-bezier(.16,.8,.3,1); } 93%,100% { transform:none; } }
 @keyframes cbe-flame { 0%,63% { opacity:0; transform:scaleY(.15); } 67.5% { opacity:1; transform:scaleY(.6); } 69.5% { transform:scaleY(.9); } 71% { transform:scaleY(.8); } 73% { transform:scaleY(1.05); } 78% { opacity:1; transform:scaleY(1); animation-timing-function:step-end; } 78.1%,100% { opacity:0; transform:scaleY(.15); } }
+/* Build-A-BitBot ribbon (Jan 2-28 2027): the countdown ribbon's layout on a plain blueprint teal. */
+.cbe-bar.cbe-hol.cbe-ny.cbe-bot { background:linear-gradient(90deg,#06262e,#0c4954 50%,#06262e); }
+.cbe-bot .cbe-kit { flex:none; width:34px; height:35px; margin:-4px 0; filter:none; }
+@media (max-width:900px) { .cbe-hol.cbe-bot .cbe-t { display:block; } .cbe-hol.cbe-bot .cbe-door { display:none; } }

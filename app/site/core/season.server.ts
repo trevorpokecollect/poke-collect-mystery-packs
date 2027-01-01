@@ -16,6 +16,7 @@ import { withListCopy } from "../store/pick-list";
 import { withFridayCopy } from "./friday";
 import { withMadnessCopy } from "./madness";
 import { NEW_YEAR_START_UTC, newYearMode, withNewYearCopy } from "../promos/new-year-mode";
+import { withBuildBotCopy } from "../promos/build-bot-mode";
 import { withPartyCopy } from "../promos/party-mode";
 
 export const SEASON = {
@@ -97,7 +98,7 @@ export const seasonClientJson = (now = Date.now()) => JSON.stringify({ id: SEASO
 const SEASON_BLOCK = /<!--season:start-->[\s\S]*?<!--season:end-->/g;
 export function withSeasonCopy(html: string, on: boolean) {
   const shown = on ? html.replace(/<!--season:(start|end)-->/g, "") : html.replace(SEASON_BLOCK, "");
-  return withFirstCodeCopy(withDoubleCopy(withListCopy(withMadnessCopy(withFridayCopy(withOfferCopy(withMewCopy(withPartyCopy(withNewYearCopy(withLevelsCopy(shown)))))))))); // blocks that follow their own switches
+  return withFirstCodeCopy(withDoubleCopy(withListCopy(withMadnessCopy(withFridayCopy(withOfferCopy(withMewCopy(withPartyCopy(withNewYearCopy(withBuildBotCopy(withLevelsCopy(shown))))))))))); // blocks that follow their own switches
 }
 
 /** For tests only. */

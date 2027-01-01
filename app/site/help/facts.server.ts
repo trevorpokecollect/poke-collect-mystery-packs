@@ -22,6 +22,9 @@ import { milestonesOn } from "../promos/milestones.server";
 import { welcomePackOn } from "../promos/welcome-pack.server";
 import { ADVENT_CARD_MIN_DOORS, LEVELS, MEGA_MAIL_IN_ENTRIES, adventMax } from "../promos/holiday.server";
 import { newYearCopyOn } from "../promos/new-year-mode";
+import { BUILD_BOT_PATH, buildBotCopyOn } from "../promos/build-bot-mode";
+import { BOT_NAME, PART_COUNT } from "../promos/build-bot-art";
+import { BONUS_BITS, DAILY_BITS } from "../promos/build-bot-page";
 import { partyPage } from "../promos/party-mode";
 import { MEW_ARV_BITS, MEW_DAILY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_ONCE, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, mewPublic, mewWhatnotOn } from "../promos/mew-mode";
 import { FINAL_MIN_ROCKETS, ROCKETS, rewardText } from "../promos/new-year-page";
@@ -344,6 +347,15 @@ export function siteFacts(plansOpen: boolean): string {
     `- Door 25 (Dec 25): a card worth $${HL.card.minBits / 100}-$${HL.card.maxBits / 100} goes to My Vault for anyone who opened at least ${ADVENT_CARD_MIN_DOORS} doors Dec 7-24 (the Bonus Door counts as one) AND has bought Cardbits (a credited top-up, not a gift card, or a paid Pack Pass month) by the time they open Door 25 (rule added Dec 10 2026), or who sent an "Holiday Advent Calendar" mail-in postcard received by Dec 23. Which card is random. Without 10 doors, without a Cardbits purchase (and no postcard), or if the card pool runs out, Door 25 gives ${n(HL.card.fallbackBits)} Bonus Cardbits. Limit 3 accounts per internet connection per door; doors still open during a cool-off; self-exclusion pauses them. Most a collector can earn: ${n(adventMax("standard").bits)} Bonus Cardbits, ${n(adventMax("standard").sparks)} Sparks, ${n(adventMax("standard").xp)} XP and a card.`,
     "- 12 Days of Cardbit (Dec 14-25): one deal a day, shown on cardbit.com/holiday and the site bar: Dec 14 Free Shipping Day (one free ship request per collector, only for accounts that have bought Cardbits with a top-up or paid Pack Pass month; free-only accounts pay the normal fee), Dec 15 Double XP, Dec 16 Double Sparks, Dec 17 Spark Shop 20% Off, Dec 18 5% Bonus Cardbits back on paid packs (max 500 per person), Dec 19 Triple XP, Dec 20 +25 Sparks per Daily Spin and Double Sparks, Dec 21 5% back on Booster Packs (max 500), Dec 22 +10 Mega Giveaway entries per paid pack, Dec 23 Double XP + Double Sparks, Dec 24 +25 Mega entries per paid pack until 8 PM CT, Dec 25 5% back on all paid packs (max 1,000). Deals run 12:00 AM-11:59 PM Central and never change pack odds, prices, top-up bonuses or Sell Back offers. Bonus Cardbits back are taken back if a pack is reversed.",
     `- Christmas Eve Mega Giveaway: join once on cardbit.com/holiday (state + 18+). Entries Dec 7 - Dec 24 7:59 PM CT: 10 per Advent door (20 on Dec 24), 1 per 100 purchased Cardbits topped up (bonus Cardbits never count), the Dec 22/Dec 24 deals, and free mail-in postcards marked "Mega Giveaway" worth ${MEGA_MAIL_IN_ENTRIES} entry each (one per day received, Dec 7-22). Drawing Dec 24 at 8 PM CT: 1st place ${n(HL.mega[0])} Cardbits, 10 runners-up ${n(HL.mega[1])} each. Staff can't win. Official Rules Parts E and F (cardbit.com/official-rules#mega).`,
+    ...(buildBotCopyOn()
+      ? [
+          "",
+          `## Build-A-BitBot, Jan 2 - Jan 28 2027 (cardbit.com${BUILD_BOT_PATH})`,
+          `- The daily event after the New Year Countdown. Only for accounts that have bought Cardbits (a credited top-up, not a gift card, or a paid Pack Pass month, at any time). Everyone else sees a Buy Cardbits to Unlock button; the first top-up unlocks today's part right away. There is no mail-in for it.`,
+          `- Once a day (12:00 AM to 11:59 PM Central) tap Add Today's Part: one of ${PART_COUNT} parts plus ${DAILY_BITS} Bonus Cardbits. Parts 5, 10, 15 and 20 each pay ${BONUS_BITS} more. All ${PART_COUNT} parts unlock ${BOT_NAME}, a BitBot icon you can't get any other way. After part ${PART_COUNT}, each remaining day still gives ${DAILY_BITS} Bonus Cardbits.`,
+          `- There are 27 days, so up to 7 can be missed. A missed day can't be made up, and parts are never lost. Up to 3 accounts per internet connection per day. It still works during a cool-off; self-exclusion pauses it. Nothing in it is random.`,
+        ]
+      : []),
     ...(newYearCopyOn() // nothing about it until it starts for customers
       ? [
           "",

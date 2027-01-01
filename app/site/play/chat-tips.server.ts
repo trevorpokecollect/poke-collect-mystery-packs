@@ -13,6 +13,7 @@
 // - SITE_CHAT_TIPS=off stops it. Production only, and only while chat is on.
 import { mewLive } from "../promos/mew-mode";
 import { newYearLive } from "../promos/new-year-mode";
+import { buildBotLive } from "../promos/build-bot-mode";
 import type { PrismaClient } from "@prisma/client";
 import { featureOn } from "../../lib/cardbit-flags.server";
 import { SITE_SHOP, siteLeaderboardOn, siteSparksOn } from "../rewards/rewards.server";
@@ -34,7 +35,7 @@ const MAX_LEN = 280; // chat.server.ts MAX_LEN
 const GIVEAWAY_SHOP = "cardbit-site"; // promos.server.ts SITE_GIVEAWAY_SHOP
 const chatOn = (env: Env) => env.SITE_CHAT === "on";
 
-type Ctx = { env: Env; giveawayOn: boolean; adventOn?: boolean; megaOn?: boolean; dealOn?: boolean; newYearOn?: boolean; mewOn?: boolean };
+type Ctx = { env: Env; giveawayOn: boolean; adventOn?: boolean; megaOn?: boolean; dealOn?: boolean; newYearOn?: boolean; buildBotOn?: boolean; mewOn?: boolean };
 export type Tip = { id: string; body: string; cta: string; link: string; on?: (c: Ctx) => boolean };
 
 // Copy rules: truthful for the live site, "Cardbits" wording, Title Case buttons, no card values or odds numbers.
@@ -143,6 +144,13 @@ export const TIPS: readonly Tip[] = [
     on: (c) => c.newYearOn === true,
   },
   {
+    id: "build-bot",
+    body: "Build-A-BitBot is on through Jan 28! If you've bought Cardbits, add one part a day for 50 Bonus Cardbits, plus 250 more every 5 parts. Add all 20 and Kitbash, an exclusive BitBot, is yours.",
+    cta: "Add Today's Part",
+    link: "/build-a-bitbot",
+    on: (c) => c.buildBotOn === true,
+  },
+  {
     id: "mew",
     body: "Win an RGB Mew! Claim 50 free entries every day through Jan 28, and every 100 Cardbits you buy add 10 more. Live drawing Friday, Jan 29 at 8 PM Central. No purchase necessary; see the Official Rules.",
     cta: "Enter the Mew Giveaway",
@@ -207,6 +215,7 @@ export async function postTipIfDue(db: Db, env: Env = process.env, now = Date.no
   const ctx: Ctx = {
     env, giveawayOn, dealOn,
     newYearOn: newYearLive(now, env),
+    buildBotOn: buildBotLive(now, env),
     mewOn: mewLive(now, env),
     adventOn: hol.advent === true && at >= new Date("2026-12-07T06:00:00Z") && at < new Date("2026-12-26T06:00:00Z"),
     megaOn: hol.mega === true && at >= new Date("2026-12-07T06:00:00Z") && at < new Date("2026-12-25T02:00:00Z"),
