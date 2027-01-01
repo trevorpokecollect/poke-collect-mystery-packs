@@ -47,6 +47,8 @@ export type XmasEveConfig = {
   endsAt: string;
   /** Optional: staff and test accounts see the bar and roll preview prizes (nothing moves) from this time. */
   staffFrom: string | null;
+  /** Optional: lock the prizes from this time instead of 6 hours before the start (Jan 2027: restocks and swaps take Drafts). */
+  lockFrom: string | null;
   ticket: { count: number; bitsPer: number; vault: string[]; claimDays: number; maxBits: number } | null;
   drop: { count: number; bitsPer: number; copyIds: string[] } | null;
 };
@@ -80,7 +82,9 @@ export function xmasEveConfig(env: Env = process.env): XmasEveConfig | null {
     if (!ticket && !drop) throw new Error("no prizes");
     const sf = v.staffFrom == null ? NaN : Date.parse(v.staffFrom);
     const staffFrom = Number.isFinite(sf) && sf < s ? new Date(sf).toISOString() : null;
-    return { id, startsAt: new Date(s).toISOString(), endsAt: new Date(e).toISOString(), staffFrom, ticket, drop };
+    const lf = v.lockFrom == null ? NaN : Date.parse(v.lockFrom);
+    const lockFrom = Number.isFinite(lf) && lf < s ? new Date(lf).toISOString() : null;
+    return { id, startsAt: new Date(s).toISOString(), endsAt: new Date(e).toISOString(), staffFrom, lockFrom, ticket, drop };
   } catch (err) {
     console.error("[xmas-eve] SITE_XMAS_EVE ignored:", (err as Error).message);
     return null;
@@ -372,7 +376,7 @@ export async function xmasTick(db: PrismaClient, now = new Date(), env: Env = pr
   const c = xmasEveConfig(env);
   if (!c) return null;
   const t = now.getTime(), start = Date.parse(c.startsAt), end = Date.parse(c.endsAt);
-  if (t < start - 6 * 3600_000) return null;
+  if (t < (c.lockFrom ? Date.parse(c.lockFrom) : start - 6 * 3600_000)) return null;
   let s = (await readSupply(db, c)) ?? null;
   if (t < end && (!s?.locked || t < start)) s = await lockPrizes(db, c, now);
   if (!s) return null;

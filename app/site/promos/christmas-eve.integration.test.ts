@@ -150,6 +150,15 @@ describe.skipIf(!url)("christmas eve golden ticket + sealed pack drop", () => {
     expect(await xmasTick(db, new Date(soon.getTime() + 60_000), env)).toMatchObject({ vault: 1, drops: 1 }); // started: fixed
   });
 
+  it("lockFrom: prizes lock that early; without it only from 6 hours before", async () => {
+    const s1 = await copy("slab", 15000), start = new Date(Date.now() + 48 * 3600_000), stop = new Date(start.getTime() + 24 * 3600_000);
+    const cfg = (extra: object) => { env = { SITE_XMAS_EVE: JSON.stringify({ id: "xmas-test", startsAt: start.toISOString(), endsAt: stop.toISOString(), ticket: { count: 1, bitsPer: 750000, vault: [s1.id] }, ...extra }) }; };
+    cfg({});
+    expect(await xmasTick(db, new Date(), env)).toBeNull();
+    cfg({ lockFrom: new Date(Date.now() - 60_000).toISOString() });
+    expect(await xmasTick(db, new Date(), env)).toMatchObject({ locked: true, vault: 1 });
+  });
+
   it("after the window: unused packs go back, an unused ticket gets the top slab at the deadline, then the vault is released", async () => {
     const s1 = await copy("slab", 15000), s2 = await copy("slab", 18000), s3 = await copy("slab", 11000), p1 = await copy("sealed", 695);
     setEnv({ ticket: { count: 5, bitsPer: 750000, vault: [s1.id, s2.id, s3.id], claimDays: 3 }, drop: { count: 10, bitsPer: 30000, copyIds: [p1.id] } });
