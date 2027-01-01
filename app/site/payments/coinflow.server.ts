@@ -13,6 +13,7 @@ import { megaFundEntries, voidMegaFundEntries } from "../promos/holiday.server";
 import { mewFriendEntries, mewFundEntries, voidMewFundEntries } from "../promos/mew.server";
 import { clawFounding, settleFounding } from "../waitlist/waitlist.server";
 import { awardFirstTopup, clawFirstTopup } from "../promos/first-topup.server";
+import { MYSTERY_NOTE, rollMysteryBonus } from "../promos/mystery-bonus.server";
 import { awardRoundTwo, clawRoundTwo } from "../promos/round-two.server";
 import { awardTwoPack, clawTwoPack } from "../promos/two-pack.server";
 import { awardReferralFriend, clawReferralFriend } from "../engage/referrals.server";
@@ -241,13 +242,14 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
         credited = { t, balance: await balanceOf(tx, t.customerId), risk };
         return "credited:gift";
       }
+      const mystery = await rollMysteryBonus(tx, t); // Mystery Bonus (Jan 3 2027): adds its part to t.bonusBits and t.eventBits
       await applyLedger(tx, { customerId: t.customerId, delta: t.baseBits, kind: "TOPUP", idempotencyKey: `topup:${t.id}:base`, ref: d.id, note: t.provider === "stripe" ? "Stripe top-up" : "Coinflow card top-up" });
       // The Top-Up Bonus event's part (eventBits, Dec 15 2026) gets its own row so promotional credit stays identifiable.
       const eventBits = Math.max(0, Math.min(t.eventBits ?? 0, t.bonusBits));
       if (t.bonusBits - eventBits > 0)
         await applyLedger(tx, { customerId: t.customerId, delta: t.bonusBits - eventBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:bonus`, ref: d.id, note: "Top-up bonus" });
       if (eventBits > 0)
-        await applyLedger(tx, { customerId: t.customerId, delta: eventBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:event`, ref: d.id, note: `Top-Up Bonus Event (+${t.baseBits > 0 ? Math.round((eventBits * 100) / t.baseBits) : 0}%)` });
+        await applyLedger(tx, { customerId: t.customerId, delta: eventBits, kind: "BONUS", idempotencyKey: `topup:${t.id}:event`, ref: d.id, note: mystery ? `${MYSTERY_NOTE}${mystery.pct}%)` : `Top-Up Bonus Event (+${t.baseBits > 0 ? Math.round((eventBits * 100) / t.baseBits) : 0}%)` });
       await siteFundEntries(tx, t.customerId, t.id, t.baseBits); // Daily Giveaway: 1 entry per 100 paid Cardbits
       await megaFundEntries(tx, t.customerId, t.id, t.baseBits); // Christmas Eve Mega Giveaway (Dec 7-24 only)
       await mewFundEntries(tx, t.customerId, t.id, t.baseBits); // Green RGB Mew Giveaway (Dec 26 - Jan 28, SITE_MEW=on)

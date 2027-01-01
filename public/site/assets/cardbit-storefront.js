@@ -1507,6 +1507,22 @@
     const f=site()&&state?.grailTickets, n=f&&Date.parse(f.endsAt)>Date.now()&&Number(f.oneIn?.[pack.id]);
     return n ? '<p class="cb-spotlight cb-freepack"><b>Grail Ticket</b> <span>1 in '+number(n)+' Hides a Free Grail Pack</span></p>' : '';
   }
+  /* SITE: Mystery Bonus bar (Trevor, Dec 31 2026, for Sun Jan 3). state.mysteryBonus carries the exact odds the server rolls. */
+  function mysteryBar() {
+    if (window.CardbitBarsPaused) return '';
+    const m=state.mysteryBonus; if (!m) return '';
+    const f=state.account?.firstTopup; if (f?.boost&&!f.stacks&&!(Date.parse(f.endsAt)<=Date.now())) return ''; // Double Cardbits takes its place
+    const ms=Math.max(0,Date.parse(m.endsAt)-Date.now()), two=x=>String(x).padStart(2,'0');
+    if (!ms) return '';
+    const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
+    const art='<span class="cbt-burst cbt-mystery"><img alt="" src="/site/img/events/present.webp" width="640" height="640" decoding="async"><b>?</b></span>';
+    return '<section class="cbi-bar cbi-topup cbi-mystery" aria-label="Mystery Bonus"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(m.allDay?'Today':'Tonight')+' Only · Ends at Midnight CT</p><h2>Mystery Bonus</h2>'+
+      '<p class="cbi-text">Top Up $'+number(m.minDollars)+'+ and Open a Box With <b>10% to 50% Bonus Cardbits</b>.</p>'+
+      '<div class="cbx-row"><details class="cbx-odds"><summary>Odds</summary><p>'+m.odds.map(o=>'+'+o.pct+'%: '+o.chance+'% Chance').join(' · ')+'</p><p>Every Top-Up Gets Its Own Roll, on Our Server. No Limit.</p></details></div></div>'+
+      '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(m.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
+      '<button type="button" class="cb-primary cbi-go" data-cb-buy-cardbits>Buy Cardbits'+icon('arrow',16)+'</button></div></section>';
+  }
   /* SITE: 12 Days of Cardbit deal bar above the packs (Trevor, Dec 21 2026: "change the holiday event banner that
      currently says 2x XP to a slim banner like the event banners that explains today's bonus"). state.holidayDeal comes
      from the live 12 Days SiteEvent (holidayDealView). Gift art is the ChatGPT-made holiday gift icon. */
@@ -1583,8 +1599,8 @@
       :'Any Paid Pack Can Hide a <b>Golden Ticket</b> or a <b>Sealed Pack</b>. '+left+'.';
     const odds=(t||d)?'<details class="cbx-odds"><summary>Odds</summary>'+(t?'<p><b>Golden Ticket:</b> '+oddsOf(t.odds)+'</p>':'')+(d?'<p><b>Sealed Pack:</b> '+oddsOf(d.odds)+'</p>':'')+'<p>Bigger Packs Have Better Odds. Each Pack Rolls Once, on Our Server. When They\'re Gone, They\'re Gone.</p></details>':'';
     const cta=mine?'<button type="button" class="cb-primary cbi-go" data-cb-golden-pick>Use Your Golden Ticket'+icon('arrow',16)+'</button>':'<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a>';
-    return '<section class="cbi-bar cbi-topup cbi-xmas" aria-label="Christmas Eve Golden Tickets"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
-      '<div class="cbi-copy"><p class="cbi-kicker">'+(mine?'Golden Ticket':(live?'Christmas Eve · Ends at Midnight CT':'Christmas Eve · Starts at 4 PM CT'))+'</p><h2>'+(mine?'Pick Your Slab':'Golden Tickets & Sealed Pack Drops')+'</h2>'+
+    return '<section class="cbi-bar cbi-topup cbi-xmas" aria-label="Golden Tickets"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(mine?'Golden Ticket':(live?'Today Only · Ends at Midnight CT':'Staff Preview · Starts at '+new Date(x.startsAt).toLocaleTimeString('en-US',{hour:'numeric',timeZone:'America/Chicago'}).replace('12 AM','Midnight')+' CT'))+'</p><h2>'+(mine?'Pick Your Slab':'Golden Tickets & Sealed Pack Drops')+'</h2>'+
       '<p class="cbi-text">'+text+'</p>'+((slabs||!mine)?'<div class="cbx-row">'+(slabs?'<div class="cbx-slabs" aria-label="Golden Ticket Vault">'+slabs+'</div><span class="cbx-pick"><b>'+n(t.vaultCount)+' Slab'+(t.vaultCount===1?'':'s')+'</b> to Pick From</span>':'')+(mine?'':odds)+'</div>':'')+'</div>'+
       '<div class="cbi-side">'+(ms&&!mine?'<div class="cbi-clock" role="timer" aria-label="'+(live?'Time Left':'Starts In')+'" data-cb-countdown="'+esc(to)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>':'')+cta+'</div></section>';
   }
@@ -1652,9 +1668,9 @@
     const unit=(x,l)=>'<span class="cbi-u"><b>'+two(x)+'</b><small>'+l+'</small></span>';
     // ChatGPT-made present art (Cardbit project, Dec 21 2026), the same one in the picker after each paid pack.
     const art='<span class="cbt-burst cbt-present"><img alt="" src="/site/img/events/present.webp" width="640" height="640" decoding="async"></span>';
-    return '<section class="cbi-bar cbi-topup cbi-present" aria-label="Pick a Present"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
-      '<div class="cbi-copy"><p class="cbi-kicker">Tonight Only · Ends at Midnight CT</p><h2>Pick a Present</h2>'+
-      '<p class="cbi-text">After Every Paid Pack, <b>Pick 1 of 3 Presents</b>: Sparks, XP, Bonus Cardbits or a <b>Free Pack</b>.</p></div>'+
+    return '<section class="cbi-bar cbi-topup cbi-present" aria-label="Pick a Prize"><div class="cbi-art" aria-hidden="true">'+art+'</div>'+
+      '<div class="cbi-copy"><p class="cbi-kicker">'+(st.allDay?'Today':'Tonight')+' Only · Ends at Midnight CT</p><h2>Pick a Prize</h2>'+
+      '<p class="cbi-text">After Every Paid Pack, <b>Pick 1 of 3 Boxes</b>: Sparks, XP, Bonus Cardbits or a <b>Free Pack</b>.</p></div>'+
       '<div class="cbi-side"><div class="cbi-clock" role="timer" aria-label="Time Left" data-cb-countdown="'+esc(st.endsAt)+'">'+unit(Math.floor(ms/3600000),'Hrs')+unit(Math.floor(ms%3600000/60000),'Min')+unit(Math.floor(ms%60000/1000),'Sec')+'</div>'+
       '<a class="cb-primary cbi-go" href="#cb-pack-counter">Open a Pack'+icon('arrow',16)+'</a></div></section>';
   }
@@ -1738,13 +1754,13 @@
      "the slim one doesnt look good just use the old one"). At most two show: Double Giveaway Entries steps aside first, then the lowest of
      Rush > Pack Chase/Box Hunt > Slab Invasion > Top-Up Bonus. Page order stays as before. */
   function eventBars() {
-    const bars=[['xmas',xmasBar()],['grail',grailTicketBar()],['party',partyBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['surge',surgeBar()],['freepack',freePackBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
+    const bars=[['xmas',xmasBar()],['grail',grailTicketBar()],['mystery',mysteryBar()],['party',partyBar()],['frenzy',frenzyBar()],['topup',topupBonusBar()],['stock',stockingBar()],['surge',surgeBar()],['freepack',freePackBar()],['present',presentBar()],['deals',nightDealsBar()],['entries',giveawayBoostBar()],['rush',goldRushBar()],['inv',invasionBar()],['hunt',boxHuntBar()]].filter(b=>b[1]);
     let show=bars;
     if (show.length>2) show=show.filter(b=>b[0]!=='entries');
     // Trevor, Dec 20 2026 10:23 AM CT: "make sure that either bar replaces the double giveaway bar while they're live":
     // the gold (15%+) Top-Up Bonus bar or a Box Hunt bar hides Double Giveaway Entries.
     if (show.some(b=>b[0]==='hunt'||(b[0]==='topup'&&b[1].includes(' cbi-gold"')))) show=show.filter(b=>b[0]!=='entries');
-    if (show.length>2) { const rank=['xmas','grail','party','frenzy','rush','hunt','freepack','present','stock','surge','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
+    if (show.length>2) { const rank=['xmas','grail','mystery','party','frenzy','rush','hunt','freepack','present','stock','surge','deals','inv','topup'], keep=new Set(show.map(b=>b[0]).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b)).slice(0,2)); show=show.filter(b=>keep.has(b[0])); }
     // Double XP + Double Sparks (Dec 27 2026): Trevor asked for its own bar, so it doesn't count toward the two either.
     const db=state.giveawayBoost?.all&&state.bigRestock&&show.length>1?'':doubleBar(); if (db) { // never four bars: Massive Restock, Power Surge and the entries bar leave no room
       const i=show.findIndex(b=>b[0]==='topup'); show=[...show.slice(0,i+1),['double',db],...show.slice(i+1)]; }

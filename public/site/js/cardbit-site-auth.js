@@ -492,6 +492,10 @@
   const eventBonus = bits => { const v = topupEvent(); if (!v || !(bits > 0) || bits < (Number(v.minDollars) || 0) * 100) return 0; const b = Math.floor(bits * Number(v.pct) / 100); return v.capBits ? Math.min(Number(v.capBits), b) : b; };
   const endsCT = iso => { const t = new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }); return t === '12:00 AM' ? 'at Midnight CT' : t + ' CT'; };
   const eventLine = () => { const v = boosted() && !boosted().stacks ? null : topupEvent(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent"><b class="cbx-ft-head">+' + Number(v.pct) + '% Bonus On ' + (Number(v.minDollars) > 0 ? '$' + Number(v.minDollars) + '+ Top-Ups' : 'Every Top-Up') + ' Today</b><span class="cbx-ft-sub">' + (v.capBits ? 'Up to ' + num(v.capBits) + ' Bonus Cardbits' : 'No Cap') + '. Ends ' + endsCT(v.endsAt) + '.' + (firstTopup() ? ' Adds to Your First Top-Up Bonus.' : '') + '</span></span>' : ''; };
+  // Mystery Bonus (Jan 3 2027; app/site/promos/mystery-bonus.server.ts): the server rolls it when the payment is credited, so this
+  // only says what a top-up can get. Not with Double Cardbits, like there.
+  const mystery = bits => { try { const v = window.CardbitStoreContext?.state?.()?.mysteryBonus; return v && Date.parse(v.endsAt) > Date.now() && !(boosted() && !boosted().stacks) && (bits == null || bits >= Number(v.minDollars) * 100) ? v : null; } catch { return null; } };
+  const mysteryLine = () => { const v = mystery(); return v ? '<span class="cbx-guarantee cbx-firsttopup cbx-topupevent"><b class="cbx-ft-head">Mystery Bonus On $' + Number(v.minDollars) + '+ Top-Ups ' + (v.allDay ? 'Today' : 'Tonight') + '</b><span class="cbx-ft-sub">A Random +' + v.odds.map(o => o.pct + '% (' + o.chance + '% Chance)').join(', ') + '. Revealed After You Pay. Ends ' + endsCT(v.endsAt) + '.</span></span>' : ''; };
   // Free Pack Spin (Trevor, Dec 16 2026): state.account.topupSpin.offer while a topup_spin event runs and this account
   // hasn't earned it yet: a $20+ top-up earns one free pack spin (the spin window opens after the top-up is credited).
   const spinOffer = () => { try { const v = window.CardbitStoreContext?.state?.()?.account?.topupSpin?.offer; return v && Date.parse(v.endsAt) > Date.now() ? v : null; } catch { return null; } };
@@ -664,7 +668,7 @@
   }
 
   const PROMO_ROW = '<div class="cbs-promo" data-cbs-promo></div>';
-  const offerLines = pack => eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount', Boolean(pack));
+  const offerLines = pack => mysteryLine() + eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine(pack ? 'Added to This Purchase' : 'Added to Any Amount', Boolean(pack));
   // A first top-up code typed in the Promo Code box: it is on the account now, so the lines above the box change instead of this checkout.
   function sheetCode(offer) {
     codeClaimed(offer);
@@ -730,10 +734,12 @@
     const parts = [].concat(extra - evb > 0 ? [num(extra - evb) + ' Bonus'] : [], dbl ? [num(ft + evb) + ' Double Cardbits Bonus'] : evb > 0 ? [num(evb) + ' Today’s Bonus'] : [], ft > 0 && !dbl ? [num(ft) + ' First Top-Up Bonus'] : [], tp > 0 ? [num(tp) + ' New Collector Bonus'] : [], r2 > 0 ? [num(r2) + ' Round Two Bonus'] : [], mb > 0 ? [num(mb) + ' Top-Up Boost'] : [],
       un.signup > 0 ? [num(un.signup) + ' Sign-Up Cardbits Unlocked'] : [], un.sell > 0 ? [num(un.sell) + ' Locked Cardbits Unlocked'] : []);
     if (un.signup + un.sell > 0) parts.unshift(num(bits - extra) + ' Cardbits');
+    const mys = ok && mystery(S.amount) ? '<em class="cbs-mystery">Plus a Mystery Bonus: 10% to 50% More</em>' : ok && mystery() ? '<em class="cbs-hint">Mystery Bonus From $' + Number(mystery().minDollars) + '</em>' : '';
     q('[data-cbs-opens]').innerHTML = !ok
       ? (S.amount > TOPUP_MAX ? 'The Most You Can Add at Once Is ' + usd(TOPUP_MAX) + '.' : S.pack && validCustom(S.amount) ? 'Enter ' + usd(coverFor(S.need)) + ' or More to Cover the Pack.' : 'Enter ' + usd(TOPUP_MIN) + ' or More.')
       : un.signup + un.sell > 0 ? '<em>' + parts.join(' + ') + '</em>'
       : (parts.length ? '<em>Includes ' + parts.join(' + ') + '</em>' : S.amount < BONUS_FROM && S.amount >= 25000 ? '<em class="cbs-hint">5% Bonus From ' + usd(BONUS_FROM) + '</em>' : '');
+    if (mys) q('[data-cbs-opens]').insertAdjacentHTML('beforeend', mys);
     const r2Btn = q('[data-cbx=round-two]');
     if (r2Btn) r2Btn.hidden = !roundTwo() || S.amount >= Number(roundTwo().minDollars) * 100;
     const mewEl = q('[data-cbs-mew]'), mewBoxEl = q('[data-cbs-mewbox]'), mewHtml = ok ? mewBox(S.amount) : '';
@@ -1010,6 +1016,9 @@
         document.head.append(m);
         try { window.CardbitAds?.purchased(); } catch {}
       }
+      // Mystery Bonus (Jan 3 2027): the box to open, before the pack or the summary that says what it held.
+      const box = (last.extras || []).find(x => x.key === 'mystery');
+      if (box) { try { await window.CardbitPresents?.mystery?.({ bits: box.bits, pct: last.mysteryPct }); } catch (e) { console.error('[cardbit] mystery bonus', e); } if (dlg !== me) return; }
       // Buy & Open: the pack the shopper paid for opens now (the server checks the balance and price again).
       if (afterPaid) {
         const run = afterPaid; afterPaid = null;
@@ -1129,7 +1138,7 @@
       ? head('Buy & Open', 'Buy ' + esc(packName) + ' for ' + usd(buyState.amount),
           (pack.count > 1 ? 'Pay Once and Your Packs Open Right Away.' : 'Pay Once and Your Pack Opens Right Away.') +
           (leftOver > 0 ? ' The Extra <b>' + num(leftOver) + ' Cardbits</b> Stay in Your Balance.' : '') +
-          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : '') + eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine('Added to Any Amount Below', true), false)
+          (fp ? '<span class="cbx-guarantee"><b>First Pack Guarantee:</b> If Your Cards Are Worth Less Than the Pack Price, We Add the Difference Back: Up to ' + num(fp.capBits) + ' Bonus Cardbits.</span>' : '') + mysteryLine() + eventLine() + spinLine() + boostLine() + roundTwoLine() + firstTopupLine('Added to Any Amount Below', true), false)
       : '';
     open('Buy Cardbits',
       // Parentheses matter: without them `packHead || head(...) + form` dropped the whole form in Buy & Open (Dec 5 2026 live bug).

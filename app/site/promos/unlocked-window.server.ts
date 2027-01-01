@@ -10,6 +10,7 @@
 //   - The features the Top-Up Lock held (app/site/promos/unlock.server.ts).
 // Shown once per browser per account, only for a first top-up credited after the locks went live and within 7 days.
 import type { PrismaClient } from "@prisma/client";
+import { MYSTERY_NOTE } from "./mystery-bonus.server";
 import { balanceOf } from "../core/ledger.server";
 import { unlocksView } from "../engage/unlocks.server";
 import { FIRST_TOPUP_KEY, firstTopupConfig, firstTopupOffer, isDoubleRow } from "./first-topup.server";
@@ -71,7 +72,7 @@ export async function unlockedWindowView(db: PrismaClient, customer: Customer, n
   const lines = [
     ...(usePass
       ? [{ key: "topup", label: "Pack Pass Monthly Cardbits", bits: pass!.paidBits }, { key: "bonus", label: "Pack Pass Bonus", bits: pass!.bonusBits }]
-      : [{ key: "topup", label: "Your Top-Up", bits: topup!.baseBits }, { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) }, { key: "event", label: "Top-Up Bonus Event", bits: double ? 0 : event }]),
+      : [{ key: "topup", label: "Your Top-Up", bits: topup!.baseBits }, { key: "bonus", label: "Top-Up Bonus", bits: Math.max(0, bonusRow?.delta ?? 0) }, { key: "event", label: eventRow?.note?.startsWith(MYSTERY_NOTE) ? "Mystery Bonus" : "Top-Up Bonus Event", bits: double ? 0 : event }]),
     { key: "first", label: double ? "Double Cardbits Bonus" : "First Top-Up Bonus", bits: sum(FIRST_TOPUP_KEY) + (double ? event : 0) },
     { key: "twopack", label: "New Collector Bonus", bits: sum(TWO_PACK_KEY) },
     // Also paid by the credit transaction with ref = the top-up (Dec 18 2026: these were missing from the window).

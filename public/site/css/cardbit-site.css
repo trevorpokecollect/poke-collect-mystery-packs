@@ -2362,6 +2362,20 @@ a.cbi-art{display:block;color:inherit;text-decoration:none}
   #cardbit-store .cbi-half.cbi-double .cbi-art{align-self:center}
   #cardbit-store .cbi-half.cbi-double .cbi-copy h2{font-size:min(19px,4.9vw)}
 }
+#cardbit-store :is(.cbi-grailticket,.cbi-mystery) .cbx-row{display:flex;align-items:center;flex-wrap:wrap;margin-top:2px}
+#cardbit-store :is(.cbi-grailticket,.cbi-mystery) .cbx-odds{width:auto;max-width:none;margin:0;padding:0;font-size:12.5px;line-height:1.5;color:#b9cace;text-align:left}
+#cardbit-store :is(.cbi-grailticket,.cbi-mystery) .cbx-odds[open]{flex-basis:100%}
+#cardbit-store :is(.cbi-grailticket,.cbi-mystery) .cbx-odds summary{cursor:pointer;color:#7ff3ee;font-size:12.5px;font-weight:700;padding:4px 0}
+#cardbit-store :is(.cbi-grailticket,.cbi-mystery) .cbx-odds p{margin:2px 0 6px;max-width:none;text-align:left}
+/* Mystery Bonus (Jan 3 2027): one box after a top-up, in a window over the Buy window. */
+dialog.cbmyst{width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;color:#fff}
+dialog.cbmyst:not([open]){display:none}
+dialog.cbmyst::backdrop{background:none}
+.cbmyst .cbmyst-row{grid-template-columns:min(40%,220px);justify-content:center}
+.cbs-mystery{display:block;color:#35e1ff}
+#cardbit-store .cbt-burst.cbt-mystery{width:86px;height:86px;margin:-11px 0}
+#cardbit-store .cbt-burst.cbt-mystery img{filter:drop-shadow(0 0 12px #00e6e155)}
+#cardbit-store .cbt-burst.cbt-mystery b{position:absolute;left:0;right:12%;bottom:8%;color:#fff;font:800 34px/1 'Cardbit Outfit','Cardbit Outfit Fallback',system-ui,sans-serif;text-align:center;text-shadow:0 2px 6px #000,0 0 12px #00e6e1}
 /* Pick a Present bar (Dec 22 2026): the ChatGPT present art, sized to the half bar. */
 #cardbit-store .cbt-burst.cbt-present{width:86px;height:86px;margin:-11px 0}
 #cardbit-store .cbt-burst.cbt-present img{filter:drop-shadow(0 0 12px #00e6e155)}
@@ -2435,7 +2449,7 @@ button.cbpr-golden:disabled { cursor:default; opacity:1; }
 #cardbit-store .cbi-bar:not(.cbi-half) .cbt-burst.cbt-freepack{width:140px;height:140px}
 /* Three wrappers fill the box edge to edge; on phones that touched the bar's border and the words. */
 @media (max-width:600px){#cardbit-store .cbt-burst.cbt-freepack{box-sizing:border-box;padding:0 6px}}
-#cardbit-store .cbt-burst.cbt-grailticket{width:86px;height:86px;margin:-11px 0}
+#cardbit-store .cbt-burst.cbt-grailticket{width:86px;height:80px;margin:-4px 0}
 #cardbit-store .cbt-burst.cbt-grailticket img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #e6b65055)}
 @media (max-width:600px){#cardbit-store .cbt-burst.cbt-grailticket{box-sizing:border-box;padding:0 6px}}
 .cbpr-freepack { background:#0c1f22; border-color:#19aeb0; }

@@ -16,7 +16,7 @@ import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { levelsEnabled } from "../../lib/cardbit-levels.server";
 import { SITE_REWARDS_SHOP, featureOn } from "../../lib/cardbit-flags.server";
-import { liveEvent } from "../engage/events.server";
+import { liveEvent, longEvent } from "../engage/events.server";
 import { amountFor, oddsFor, payBonus, pickKind, type StockingKind } from "./stocking.server";
 
 type Tx = Prisma.TransactionClient;
@@ -94,14 +94,14 @@ export async function pickPresent(tx: Tx, customerId: string, openingId: string,
   const k = key(customerId, openingId);
   const row = await tx.appValue.findUnique({ where: { key: k } });
   const s = parse(row?.value);
-  if (!s) throw new PresentError("not_found", "This pack has no present.");
+  if (!s) throw new PresentError("not_found", "This pack has no prize to pick.");
   if (s.picked != null) return viewOf(s);
-  if (!Number.isInteger(index) || index < 0 || index >= s.gifts.length) throw new PresentError("invalid", "Pick one of the presents.");
+  if (!Number.isInteger(index) || index < 0 || index >= s.gifts.length) throw new PresentError("invalid", "Pick one of the boxes.");
   const o = await tx.siteOpening.findFirst({ where: { id: openingId, customerId }, select: { reversedAt: true, sealed: true, demo: true } });
-  if (!o || o.demo) throw new PresentError("not_found", "This pack has no present.");
-  if (o.reversedAt) throw new PresentError("reversed", "This pack was reversed, so its present is gone.");
+  if (!o || o.demo) throw new PresentError("not_found", "This pack has no prize to pick.");
+  if (o.reversedAt) throw new PresentError("reversed", "This pack was reversed, so its prize is gone.");
   if (o.sealed) throw new PresentError("sealed", "Open this pack first.");
-  if (Date.parse(s.at) + CLAIM_DAYS * 86_400_000 < now.getTime()) throw new PresentError("expired", "This present has expired.");
+  if (Date.parse(s.at) + CLAIM_DAYS * 86_400_000 < now.getTime()) throw new PresentError("expired", "This prize has expired.");
   const g = s.gifts[index];
   const paid = await payBonus(tx, customerId, openingId, { id: s.eventId, title: s.title, capBits: s.capBits }, g.kind, g.amount, now, "present");
   const next: Stored = { ...s, picked: index, pickedAt: now.toISOString(), paid };
@@ -119,7 +119,7 @@ export const PICK_MANY_MAX = 40;
  */
 export async function pickPresents(tx: Tx, customerId: string, openingIds: string[], index: number, now = new Date()): Promise<Record<string, PresentView>> {
   const ids = [...new Set(openingIds)];
-  if (!ids.length || ids.length > PICK_MANY_MAX || ids.some((id) => typeof id !== "string" || !id || id.length > 300)) throw new PresentError("invalid", "Review these presents again.");
+  if (!ids.length || ids.length > PICK_MANY_MAX || ids.some((id) => typeof id !== "string" || !id || id.length > 300)) throw new PresentError("invalid", "Review these prizes again.");
   const out: Record<string, PresentView> = {};
   let last: PresentError | null = null;
   for (const id of ids) {
@@ -139,5 +139,5 @@ export async function presentView(db: Db, now = new Date()) {
   const ev = await liveEvent(db, "pack_present", now);
   if (!ev) return null;
   const odds = oddsFor(ev.multiplier).map(([k, w]) => ({ kind: k, pct: w / 100 }));
-  return { id: ev.id, title: ev.title, richer: ev.multiplier >= 2, odds, endsAt: ev.endsAt.toISOString() };
+  return { id: ev.id, title: ev.title, richer: ev.multiplier >= 2, odds, allDay: longEvent(ev), endsAt: ev.endsAt.toISOString() };
 }

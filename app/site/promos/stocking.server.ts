@@ -134,7 +134,7 @@ export async function stockingsFor(db: Db, customerId: string, openingIds: strin
   return out;
 }
 
-const FREE_TITLE = { stocking: "Stocking Stuffers Free Pack", present: "Pick a Present Free Pack", chance: "Free Pack", popper: "Party Popper Free Pack", midnight: "New Year Free Pack", grail: "Grail Ticket" } as const;
+const FREE_TITLE = { stocking: "Stocking Stuffers Free Pack", present: "Pick a Prize Free Pack", chance: "Free Pack", popper: "Party Popper Free Pack", midnight: "New Year Free Pack", grail: "Grail Ticket" } as const;
 
 /** Every Free Pack won with a pack that can still be opened, oldest first: not used, not expired, its pack not reversed. */
 async function freeWaiting(db: Db, customerId: string, now: Date) {

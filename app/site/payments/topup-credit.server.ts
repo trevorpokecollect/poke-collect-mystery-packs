@@ -6,12 +6,13 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { REFERRAL_FRIEND_KEY } from "../engage/referrals.server";
 import { FIRST_TOPUP_KEY, isDoubleRow } from "../promos/first-topup.server";
+import { MYSTERY_NOTE } from "../promos/mystery-bonus.server";
 import { ROUND_TWO_KEY } from "../promos/round-two.server";
 import { TWO_PACK_KEY } from "../promos/two-pack.server";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
-export type TopupExtra = { key: "first" | "twopack" | "roundtwo" | "friend" | "boost"; label: string; bits: number };
+export type TopupExtra = { key: "first" | "twopack" | "roundtwo" | "friend" | "boost" | "mystery"; label: string; bits: number };
 
 const KINDS: { key: TopupExtra["key"]; label: string; prefix: (customerId: string) => string }[] = [
   { key: "first", label: "First Top-Up Bonus", prefix: (c) => FIRST_TOPUP_KEY + c },
@@ -32,7 +33,11 @@ export async function topupBonuses(db: Db, t: Credited): Promise<{ bonusBits: nu
     key: k.key, label: double && k.key === "first" ? "Double Cardbits Bonus" : k.label,
     bits: rows.filter((r) => r.idempotencyKey.startsWith(k.prefix(t.customerId))).reduce((s, r) => s + r.delta, 0) + (k.key === "first" ? event : 0),
   })).filter((x) => x.bits > 0);
-  return { bonusBits: t.bonusBits - event, extras };
+  // Mystery Bonus (Jan 3 2027): its own line, and the window that reveals it reads it from here.
+  const m = t.eventBits ? await db.siteLedger.findUnique({ where: { idempotencyKey: `topup:${t.id}:event` }, select: { delta: true, note: true } }) : null;
+  const mystery = m?.note?.startsWith(MYSTERY_NOTE) ? m.delta : 0;
+  if (mystery) extras.push({ key: "mystery", label: "Mystery Bonus", bits: mystery });
+  return { bonusBits: t.bonusBits - event - mystery, extras };
 }
 
 /** Everything the top-up added: its Cardbits, its bonus, and the extras above. */

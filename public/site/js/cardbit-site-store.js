@@ -613,7 +613,7 @@
       if (!used) { n.type = 'button'; n.setAttribute('data-cb-golden-pick', ''); }
       const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = GOLDEN_ART;
       const text = el('div');
-      text.append(el('small', 'cbpr-stocking-kicker', preview ? 'Christmas Eve' : used ? 'Slab Picked' : 'Tap to Pick Your Slab'),
+      text.append(el('small', 'cbpr-stocking-kicker', preview ? 'Staff Preview' : used ? 'Slab Picked' : 'Tap to Pick Your Slab'),
         el('b', '', preview ? 'Golden Ticket (Preview)' : tickets.length > 1 ? tickets.length + ' Golden Tickets!' : 'Golden Ticket #' + one.n + '!'),
         el('small', '', preview ? 'Staff Preview: No Real Ticket Was Used.' : used ? 'Your Slab Is in Your Vault.' : 'Choose Any Slab From the Golden Ticket Vault.'));
       n.append(icon, text); out.push(n);
@@ -849,8 +849,8 @@
     const ov = el('div', 'cbgp' + (reduced() ? ' is-still' : ''));
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'cbgp-h');
     const box = el('div', 'cbgp-box');
-    const kick = el('p', 'cbgp-kicker', batch.length > 1 ? 'Pick a Present · ' + batch.length + ' Packs' : 'Pick a Present');
-    const h = el('h2', 'cbgp-h', batch.length > 1 ? 'Tap a Present for All ' + batch.length + ' Packs' : 'Tap a Present');
+    const kick = el('p', 'cbgp-kicker', batch.length > 1 ? 'Pick a Prize · ' + batch.length + ' Packs' : 'Pick a Prize');
+    const h = el('h2', 'cbgp-h', batch.length > 1 ? 'Tap a Box for All ' + batch.length + ' Packs' : 'Tap a Box');
     h.id = 'cbgp-h';
     const status = el('p', 'cbgp-status'); status.setAttribute('aria-live', 'polite');
     const row = el('div', 'cbgp-row');
@@ -859,7 +859,7 @@
     if (!still) presentVideo('open'); // warm the open clip so a tap starts it at once
     for (let i = 0; i < 3; i++) {
       const b = el('button', 'cbgp-gift'); b.type = 'button'; b.style.setProperty('--i', i);
-      b.setAttribute('aria-label', 'Present ' + (i + 1));
+      b.setAttribute('aria-label', 'Prize Box ' + (i + 1));
       // ChatGPT-made clips (drop + open, Dec 21 2026); still picture for reduced motion.
       const art = still ? el('img', 'cbgp-img') : presentVideo('drop');
       if (still) { art.alt = ''; art.src = PRESENT_ART; art.width = 320; art.height = 320; art.decoding = 'async'; }
@@ -871,7 +871,7 @@
     const acts = el('div', 'cbgp-acts');
     const later = el('button', 'cb-secondary cbgp-later', 'Pick Later'); later.type = 'button';
     acts.append(later);
-    const fine = el('p', 'cbgp-fine', 'Every Present Has a Bonus Inside: Sparks, XP, Bonus Cardbits or a Free Pack.');
+    const fine = el('p', 'cbgp-fine', 'Every Box Has a Prize Inside: Sparks, XP, Bonus Cardbits or a Free Pack.');
     const stage = el('div', 'cbgp-stage'); // the picked present's reward card rises here
     box.append(kick, h, stage, row, status, acts, fine);
     ov.append(box);
@@ -901,7 +901,7 @@
       picking = true; ov.classList.add('is-picking'); b.classList.add('is-chosen');
       gifts.forEach(x => { x.disabled = true; });
       later.disabled = true;
-      status.textContent = batch.length > 1 ? 'Opening Your Presents…' : 'Opening Your Present…';
+      status.textContent = batch.length > 1 ? 'Opening Your Boxes…' : 'Opening Your Box…';
       // The open clip starts at once (shake, then burst at ~0.9 s); the prize labels pop when it bursts.
       const vid = b.querySelector('video.cbgp-vid'), t0 = performance.now();
       if (vid) setVid(vid, 'open', true);
@@ -912,18 +912,18 @@
         if (vid) setVid(vid, 'drop', false, true);
         picking = false; ov.classList.remove('is-picking'); b.classList.remove('is-chosen');
         gifts.forEach(x => { x.disabled = false; }); later.disabled = false;
-        status.textContent = (err && err.message) || 'That Present Didn\u2019t Open. Try Again.';
+        status.textContent = (err && err.message) || 'That Box Didn\u2019t Open. Try Again.';
         return;
       }
       if (vid) { const wait = 1000 - (performance.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait)); }
       picking = false; opened = true; ov.classList.remove('is-picking'); ov.classList.add('is-open');
-      h.textContent = batch.length > 1 ? 'Your Presents' : 'Your Present';
+      h.textContent = batch.length > 1 ? 'Your Prizes' : 'Your Prize';
       if (batch.length === 1) {
         const pv = results[0];
         gifts.forEach((x, k) => { if (k !== pv?.picked) fill(x, pv?.gifts?.[k], false); });
         const g = pv?.gifts?.[pv.picked];
         if (g) { b.classList.toggle('is-big', g.kind === 'bits_big' || g.kind === 'free_pack'); stage.replaceChildren(rewardCard(g)); stage.classList.add('is-on'); }
-        status.textContent = g ? 'You Got ' + stockingLine(g) : 'Present Opened.';
+        status.textContent = g ? 'You Got ' + stockingLine(g) : 'Box Opened.';
         if (g && g.kind === 'free_pack') {
           const go = el('button', 'cb-primary', 'Open My Free Pack'); go.type = 'button'; go.setAttribute('data-cbw-open', 'topup');
           acts.prepend(go);
@@ -932,7 +932,7 @@
         // Many packs: one reward card per kind with the total from every pack.
         const sums = presentSums(results);
         stage.replaceChildren(...sums.map(rewardCard)); stage.classList.add('is-on', 'is-many');
-        status.textContent = 'You Opened ' + results.length + (results.length === 1 ? ' Present.' : ' Presents.');
+        status.textContent = 'You Opened ' + results.length + (results.length === 1 ? ' Box.' : ' Boxes.');
         if (sums.some(g => g.kind === 'free_pack')) {
           const go = el('button', 'cb-primary', 'Open My Free Pack'); go.type = 'button'; go.setAttribute('data-cbw-open', 'topup');
           acts.prepend(go);
@@ -972,9 +972,9 @@
     else if (free) { n.type = 'button'; n.setAttribute('data-cbw-open', 'topup'); }
     const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = PRESENT_ART;
     const text = el('div'), many = waiting.length > 1;
-    text.append(el('small', 'cbpr-stocking-kicker', 'Pick a Present'),
-      el('b', '', waiting.length ? (many ? waiting.length + ' Presents Are Waiting' : 'Your Present Is Waiting') : 'You Got ' + sums.map(sumLine).join(', ')),
-      el('small', '', waiting.length ? (many ? 'Tap to Pick One for All ' + waiting.length + ' Packs.' : 'Three Presents, One Is Yours. Tap to Pick.')
+    text.append(el('small', 'cbpr-stocking-kicker', 'Pick a Prize'),
+      el('b', '', waiting.length ? (many ? waiting.length + ' Prizes Are Waiting' : 'Your Prize Is Waiting') : 'You Got ' + sums.map(sumLine).join(', ')),
+      el('small', '', waiting.length ? (many ? 'Tap to Pick One for All ' + waiting.length + ' Packs.' : 'Three Boxes, One Is Yours. Tap to Pick.')
         : free ? 'Tap to Open Your Free Pack. It Waits in Your Account for 7 Days.' : 'Added to Your Account.'));
     n.append(icon, text);
     return n;
@@ -995,16 +995,52 @@
     if (old && old.getAttribute('data-cbgp-banner') === String(waiting.length)) return;
     old?.remove();
     const many = waiting.length > 1, by = new Date(Math.min(...waiting.map(w => Date.parse(w.pres.expiresAt))));
-    const box = el('section', 'cbw-pack cbgp-banner'); box.setAttribute('data-cbgp-banner', String(waiting.length)); box.setAttribute('aria-label', 'Presents Waiting');
+    const box = el('section', 'cbw-pack cbgp-banner'); box.setAttribute('data-cbgp-banner', String(waiting.length)); box.setAttribute('aria-label', 'Prizes Waiting');
     const copy = el('div', 'cbw-pack-copy');
-    copy.append(el('p', 'cbw-pack-kicker', 'Pick a Present'), el('h2', '', many ? waiting.length + ' Presents Are Waiting' : 'Your Present Is Waiting'),
-      el('p', '', (many ? 'Pick One Present and It Opens in All ' + Math.min(waiting.length, PICK_MANY_MAX) + ' Packs.' : 'Three Presents, One Is Yours.') + ' Pick by ' + by.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + '.'));
-    const go = el('button', 'cb-primary', many ? 'Pick My Presents' : 'Pick My Present'); go.type = 'button'; go.addEventListener('click', () => pickWaiting());
+    copy.append(el('p', 'cbw-pack-kicker', 'Pick a Prize'), el('h2', '', many ? waiting.length + ' Prizes Are Waiting' : 'Your Prize Is Waiting'),
+      el('p', '', (many ? 'Pick One Box and It Opens in All ' + Math.min(waiting.length, PICK_MANY_MAX) + ' Packs.' : 'Three Boxes, One Is Yours.') + ' Pick by ' + by.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + '.'));
+    const go = el('button', 'cb-primary', many ? 'Pick My Prizes' : 'Pick My Prize'); go.type = 'button'; go.addEventListener('click', () => pickWaiting());
     box.append(copy, go);
     main.prepend(box);
   }
   window.addEventListener('cardbit:storefront-rendered', () => requestAnimationFrame(paintPresents));
+  // Mystery Bonus (Trevor, Dec 31 2026): one box after a $25+ top-up. The bonus is already on the account; opening the box
+  // only shows it. A modal window of its own, because the Buy window under it is one. Resolves when it closes.
+  function mysteryBox({ bits, pct }) {
+    return new Promise(resolve => {
+      const still = reduced(), from = document.activeElement;
+      const ov = el('dialog', 'cbgp cbmyst' + (still ? ' is-still' : '')); ov.setAttribute('aria-labelledby', 'cbmyst-h');
+      const box = el('div', 'cbgp-box'), h = el('h2', 'cbgp-h', 'Open Your Mystery Bonus'); h.id = 'cbmyst-h';
+      const status = el('p', 'cbgp-status', 'Tap the Box.'); status.setAttribute('aria-live', 'polite');
+      const row = el('div', 'cbgp-row cbmyst-row'), b = el('button', 'cbgp-gift'); b.type = 'button'; b.setAttribute('aria-label', 'Open the Box');
+      const art = still ? el('img', 'cbgp-img') : presentVideo('drop');
+      if (still) { art.alt = ''; art.src = PRESENT_ART; art.width = 320; art.height = 320; } else { presentVideo('open'); setTimeout(() => playVid(art), 150); }
+      b.append(art); row.append(b);
+      const stage = el('div', 'cbgp-stage'), acts = el('div', 'cbgp-acts'), go = el('button', 'cb-primary', 'Open It'); go.type = 'button';
+      acts.append(go);
+      box.append(el('p', 'cbgp-kicker', 'Mystery Bonus'), h, stage, row, status, acts); ov.append(box);
+      let opened = false, done = false;
+      const close = () => { if (done) return; done = true; if (ov.open) ov.close(); ov.remove(); from?.focus?.({ preventScroll: true }); resolve(); };
+      const open = async () => {
+        if (opened) return; opened = true; b.disabled = go.disabled = true; b.classList.add('is-chosen'); ov.classList.add('is-picking');
+        if (!still) { setVid(art, 'open', true); await new Promise(r => setTimeout(r, 1000)); }
+        if (done) return;
+        const big = pct >= 30;
+        ov.classList.remove('is-picking'); ov.classList.add('is-open'); b.classList.toggle('is-big', big);
+        stage.replaceChildren(rewardCard({ kind: big ? 'bits_big' : 'bits', amount: bits })); stage.classList.add('is-on');
+        h.textContent = pct ? '+' + pct + '% Bonus!' : 'Your Mystery Bonus';
+        status.textContent = '+' + fmt(bits) + ' Bonus Cardbits Added to Your Account.';
+        go.textContent = 'Continue'; go.disabled = false; go.focus();
+      };
+      b.addEventListener('click', open);
+      go.addEventListener('click', () => opened ? close() : open());
+      ov.addEventListener('cancel', e => { e.preventDefault(); close(); });
+      (document.querySelector('#cardbit-store') || document.body).append(ov);
+      ov.showModal(); go.focus({ preventScroll: true });
+    });
+  }
   window.CardbitPresents = Object.freeze({
+    mystery: mysteryBox,
     // Fills `slot` on the combined summary; the picker opens by itself for packs that never showed theirs.
     summary(slot, openingIds) {
       const ids = openingIds.map(String), n = groupNode(ids);
@@ -1025,10 +1061,10 @@
     if (free) { n.type = 'button'; n.setAttribute('data-cbw-open', 'topup'); }
     const icon = el('img'); icon.alt = ''; icon.width = 34; icon.height = 34; icon.src = PRESENT_ART;
     const text = el('div');
-    const head = picked ? stockingLine(picked) : live ? 'Pick Your Present' : 'Present Expired';
-    const sub = picked ? (free ? 'Tap to Open Your Free Pack. It Waits in Your Account for 7 Days.' : 'Present ' + (pres.picked + 1) + ' of ' + (pres.count || 3) + '. Added to Your Account.')
-      : live ? 'Three Presents, One Is Yours. Tap to Pick.' : 'This Present Wasn\u2019t Picked in Time.';
-    text.append(el('small', 'cbpr-stocking-kicker', 'Pick a Present'), el('b', '', head), el('small', '', sub));
+    const head = picked ? stockingLine(picked) : live ? 'Pick Your Prize' : 'Prize Expired';
+    const sub = picked ? (free ? 'Tap to Open Your Free Pack. It Waits in Your Account for 7 Days.' : 'Box ' + (pres.picked + 1) + ' of ' + (pres.count || 3) + '. Added to Your Account.')
+      : live ? 'Three Boxes, One Is Yours. Tap to Pick.' : 'This Prize Wasn\u2019t Picked in Time.';
+    text.append(el('small', 'cbpr-stocking-kicker', 'Pick a Prize'), el('b', '', head), el('small', '', sub));
     n.append(icon, text);
     return n;
   }

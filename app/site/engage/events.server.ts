@@ -116,10 +116,11 @@ export const EVENT_KINDS = {
   slab_invasion: "Slab Invasion",
   topup_bonus: "Top-Up Bonus",
   topup_spin: "Free Pack",
+  topup_mystery: "Mystery Bonus",
   giveaway_entries: "Double Giveaway Entries",
   ev_boost: "EV Boost",
   pack_bonus: "Stocking Stuffers",
-  pack_present: "Pick a Present",
+  pack_present: "Pick a Prize",
   free_pack_chance: "Free Pack Chance",
   grail_ticket: "Grail Tickets",
   pass_discount: "Pack Pass First Month Off",
@@ -144,6 +145,8 @@ const NUMBER_RULES: Record<EventKind, { min: number; max: number; label: string 
   slab_invasion: { min: 0, max: 1, label: "Unused" },
   topup_bonus: { min: 1, max: 25, label: "Bonus percent" },
   topup_spin: { min: 5, max: 500, label: "Smallest top-up ($)" },
+  // Mystery Bonus (Jan 3 2027): each top-up of this many dollars or more gets a random 10% to 50% (app/site/promos/mystery-bonus.server.ts).
+  topup_mystery: { min: 5, max: 500, label: "Smallest top-up ($)" },
   // Double Giveaway Entries (Dec 17 2026): 2x or 3x paid Daily Giveaway entries + the same for Mail-In postcards.
   giveaway_entries: { min: 2, max: 3, label: "Entries multiplier (2 or 3)" },
   // EV Boost (Dec 17 2026): EV points added to the listed packs' band and loop ceiling (staff only, never public).
@@ -268,7 +271,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (kind === "topup_bonus" && capBits != null && (!Number.isInteger(capBits) || capBits < 100)) throw new EventError("Leave the cap empty for no cap, or set at least 100 Bonus Cardbits per top-up.");
   if (kind === "topup_spin" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the spin's average card value (100 to 3,000 Cardbits).");
   if (kind === "sellback_bonus" && (!Number.isInteger(capBits) || capBits! < 100 || capBits! > 3000)) throw new EventError("Set the highest card price that gets the Sell Back Bonus (100 to 3,000 Cardbits).");
-  if ((kind === "pack_bonus" || kind === "pack_present") && (!Number.isInteger(multiplier) || (capBits != null && (!Number.isInteger(capBits) || capBits < 100 || capBits > 3000)))) throw new EventError("Stocking Stuffers / Pick a Present odds are 1 or 2, and the Free Pack average is 100 to 3,000 Cardbits.");
+  if ((kind === "pack_bonus" || kind === "pack_present") && (!Number.isInteger(multiplier) || (capBits != null && (!Number.isInteger(capBits) || capBits < 100 || capBits > 3000)))) throw new EventError("Stocking Stuffers / Pick a Prize odds are 1 or 2, and the Free Pack average is 100 to 3,000 Cardbits.");
   if (kind === "power_surge" && (!Number.isInteger(multiplier) || b.packId)) throw new EventError("Power Surge covers every pack, and its odds are 1 or 2.");
   if (kind === "pass_discount" && !Number.isInteger(multiplier)) throw new EventError("Percent off must be a whole number (5 to 50).");
   // Sell Back Bonus: packId may list the packs whose pools the cards must fit, comma-separated (Dec 10 2026).
@@ -276,6 +279,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (kind !== "sellback_bonus" && kind !== "slab_invasion" && kind !== "ev_boost" && packIds.length > 1) throw new EventError("Pick one pack.");
   if (kind === "free_pack_chance" && (packIds.length || !Number.isInteger(multiplier) || (capBits != null && (!Number.isInteger(capBits) || capBits < 100 || capBits > 3000)))) throw new EventError("Free Pack Chance covers every pack, needs a whole number (5 to 100), and its Free Pack average is 100 to 3,000 Cardbits.");
   if (kind === "grail_ticket" && (packIds.length || !Number.isInteger(multiplier) || !Number.isInteger(capBits) || capBits! < 1 || capBits! > 100)) throw new EventError("Grail Tickets cover every pack, need a whole number (20 to 5,000), and 1 to 100 tickets.");
+  if (kind === "topup_mystery" && (packIds.length || !Number.isInteger(multiplier))) throw new EventError("Mystery Bonus is for top-ups (no pack) and needs a whole number of dollars.");
   if (kind === "big_restock" && packIds.length) throw new EventError("Massive Restock covers every pack.");
   if (kind === "slab_invasion" && !packIds.length) throw new EventError("Pick the packs the slabs go into.");
   if (kind === "ev_boost" && !packIds.length) throw new EventError("Pick the packs that get the EV Boost.");
@@ -289,7 +293,7 @@ export async function createEvent(db: PrismaClient, actor: string, b: Record<str
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) throw new EventError("Set a start and an end after it.");
   if (endsAt.getTime() - startsAt.getTime() > MAX_DAYS * 86_400_000) throw new EventError(`Events last at most ${MAX_DAYS} days.`);
   if (endsAt <= new Date()) throw new EventError("That end time has already passed.");
-  const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : kind === "giveaway_entries" ? (multiplier === 3 ? "Triple Giveaway Entries" : EVENT_KINDS[kind]) : kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" || kind === "grail_ticket" || kind === "power_surge" || kind === "big_restock" ? EVENT_KINDS[kind] : kind === "pass_discount" ? `${multiplier}% Off Your First Pack Pass Month` : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
+  const title = String(b.title ?? "").trim().slice(0, 60) || (kind === "sellback_bonus" ? EVENT_KINDS[kind] : kind === "giveaway_entries" ? (multiplier === 3 ? "Triple Giveaway Entries" : EVENT_KINDS[kind]) : kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" || kind === "grail_ticket" || kind === "power_surge" || kind === "big_restock" || kind === "topup_mystery" ? EVENT_KINDS[kind] : kind === "pass_discount" ? `${multiplier}% Off Your First Pack Pass Month` : `${EVENT_KINDS[kind]}${multiplier === 2 ? "" : ` ×${multiplier}`}`);
   const row = await db.siteEvent.create({ data: { kind, title, multiplier, capBits: kind === "bits_back" || kind === "sellback_bonus" || kind === "topup_bonus" || kind === "topup_spin" || kind === "pack_bonus" || kind === "pack_present" || kind === "free_pack_chance" || kind === "grail_ticket" ? capBits : null, packId, series, startsAt, endsAt, createdBy: actor.slice(0, 120) } });
   clearEventCache();
   return row;
@@ -380,7 +384,8 @@ export function dealText(e: { kind: string; multiplier: number; capBits?: number
     case "pack_sale": return `${n}% Off${packTitle ? " the " + packTitle : ""}`;
     case "topup_spin": return /\bevery\b/i.test(e.title ?? "") ? `A Free Pack for Every $${n} You Top Up` : `Free Pack With Your First $${n}+ Top-Up`;
     case "pack_bonus": return "A Surprise Bonus After Every Paid Pack";
-    case "pack_present": return "Pick a Present After Every Paid Pack";
+    case "topup_mystery": return "A Mystery Bonus on Bigger Top-Ups";
+    case "pack_present": return "Pick a Prize After Every Paid Pack";
     case "pass_discount": return `${n}% Off Your First Pack Pass Month`;
     case "topup_bonus": return `+${n}% Bonus Cardbits on Every Top-Up${e.capBits ? ` (Up to ${e.capBits.toLocaleString("en-US")})` : ""}`;
     default: return "";

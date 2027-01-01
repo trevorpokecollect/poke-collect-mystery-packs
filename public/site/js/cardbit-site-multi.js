@@ -544,7 +544,7 @@
   const hidden = () => { if (window.cardbitWelcomeRetest) return false; if (liveState()?.account?.welcomePack?.hidden) return true; try { return !!localStorage.getItem(hideKey()); } catch { return false; } };
   let spinDlg = null;
   // Where a waiting Free Pack came from (server: topupSpin.ready.source; none = a top-up).
-  const freeKicker = tr => ({ grail: 'Grail Ticket', chance: 'Free Pack Win', present: 'Pick a Present', stocking: 'Stocking Stuffer', popper: 'Party Popper', midnight: 'Happy New Year' })[tr.source] || 'Top-Up Bonus';
+  const freeKicker = tr => ({ grail: 'Grail Ticket', chance: 'Free Pack Win', present: 'Pick a Prize', stocking: 'Stocking Stuffer', popper: 'Party Popper', midnight: 'Happy New Year' })[tr.source] || 'Top-Up Bonus';
 
   // Trevor, Dec 8 2026: after winning the free pack his phone stayed zoomed in and he had to pinch out to re-centre the
   // site. If the page is zoomed when the window lands or closes, snap it back: iPhone Safari resets to 1x when the

@@ -37,7 +37,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     const body = !t
       ? { status: "NOT_FOUND" }
       : t.status === "CREDITED"
-        ? { status: "CREDITED", ...(await topupCreditedBits(db, t)), balance: await balanceOf(db, customer.id), ad, mewEntries: await mewTopupEntries(db, t.id) }
+        ? { status: "CREDITED", ...(await topupCreditedBits(db, t)), ...(t.eventBits > 0 && t.baseBits > 0 ? { mysteryPct: Math.round((t.eventBits * 100) / t.baseBits) } : {}), balance: await balanceOf(db, customer.id), ad, mewEntries: await mewTopupEntries(db, t.id) }
         : { status: t.status === "PENDING" ? "PENDING" : "REVERSED" };
     return new Response(JSON.stringify(body), { status: t ? 200 : 404, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   }

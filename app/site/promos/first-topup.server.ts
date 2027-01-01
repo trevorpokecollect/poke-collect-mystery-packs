@@ -129,8 +129,10 @@ export async function awardFirstTopup(tx: Prisma.TransactionClient, t: Pick<Site
   const offer = await firstTopupOffer(tx, t.customerId, { env, excludeTopupId: t.id, now: t.createdAt });
   if (!offer) return 0;
   if (await sameBuyerGot(tx, t, [FIRST_TOPUP_KEY])) return 0;
-  const ev = await tx.siteTopup.findUnique({ where: { id: t.id }, select: { eventBits: true } }).catch(() => null);
-  const amount = firstTopupPart(t.baseBits, ev?.eventBits ?? 0, offer, firstTopupConfig(env));
+  const ev = await tx.siteTopup.findUnique({ where: { id: t.id }, select: { eventBits: true, eventId: true } }).catch(() => null);
+  // A Mystery Bonus always adds to this one, whatever size it rolled (Jan 3 2027).
+  const mystery = !!ev?.eventId && (await tx.siteEvent.count({ where: { id: ev.eventId, kind: "topup_mystery" } })) > 0;
+  const amount = firstTopupPart(t.baseBits, mystery ? 0 : ev?.eventBits ?? 0, offer, firstTopupConfig(env));
   if (amount <= 0) return 0;
   const { replay } = await applyLedger(tx, {
     customerId: t.customerId, delta: amount, kind: "BONUS", idempotencyKey: FIRST_TOPUP_KEY + t.customerId, ref: t.id,

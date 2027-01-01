@@ -60,6 +60,7 @@ import { startFirstHour } from "../promos/hour-offer.server";
 import { firstCodes } from "../promos/first-code.server";
 import { roundTwoOffer } from "../promos/round-two.server";
 import { bigRestockView } from "../promos/big-restock.server";
+import { mysteryBonusView } from "../promos/mystery-bonus.server";
 import { doubleDayView, nightDealsView, topupEventView } from "../promos/topup-event.server";
 import { roundPrize } from "../promos/giveaway-prizes.server";
 import { drawWindow } from "../../giveaway/rules";
@@ -467,6 +468,8 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // Top-Up Bonus banner above the packs for every visitor (Trevor, Dec 17 2026: "make a big banner for it like the other events ... with a countdown").
   // Staff preview: the event as it will be at the preview time, else the live one.
   const topupBonus = (preview ? await topupEventView(db, preview).catch(() => null) : null) ?? (await topupEventView(db, now).catch(() => null));
+  // Mystery Bonus bar and the Buy window's line (Jan 3 2027); staff preview sees it early.
+  const mysteryBonus = (preview ? await mysteryBonusView(db, preview).catch(() => null) : null) ?? (await mysteryBonusView(db, now).catch(() => null));
   // Double Giveaway Entries bar above the packs (Dec 17 2026); staff see an upcoming one 36 h early.
   const boost = await boostView(db, customer?.email ?? null, now).catch(() => null);
   // Today's prize picture on the Double Giveaway Entries bar (Trevor, Dec 19 2026: "should have the current giveaway").
@@ -516,7 +519,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
   // The dark countdown in Monday Madness's place before it opens for the first time (Dec 28 2026). It says when, never what.
   const lurk = madnessTeaser(packViews.some((p) => p.id === MADNESS_ID), now);
   if (!customer) {
-    return { site: true, account: null, packs: packViews, singles, lurk, goldRush, topupBonus, giveawayBoost, nightDeals, bigRestock, stocking, surge, doubleDay, freePackChance, grailTickets, present, xmasEve, party, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
+    return { site: true, account: null, packs: packViews, singles, lurk, goldRush, topupBonus, mysteryBonus, giveawayBoost, nightDeals, bigRestock, stocking, surge, doubleDay, freePackChance, grailTickets, present, xmasEve, party, frenzy, holidayDeal, passDiscount, slabTierGlow, slabLite, pullReact, binder: [], openings: [], wants: [], shipments: [], history: [], orders: [] };
   }
   // Three database rounds instead of a dozen one after another (launch load, Dec 4 2026): everything that only needs
   // the customer id, then what needs their openings, then one price lookup for every card shown.
@@ -630,6 +633,7 @@ export async function storeState(db: PrismaClient, customer: SiteCustomer | null
     lurk,
     goldRush: goldRush ? { ...goldRush, progress: Math.min(goldRush.goal, goldRushProgress(openings, { packId: goldRush.packId, startUtc: Date.parse(goldRush.startsAt), endUtc: Date.parse(goldRush.endsAt) })) } : null,
     topupBonus,
+    mysteryBonus,
     giveawayBoost,
     nightDeals,
     bigRestock,

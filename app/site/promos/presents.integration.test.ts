@@ -10,7 +10,7 @@ const db = new PrismaClient({ datasources: { db: { url: url || "postgresql://loc
 
 describe("present view", () => {
   it("hides every gift until one is picked", () => {
-    const s = { eventId: "e", title: "Pick a Present", capBits: null, gifts: [{ kind: "sparks" as const, amount: 100 }, { kind: "bits" as const, amount: 50 }, { kind: "free_pack" as const, amount: 1 }], picked: null, at: new Date().toISOString() };
+    const s = { eventId: "e", title: "Pick a Prize", capBits: null, gifts: [{ kind: "sparks" as const, amount: 100 }, { kind: "bits" as const, amount: 50 }, { kind: "free_pack" as const, amount: 1 }], picked: null, at: new Date().toISOString() };
     const hidden = viewOf(s);
     expect(hidden.gifts).toBeUndefined();
     expect(JSON.stringify(hidden)).not.toContain("free_pack");
@@ -53,7 +53,7 @@ describe.skipIf(!url)("pick a present", () => {
 
   it("fills three hidden presents once, pays only the picked one, once", async () => {
     const ev = await event();
-    expect((await presentView(db))?.title).toBe("Pick a Present");
+    expect((await presentView(db))?.title).toBe("Pick a Prize");
     const o = await opening();
     const first = await fill(o);
     expect(first).toMatchObject({ eventId: ev.id, count: 3, picked: null });
