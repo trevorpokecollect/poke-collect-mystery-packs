@@ -2,6 +2,7 @@
 // 404 unless CARDBIT_SITE=on. Signed-out visitors go to sign-in. Rules: app/site/community/discord.server.ts.
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import db from "../db.server";
+import { RANKS, levelCap } from "../lib/cardbit-levels";
 import { currentCustomer } from "../site/core/auth.server";
 import { esc, htmlResponse, simplePage } from "../site/core/simple-page";
 import {
@@ -19,6 +20,12 @@ import {
 const on = () => process.env.CARDBIT_SITE === "on";
 const PATH = "/account/discord";
 const DISCORD_INVITE = "https://discord.gg/F9Z6jbgj4Y";
+
+/** "Rookie, Collector, ... or Infinite": every rank that has a Discord role at the current level cap. */
+const roleNames = () => {
+  const names = RANKS.filter((r) => r.minLevel <= levelCap()).map((r) => r.name);
+  return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+};
 
 /** Form posts must come from this site (blocks cross-site posts riding the session cookie). */
 function sameOrigin(request: Request) {
@@ -58,7 +65,7 @@ async function page(customerId: string, flash?: { ok?: string; error?: string })
     <ol class="fine steps"><li>Join the <a href="${DISCORD_INVITE}" target="_blank" rel="noopener">Cardbit Discord</a>.</li>
     <li>Link Discord here.</li>
     <li>In the Cardbit Discord, open the server menu (tap the server name), choose <b>Linked Roles</b>, tap the role you want (Pack Pass or your level role), connect <b>Cardbit</b> and tap <b>Finish</b>.</li></ol>
-    <p class="fine"><b>Level role:</b> Rookie, Collector, Curator, Archivist, Vaultkeeper, Legend or Mythic, following your level.<br><b>Pack Pass role:</b> the teal Pack Pass role comes with any active <a href="/pass">Pack Pass</a> plan (Plus, Pro or Ultimate) and drops off when the plan ends.<br>Roles update about once an hour. Just leveled up or joined Pack Pass? Tap <b>Update My Roles</b>.</p>`;
+    <p class="fine"><b>Level role:</b> ${roleNames()}, following your level.<br><b>Pack Pass role:</b> the teal Pack Pass role comes with any active <a href="/pass">Pack Pass</a> plan (Plus, Pro or Ultimate) and drops off when the plan ends.<br>Roles update about once an hour. Just leveled up or joined Pack Pass? Tap <b>Update My Roles</b>.</p>`;
 
   const feed =
     s.linked && pullsFeedConfigured()
