@@ -17,7 +17,8 @@ const LONG_PREVIEW_KINDS = ["free_pack_chance", "grail_ticket"];
 
 /** Event nights staff can preview from 6 h before the start: Gold Rush (Dec 16 2026) and the Japanese Pack sale
  * (Thu Dec 17 2026 6 PM CT = Dec 18 00:00Z, Trevor: "JP special only"). Add the next night's start here. */
-export const STAFF_PREVIEW_STARTS = [GOLD_RUSH.startUtc, Date.UTC(2026, 11, 18, 0, 0, 0)];
+// A function, not a list: missions.server.ts can still be loading when this file is (an import loop).
+export const staffPreviewStarts = () => [GOLD_RUSH.startUtc, Date.UTC(2026, 11, 18, 0, 0, 0)];
 
 /* Every event previews for staff (Trevor, Dec 17 2026: "make it active for staff accounts. That's how I want to do all
    previews from now on"): the start of any SiteEvent starting within the next 6 h joins the list above, read from the
@@ -50,7 +51,7 @@ export function staffPreviewAt(email: string | null | undefined, now = new Date(
   if (process.env.SITE_STAFF_PREVIEW === "off") return null;
   const t = now.getTime();
   if (t >= PREVIEW_PAUSED[0] && t < PREVIEW_PAUSED[1]) return null;
-  const starts = [...STAFF_PREVIEW_STARTS.map((at) => ({ at, lead: PREVIEW_LEAD_MS })), ...dynamicStarts].filter((s) => t >= s.at - s.lead && t < s.at).sort((a, b) => b.at - a.at);
+  const starts = [...staffPreviewStarts().map((at) => ({ at, lead: PREVIEW_LEAD_MS })), ...dynamicStarts].filter((s) => t >= s.at - s.lead && t < s.at).sort((a, b) => b.at - a.at);
   return starts.length ? new Date(starts[0].at + 60_000) : null;
 }
 
