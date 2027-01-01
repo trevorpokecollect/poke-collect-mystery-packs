@@ -18,7 +18,7 @@
     /* SITE: shared-pool packs taking over from Collector + Bit (Trevor, Dec 15 2026): Gold + Collector + Japanese pools (Japanese at most 40%), and English cards of the Bit, Wildcard and Booster pools. */
     crown: { name: 'Crown Edition', slug: 'crown', hue: '#ffc94d', line: 'One Premium English or Japanese Single', detail: 'Latch Holds Up a Glowing Gold Card Under a Crown.' },
     /* SITE: Emerald Pack (Trevor, Jan 1 2027), in Collector's place: any era, English and Japanese. */
-    emerald: { name: 'Emerald Edition', slug: 'emerald', hue: '#1fe06a', line: 'One English or Japanese Single', detail: 'Latch Folds His Arms in Front of a Giant Glowing Emerald.' },
+    emerald: { name: 'Emerald Edition', slug: 'emerald', hue: '#1fe06a', line: 'One English or Japanese Single', detail: 'Latch Happily Holds Up a Big Glowing Emerald.' },
     sapphire: { name: 'Sapphire Edition', slug: 'sapphire', hue: '#4f8dff', line: 'One English Single', detail: 'Latch Holds Up a Glowing Blue Card on Sapphire Foil.' },
     /* SITE: shared-pool Vintage Pack (Trevor, Dec 17 2026): WOTC through Black & White cards of the Gold, Grail, Collector, Mystery and Japanese pools + its own chases. */
     vintage: { name: 'Vintage Edition', slug: 'vintage', hue: '#e0a052', line: 'One Vintage English or Japanese Single', detail: 'Latch Inspects a Worn Vintage Card With a Magnifying Glass on Antique Copper Foil.' },
