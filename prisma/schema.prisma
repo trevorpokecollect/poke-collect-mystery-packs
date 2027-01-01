@@ -551,13 +551,14 @@ model CardbitSpin {
   prizeKind  String
   amount     Int?
   pullId     String?  @unique
-  copyId     String?  @unique // standalone site: the SiteCopy won from the spin's prize pool
+  copyId     String? // standalone site: the SiteCopy won from the spin's prize pool (again after a sell-back, so not unique)
   valueBits  Int? // card prizes: the card's Cardbit retail when won (Official Rules ARV caps)
   ipKey      String? // online site spins: the connection (IPv4, or IPv6 /64) for the accounts-per-connection limit; null for Mail-In and staff
   createdAt  DateTime @default(now())
 
   @@unique([shop, customerId, day, tier])
   @@index([shop, day, ipKey])
+  @@index([copyId])
 }
 
 model CardbitDemoAccount {

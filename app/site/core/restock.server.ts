@@ -2795,7 +2795,9 @@ export async function planPrizeFill(db: Db, states: Map<string, PoolState>, wait
 
 type PrizeShort = { target: FillTarget; need: number };
 /** Packs a Daily Spin / Spark Shop pool may borrow from when no free card fits (Trevor, Dec 3 2026). */
-export const PRIZE_DONORS = ["prism", "amethyst"]; // Booster, Wildcard
+export const PRIZE_DONORS = ["sapphire", "ember", "cobalt"]; // Sapphire, Japanese, Mystery (Jan 2027: Booster and Wildcard are off sale and empty)
+/** Sapphire lends only what its own list doesn't take (cards under 230). */
+const DONOR_MAX_BITS: Record<string, number> = { sapphire: 229 };
 /** A donor keeps at least this many packs' worth of cards; it never lends below that. */
 export const DONOR_MIN_PACKS = 20;
 
@@ -2826,7 +2828,7 @@ async function borrowForPrizes(db: PrismaClient, short: Map<string, PrizeShort[]
       for (let n = 0; n < g.need; n++) {
         let best: { c: SiteCopy; v: number; d: PoolState; score: number } | null = null;
         for (const x of cands) {
-          if (used.has(x.c.id) || !inRange(x.v, g.target) || ruleBreak(prize.pack, x.c, x.v)) continue;
+          if (used.has(x.c.id) || !inRange(x.v, g.target) || x.v > (DONOR_MAX_BITS[x.c.packId!] ?? Infinity) || ruleBreak(prize.pack, x.c, x.v)) continue;
           if ((have.get(x.c.printingKey) ?? 0) >= MAX_COPIES_PER_POOL) continue;
           if (prize.mix && capBreak(prize.pack, addType(prize.mix, x.c), prize.cards + 1, x.c)) continue;
           const d = donors.find((st) => st.pack.id === x.c.packId)!;

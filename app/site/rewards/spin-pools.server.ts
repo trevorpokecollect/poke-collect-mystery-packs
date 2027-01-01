@@ -56,13 +56,9 @@ export async function drawSiteSpinCard(tx: Tx, shop: string, customerId: string,
   if (!pool || pool.kind !== "spin") return null;
   await lockPool(tx, packId);
   await ensureBaseline(tx, packId, "spin");
-  const pooled = await tx.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, orderBy: { id: "asc" } });
-  // CardbitSpin.copyId is unique (one spin per won copy). A copy won by an earlier spin, sold back and restocked into a
-  // spin pool can't be won again, or the spin row insert fails with P2002 (nightly check, Dec 8-9 2026). Skip those copies.
-  const won = pooled.length
-    ? new Set((await tx.cardbitSpin.findMany({ where: { copyId: { in: pooled.map((c) => c.id) } }, select: { copyId: true } })).map((r) => r.copyId))
-    : new Set<string | null>();
-  const cands = pooled.filter((c) => !won.has(c.id));
+  // A copy won earlier, sold back and restocked can be won again. Skipping those (Dec 9 2026, when one copy could have only
+  // one spin row) emptied every pool: from Dec 25 to Jan 1 23,000 spins paid one card while the page still showed 91.
+  const cands = await tx.siteCopy.findMany({ where: { packId, status: "POOLED", ownerId: null }, orderBy: { id: "asc" } });
   if (!cands.length) return null;
   const values = await copyValues(tx, cands);
   const budget = SPIN_TOTAL_CAP_BITS - (await spinPrizeTotal(tx, shop));

@@ -156,7 +156,7 @@ describe.skipIf(!url)("prize pools", () => {
     expect(await db.siteCopy.count({ where: { packId: "spin-basic", status: "POOLED" } })).toBe(1);
   });
 
-  it("never re-awards a copy an earlier spin already won (sold back and pooled again); no unique-key 500", async () => {
+  it("a card won earlier, sold back and pooled again can be won again", async () => {
     await saveSiteSpinTier(db, "basic", [{ kind: "card", weight: 1 }, { kind: "sparks", min: 40, max: 60, weight: 0 }, { kind: "xp", min: 5, weight: 0 }]);
     const [card] = await stock("SpinAgain", 1, 300);
     await pool("spin-basic", [card.id]);
@@ -166,9 +166,10 @@ describe.skipIf(!url)("prize pools", () => {
     await db.siteCopy.update({ where: { id: card.id }, data: { status: "POOLED", packId: "spin-basic", ownerId: null } });
     const other = await newCustomer("spin2");
     const second = await dailySpin(db as never, SHOP, other.id, "basic");
-    expect(second.prizeKind).toBe("sparks");
-    expect(second.copyId ?? null).toBeNull();
-    expect(await db.siteCopy.count({ where: { id: card.id, status: "POOLED" } })).toBe(1);
+    expect(second.prizeKind).toBe("card");
+    expect(second.copyId).toBe(card.id);
+    expect(await db.siteCopy.findUniqueOrThrow({ where: { id: card.id } })).toMatchObject({ status: "VAULTED", ownerId: other.id });
+    expect(await db.cardbitSpin.count({ where: { copyId: card.id } })).toBe(2);
   });
 
   it("never awards a card over the spin's cap; it pays the top Sparks range instead", async () => {
@@ -292,26 +293,26 @@ describe.skipIf(!url)("prize pools", () => {
     expect(pooled.every((c) => c.packId === "sparks-shop")).toBe(true);
   });
 
-  it("a short prize pool borrows from Booster, closest to its average, and never below the donor floor", async () => {
+  it("a short prize pool borrows from Mystery, closest to its average, and never below the donor floor", async () => {
     const now = new Date();
-    // One printing holds at most 5 copies per pool, so spread the Booster pool over many printings.
+    // One printing holds at most 5 copies per pool, so spread the Mystery pool over many printings.
     const ids: string[] = [];
-    for (let i = 0, left = DONOR_MIN_PACKS * 5 + 4; left > 0; i++, left -= 5) ids.push(...(await stock(`Lend${i}`, Math.min(5, left), 300)).map((c) => c.id));
-    await pool("prism", ids);
-    expect(await db.siteCopy.count({ where: { packId: "prism", status: "POOLED" } })).toBe(DONOR_MIN_PACKS * 5 + 4);
+    for (let i = 0, left = DONOR_MIN_PACKS + 4; left > 0; i++, left -= 5) ids.push(...(await stock(`Lend${i}`, Math.min(5, left), 300)).map((c) => c.id));
+    await pool("cobalt", ids);
+    expect(await db.siteCopy.count({ where: { packId: "cobalt", status: "POOLED" } })).toBe(DONOR_MIN_PACKS + 4);
     await savePackEv(db, "spin-basic", { fillTargets: [{ minBits: 100, maxBits: 500, count: 2 }], autoDrafts: true });
     const r = await runAutoRestock(db, { force: true, now });
     expect(r.borrowed).toBe(2);
     expect(await db.siteCopy.count({ where: { packId: "spin-basic", status: "POOLED" } })).toBe(2);
-    expect(await db.siteCopy.count({ where: { packId: "prism", status: "POOLED" } })).toBe(DONOR_MIN_PACKS * 5 + 2);
+    expect(await db.siteCopy.count({ where: { packId: "cobalt", status: "POOLED" } })).toBe(DONOR_MIN_PACKS + 2);
     const notes = (await db.siteRestock.findMany({ where: { status: "LIVE", auto: true }, select: { packId: true, note: true } })).map((x) => `${x.packId}:${x.note}`);
-    expect(notes.some((n) => n.startsWith("prism:Lent To"))).toBe(true);
+    expect(notes.some((n) => n.startsWith("cobalt:Lent To"))).toBe(true);
     expect(notes.some((n) => n.startsWith("spin-basic:Borrowed From"))).toBe(true);
-    // Needs 8 more, but Booster may only lend down to its floor (2 more).
+    // Needs 8 more, but Mystery may only lend down to its floor (2 more).
     await savePackEv(db, "spin-basic", { fillTargets: [{ minBits: 100, maxBits: 500, count: 10 }], autoDrafts: true });
     const r2 = await runAutoRestock(db, { force: true, now: new Date(now.getTime() + 60_000) });
     expect(r2.borrowed).toBe(2);
-    expect(await db.siteCopy.count({ where: { packId: "prism", status: "POOLED" } })).toBe(DONOR_MIN_PACKS * 5);
+    expect(await db.siteCopy.count({ where: { packId: "cobalt", status: "POOLED" } })).toBe(DONOR_MIN_PACKS);
     // Full again: nothing borrowed.
     await savePackEv(db, "spin-basic", { fillTargets: [{ minBits: 100, maxBits: 500, count: 4 }], autoDrafts: true });
     const r3 = await runAutoRestock(db, { force: true, now: new Date(now.getTime() + 120_000) });
