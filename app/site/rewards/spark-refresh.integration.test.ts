@@ -114,6 +114,18 @@ describe.skipIf(!url)("Spark Shop refresh", () => {
     expect([...top, locked].every((c) => inA.has(c.id))).toBe(true);
   });
 
+  it("trades with a shared-pool pack, which has no Target EV (Pixel, Jan 1 2027), but not with other packs without one", async () => {
+    process.env.SITE_BLEND_PACKS = "sr-b=sr-a|jp60";
+    await db.sitePack.updateMany({ where: { id: { in: PACKS } }, data: { targetEvPct: null } });
+    const a = (await pool("sr-a")).map((c) => c.id);
+    const was = await facts("sr-b");
+    expect(await maybeRefreshSparkShop(db, JAN1)).toMatchObject({ swapped: 15, kept: 0, refused: [], packs: [{ packId: "sr-b", swapped: 15 }] });
+    expect((await pool("sr-a")).map((c) => c.id)).toEqual(a);
+    const now = await facts("sr-b");
+    expect([now.n, now.tiers]).toEqual([was.n, was.tiers]);
+    expect(Math.abs(now.ev - was.ev)).toBeLessThanOrEqual(0.51);
+  });
+
   it("undoes everything when a card is redeemed mid-refresh, then plans again without it", async () => {
     const [mine] = await pool("sparks-shop");
     const real = db.$transaction.bind(db);

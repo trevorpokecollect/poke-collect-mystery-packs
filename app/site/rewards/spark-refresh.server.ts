@@ -14,8 +14,9 @@
    nothing. Unset or "off" = no refresh. State: AppValue "site:spark-refresh". */
 import type { PrismaClient, SiteCopy } from "@prisma/client";
 import { chaseAppeal } from "../core/chase-appeal";
-import { copyKind, ensureBaseline, exactEvPct, fillTargets, inRange, lockPack, MAX_COPIES_PER_POOL, mythicOnlyByRefill, PoolGuardRefused, recordVersion, refreshEvBoost, RestockError, retailOf, ruleBreak, savedCopies, UNPOOLED_STATUSES, evBand, type FillTarget, type PoolState } from "../core/restock.server";
+import { copyKind, ensureBaseline, exactEvPct, fillTargets, inRange, lockPack, MAX_COPIES_PER_POOL, mythicOnlyByRefill, packEnded, PoolGuardRefused, recordVersion, refreshEvBoost, RestockError, retailOf, routeFloors, ruleBreak, savedCopies, UNPOOLED_STATUSES, evBand, type FillTarget, type PoolState } from "../core/restock.server";
 import { canReplace, centralHour, poolInfo, replaceIn, rotationEligible, sharedPools, SWAP_EV_ROOM, type PoolItem, type RotCard, type SharedPool } from "../core/rotation.server";
+import { isBlend } from "../store/blend";
 import { centralDay } from "../engage/grail-escape.server";
 import { SPARK_SHOP_POOL } from "./spark-shop.server";
 
@@ -138,6 +139,14 @@ async function recentlyLeft(db: PrismaClient, now: Date) {
   return new Set(rows.map((r) => r.printingKey));
 }
 
+/**
+ * Packs that may trade cards with the shop: those of a Fresh Shuffle, plus shared-pool packs on sale. They have no Target
+ * EV, so a Fresh Shuffle skips them, but Pixel and Sapphire own most of the cheap singles: without them only 29 of 82
+ * cards changed on Jan 1 2027. Their own pool and what they draw each keep their EV within SWAP_EV_ROOM.
+ */
+export const mayTrade = (p: Pack, now = new Date()) =>
+  !rotationEligible(p, now) || (isBlend(p.id) && p.active && p.kind === "pack" && !packEnded(p, now) && !!routeFloors(p));
+
 /** The plan from the live pools (writes nothing). `skip` = packs left out. */
 async function loadPlan(db: PrismaClient, skip: ReadonlySet<string>, now: Date) {
   await refreshEvBoost(db);
@@ -151,7 +160,7 @@ async function loadPlan(db: PrismaClient, skip: ReadonlySet<string>, now: Date) 
   const open = await db.siteRestock.findMany({ where: { status: "STAGED", packId: { in: all.map((p) => p.id) } }, select: { id: true, packId: true } });
   const waiting = open.length ? await db.siteCopy.groupBy({ by: ["restockId"], where: { restockId: { in: open.map((r) => r.id) }, status: { in: [...UNPOOLED_STATUSES, "POOLED"] } }, _count: { _all: true } }) : [];
   const busy = new Set(open.filter((r) => waiting.some((w) => w.restockId === r.id)).map((r) => r.packId));
-  const packs = all.filter((p) => !skip.has(p.id) && !busy.has(p.id) && !rotationEligible(p, now));
+  const packs = all.filter((p) => !skip.has(p.id) && !busy.has(p.id) && mayTrade(p, now));
   const [shopVals, vals] = await Promise.all([retailOf(db, shopRows), retailOf(db, rows)]);
   const valueOf = new Map<string, number>([...shopRows.map((c, i) => [c.id, shopVals[i] ?? 0] as const), ...rows.map((c, i) => [c.id, vals[i] ?? 0] as const)]);
   const pools = new Map<string, SiteCopy[]>();
