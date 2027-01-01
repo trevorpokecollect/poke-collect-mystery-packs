@@ -81,6 +81,9 @@ export const LADDER_MYTHIC_EVERY = 300;
 /** The Mythics together stay under this share (%) of the list's value. The first one may always be up to 1.5x the Mythic cutoff (Trevor, Dec 17 2026). */
 export const LADDER_MYTHIC_VALUE_PCT = 5;
 const FIRST_MYTHIC_X = 1.5;
+/** A Mythic already on the list stays until this share (%) of its value, so one or two pulls don't take it off: on Jan 1 2027
+ *  Crown's Detective Pikachu came and went 16 times as the list moved around the limit, with nobody pulling it. */
+export const LADDER_MYTHIC_KEEP_PCT = 7.5;
 
 /** Cutoff in Cardbits: the multiple of the price, to the nearest 5 (230 for 0.65 x 350). */
 const cutoff = (priceBits: number, x: number) => Math.round((priceBits * x) / 5) * 5;
@@ -130,7 +133,9 @@ export const LIST_RULES: Record<string, ListRule> = {
     // Dec 28 2026: Mythic 50,000-75,000 -> 40,000-82,500, so two graded slabs waiting in Drafts can follow the last one in range.
     size: 250, aimPct: 97, loPct: 95, hiPct: 98.89, minBits: 2400, maxBits: 82_500,
     // Trevor Dec 26 2026 (tapped "Yes, grow with stock (about 315 now)"): no set size; every eligible card but 10%.
-    autoSize: { min: 250, max: 600, reservePct: 10 },
+    // Jan 1 2027: 250 -> 150 at least. Held at 250 with too few cheap cards in stock, the list filled up with Epics (14%) and
+    // then gave up every Legendary and the Mythic to hold its value.
+    autoSize: { min: 150, max: 600, reservePct: 10 },
     tiers: [
       { name: "Common", pct: 40.27, min: 0 },
       { name: "Uncommon", pct: 30.67, min: 3825 },
@@ -244,11 +249,11 @@ export function autoListSize(rule: ListRule, cards: readonly ListCard[], prev?: 
   const a = rule.autoSize;
   if (!a) return rule.size;
   const fits = cards.filter((c) => !c.slab && listFits(rule, c));
-  const n = rule.ladder ? ladderRoom(rule, fits) : new Set(fits.map((c) => c.key)).size;
+  const n = ladderRoom(rule, fits);
   const size = Math.max(a.min, Math.min(a.max, Math.floor((n * (100 - a.reservePct)) / 100)));
   return prev != null && Math.abs(size - prev) < AUTO_SIZE_STEP ? prev : size;
 }
-/** The longest ladder list on which every tier up to Legendary can hold its share, so no tier runs short and the odds stay
+/** The longest list on which every tier up to Legendary can hold its share, so no tier runs short and the odds stay
  *  the same in every pack. Copies of one card count up to `copies`, Japanese cards up to their share. */
 function ladderRoom(rule: ListRule, fits: readonly ListCard[]) {
   const { tiers } = rule;
@@ -412,11 +417,11 @@ export function pickList(input: PickInput): PickResult {
   const want = tiers.map((t) => { const n = Math.round((rule.size * t.pct) / 100); return t.name !== MYTHIC ? n : rule.ladder ? Math.max(1, Math.round(rule.size / LADDER_MYTHIC_EVERY)) : Math.min(1, n); });
   // Ladder: the Mythics' share of the list's value has a limit. `out` = the card this one would replace.
   const top = tiers.length - 1;
-  const mythicFits = (c: ListCard, out?: ListCard) => {
+  const mythicFits = (c: ListCard, out?: ListCard, pct = LADDER_MYTHIC_VALUE_PCT) => {
     if (!rule.ladder || tierOf(c.v) !== top) return true;
     const others = [...list.values()].filter((x) => x !== out && tierOf(x.v) === top);
     if (!others.length && c.v <= tiers[top].min * FIRST_MYTHIC_X) return true;
-    return others.reduce((s, x) => s + x.v, c.v) <= (LADDER_MYTHIC_VALUE_PCT / 100) * rule.size * priceBits;
+    return others.reduce((s, x) => s + x.v, c.v) <= (pct / 100) * rule.size * priceBits;
   };
   // Trevor, Dec 27 2026 ("Collector apparently is sharing its mythic, so we need to change that"): a card no other pack can
   // draw is taken first. When only shared ones are left, the other lists give this one up at their next run (chaseOf).
@@ -435,9 +440,11 @@ export function pickList(input: PickInput): PickResult {
   // again) at every check during an invasion.
   const had = tiers.map(() => 0);
   for (const id of input.current) { const c = byId.get(id); if (c) had[tierOf(c.v)]++; }
-  for (const id of input.repick ? [] : input.current) {
+  // The top two tiers keep their places first, so a list that gets smaller drops cheaper cards.
+  const chaseFirst = [...input.current].sort((a, b) => Number(tierOf(byId.get(b)?.v ?? 0) >= top - 1) - Number(tierOf(byId.get(a)?.v ?? 0) >= top - 1));
+  for (const id of input.repick ? [] : chaseFirst) {
     const c = byId.get(id);
-    if (!c || c.slab || !free(c) || list.size >= rule.size) continue;
+    if (!c || c.slab || !open(c) || (c.jp && jp >= maxJp) || !mythicFits(c, undefined, LADDER_MYTHIC_KEEP_PCT) || list.size >= rule.size) continue;
     const i = tierOf(c.v);
     if (slabTiers.has(i) && count(i) >= Math.max(want[i], had[i])) continue; // a slab has this single's place
     put(c);
@@ -510,16 +517,19 @@ export function pickList(input: PickInput): PickResult {
     const pool = fits.filter((c) => !c.slab && open(c));
     const noMore = tiers.map((_, i) => full(i));
     // Singles make room for the slabs; a slab only gives its place back when no single can bring the EV in.
-    // The last Mythic stays (Dec 30 2026: Chase's Espeon was traded for a Legendary): it only goes when nothing else can
-    // bring the EV back into its range.
-    const lastTop = tiers[top].name === MYTHIC && count(top) <= want[top];
+    // The chases stay until somebody pulls them or the morning changes the list: the last Mythic (Dec 30 2026: Chase's Espeon
+    // was traded for a Legendary) and, since Jan 1 2027, every Legendary and Mythic up to its tier's share. That day Chase's
+    // and Crown's top cards were swapped out 152 times with nobody pulling them. Cheaper cards hold the value instead; a chase
+    // only goes when nothing else can bring the EV back into its range.
+    const nLeg = count(top - 1);
+    const chase = (x: ListCard, tx: number, sameTier: boolean) => tx >= top - 1 && (sameTier ? before.has(x.id) : tx === top || nLeg <= want[tx]);
     const evNow = listEvPct(on, priceBits) ?? rule.aimPct;
     const outside = evNow < rule.loPct || evNow > rule.hiPct;
-    for (const [sameTier, slab, giveTop] of [[true, false], [false, false], [true, true], [false, true], ...(outside ? [[false, false, true], [false, true, true]] : [])]) {
+    for (const [sameTier, slab, giveTop] of [[true, false], [false, false], [true, true], [false, true], ...(outside ? [[true, false, true], [false, false, true], [true, true, true], [false, true, true]] : [])]) {
       for (const x of on) {
         if (!!x.slab !== slab || x.first) continue;
         const tx = tierOf(x.v);
-        if (!sameTier && !giveTop && lastTop && tx === top) continue;
+        if (!giveTop && chase(x, tx, sameTier)) continue;
         const cost = before.has(x.id) ? 0.35 : 0;
         for (const y of pool) {
           const dv = y.v - x.v;

@@ -131,18 +131,21 @@ describe("list pack rules", () => {
     expect(r.tiers.Mythic).toBe(1);
   });
 
-  it("Chase's list follows the stock: every eligible card but 10%, from 250 up to 600, and holds still for small moves", () => {
+  it("Chase's list follows the stock: every eligible card but 10%, from 150 up to 600, and holds still for small moves", () => {
     const chase = LIST_RULES.chase;
-    const mk = (n: number, extra: Partial<ListCard> = {}) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, key: `a${i}`, v: 2400 + (i % 400) * 100, jp: false, others: 1, ...extra }));
-    expect(autoListSize(chase, mk(350))).toBe(315);
-    expect(autoListSize(chase, mk(100))).toBe(250); // never under 250
+    // n cards at the tier shares, a few over in each tier above Common: Common is what limits the list.
+    const mk = (n: number, extra: Partial<ListCard> = {}) => { const at = (i: number) => { let x = ((i * 0.618034) % 1) * 100; for (const t of chase.tiers) { if (x < t.pct) return Math.max(2400, t.min); x -= t.pct; } return 2400; }; return Array.from({ length: n }, (_, i) => ({ id: `a${i}`, key: `a${i}`, v: at(i), jp: false, others: 1, ...extra })); };
+    const near = (n: number, want: number) => { expect(n).toBeGreaterThan(want * 0.85); expect(n).toBeLessThanOrEqual(want); };
+    const at350 = autoListSize(chase, mk(350));
+    near(at350, 315);
+    expect(autoListSize(chase, mk(100))).toBe(150); // never under 150
     expect(autoListSize(chase, mk(900))).toBe(600); // nor over 600
-    expect(autoListSize(chase, mk(353), 315)).toBe(315); // 317 is under 5 away: keeps 315
-    expect(autoListSize(chase, mk(360), 315)).toBe(324);
+    expect(autoListSize(chase, mk(350), at350 + 4)).toBe(at350 + 4); // under 5 away: keeps the size it had
+    expect(autoListSize(chase, mk(350), at350 + 5)).toBe(at350);
     // Copies of one card count once; cards it can't take (too cheap, in 3 packs, slabs) don't count.
     const twice = [...mk(350), ...mk(350).map((c) => ({ ...c, id: `b${c.id}` }))];
-    expect(autoListSize(chase, twice)).toBe(315);
-    expect(autoListSize(chase, [...mk(350), ...mk(50, { v: 1000 }).map((c) => ({ ...c, key: `x${c.key}` })), ...mk(50, { others: 3 }).map((c) => ({ ...c, key: `y${c.key}` })), ...mk(50, { slab: true }).map((c) => ({ ...c, key: `z${c.key}` }))])).toBe(315);
+    expect(autoListSize(chase, twice)).toBe(at350);
+    expect(autoListSize(chase, [...mk(350), ...mk(50, { v: 1000 }).map((c) => ({ ...c, key: `x${c.key}` })), ...mk(50, { others: 3 }).map((c) => ({ ...c, key: `y${c.key}` })), ...mk(50, { slab: true }).map((c) => ({ ...c, key: `z${c.key}` }))])).toBe(at350);
     expect(autoListSize(LIST_RULES.collector, mk(900))).toBe(400); // Collector keeps its set size
   });
 
@@ -192,7 +195,7 @@ describe("list pack rules", () => {
     expect(worn).toHaveLength(200);
     const before = go(worn), after = go(worn, true);
     expect(tierGapPct(chase, before)).toBeGreaterThan(TIER_GAP_MAX);
-    expect(tierGapPct(chase, after)).toBeLessThan(1);
+    expect(tierGapPct(chase, after)).toBeLessThan(TIER_GAP_MAX); // cheaper cards now hold the value, so it lands a little further off than before Jan 1 2027
     expect(after.tiers.Legendary).toBeGreaterThanOrEqual(6);
     expect(after.tiers.Mythic).toBe(1);
     expect(after.ids).toHaveLength(200);
@@ -426,5 +429,46 @@ describe("the tier ladder", () => {
     vi.stubEnv("SITE_LIST_PACKS", "crown:on");
     expect(siteFacts(false)).toMatch(/The Crown Pack draws from a published list of at least 100 cards.*at most 3 copies of the same card.*Uncommon from 0\.65x, Rare from 1x, Epic from 1\.5x, Legendary from 2\.5x, Mythic from 10x/);
     vi.unstubAllEnvs();
+  });
+
+  it("Chase keeps its Legendaries and Mythic until they are pulled, even with few cheap cards in stock (Jan 1 2027)", () => {
+    const chase = LIST_RULES.chase, r = seeded(3);
+    const band = (n: number, lo: number, hi: number, t: string) => Array.from({ length: n }, (_, i): ListCard => ({ id: `${t}${i}`, key: `${t}${i}`, v: Math.round(lo + (hi - lo) * r()), jp: false, others: 1 }));
+    // The stock that day: about 100 Commons where a list of 250 wanted 101.
+    let cards = [...band(104, 2400, 3820, "c"), ...band(75, 3825, 5990, "u"), ...band(56, 6000, 10_000, "r"), ...band(40, 10_200, 17_400, "e"), ...band(8, 20_000, 25_000, "l"), ...band(1, 54_600, 54_600, "m")];
+    let current: string[] = [];
+    const rand = seeded(5), seen = new Map<string, number>();
+    for (let k = 0; k < 20; k++) {
+      const pulled = new Set(k % 2 ? current.filter(() => rand() < 3 / 250) : []);
+      cards = cards.filter((c) => !pulled.has(c.id));
+      const live = current.filter((id) => !pulled.has(id));
+      const size = autoListSize(chase, cards, k ? 200 : null);
+      const out = pickList(input(cards, { rule: { ...chase, size }, priceBits: 6000, current: live, seen, rand, driftPct: 1 }));
+      expect(out.evPct!).toBeGreaterThan(chase.loPct);
+      expect(out.evPct!).toBeLessThan(chase.hiPct);
+      expect(out.removed.filter((id) => live.includes(id) && /^[lm]/.test(id))).toHaveLength(0);
+      expect(out.tiers.Legendary).toBeGreaterThanOrEqual(3);
+      if (cards.some((c) => c.id === "m0")) expect(out.tiers.Mythic).toBe(1);
+      current = out.ids;
+    }
+  });
+
+  it("Crown keeps both Mythics when the list gets a little shorter (Detective Pikachu, Jan 1 2027)", () => {
+    const crown = listRule("crown", 2500), r = seeded(9);
+    const band = (n: number, lo: number, hi: number, t: string) => Array.from({ length: n }, (_, i): ListCard => ({ id: `${t}${i}`, key: `${t}${i}`, v: Math.round(lo + (hi - lo) * r()), jp: false, others: 1 }));
+    const cards = [...band(260, 1000, 1620, "c"), ...band(190, 1625, 2495, "u"), ...band(120, 2500, 3740, "r"), ...band(60, 3750, 6200, "e"), ...band(26, 6250, 16_000, "l"), ...[27_175, 30_350, 25_600].map((v, i): ListCard => ({ id: `m${i}`, key: `m${i}`, v, jp: false, others: 0 }))];
+    const go = (size: number, current: string[]) => pickList(input(cards, { rule: { ...crown, size }, priceBits: 2500, current, driftPct: 1 }));
+    const first = go(470, []);
+    expect(first.tiers.Mythic).toBe(2);
+    let current = first.ids;
+    const mythics = current.filter((id) => id.startsWith("m"));
+    for (const size of [455, 440, 452, 430, 460]) {
+      const out = go(size, current);
+      for (const id of mythics) expect(out.ids).toContain(id);
+      expect(out.tiers.Mythic).toBe(2);
+      expect(out.evPct!).toBeLessThan(crown.hiPct);
+      expect(out.evPct!).toBeGreaterThan(crown.loPct);
+      current = out.ids;
+    }
   });
 });

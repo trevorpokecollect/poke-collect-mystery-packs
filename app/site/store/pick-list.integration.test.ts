@@ -155,20 +155,21 @@ describe.skipIf(!url)("list pack", () => {
     LIST_RULES.collector.autoSize = { min: 20, max: 400, reservePct: 10 };
     try {
       const first = (await refreshList(db, "collector"))!;
-      expect(first.size).toBeGreaterThan(50); // past the set size of 50
+      expect(first.size).toBeGreaterThan(20); // as many as every tier can hold its share of
       expect(first.evPct!).toBeGreaterThan(95);
       expect(first.evPct!).toBeLessThan(98.89);
-      await pool("collector", [...spread(30, 700, 1050), ...spread(20, 1100, 1450), ...spread(10, 1500, 2300)]);
+      await pool("collector", [...spread(30, 700, 1050), ...spread(20, 1100, 1450), ...spread(12, 1500, 2300), ...spread(6, 2400, 3900), 4100, 4600, 5200]);
       const grown = (await refreshList(db, "collector", { force: true }))!;
-      expect(grown.size - first.size).toBeGreaterThanOrEqual(35); // 60 new cards: most of them join (some tiers run full)
+      expect(grown.size - first.size).toBeGreaterThanOrEqual(35); // 71 new cards across the tiers: most of them join
       expect((await readList(db, "collector"))!.ids).toHaveLength(grown.size);
       expect(grown.evPct!).toBeGreaterThan(95);
       expect(grown.evPct!).toBeLessThan(98.89);
-      // Too many big cards to hold the EV with nearly all of them on: the list gets smaller rather than leave its range.
+      // Many more big cards don't make the list longer: it stays as long as every tier can hold its share (null = no change).
       await pool("collector", spread(80, 2400, 3900));
-      const capped = (await refreshList(db, "collector", { force: true }))!;
+      const capped = (await refreshList(db, "collector", { force: true })) ?? grown;
       expect(capped.evPct!).toBeLessThan(98.89);
       expect(capped.evPct!).toBeGreaterThan(95);
+      expect(capped.tiers.Epic / capped.size).toBeLessThan(0.12);
     } finally { delete LIST_RULES.collector.autoSize; }
   }, 30_000);
 
