@@ -1,7 +1,7 @@
 // Santa Hat (Dec 2026 holiday event): 25 paid packs in the window earn the badge and the hat. Runs against TEST_DATABASE_URL.
 import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimMission, missionsView, BADGE_CASE, LIMITED_BADGES } from "./missions.server";
 import { SANTA_HAT, hatEarners, hatHolders, hatIcon, scarfField } from "./santa-hat.server";
 
@@ -20,8 +20,11 @@ const wipe = async () => {
 describe.skipIf(!url)("Santa Hat", () => {
   let me: { id: string };
   beforeAll(() => { execFileSync("npx", ["prisma", "migrate", "deploy"], { env: { ...process.env, DATABASE_URL: url }, stdio: "ignore" }); });
-  beforeEach(async () => { await wipe(); me = await db.siteCustomer.create({ data: { email: "me@hat.test" } }); });
-  afterAll(async () => { await wipe(); await db.$disconnect(); });
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: IN.getTime() + 86_400_000 }); // the event ended Jan 1 2027
+    await wipe(); me = await db.siteCustomer.create({ data: { email: "me@hat.test" } });
+  });
+  afterAll(async () => { vi.useRealTimers(); await wipe(); await db.$disconnect(); });
 
   const open = (n: number, data: Partial<{ priceBits: number; demo: boolean; reversedAt: Date; createdAt: Date }> = {}) =>
     db.siteOpening.createMany({ data: Array.from({ length: n }, () => ({ customerId: me.id, packId: "cobalt", priceBits: 1000, createdAt: IN, ...data })) });
