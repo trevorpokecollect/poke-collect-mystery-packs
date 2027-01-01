@@ -47,6 +47,14 @@ describe.skipIf(!url)("promises against results", () => {
     expect((await bad()).some((r) => r.check === "spin-odds")).toBe(false);
   });
 
+  it("names a used-up spin prize limit as the limit, not as bad odds", async () => {
+    await spins(500, 1);
+    await db.cardbitSpin.updateMany({ where: { prizeKind: "card" }, data: { valueBits: 489_900 } });
+    const checks = (await bad()).map((r) => r.check);
+    expect(checks).toContain("spin-limit");
+    expect(checks).not.toContain("spin-odds");
+  });
+
   it("reports a list pack with no Legendary, and top cards that left without being pulled (Chase, Jan 1 2027)", async () => {
     const rules = [{ name: "Common", min: 0 }, { name: "Legendary", min: 10_000 }, { name: "Mythic", min: 50_000 }];
     await db.sitePack.create({ data: { id: "chase", title: "Chase Pack", priceBits: 6000, cardsPerPack: 1, active: true, kind: "pack", tierRules: rules } });

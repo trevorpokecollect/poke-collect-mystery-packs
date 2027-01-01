@@ -10,7 +10,7 @@ import { cardbitDay, previousDay } from "../../lib/cardbit-levels";
 import { spinTable } from "../../lib/cardbit-spinner.server";
 import { weekWindow } from "../../lib/cardbit-leaderboard.server";
 import { SITE_REWARDS_SHOP } from "../../lib/cardbit-flags.server";
-import { copyValues, siteSpinCards } from "../rewards/spin-pools.server";
+import { copyValues, siteSpinCards, SPIN_CARD_CAP_BITS, SPIN_TOTAL_CAP_BITS, spinPrizeTotal } from "../rewards/spin-pools.server";
 import { autopayOn, LB_AUTOPAY_FROM, prizeKey } from "../engage/leaderboard-prizes.server";
 import { POTW_SLATE } from "../engage/pull-of-week.server";
 import { listedCopies } from "../store/list-read.server";
@@ -47,12 +47,17 @@ const spins: Check = async (db, now) => {
     per.set(r.tier, t);
   }
   const sum = [...per.values()].reduce((a, t) => ({ spins: a.spins + t.spins, cards: a.cards + t.cards, expected: a.expected + t.expected }), { spins: 0, cards: 0, expected: 0 });
-  const off = [...per].filter(([, t]) => offOdds(t.cards, t.expected)).map(([id, t]) => `${id} ${t.cards} of about ${Math.round(t.expected)}`);
+  // Official Rules C4: once a promotion's card prize limit is used up, card results pay Sparks. That is reported as the limit, not as bad odds.
+  const left = SPIN_TOTAL_CAP_BITS - (await spinPrizeTotal(db, SITE_REWARDS_SHOP, day));
+  const capped = left < Math.max(...Object.values(SPIN_CARD_CAP_BITS));
+  const bad = (t: { cards: number; expected: number }) => offOdds(t.cards, t.expected) && !(capped && t.cards < t.expected);
+  const off = [...per].filter(([, t]) => bad(t)).map(([id, t]) => `${id} ${t.cards} of about ${Math.round(t.expected)}`);
   const out: PromiseResult[] = [{
     check: "spin-odds",
-    ok: !off.length && !offOdds(sum.cards, sum.expected),
+    ok: !off.length && !bad(sum),
     text: `Daily Spins on ${day}: ${sum.spins} spins paid ${sum.cards} cards, the odds say about ${Math.round(sum.expected)}${off.length ? ` (off: ${off.join(", ")})` : ""}`,
   }];
+  if (left < SPIN_TOTAL_CAP_BITS * 0.15) out.push({ check: "spin-limit", ok: false, text: `Daily Spin card prizes: $${Math.max(0, left / 100).toFixed(0)} left of the $${SPIN_TOTAL_CAP_BITS / 100} limit. At the limit, spins pay no cards until the next promotion` });
   const empty: string[] = [];
   for (const id of Object.keys(DEFAULT_SPIN_TABLE)) if (!(await siteSpinCards(db, SITE_REWARDS_SHOP, id)).length) empty.push(id);
   out.push({ check: "spin-stock", ok: !empty.length, text: empty.length ? `No card to win in: ${empty.join(", ")}` : "Every Daily Spin has cards to win" });
