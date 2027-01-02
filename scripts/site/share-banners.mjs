@@ -86,4 +86,12 @@ if (want('friday-five'))
 // Emerald Pack (Jan 2 2027), in the Collector Pack's place.
 if (want('emerald'))
   await shot('cardbit-share-emerald.png', page({ glow: '#1fe06a', title: 'Emerald<br><span>Edition Pack</span>', sub: 'One Card per Pack. Open It Online, Then Vault, Ship or Sell Back Your Pull.', stage: `<img class="hero" src="${data('cardbit-latch-pack-emerald.webp')}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
+// Pixel, Crown, Sapphire and Vintage (Jan 2 2027): their pages already pointed at these files, which were never made.
+for (const p of [
+  { id: 'pixel', name: 'Pixel', glow: '#ff3da8', line: 'One Pokémon Card per Pack' },
+  { id: 'crown', name: 'Crown', glow: '#e3b341', line: 'One Premium Pokémon Card per Pack' },
+  { id: 'sapphire', name: 'Sapphire', glow: '#2f7bff', line: 'One English Pokémon Card per Pack' },
+  { id: 'vintage', name: 'Vintage', glow: '#d9a066', line: 'One Vintage Pokémon Card per Pack' },
+].filter((p) => want(p.id)))
+  await shot(`cardbit-share-${p.id}.png`, page({ glow: p.glow, title: `${p.name}<br><span>Edition Pack</span>`, sub: `${p.line}. Open It Online, Then Vault, Ship or Sell Back Your Pull.`, stage: `<img class="hero" src="${data(`cardbit-latch-pack-${p.id}.webp`)}" alt=""><img class="latch" src="${data('cardbit-latch-cheer.webp')}" alt="">` }));
 await browser.close();

@@ -174,6 +174,10 @@ describe("link previews and reveal rewards", () => {
   });
   it("gives each pack its own preview", async () => {
     const { shareFor } = await import("./share.server");
+    // Jan 2 2027: Pixel, Crown and Sapphire went on sale without their picture, so shared links showed none.
+    const { LIST_PACK_NAMES } = await import("./store/pick-list");
+    for (const id of [...Object.keys(LIST_PACK_NAMES), "grail", "vintage"])
+      expect(readFileSync(new URL(`../../public/site/share/cardbit-share-${id}.png`, import.meta.url)).subarray(1, 4).toString()).toBe("PNG");
     expect(shareFor("packs/cobalt", "x")).toMatchObject({ title: "Mystery Edition Pack · cardbit", image: "cardbit-share-cobalt.png", path: "/packs/cobalt" });
     expect(shareFor("packs/japanese-edition", "x")).toMatchObject({ image: "cardbit-share-ember.png" });
     expect(shareFor("shop", "Shop Singles · cardbit")).toMatchObject({ title: "Shop Singles · cardbit", image: "cardbit-share.png" });
