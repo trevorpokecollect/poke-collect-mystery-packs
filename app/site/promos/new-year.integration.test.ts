@@ -70,6 +70,17 @@ describe("New Year Countdown switch, dates and copy", () => {
       expect(html(true)).not.toContain('name="left"');
     }
   });
+  it("says the countdown has ended from Jan 2 on, and points to the event that took its place while it runs", () => {
+    const base = { signedIn: true, bought: true, path: "/new-year", art: (n: string) => n, sheets: ["a"], bits: "b", sparks: "s", rig: "r", rockets: previewRockets(0, true) };
+    expect(countdownHtml({ ...base, now: NEW_YEAR_END_UTC - 1 })).toContain("A new rocket is ready at midnight Central");
+    vi.stubEnv("SITE_BUILD_BOT", "on");
+    const over = countdownHtml({ ...base, now: NEW_YEAR_END_UTC });
+    expect(over).toContain("The countdown has ended");
+    expect(over).not.toContain("A new rocket is ready");
+    expect(over).toContain('href="/build-a-bitbot"');
+    expect(countdownHtml({ ...base, now: Date.UTC(2027, 0, 29, 6) })).not.toContain("/build-a-bitbot");
+    vi.unstubAllEnvs();
+  });
   it("shows a Buy button instead of Launch to anyone signed in who hasn't bought Cardbits", () => {
     const base = { path: "/new-year", art: (n: string) => n, sheets: ["a"], bits: "b", sparks: "s", rig: "r", now: day(3).getTime(), rockets: previewRockets(3, false, false) };
     const locked = countdownHtml({ ...base, signedIn: true, bought: false });

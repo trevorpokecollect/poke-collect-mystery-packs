@@ -1,7 +1,8 @@
 // The New Year Countdown page body (Trevor, Dec 23 2026: "another promotion similar to the advent calendar of the new
 // year countdown. Something that makes you want to log in every day"). Seven firework rockets, one a day, Dec 26 to
 // Jan 1. Pure markup: the route (app/routes/new-year.tsx) passes in the stored state, so this file can't pay anything.
-import { NEW_YEAR_UTC } from "./new-year-mode";
+import { BUILD_BOT_PATH, buildBotLive } from "./build-bot-mode";
+import { NEW_YEAR_END_UTC, NEW_YEAR_UTC } from "./new-year-mode";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]!);
 
@@ -57,6 +58,7 @@ main{max-width:1100px!important;padding:22px 18px 44px!important}
 .ny-stage{align-self:stretch;min-height:300px}
 .ny h2{display:flex;gap:12px;align-items:center;margin:34px 0 4px;font:800 clamp(1.5rem,3.2vw,2rem)/1.15 'Cardbit Outfit',sans-serif}
 .ny h2 img{width:44px;height:44px;object-fit:contain}
+.ny-after{display:flex;margin:-4px 0 22px}
 .ny-sub{margin:0 0 20px;color:var(--mut);font-size:1.02rem;line-height:1.5}
 .ny-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) minmax(0,1.45fr);gap:12px;margin:0;padding:0;list-style:none;align-items:stretch}
 .ny-day{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 8px 12px;border-radius:18px;background:linear-gradient(180deg,#0b171c,#101d20);border:1px solid #22363b;text-align:center}
@@ -140,6 +142,11 @@ function tile(r: Rocket, i: number, p: CountdownPage) {
   return `<li class="ny-day ${r.state}${final ? " final" : ""}"><div class="ny-pic"><img src="${pic}" alt="" width="265" height="420" decoding="async"${r.state === "open" ? "" : ` loading="lazy"`}>${r.state === "launched" ? "" : `<span class="ny-num">${label}</span>`}</div><span class="ny-when">${esc(when)}</span>${rewardChip(r.reward, p)}<div class="ny-foot">${foot}</div></li>`;
 }
 
+const ended = (p: CountdownPage) => p.now >= NEW_YEAR_END_UTC;
+/** Jan 2 2027 on: links in old emails still open this page, so it says it's over and points to the event that took its place. */
+const endedNote = (now: number) =>
+  `<p class="ny-sub">The countdown has ended. Gifts from rockets you launched are already in your Cardbits.</p>${buildBotLive(now) ? `<p class="ny-after"><a class="ny-go big" href="${BUILD_BOT_PATH}">See Build-A-BitBot</a></p>` : ""}`;
+
 export function countdownHtml(p: CountdownPage) {
   // Days are calendar days (Dec 29 = 3), like the rocket's number. The clock counts to the next rocket, midnight Central.
   const days = Math.max(0, Math.ceil((NEW_YEAR_UTC - p.now) / 86_400_000));
@@ -154,7 +161,7 @@ export function countdownHtml(p: CountdownPage) {
     <div class="txt"><h1>${days ? `${days} ${days === 1 ? "Day" : "Days"} <em>to 2027</em>` : `Happy <em>New Year</em>`}</h1>${open ? launchForm(open, p, open.left ? "Launch Today's Rocket" : "Launch the 2027 Rocket", " big") : ""}${days && !open ? `<p class="ny-next">Next Rocket In</p>` : ""}<ul class="ny-clock"${days && !open ? "" : " hidden"} data-until="${next - (p.skew ?? 0)}" aria-label="Time until the next rocket">${parts.map(([l, n]) => `<li><b>${String(n).padStart(2, "0")}</b><span>${l}</span></li>`).join("")}</ul></div>
     <div class="ny-stage" aria-hidden="true"></div></section>
   <h2><img src="${p.art("icon-countdown")}" alt="">New Year Countdown</h2>
-  <p class="ny-sub">${p.bought ? "" : "Rockets are for collectors who've bought Cardbits. "}A new rocket is ready at midnight Central.${reachable(p) ? ` Launch ${FINAL_MIN_ROCKETS} of the first 6 and get ${rewardText(ROCKETS[6].reward)} on New Year's Day.` : ""}</p>
+  ${ended(p) ? endedNote(p.now) : `<p class="ny-sub">${p.bought ? "" : "Rockets are for collectors who've bought Cardbits. "}A new rocket is ready at midnight Central.${reachable(p) ? ` Launch ${FINAL_MIN_ROCKETS} of the first 6 and get ${rewardText(ROCKETS[6].reward)} on New Year's Day.` : ""}</p>`}
   <ul class="ny-row">${p.rockets.map((x, i) => tile(x, i, p)).join("")}</ul>
   <details class="ny-fine"><summary>Rules &amp; Fine Print</summary><ul>
     <li>For collectors 18+ in the US whose account has bought Cardbits: a credited top-up (not a gift card) or a paid Pack Pass month, not refunded. One account per person, 3 accounts per internet connection.</li>
