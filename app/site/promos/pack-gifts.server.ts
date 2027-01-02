@@ -20,7 +20,7 @@
 // - Dec 13 2026 (Trevor): gifting lives in Friends. Each gift goes one of three ways, picked on the send page:
 //   "friend" (a Cardbit friend: recipientId is set, they get a bell notice and an email to their account, and ONLY
 //   they can open it), "email" (we email the link to the address typed), or "link" (the buyer texts/shares it).
-// - The link carries the buyer's invite code: a new friend who later tops up $20+ is a normal referral (the referral
+// - The link carries the buyer's invite code: a new friend who later tops up $10+ is a normal referral (the referral
 //   checks, holds and linked-account rules all still apply).
 import { isBlend } from "../store/blend";
 import { listedCopies } from "../store/list-read.server";

@@ -316,9 +316,11 @@ describe.skipIf(!url)("Mew Giveaway entries, drawing and award", () => {
   });
 
   it("gives the inviter 500 entries and a bell for a friend's first top-up, up to 25 friends, and takes them back on a refund", async () => {
-    const friend = (id: string, topup: string, now = DAY) => db.$transaction((tx) => mewFriendEntries(tx, { id: topup, customerId: id }, now));
+    const friend = (id: string, topup: string, baseBits = 2000) => db.$transaction((tx) => mewFriendEntries(tx, { id: topup, customerId: id, baseBits }, DAY));
     await friend(b, "none"); // nobody invited b
     await db.siteReferral.create({ data: { referrerId: a, refereeId: b } });
+    await friend(b, "f0", 1000); // the invite bonus starts at $10, these entries at $20 (Official Rules G2)
+    expect(await entries(a)).toBe(0);
     await friend(b, "f1"), await friend(b, "f1");
     await fund(b, "f1", 2000);
     expect([await entries(a), await entries(b)]).toEqual([MEW_FRIEND, 200]);

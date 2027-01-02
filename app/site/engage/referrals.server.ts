@@ -17,6 +17,9 @@
 //   credits it, on top of the +20% First Top-Up Bonus everyone gets, so "+40% on your first top-up". The inviter
 //   gets a flat 500 Bonus Cardbits after the hold. A refund or chargeback takes the friend's extra back with the top-up
 //   (clawReferralFriend) and voids or reverses the inviter's bonus. Referrals claimed before keep terms 1.
+// - Jan 2 2027 (Trevor: "Honestly it's not that expensive to lower it to $10"): terms 2 start at a $10 first top-up, the
+//   smallest one sold, same amounts. Invites still waiting for a first top-up get it too. The Mew Giveaway's friend
+//   entries keep their own $20 minimum (Official Rules G2; MEW_FRIEND_MIN).
 import { randomInt } from "node:crypto";
 import type { Prisma, PrismaClient, SiteTopup } from "@prisma/client";
 import { applyLedger, balanceOf } from "../core/ledger.server";
@@ -31,7 +34,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
  *  Trevor 7:44 PM CT: "just flat cardbits per referral like 500"). */
 export const REFERRAL_TERMS = {
   1: { inviterBits: 500, friendBits: 500, friendPct: 0, friendCapBits: 0, minTopupBits: 1000 },
-  2: { inviterBits: 500, friendBits: 0, friendPct: 20, friendCapBits: 1000, minTopupBits: 2000 },
+  2: { inviterBits: 500, friendBits: 0, friendPct: 20, friendCapBits: 1000, minTopupBits: 1000 },
 } as const;
 export const CURRENT_TERMS = 2 as const;
 const termsOf = (r: { terms?: number | null }) => REFERRAL_TERMS[r.terms === 1 ? 1 : 2];
@@ -102,7 +105,7 @@ export async function claimReferral(db: PrismaClient, customer: { id: string; cr
  * invite codes too. Returns true when `raw` is an invite code that is now (or already) attached to this account, so
  * the caller drops it from the promo check; false when it isn't an invite code (a real promo code wins on a clash);
  * throws `CheckoutCodeError` with a clear reason otherwise. The friend's +20% extra is then paid with this top-up as
- * usual (awardReferralFriend), only when it is the first top-up and $20 or more.
+ * usual (awardReferralFriend), only when it is the first top-up and at least the minimum.
  */
 export class CheckoutCodeError extends Error {}
 export async function inviteCodeAtCheckout(db: PrismaClient, customer: { id: string; createdAt: Date }, raw: unknown, baseBits: number, now = new Date()) {
@@ -153,6 +156,7 @@ export async function referralView(db: PrismaClient, customerId: string, origin:
     minTopupBits: now.minTopupBits,
     holdDays: holdDays(),
     joined: count(["PENDING", "QUALIFIED", "PAID"]),
+    holding: count(["QUALIFIED"]), // topped up, waiting out the hold
     waiting: count(["PENDING", "QUALIFIED"]),
     paid: count(["PAID"]),
     earnedBits: mine.reduce((sum, r) => sum + (r.status === "PAID" ? termsOf(r).inviterBits : 0), 0),
@@ -190,7 +194,7 @@ const monthStart = (at: Date) => {
 };
 
 /**
- * Move referrals along: PENDING -> QUALIFIED (first top-up of $20+, $10+ on terms 1), QUALIFIED -> PAID after the hold,
+ * Move referrals along: PENDING -> QUALIFIED (first top-up of $10+), QUALIFIED -> PAID after the hold,
  * VOID on chargeback/freeze, PAID -> REVERSED on a later chargeback. Safe to run repeatedly and concurrently.
  */
 export async function runReferrals(deps: EmailDeps, now = new Date()) {
@@ -278,7 +282,7 @@ export function startReferralClock(depsFn: () => EmailDeps) {
 }
 
 /**
- * Terms 2: the invited friend's extra +20% (up to 1,000) on their first paid top-up of $20+. Call inside the
+ * Terms 2: the invited friend's extra +20% (up to 1,000) on their first paid top-up of $10+. Call inside the
  * transaction that credits the top-up, after the TOPUP ledger row. Idempotent (keyed by customer), so a webhook
  * retry or replay never pays twice. Not paid when the friend and inviter share a connection, device or card (the
  * hourly run then voids the referral), or to a held or closed account. Returns bits paid.

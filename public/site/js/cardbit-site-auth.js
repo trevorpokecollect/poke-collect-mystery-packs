@@ -313,14 +313,14 @@
     const code = saved && saved.code && Date.now() - Number(saved.at || 0) < 30 * 864e5 ? String(saved.code) : '';
     return '<details class="cbx-invite"' + (code ? ' open' : '') + '><summary>Have an Invite Code?</summary>' +
       '<label for="cbx-invite">Friend’s Invite Code</label><input id="cbx-invite" data-cbx-invite maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(code) + '">' +
-      '<p class="cbx-fine" data-cbx-invite-note>New Accounts Only. Your Bonus Comes With Your First Top-Up of $20 or More.</p></details>';
+      '<p class="cbx-fine" data-cbx-invite-note>New Accounts Only. Your Bonus Comes With Your First Top-Up of $10 or More.</p></details>';
   }
   function wireInviteBox() {
     const box = dlg?.querySelector('[data-cbx-invite]'), note = dlg?.querySelector('[data-cbx-invite-note]');
     if (!box) return;
     box.addEventListener('input', () => {
       const code = box.value.trim().toUpperCase();
-      if (/^[A-Z0-9]{5,10}$/.test(code)) { local.set('cbRef', { code, at: Date.now() }); if (note) note.textContent = 'Code Saved. It’s Added When You Sign In.'; }
+      if (/^[A-Z0-9]{5,10}$/.test(code)) { local.set('cbRef', { code, at: Date.now() }); if (note) note.textContent = 'Code Saved. Sign In, Then Top Up $10 or More to Get Your Bonus.'; }
       else if (!code) { try { localStorage.removeItem('cbRef'); } catch {} }
     });
   }

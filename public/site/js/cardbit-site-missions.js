@@ -458,7 +458,7 @@
   function renderInvite(sec, note) {
     const v = invite;
     const usd = '$' + fmt(v.minTopupBits / 100);
-    // Dec 7 2026 (Trevor): the friend gets +20% extra on a first top-up of $20+ (max 1,000), on top of the First
+    // Dec 7 2026 (Trevor): the friend gets +20% extra on a first top-up of $10+ (max 1,000), on top of the First
     // Top-Up Bonus everyone gets, so "+40%"; the inviter gets 1,000 after the hold.
     const fpct = Number(v.friendPct) || 0, total = fpct + (Number(v.firstTopupPct) || 0);
     const friendGift = fpct ? '+' + total + '%' : fmt(v.bits);
@@ -484,8 +484,8 @@
       else by = v.friendBonusBits > 0 ? 'Your Invite Bonus of ' + fmt(v.friendBonusBits) + ' Cardbits Came With Your First Top-Up.' : v.invitedBy === 'VOID' ? 'That Invite Didn’t Qualify.' : 'Top Up ' + usd + ' or More to Get ' + friendGift + ' on Your First Top-Up.';
     }
     sec.innerHTML = '<div class="cbiv-hero"><img class="cbiv-art" src="/site/img/badges/referral-1.webp" alt="" width="104" height="104" decoding="async">' +
-      '<div class="cbiv-copy"><p class="cbiv-kick">Invite Friends</p><h2 id="rw-invite">' + (fpct ? 'Get ' + fmt(v.bits) + ' Cardbits for Every Friend Who Buys' : 'Give ' + fmt(v.bits) + ', Get ' + fmt(v.bits)) + '</h2>' +
-      (fpct ? '<p>You get <b>' + fmt(v.bits) + ' Bonus Cardbits</b> per friend. They get <b>' + friendGift + '</b> on a first top-up of ' + usd + ' or more.</p>'
+      '<div class="cbiv-copy"><p class="cbiv-kick">Invite Friends</p><h2 id="rw-invite">' + (fpct ? 'Get ' + fmt(v.bits) + ' Cardbits When a Friend Tops Up ' + usd + '+' : 'Give ' + fmt(v.bits) + ', Get ' + fmt(v.bits)) + '</h2>' +
+      (fpct ? '<p>It has to be their first top-up, and <b>' + usd + ' or more</b>. They get <b>' + friendGift + ' Bonus Cardbits</b> on it, and you get <b>' + fmt(v.bits) + '</b> for each friend.</p>'
         : '<p>Every friend who joins and tops up earns you both <b>' + fmt(v.bits) + ' Bonus Cardbits</b>.</p>') + '</div></div>' +
       '<div class="cbiv-link"><label for="cbms-link">Your Invite Link</label><div class="cbiv-field"><input id="cbms-link" readonly value="' + esc(v.link) + '">' +
       '<button type="button" class="cb-primary" data-invite-copy>Copy Link</button></div>' +
@@ -495,7 +495,7 @@
       '<p role="status" class="cbms-status" data-invite-status>' + esc(note || '') + '</p></div>' +
       '<div class="cbiv-stats" role="list">' +
       '<div role="listitem"><b>' + fmt(v.joined ?? (v.paid + v.waiting)) + '</b><span>Friends Joined</span></div>' +
-      '<div role="listitem"><b>' + fmt(v.waiting) + '</b><span>In the Hold</span></div>' +
+      '<div role="listitem"><b>' + fmt(v.holding ?? v.waiting) + '</b><span>In the ' + v.holdDays + '-Day Hold</span></div>' +
       '<div role="listitem" class="is-paid"><b>' + fmt(v.earnedBits ?? v.paid * v.bits) + '</b><span>Cardbits Earned</span></div></div>' +
       '<h3 class="cbiv-h">How It Works</h3><ol class="cbiv-steps">' + steps.map((x, i) => '<li><span class="cbiv-num" aria-hidden="true">' + (i + 1) + '</span><div><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div></li>').join('') + '</ol>' +
       (badges ? '<h3 class="cbiv-h">Invite Badges</h3><ul class="cbiv-badges">' + badges + '</ul>' : '') +

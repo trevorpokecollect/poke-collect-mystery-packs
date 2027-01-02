@@ -155,7 +155,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
     // Same state check as the free Welcome Pack: the friend didn't pay, so where they are is what counts.
     await assertWelcomeRegion(clientIp(request), geoLookupFor(customer.email));
     const g = await db.sitePackGift.findUnique({ where: { token }, select: { buyerId: true, status: true } });
-    // The sender's invite code rides along: a new friend who later tops up $20+ is a normal referral (all checks apply).
+    // The sender's invite code rides along: a new friend who later tops up $10+ is a normal referral (all checks apply).
     if (g && g.status === "ACTIVE" && g.buyerId !== customer.id)
       await claimReferral(db, customer, await referralCode(db, g.buyerId)).catch(() => null);
     const choice = String(fd.get("choice") ?? "") || null;

@@ -258,8 +258,8 @@ export async function handleCoinflowEvent(deps: WebhookDeps, ev: CoinflowEvent):
       await releaseLocked(tx, t.customerId, t.id); // Locked Cardbits from Sell Back before the first top-up
       await awardTwoPack(tx, t); // Two-Pack Offer: +300 on a first purchase (Dec 23 2026); before the next line, which ends the offer
       await awardFirstTopup(tx, t); // First Top-Up Bonus: +20% within 24h of the Buy nudge (Dec 5 2026)
-      const friendExtra = await awardReferralFriend(tx, t); // Invited friend: extra +20% (max 1,000) on a first top-up of $20+ (Dec 7 2026)
-      if (friendExtra > 0) await mewFriendEntries(tx, t); // and Mew Giveaway entries for the friend who invited them
+      const friendExtra = await awardReferralFriend(tx, t); // Invited friend: extra +20% (max 1,000) on a first top-up of $10+
+      if (friendExtra > 0) await mewFriendEntries(tx, t); // and Mew Giveaway entries for the friend who invited them ($20+)
       await awardRoundTwo(tx, t); // Round Two Bonus: +1,000 on a $25+ top-up within 72 h of the first, or in the 7 days for past one-time buyers
       await applyMilestoneBoost(tx, t); // Collector Milestones Top-Up Boost: +10% up to 150 (Dec 6 2026)
       // Fraud review: a risky payment pauses shipping (or freezes the account) and alerts staff.

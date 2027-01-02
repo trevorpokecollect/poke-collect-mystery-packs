@@ -31,7 +31,7 @@ import { MEGA_SHOP } from "./holiday.server";
 import { MEW_PRIZE_COPY } from "./prize-hold.server";
 import { smsJoined } from "./sms-consent";
 import { openedInvite } from "./whatnot-step.server";
-import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, MEW_DOUBLE_HOURS, doubleAll, doubleNote, freeBoost, mailFreeBoost, mewBoost, mewBoostEnds, mewLive, mewMailBoost, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewPushMode, mewWhatnotMode, mewWhatnotOn } from "./mew-mode";
+import { MEW_BACKUPS, MEW_BAR_ENDS_UTC, MEW_CLOSES_UTC, MEW_DAILY, MEW_DAY, MEW_DRAW_UTC, MEW_FIRST_DAY, MEW_FRIEND, MEW_FRIEND_MAX, MEW_FRIEND_MIN, MEW_LAST_DAY, MEW_MAIL_IN, MEW_ONCE, MEW_OPENS_UTC, MEW_PER_100, MEW_WEEK_BONUS, MEW_WEEK_DAYS, MEW_WHATNOT, MEW_DOUBLE_HOURS, doubleAll, doubleNote, freeBoost, mailFreeBoost, mewBoost, mewBoostEnds, mewLive, mewMailBoost, mewMode, mewPhase, mewPreviewCookie, mewPublic, mewPushMode, mewWhatnotMode, mewWhatnotOn } from "./mew-mode";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -86,10 +86,11 @@ export async function mewFundEntries(tx: Tx, customerId: string, topupId: string
 
 /**
  * The inviter's entries for a friend's first top-up. Call right after awardReferralFriend, only when it paid: that already
- * checked the first purchase, the $20 minimum and that the two accounts don't share a connection, device or card.
+ * checked the first purchase and that the two accounts don't share a connection, device or card.
+ * The Official Rules need a first top-up of $20 or more, above the invite bonus's own $10 minimum.
  */
-export async function mewFriendEntries(tx: Tx, topup: { id: string; customerId: string }, now = new Date()) {
-  if (!mewLive(now.getTime())) return;
+export async function mewFriendEntries(tx: Tx, topup: { id: string; customerId: string; baseBits: number }, now = new Date()) {
+  if (!mewLive(now.getTime()) || topup.baseBits < MEW_FRIEND_MIN) return;
   const referral = await tx.siteReferral.findUnique({ where: { refereeId: topup.customerId }, select: { referrerId: true } });
   if (!referral) return;
   const customerId = referral.referrerId;

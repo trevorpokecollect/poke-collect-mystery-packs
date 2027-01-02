@@ -348,7 +348,7 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await inviteCodeAtCheckout(db, me, "NOTACODE1", 2000)).toBe(false);
     // own code, too small a first top-up, then attached (and idempotent)
     await expect(inviteCodeAtCheckout(db, inviter, code, 2000)).rejects.toThrow(/your own invite code/);
-    await expect(inviteCodeAtCheckout(db, me, code, 1000)).rejects.toThrow(/\$20 or more/);
+    await expect(inviteCodeAtCheckout(db, me, code, 900)).rejects.toThrow(/\$10 or more/);
     expect(await db.siteReferral.count()).toBe(0);
     expect(await inviteCodeAtCheckout(db, me, ` ${code.toLowerCase()} `, 2000)).toBe(true);
     expect(await inviteCodeAtCheckout(db, me, code, 5000)).toBe(true);
@@ -380,29 +380,31 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await claimReferral(db, me, code)).toMatchObject({ already: false });
     expect(await claimReferral(db, me, code)).toMatchObject({ already: true });
     expect((await db.siteReferral.findFirstOrThrow()).terms).toBe(2);
-    // Dec 7 terms: first top-up $20 -> qualified, then the inviter gets 500 after 14 days, once (the friend's extra
+    // Terms 2, minimum $10 since Jan 2 2027: first top-up $10 -> qualified, then the inviter gets 500 after 14 days, once (the friend's extra
     // comes with the top-up itself, so nothing for the friend here); the inviter gets a flat 500
-    await postLedger(db, { customerId: me.id, delta: 2000, kind: "TOPUP", idempotencyKey: `tu:${me.id}` });
+    await postLedger(db, { customerId: me.id, delta: 1000, kind: "TOPUP", idempotencyKey: `tu:${me.id}` });
+    expect(await referralView(db, inviter.id, "https://cardbit.com")).toMatchObject({ joined: 1, holding: 0, waiting: 1 });
     await runReferrals(deps);
     expect((await db.siteReferral.findFirstOrThrow()).status).toBe("QUALIFIED");
+    expect(await referralView(db, inviter.id, "https://cardbit.com")).toMatchObject({ joined: 1, holding: 1, waiting: 1 });
     const later = new Date(Date.now() + 15 * 86_400_000);
     await Promise.all([runReferrals(deps, later), runReferrals(deps, later)]);
     expect((await db.siteReferral.findFirstOrThrow()).status).toBe("PAID");
     expect(await balanceOf(db, inviter.id)).toBe(500);
-    expect(await balanceOf(db, me.id)).toBe(5000 + 2000);
+    expect(await balanceOf(db, me.id)).toBe(5000 + 1000);
     expect(await db.siteLedger.count({ where: { kind: "BONUS", ref: { startsWith: "referral:" } } })).toBe(1);
-    expect(await referralView(db, inviter.id, "https://cardbit.com")).toMatchObject({ bits: 500, friendPct: 20, friendCapBits: 1000, minTopupBits: 2000, paid: 1, earnedBits: 500 });
+    expect(await referralView(db, inviter.id, "https://cardbit.com")).toMatchObject({ bits: 500, friendPct: 20, friendCapBits: 1000, minTopupBits: 1000, holding: 0, paid: 1, earnedBits: 500 });
     // chargeback after payout takes the inviter's bonus back (as far as the balance allows)
-    await postLedger(db, { customerId: me.id, delta: -2000, kind: "CHARGEBACK", idempotencyKey: `cb:${me.id}` });
+    await postLedger(db, { customerId: me.id, delta: -1000, kind: "CHARGEBACK", idempotencyKey: `cb:${me.id}` });
     await runReferrals(deps, later);
     expect((await db.siteReferral.findFirstOrThrow()).status).toBe("REVERSED");
     expect(await balanceOf(db, inviter.id)).toBe(0);
-    // a friend whose first top-up is under $20 doesn't qualify
+    // a friend whose first top-up is under $10 doesn't qualify
     const small = await db.siteCustomer.create({ data: { email: "small@feat.test" } });
     await claimReferral(db, small, code);
-    await postLedger(db, { customerId: small.id, delta: 1500, kind: "TOPUP", idempotencyKey: `tu:${small.id}` });
+    await postLedger(db, { customerId: small.id, delta: 900, kind: "TOPUP", idempotencyKey: `tu:${small.id}` });
     await runReferrals(deps);
-    expect(await db.siteReferral.findUniqueOrThrow({ where: { refereeId: small.id } })).toMatchObject({ status: "VOID", voidReason: "first top-up under $20" });
+    expect(await db.siteReferral.findUniqueOrThrow({ where: { refereeId: small.id } })).toMatchObject({ status: "VOID", voidReason: "first top-up under $10" });
     // a second friend whose top-up is charged back during the hold is voided, nothing paid
     const friend2 = await db.siteCustomer.create({ data: { email: "f2@feat.test" } });
     await claimReferral(db, friend2, code);
@@ -466,8 +468,8 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await referralView(db, inviter.id, "https://cardbit.com")).toMatchObject({ earnedBits: 500 });
   });
 
-  it("referrals (Dec 7): invited friend's extra +20% (max 1,000) on a first top-up of $20+, once, taken back on refund", async () => {
-    expect([referralFriendAmount(1999), referralFriendAmount(2000), referralFriendAmount(4999), referralFriendAmount(5000), referralFriendAmount(50000)]).toEqual([0, 400, 999, 1000, 1000]);
+  it("referrals (Dec 7): invited friend's extra +20% (max 1,000) on a first top-up of $10+, once, taken back on refund", async () => {
+    expect([referralFriendAmount(999), referralFriendAmount(1000), referralFriendAmount(2000), referralFriendAmount(4999), referralFriendAmount(5000), referralFriendAmount(50000)]).toEqual([0, 200, 400, 999, 1000, 1000]);
     const inviter = await db.siteCustomer.create({ data: { email: "inv4@feat.test" } });
     const code = await referralCode(db, inviter.id);
     const credit = async (customerId: string, baseBits: number, extra: Record<string, string> = {}) => {
@@ -488,10 +490,13 @@ describe.skipIf(!url)("pre-launch features", () => {
     expect(await referralView(db, friend.id, "https://cardbit.com")).toMatchObject({ invitedTerms: 2, friendBonusBits: 600 });
     expect(await db.$transaction((tx) => clawReferralFriend(tx, first.t, "REFUND"))).toBe(600);
     expect(await db.$transaction((tx) => clawReferralFriend(tx, first.t, "REFUND"))).toBe(0);
-    // under $20, an uninvited account, and a friend sharing the inviter's card get nothing
+    // under $10, an uninvited account, and a friend sharing the inviter's card get nothing
     const small = await db.siteCustomer.create({ data: { email: "f5@feat.test" } });
     await claimReferral(db, small, code);
-    expect((await credit(small.id, 1500)).paid).toBe(0);
+    expect((await credit(small.id, 900)).paid).toBe(0);
+    const ten = await db.siteCustomer.create({ data: { email: "f9@feat.test" } });
+    await claimReferral(db, ten, code);
+    expect((await credit(ten.id, 1000)).paid).toBe(200);
     const solo = await db.siteCustomer.create({ data: { email: "f6@feat.test" } });
     expect((await credit(solo.id, 5000)).paid).toBe(0);
     await db.siteTopup.create({ data: { customerId: inviter.id, baseBits: 1000, bonusBits: 0, cents: 1000, status: "CREDITED", billingState: "AL", billingZip: "35758", cardFingerprint: "fpZ" } });

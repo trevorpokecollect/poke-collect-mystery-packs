@@ -168,8 +168,8 @@ export const MISSIONS: Mission[] = [
   M("Shop", "sparkshop-1", "Spark Redeemer", "Get a card in the Spark Shop.", "sparkShop", 1, 25, 0),
   M("Shop", "pass-1", "Pack Pass Member", "Start a Pack Pass plan.", "pass", 1, 50, 250),
   ...tiers("Shop", "referrals", "referrals", [
-    ["referral-1", "Recruiter", "Invite a friend who signs up and finishes the referral hold.", 1, 50, 250],
-    ["referral-5", "Ambassador", "Invite 5 friends who finish the referral hold.", 5, 150, 750],
+    ["referral-1", "Recruiter", "Invite a friend who signs up and makes a first top-up of $10 or more that clears the 14-day hold.", 1, 50, 250],
+    ["referral-5", "Ambassador", "Invite 5 friends who each make a first top-up of $10 or more that clears the 14-day hold.", 5, 150, 750],
   ]),
   M("Community", "username", "Name Tag", "Pick your username.", "username", 1, 5, 0),
   M("Community", "icon", "New Look", "Pick an icon color or a BitBot icon on Rewards.", "icon", 1, 5, 0),

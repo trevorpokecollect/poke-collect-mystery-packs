@@ -34,7 +34,8 @@ export const MEW_WEEK_BONUS = 100;
  *  ton of entries, but not required"). 20 days of free claims in one go, the biggest single amount on the page. The same
  *  entries come with a collector's first postcard, so nobody needs Whatnot for them (Official Rules G2). */
 export const MEW_WHATNOT = 1000;
-export const MEW_FRIEND = 500; // to the inviter, when a friend's first top-up earns the Invited Friend Bonus ($20 or more)
+export const MEW_FRIEND = 500; // to the inviter, when a friend's first top-up earns the Invited Friend Bonus and is $20 or more
+export const MEW_FRIEND_MIN = 2000; // Official Rules G2; the invite bonus itself starts at $10 since Jan 2 2027
 export const MEW_FRIEND_MAX = 25; // friends per collector
 export const MEW_ONCE = 100; // text alerts and a linked Discord account, once each
 /** Double Entry Days (Central): purchases and postcards count twice. The free entries don't change. Never announced ahead

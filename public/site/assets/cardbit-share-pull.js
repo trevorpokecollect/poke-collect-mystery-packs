@@ -90,8 +90,8 @@
       y+=h+28;
     }
     if(promo){
-      // Bonus panel: "+40%  Bonus Cardbits / on Your First Top-Up of $20 or More", then USE CODE XXXX.
-      const pct=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0), min='$'+Math.round((Number(ref.minTopupBits)||2000)/100);
+      // Bonus panel: "+40%  Bonus Cardbits / on Your First Top-Up of $10 or More", then USE CODE XXXX.
+      const pct=(Number(ref.friendPct)||0)+(Number(ref.firstTopupPct)||0), min='$'+Math.round((Number(ref.minTopupBits)||1000)/100);
       const py=Math.max(y+4,H-70-510),ph=H-70-py,px=70,pw=W-140;
       g.save();g.shadowColor='rgba(0,230,225,.35)';g.shadowBlur=56;
       const pg=g.createLinearGradient(0,py,0,py+ph);pg.addColorStop(0,'#1a2629');pg.addColorStop(1,PANEL);g.fillStyle=pg;frame(px,py,pw,ph,38);g.fill();g.restore();

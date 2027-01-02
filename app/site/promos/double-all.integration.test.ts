@@ -73,7 +73,7 @@ describe.skipIf(!url)("double entries on every action, stored", () => {
     for (const w of ["texts", "discord"] as const) expect((await claimMewOnce(db, a, w, IN)).entries).toBe(200);
     expect((await claimMewWhatnot(db, a, "dbl.fan", IN)).entries).toBe(2000);
     await db.$transaction((tx) => mewFundEntries(tx, a.id, "dbl-m", 1000, IN));
-    await db.$transaction((tx) => mewFriendEntries(tx, { id: "dbl-f", customerId: b.id }, IN));
+    await db.$transaction((tx) => mewFriendEntries(tx, { id: "dbl-f", customerId: b.id, baseBits: 2000 }, IN));
     const d = "@2027-01-29";
     expect(await rows(MEW_SHOP)).toEqual({ ["daily" + d]: 100, ["texts" + d]: 200, ["discord" + d]: 200, ["whatnot" + d]: 2000, ["purchase" + d]: 200, ["friend" + d]: 1000 });
     at(OVER);
