@@ -471,4 +471,47 @@ describe("the tier ladder", () => {
       current = out.ids;
     }
   });
+
+  // Jan 2 2027, 1:47 and 2:23 AM CT: cards on their way from Gold to Grail weren't counted as stock, so Crown's list went
+  // 548 -> 283 and back twice, and ten top cards left it each time with nobody pulling them.
+  const few = (n: number, lo: number, hi: number, t: string, over: Partial<ListCard> = {}) => { const r = seeded(n + lo); return Array.from({ length: n }, (_, i): ListCard => ({ id: `${t}${i}`, key: `${t}${i}`, v: Math.round(lo + (hi - lo) * r()), jp: false, others: 1, ...over })); };
+  const stock = () => [...few(300, 1000, 1620, "c"), ...few(220, 1625, 2495, "u"), ...few(140, 2500, 3740, "r"), ...few(80, 3750, 6200, "e"), ...few(22, 6250, 12_000, "l"), ...few(1, 30_350, 30_350, "m")];
+
+  it("doesn't get shorter or lose top cards when part of the stock is away for a while (Crown, Jan 2 2027)", () => {
+    const crown = listRule("crown", 2500), cards = stock(), size = autoListSize(crown, cards);
+    const first = pickList(input(cards, { rule: { ...crown, size }, priceBits: 2500, current: [] }));
+    expect(size).toBeGreaterThan(450);
+    const away = new Set(cards.filter((c) => c.id.startsWith("l")).slice(0, 11).map((c) => c.id));
+    const left = cards.filter((c) => !away.has(c.id));
+    expect(autoListSize(crown, left, size)).toBeLessThan(300); // what it did
+    const held = autoListSize(crown, left, size, first.ids);
+    const live = first.ids.filter((id) => !away.has(id));
+    expect(held).toBe(live.length);
+    const out = pickList(input(left, { rule: { ...crown, size: held }, priceBits: 2500, current: first.ids, driftPct: 1 }));
+    for (const id of live.filter((x) => /^[lm]/.test(x))) expect(out.ids).toContain(id);
+    expect(out.evPct!).toBeGreaterThan(crown.loPct);
+    expect(out.evPct!).toBeLessThan(crown.hiPct);
+    // The morning change may still make it shorter, and cards that come back make it as long as before.
+    expect(autoListSize(crown, left, size, [])).toBeLessThan(300);
+    expect(autoListSize(crown, cards, held, out.ids)).toBe(size);
+  });
+
+  it("a bigger slab waits for an empty place: listed top slabs and singles stay, except in a Slab Invasion or at the morning change", () => {
+    const crown = listRule("crown", 2500), size = 400;
+    const slabs = few(9, 6500, 8000, "s", { slab: true }), cards = [...stock(), ...slabs];
+    const go = (pool: ListCard[], current: string[], over = {}) => pickList(input(pool, { rule: { ...crown, size }, priceBits: 2500, current, driftPct: 1, ...over }));
+    const first = go(cards, []);
+    const tops = first.ids.filter((id) => /^[slm]/.test(id));
+    expect(tops.filter((id) => id.startsWith("s"))).toHaveLength(9);
+    const more = [...cards, ...few(12, 9000, 16_000, "big", { slab: true })];
+    const out = go(more, first.ids);
+    for (const id of tops) expect(out.ids).toContain(id);
+    expect(out.ids.some((id) => id.startsWith("big"))).toBe(false);
+    // One is pulled: the biggest slab takes that place, and only that one.
+    const next = go(more.filter((c) => c.id !== tops[0]), first.ids);
+    expect(next.ids.filter((id) => id.startsWith("big"))).toHaveLength(1);
+    for (const id of tops.slice(1)) expect(next.ids).toContain(id);
+    expect(go(more, first.ids, { slabWave: true }).ids.filter((id) => id.startsWith("big")).length).toBeGreaterThan(5);
+    expect(go(more, first.ids, { yesterday: new Set(first.ids) }).ids.filter((id) => id.startsWith("big")).length).toBeGreaterThan(5);
+  });
 });

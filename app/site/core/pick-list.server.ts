@@ -15,7 +15,7 @@ import { slabInvasion } from "../engage/events.server";
 import { chaseAppeal } from "./chase-appeal";
 import { returningPacks } from "./lineup";
 import { claimRun } from "./lease.server";
-import { allowedKinds, CHASE_EV_MAX, evBoostPts, exactEvPct, isPrizePool, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak, savedCopies } from "./restock.server";
+import { allowedKinds, CHASE_EV_MAX, evBoostPts, exactEvPct, isEscapeLock, isPrizePool, LIST_CHASE_LOCK, lockPack, packEnded, poolHashOf, refreshEvBoost, retailOf, ruleBreak, savedCopies } from "./restock.server";
 import { isBoosterPackType } from "./sealed";
 
 /** What the picker remembers between runs (kept apart from the list so an opening never reads it). */
@@ -45,7 +45,7 @@ export const canBeMythic = (c: { name: string; finish: string | null; kind: stri
 
 /** Every pooled single a list could take, with how many other packs on sale can draw it now. `slabPacks` = the packs of
  *  a live Slab Invasion that covers this one: graded slabs pooled in them can go on the list too (none otherwise). */
-async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks: readonly string[] = []) {
+async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks: readonly string[] = [], listed: ReadonlySet<string> = new Set()) {
   const packs = await db.sitePack.findMany();
   const pack = packs.find((p) => p.id === packId);
   if (!pack) return null;
@@ -95,7 +95,8 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   // The list's own rules set the value range (Chase's old pool minimum was 40% of its first, higher price).
   const takes = { ...pack, minValueBits: null, maxValueBits: null };
   const named = slabsFirst();
-  // A staged copy (restockId) is on its way out of its pool, or belongs to a timed event.
+  // A staged copy (restockId) is on its way out of its pool, or belongs to a timed event: no list takes it. One that is already
+  // on this list stays until it really leaves its pool, as its home pack can also still draw it.
   // A card that is its own pack's Mythic stays that pack's alone (Trevor, Dec 27 2026: "Collector apparently is sharing its
   // mythic, so we need to change that"; Gold's Mythic the same way).
   const ownMythic = new Map(sold.filter((p) => p.id !== packId && p.topTierMin != null && !listMode(p.id, process.env, now).startsWith("on")).map((p) => [p.id, p.topTierMin!]));
@@ -105,7 +106,7 @@ async function candidates(db: PrismaClient, packId: string, now: Date, slabPacks
   const isOthersMythic = (c: { id: string; packId: string | null; kind: string | null }) =>
     c.packId != null && (value.get(c.id) ?? 0) >= ((c.kind === "slab" ? ownSlab : ownMythic).get(c.packId) ?? Infinity);
   const cards = rows
-    .filter((c) => c.restockId == null && (value.get(c.id) ?? 0) < (lends.get(c.packId!) ?? Infinity) && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || canBeMythic(c)))
+    .filter((c) => (c.restockId == null || (listed.has(c.id) && !isEscapeLock(c.restockId))) && (value.get(c.id) ?? 0) < (lends.get(c.packId!) ?? Infinity) && !isOthersMythic(c) && !ruleBreak(takes, c, value.get(c.id) || null) && ((value.get(c.id) ?? 0) < mythic || canBeMythic(c)))
     .map((c): ListCard => ({ id: c.id, key: c.printingKey, v: value.get(c.id) ?? 0, jp: c.language === "Japanese", others: others.get(c.id) ?? 0, ...(c.kind === "slab" ? { slab: true, ...(named.has(c.id) ? { first: true } : {}) } : {}), ...(chaseOf.has(c.id) ? { chaseOf: true } : {}) }));
   return { pack, cards };
 }
@@ -249,7 +250,7 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
   const base = listRule(packId, pack.priceBits);
   const day = listDay(now);
   const pooled = list ? await listedCopies(db, packId, list) : [];
-  const live = pooled.filter((c) => c.restockId == null);
+  const live = pooled.filter((c) => !isEscapeLock(c.restockId));
   // Limited Chase (Trevor, Dec 25 2026: "a chase every 2 hours all day, focusing mostly on collector pack"): the chase is
   // drawn with the list but isn't on it. The pack may go CHASE_EV_MAX points over its aim while one is in; what a bigger
   // chase adds past that comes out of the listed cards' values, and is back as soon as it's pulled or its time is up.
@@ -272,20 +273,24 @@ export async function refreshList(db: PrismaClient, packId: string, opts: { now?
     : now.getTime() - memory.checkedAt >= (slabs ? SLAB_CHECK_MS : FULL_CHECK_MS) ? "check" : null;
   if (!why) return null;
 
-  const found = await candidates(db, packId, now, slabPacks);
+  const found = await candidates(db, packId, now, slabPacks, new Set(list?.ids));
   if (!found) return null;
   // A list that follows the stock (autoSize) takes its size from the cards that fit right now.
-  if (base.autoSize) rule = { ...rule, size: autoListSize(base, found.cards, memory?.size) };
+  if (base.autoSize) rule = { ...rule, size: autoListSize(base, found.cards, memory?.size, morning || why === "rules" ? [] : list?.ids) };
   const seen = new Map(Object.entries(memory?.seen ?? {}));
-  const pick = (rebalance = false) => pickList({ rule, rebalance, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
+  const pick = (rebalance = false) => pickList({ rule, rebalance, priceBits: pack.priceBits, cards: found.cards, current: list?.ids ?? [], seen, yesterday: morning ? new Set(memory?.cards ?? []) : null, now: now.getTime(), repick: why === "rules", slabWave: !!invasion?.packIds.includes(packId), driftPct: why === "check" ? EV_DRIFT : undefined, rand: opts.rand });
   let r = pick();
   // With nearly every eligible card on it, the list may have too few spare cards to steer its EV into range: it then
   // gets smaller, 10% at a time, down to its minimum, so the EV range always wins over the size.
   const outside = (x: typeof r) => x.evPct == null || x.evPct < rule.loPct || x.evPct > rule.hiPct;
+  const off = (x: typeof r) => (x.evPct == null ? Infinity : Math.max(rule.loPct - x.evPct, x.evPct - rule.hiPct, 0));
+  const whole = { rule, r };
   for (let i = 0; base.autoSize && outside(r) && rule.size > base.autoSize.min && i < 8; i++) {
     rule = { ...rule, size: Math.max(base.autoSize.min, Math.floor(rule.size * 0.9)) };
     r = pick();
   }
+  // Getting smaller didn't help: keep the longer list and its cards.
+  if (outside(r) && off(whole.r) <= off(r)) ({ rule, r } = whole);
   // Holding the value all day can wear a tier out (Dec 30 2026: Chase at 12% Epics and 1 Legendary, with nine more in stock).
   // The list goes back to its shares when that gets it clearly closer; when the stock can't, it stays as it is.
   if (tierGapPct(rule, r) > TIER_GAP_MAX) {

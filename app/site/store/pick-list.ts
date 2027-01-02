@@ -245,12 +245,17 @@ export const listFits = (rule: ListRule, c: ListCard) =>
 
 /** The list's size from the stock (autoSize), kept at `prev` unless it moved by AUTO_SIZE_STEP or more, so it doesn't churn. */
 export const AUTO_SIZE_STEP = 5;
-export function autoListSize(rule: ListRule, cards: readonly ListCard[], prev?: number | null) {
+export function autoListSize(rule: ListRule, cards: readonly ListCard[], prev?: number | null, current: readonly string[] = []) {
   const a = rule.autoSize;
   if (!a) return rule.size;
   const fits = cards.filter((c) => !c.slab && listFits(rule, c));
   const n = ladderRoom(rule, fits);
-  const size = Math.max(a.min, Math.min(a.max, Math.floor((n * (100 - a.reservePct)) / 100)));
+  // Cards already on the list aren't taken off because the stock dipped (`current`, left out at the morning change): with
+  // nothing to refill from, the list gets shorter as cards are pulled. Jan 2 2027, 1:47 and 2:23 AM: Gold cards on their way
+  // to Grail left about half of Crown's Legendaries out of the count, and its list went 548 -> 283 and back, Pikachu included.
+  const on = current.length ? new Set(current) : null;
+  const listed = on ? cards.filter((c) => on.has(c.id) && listFits(rule, c)).length : 0;
+  const size = Math.max(a.min, Math.min(a.max, Math.max(listed, Math.floor((n * (100 - a.reservePct)) / 100))));
   return prev != null && Math.abs(size - prev) < AUTO_SIZE_STEP ? prev : size;
 }
 /** The longest list on which every tier up to Legendary can hold its share, so no tier runs short and the odds stay
@@ -371,6 +376,8 @@ export type PickInput = {
   repick?: boolean;
   /** Cards over their tier's share give up their places to tiers that are short and have cards in stock. */
   rebalance?: boolean;
+  /** A Slab Invasion covers this pack: its slabs take places from listed cards too. Without one they only fill empty places. */
+  slabWave?: boolean;
   /** Steer only when the EV is further than this from the aim (points). */
   driftPct?: number;
   rand?: () => number;
@@ -430,9 +437,16 @@ export function pickList(input: PickInput): PickResult {
   // Slab Invasion: slabs go on first, biggest first, each in a single's place in its own tier, so every tier keeps its
   // share of the list and the single Mythic spot can be a slab (Trevor, Dec 20 2026: "slabs replace the mythics").
   const slabTiers = new Set<number>();
-  for (const c of fits.filter((x) => x.slab).sort((a, b) => Number(!!b.first) - Number(!!a.first) || b.v - a.v || (a.id < b.id ? -1 : 1))) {
+  // What a listed Legendary or Mythic, slab or single, keeps until the morning change or a Slab Invasion: its place. A bigger
+  // slab that joins a pool waits for an empty one (Jan 2 2027: eight of the Japanese Pack's top slabs went out for bigger ones).
+  const before = new Set(input.current);
+  const hold = !input.yesterday && !input.repick && !input.slabWave;
+  const topHeld = (c: ListCard) => hold && before.has(c.id) && tierOf(c.v) >= top - 1;
+  const stays = (c: ListCard) => open(c) && (!c.jp || jp < maxJp) && mythicFits(c, undefined, LADDER_MYTHIC_KEEP_PCT);
+  const waiting = (i: number) => fits.filter((c) => !c.slab && !list.has(c.id) && tierOf(c.v) === i && topHeld(c)).length;
+  for (const c of fits.filter((x) => x.slab).sort((a, b) => Number(!!b.first) - Number(!!a.first) || Number(topHeld(b)) - Number(topHeld(a)) || b.v - a.v || (a.id < b.id ? -1 : 1))) {
     const i = tierOf(c.v);
-    if (count(i) >= want[i] || !free(c) || (unshared && shared(c))) continue;
+    if (topHeld(c) ? !stays(c) : count(i) + (c.first ? 0 : waiting(i)) >= want[i] || !free(c) || (unshared && shared(c))) continue;
     put(c);
     slabTiers.add(i);
   }
@@ -446,10 +460,9 @@ export function pickList(input: PickInput): PickResult {
     const c = byId.get(id);
     if (!c || c.slab || !open(c) || (c.jp && jp >= maxJp) || !mythicFits(c, undefined, LADDER_MYTHIC_KEEP_PCT) || list.size >= rule.size) continue;
     const i = tierOf(c.v);
-    if (slabTiers.has(i) && count(i) >= Math.max(want[i], had[i])) continue; // a slab has this single's place
+    if (!topHeld(c) && slabTiers.has(i) && count(i) >= Math.max(want[i], had[i])) continue; // a slab has this single's place
     put(c);
   }
-  const before = new Set(input.current);
   // A full list that lost its Mythic makes room for the next one in stock, instead of waiting for somebody to pull a card.
   if (list.size >= rule.size && tiers[top].name === MYTHIC && count(top) < want[top] && fits.some((c) => !c.slab && tierOf(c.v) === top && free(c))) {
     const over = tiers.map((_, i) => count(i) - want[i]).map((n, i) => (i === top ? -Infinity : n));
@@ -461,7 +474,7 @@ export function pickList(input: PickInput): PickResult {
   // Tiers that drifted from their share, brought back as far as the stock allows (tierGapPct says when).
   if (input.rebalance) {
     const short = tiers.reduce((n, _, i) => n + Math.max(0, Math.min(want[i] - count(i), new Set(fits.filter((c) => !c.slab && tierOf(c.v) === i && open(c)).map((c) => c.key)).size)), 0);
-    const extra = tiers.flatMap((_, i) => [...list.values()].filter((c) => !c.slab && tierOf(c.v) === i).sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!).slice(0, Math.max(0, count(i) - want[i])));
+    const extra = tiers.flatMap((_, i) => [...list.values()].filter((c) => !c.slab && tierOf(c.v) === i && !topHeld(c)).sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!).slice(0, Math.max(0, count(i) - want[i])));
     extra.sort((x, y) => jitter.get(x.id)! - jitter.get(y.id)!).slice(0, short).forEach(drop);
   }
 
@@ -522,7 +535,7 @@ export function pickList(input: PickInput): PickResult {
     // and Crown's top cards were swapped out 152 times with nobody pulling them. Cheaper cards hold the value instead; a chase
     // only goes when nothing else can bring the EV back into its range.
     const nLeg = count(top - 1);
-    const chase = (x: ListCard, tx: number, sameTier: boolean) => tx >= top - 1 && (sameTier ? before.has(x.id) : tx === top || nLeg <= want[tx]);
+    const chase = (x: ListCard, tx: number, sameTier: boolean) => topHeld(x) || (tx >= top - 1 && (sameTier ? before.has(x.id) : tx === top || nLeg <= want[tx]));
     const evNow = listEvPct(on, priceBits) ?? rule.aimPct;
     const outside = evNow < rule.loPct || evNow > rule.hiPct;
     for (const [sameTier, slab, giveTop] of [[true, false], [false, false], [true, true], [false, true], ...(outside ? [[true, false, true], [false, false, true], [true, true, true], [false, true, true]] : [])]) {

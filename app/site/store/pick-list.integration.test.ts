@@ -151,6 +151,29 @@ describe.skipIf(!url)("list pack", () => {
     } finally { rare.min = was; }
   }, 30_000);
 
+  // Jan 2 2027: cards staged to leave Gold were dropped from Crown's list at once, and it lost half its cards with them.
+  it("keeps listed cards that are staged to leave their pool until they really leave, and never adds one", async () => {
+    LIST_RULES.collector.autoSize = { min: 10, max: 400, reservePct: 10 };
+    try {
+      const first = (await refreshList(db, "collector"))!;
+      const on = (await readList(db, "collector"))!.ids;
+      const gold = await db.siteCopy.findMany({ where: { packId: "gold", status: "POOLED" } });
+      await db.siteCopy.updateMany({ where: { packId: "gold" }, data: { restockId: "staged-gold" } });
+      await refreshList(db, "collector", { force: true });
+      const during = (await readList(db, "collector"))!.ids;
+      expect(during.length).toBeGreaterThanOrEqual(first.size - 2);
+      const top = gold.filter((c) => c.retailBits! >= 4000);
+      expect(top.filter((c) => on.includes(c.id)).length).toBeGreaterThan(0);
+      for (const c of top) expect(during.includes(c.id)).toBe(on.includes(c.id));
+      for (const c of gold) if (!on.includes(c.id)) expect(during).not.toContain(c.id);
+      // They leave the pool: off the list, and the rest of it stays.
+      await db.siteCopy.updateMany({ where: { packId: "gold" }, data: { status: "DRAFT", packId: null } });
+      await refreshList(db, "collector", { force: true });
+      const after = (await readList(db, "collector"))!.ids, moved = new Set(gold.map((c) => c.id));
+      expect(after.some((id) => moved.has(id))).toBe(false);
+    } finally { delete LIST_RULES.collector.autoSize; }
+  }, 30_000);
+
   it("a list that follows the stock grows when cards come in, and keeps 10% out for the morning", async () => {
     LIST_RULES.collector.autoSize = { min: 20, max: 400, reservePct: 10 };
     try {
