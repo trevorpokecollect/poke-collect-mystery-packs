@@ -10,6 +10,7 @@ import type { PrismaClient } from "@prisma/client";
 import { withOfferCopy } from "../promos/buyer-offers";
 import { withFirstCodeCopy } from "../promos/first-code.server";
 import { withDoubleCopy } from "../promos/first-double.server";
+import { withPastWinnersCopy } from "../promos/past-winners-copy";
 import { withMewCopy } from "../promos/mew-mode";
 import { withLevelsCopy } from "../rewards/level-copy";
 import { withListCopy } from "../store/pick-list";
@@ -98,7 +99,7 @@ export const seasonClientJson = (now = Date.now()) => JSON.stringify({ id: SEASO
 const SEASON_BLOCK = /<!--season:start-->[\s\S]*?<!--season:end-->/g;
 export function withSeasonCopy(html: string, on: boolean) {
   const shown = on ? html.replace(/<!--season:(start|end)-->/g, "") : html.replace(SEASON_BLOCK, "");
-  return withFirstCodeCopy(withDoubleCopy(withListCopy(withMadnessCopy(withFridayCopy(withOfferCopy(withMewCopy(withPartyCopy(withNewYearCopy(withBuildBotCopy(withLevelsCopy(shown))))))))))); // blocks that follow their own switches
+  return withPastWinnersCopy(withFirstCodeCopy(withDoubleCopy(withListCopy(withMadnessCopy(withFridayCopy(withOfferCopy(withMewCopy(withPartyCopy(withNewYearCopy(withBuildBotCopy(withLevelsCopy(shown)))))))))))); // blocks that follow their own switches
 }
 
 /** For tests only. */

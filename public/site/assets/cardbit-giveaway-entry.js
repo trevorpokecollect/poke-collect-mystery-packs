@@ -143,7 +143,7 @@
     if (reading || writing) return;
     if (onlySample) { showSample(view); render(); return; }
     reading = true;
-    try { acceptLive(await request()); await loadWelcome(); }
+    try { acceptLive(await request()); void loadPast(); await loadWelcome(); }
     catch {
       if (allowSample && !visitedLive) showSample(view);
       else { mode = 'error'; view = null; clearExtras(); }
@@ -474,7 +474,8 @@
     el('instructions').hidden = !view?.freeInstructions;
     el('instructions').textContent = view?.freeInstructions || '';
     const results = Array.isArray(view?.winners) ? view.winners : [];
-    const winners = el('winners'); winners.hidden = results.length === 0;
+    paintPast();
+    const winners = el('winners'); winners.hidden = results.length === 0 || Boolean(past?.length); // Past Winners already names these drawings
     const list = winners.querySelector('ul'); list.replaceChildren();
     results.forEach(result => {
       const li = document.createElement('li');
@@ -482,6 +483,61 @@
       list.appendChild(li);
     });
   }
+  // Past Winners (Trevor, Jan 1 2027): who won, with their profile and a Trade button when this account can send them an offer.
+  // The server decides who is named: a private profile arrives as winner: null. Loaded once each time the window opens.
+  const PAST_SHOWN = 3;
+  let past = null, pastFor = '', pastAll = false, pastDrawn = null;
+  async function loadPast() {
+    if (!siteMode || !view?.pastWinners || pastFor === view.day) return;
+    const day = pastFor = view.day;
+    try {
+      const r = await fetch(endpoint + '?view=winners', { credentials:'same-origin', cache:'no-store', headers:{ Accept:'application/json' } });
+      const list = r.ok ? (await r.json()).winners : null;
+      if (pastFor !== day) return;
+      if (Array.isArray(list)) past = list; else pastFor = '';
+    } catch { pastFor = ''; }
+    if (dialog.open) render();
+  }
+  function pastFace(w) {
+    const icon = w.iconId && (window.CardbitRewardIcons || {})[w.iconId];
+    const face = document.createElement(icon ? 'img' : 'span');
+    face.className = 'cbg-past-av'; face.style.background = w.bg || '#1b3a3d'; face.style.color = w.fg || '#eaf7f7';
+    if (icon) { face.src = icon; face.alt = ''; face.width = face.height = 40; }
+    else { face.setAttribute('aria-hidden','true'); face.textContent = /^Collector /.test(w.name) ? w.name.slice(-2) : w.name.slice(0,2).toUpperCase(); }
+    const pass = window.CardbitPass;
+    if (!pass?.wrap || !(w.ring || w.tier)) return face;
+    const holder = document.createElement('span'); holder.className = 'cbg-past-ring';
+    holder.innerHTML = pass.wrap(face.outerHTML, w.ring || w.tier, true, w.noScarf);
+    return holder;
+  }
+  function pastRow(item) {
+    const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+    const w = item.winner, li = make('li'), body = make('div','cbg-past-body'), acts = make('div','cbg-past-acts');
+    const name = item.yours ? 'You' : w ? w.name : 'Private Collector';
+    li.append(w ? pastFace(w) : Object.assign(make('span','cbg-past-av is-private','?'), { ariaHidden:'true' }));
+    body.append(make('strong','',name), make('span','cbg-past-prize','Won ' + (item.prize ? prizeName(item.prize) : 'the Daily Prize') + ' · ' + shortDate(item.day)));
+    if (w?.prizeUp) body.append(make('em','','This Card Is Up for Trade'));
+    else if (w?.upForTrade) body.append(make('em','',count(w.upForTrade) + (w.upForTrade === 1 ? ' Card' : ' Cards') + ' Up for Trade'));
+    li.append(body);
+    if (w) {
+      const link = (text, href, cls) => { const a = make('a',cls,text); a.href = href; a.setAttribute('aria-label', text + ': ' + name); acts.append(a); };
+      if (w.tradeWith) link('Trade','/friends?tab=trades&with=' + encodeURIComponent(w.tradeWith),'is-trade');
+      link('Profile', w.profile, '');
+      li.append(acts);
+    }
+    return li;
+  }
+  function paintPast() {
+    const box = el('past'), more = el('past-more');
+    box.hidden = !view?.pastWinners || !past?.length;
+    if (box.hidden || (pastDrawn === past && more.getAttribute('aria-expanded') === String(pastAll))) return; // the clock redraws the window: keep focus
+    pastDrawn = past;
+    el('past-list').replaceChildren(...past.slice(0, pastAll ? past.length : PAST_SHOWN).map(pastRow));
+    more.hidden = past.length <= PAST_SHOWN;
+    more.textContent = pastAll ? 'Show Fewer' : 'Show More Winners';
+    more.setAttribute('aria-expanded', String(pastAll));
+  }
+  el('past-more').addEventListener('click', () => { pastAll = !pastAll; paintPast(); });
   function sampleAction(body) {
     const day = drawDay();
     if (view.day !== day) { showSample(view); throw new Error(t.change_day); }
@@ -689,7 +745,7 @@
   function openPanel(button) {
     if (!onHome() || dialog.open) return;
     opener = button || document.querySelector('[data-giveaway-open]');
-    clearExtras(); notice(''); dialog.showModal(); el('close').focus({preventScroll:true});
+    clearExtras(); notice(''); pastFor = ''; pastAll = false; dialog.showModal(); el('close').focus({preventScroll:true});
     render(); void load();
     timer = window.setInterval(tick,1000);
   }

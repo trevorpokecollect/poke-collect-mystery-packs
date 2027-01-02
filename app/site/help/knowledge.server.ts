@@ -20,6 +20,7 @@ import { lineupStage } from "../core/lineup";
 import { offerCopyOn } from "../promos/buyer-offers";
 import { doubleLive } from "../promos/first-double.server";
 import { levelCap } from "../../lib/cardbit-levels";
+import { pastWinnersMode, withPastWinnersCopy } from "../promos/past-winners-copy";
 import { mewPublic, mewWhatnotOn, withMewCopy } from "../promos/mew-mode";
 import { listsLive } from "../store/pick-list";
 import { withWelcomeCopy } from "../promos/welcome-pack.server";
@@ -82,7 +83,7 @@ const cachedBy = new Map<string, string>(); // by seasonal theme on/off (Dec 5 2
 
 /** All reference text, stable byte-for-byte within a deploy (so the prompt cache hits). */
 export function knowledge(): string {
-  const season = seasonOn(), key = `${levelCap()}:${season}:${newYearCopyOn()}:${buildBotCopyOn()}:${!!partyPage()}:${mewPublic()}:${mewWhatnotOn()}:${offerCopyOn("two-pack")}:${offerCopyOn("round-two")}:${offerCopyOn("round-two-back")}:${offerCopyOn("tour")}:${offerCopyOn("pay-ship")}:${offerCopyOn("hour")}:${offerCopyOn("first-hour")}:${lineupStage()}:${listsLive()}:${madnessAnnounced()}:${fridayAnnounced()}:${doubleLive()?.endsAt.getTime() ?? 0}`;
+  const season = seasonOn(), key = `${pastWinnersMode()}:${levelCap()}:${season}:${newYearCopyOn()}:${buildBotCopyOn()}:${!!partyPage()}:${mewPublic()}:${mewWhatnotOn()}:${offerCopyOn("two-pack")}:${offerCopyOn("round-two")}:${offerCopyOn("round-two-back")}:${offerCopyOn("tour")}:${offerCopyOn("pay-ship")}:${offerCopyOn("hour")}:${offerCopyOn("first-hour")}:${lineupStage()}:${listsLive()}:${madnessAnnounced()}:${fridayAnnounced()}:${doubleLive()?.endsAt.getTime() ?? 0}`;
   const hit = cachedBy.get(key);
   if (hit) return hit;
   const plans = subscriptionsReady();
@@ -90,7 +91,7 @@ export function knowledge(): string {
     ["HOW IT WORKS AND FAQ (cardbit.com/help)", htmlToText(withoutPlaceholderPrices(withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(withPullReactCopy(howItWorks), season), plans)))))],
     ["SITE FACTS (from the systems that run cardbit.com: rewards, leaderboard, Sparks, limits, Verified Shuffle, plans)", siteFacts(plans)],
     ["POLICIES (cardbit.com/policies)", htmlToText(withWelcomeCopy(withTaxCopy(withPlanCopy(withSeasonCopy(withPullReactCopy(policies), season), plans))))],
-    ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(withMewCopy(officialRules)) : ""],
+    ["OFFICIAL RULES (cardbit.com/official-rules)", officialRules ? htmlToText(withPastWinnersCopy(withMewCopy(officialRules))) : ""],
     waitlistOn()
       ? ["COMING-SOON WAITLIST PAGE (cardbit.com before launch)", `${htmlToText(waitlistPage())}\n\n${WAITLIST_NOTE}`]
       : ["FOUNDING COLLECTOR TERMS (old coming-soon page, closed at launch)", `${htmlToText(waitlistPage())}\n\n${LAUNCHED_NOTE}`],

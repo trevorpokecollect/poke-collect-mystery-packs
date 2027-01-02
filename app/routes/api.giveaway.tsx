@@ -13,6 +13,7 @@ import { drawWindow } from "../giveaway/rules";
 import { ensureSitePrize, prizeTitles, roundPrize } from "../site/promos/giveaway-prizes.server";
 import { boostView } from "../site/promos/giveaway-boost.server";
 import { settleAndNotify } from "../site/promos/giveaway-notify.server";
+import { pastWinners, pastWinnersOn } from "../site/promos/giveaway-winners.server";
 import { whatnotStep, whatnotStepPreview } from "../site/promos/whatnot-step.server";
 import { TWIN_MESSAGE, giveawayTwin, noteTwin } from "../site/promos/giveaway-twins.server";
 
@@ -25,6 +26,9 @@ async function handle(request: Request, mutate: boolean) {
   const id = customer?.id ?? null;
   if (mutate && (!customer || request.method !== "POST")) return json({ error: "Sign in to enter." }, 403);
   if (mutate && !sameOriginJson(request)) return json({ error: "Use the giveaway page to enter." }, 415);
+  // Past Winners (Jan 1 2027): its own read, only when the window opens, so the giveaway itself never waits for it.
+  if (!mutate && new URL(request.url).searchParams.get("view") === "winners")
+    return json({ winners: pastWinnersOn(customer) ? await pastWinners(db, id).catch((e) => (console.error("[giveaway-winners]", e instanceof Error ? e.message : e), [])) : [] });
   try {
     // Lazy close; never blocks the window. At most every 30 s per copy of the site (the giveaway clock job also settles).
     if (!mutate) await throttle("giveaway/settle", 30_000, () => settleAndNotify(db)).catch(() => 0);
@@ -68,7 +72,7 @@ async function handle(request: Request, mutate: boolean) {
     if (step) Object.assign(view, sample, { whatnotStep: step });
     const titles = await prizeTitles(db, view.winners.map((w) => w.day));
     const winners = view.winners.map((w) => ({ ...w, prize: titles.get(w.day) ?? null }));
-    return json({ ...view, winners, held: view.held || held, prizeInfo: prize });
+    return json({ ...view, winners, ...(pastWinnersOn(customer) ? { pastWinners: true } : {}), held: view.held || held, prizeInfo: prize });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
     return json({ error: SAFE.test(msg) ? msg : "Giveaway details are unavailable. Try again." }, 409);
